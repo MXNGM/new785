@@ -139,4 +139,10 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Niesprawdzone w grze: ruch kół, LOD części z daleka, kierunek obrotu kontrolek, odsłuch dźwięków, wydajność na GTX 960.
 - Nieśledzone (właściciela): `assets/pack/{baseanim,baseplayer,footsteps,untamed_nature}/`, `docs/img/`; nie commitować bez polecenia.
 - Zasada: na koniec zadania przejrzeć NOW, T0–T10, Tbd, TbdAudio, CD; zrobione → `DONE.md`.
-- Następny krok: `NOW.md` pusty → zapytać właściciela albo wziąć T0 / TbdAudio.
+- **Final touche (2026-12-09, commit 8b00a0e):** płynny ruch kontrolek kabiny (`App::animateCabControls`, wykładniczo: dźwignie 11/s,
+  manometry 5/s, lampki od razu); Hasler co 0,25 s + cykanie i dźwięk mechanizmu (`tick`/`tacho` w `sounds.txt`, importer w `writeSoundList`);
+  glow w `mesh.frag` normalizuje kolor (czerwone lampy już nie bieleją); `kSunColor {1.08, 0.88, 0.66}`; ambient `game/src/ambient_sound.*`
+  (`pack/*/ambient/ambient.txt`, las = ≥40 drzew w 60 m, w kabinie −70%), `AudioEngine::unload/setSpatial`, `LocoSound::clear` nie zwalnia już wszystkiego.
+- Niesprawdzone w grze: czerwone końcówki (wymagają baterii), odsłuch Haslera i ambientu. Właściciel miał przysłać zdjęcie nowych domyślnych ustawień (Look) — nie dotarło.
+- `dev` zmergowany do `main` za zgodą właściciela (2026-12-09).
+- Następny krok: wpisać domyślne ustawienia ze zdjęcia; odsłuch i strojenie głośności; potem T0 / TbdAudio.
