@@ -131,3 +131,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-09: Kabina: kontrolki i wskazówki przesuwają się płynnie (`App::animateCabControls`); Hasler odświeża się co 0,25 s, cyka (`tick`, `tacho` w `sounds.txt`).
 - 2026-12-09: Czerwone lampy końcowe świecą na czerwono (shader nie rozjaśnia już do bieli); słońce lekko pomarańczowe.
 - 2026-12-09: Dźwięki otoczenia (`game/src/ambient_sound.cpp`, `pack/*/ambient/ambient.txt`): las vs otwarta przestrzeń wg drzew w 60 m, ciszej w kabinie.
+- 2026-12-09: launcher, „Importuj E3D” → „Nowy model”: opcja „Styl PS1/PS2” (kompresja lekka/średnia/mocna, malowanie 256/512/1024 px, tekstury 64/128/256 px) uruchamia w tle `tools/ps2_vehicle` (Python) i importuje wynik.

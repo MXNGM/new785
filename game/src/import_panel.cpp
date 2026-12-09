@@ -61,7 +61,99 @@ void setText(char* dst, te::usize size, const std::string& s) {
     dst[size - 1] = 0;
 }
 
+constexpr const char* kPs2Levels[] = {"lekka", "srednia", "mocna"};
+constexpr const char* kPs2Ext[] = {"0.3,0.035", "0.15,0.07", "0.1,0.1"};
+constexpr const char* kPs2Cab[] = {"0.4,0.008", "0.25,0.015", "0.18,0.025"};
+constexpr const char* kPs2Int[] = {"0.35,0.015", "0.2,0.03", "0.12,0.05"};
+constexpr const char* kPs2Skin[] = {"256", "512", "1024"};
+constexpr const char* kPs2Tex[] = {"64", "128", "256"};
+
+int runHidden(const std::wstring& cmd) {
+#ifdef _WIN32
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::wstring line = cmd;
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return -1;
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(code);
+#else
+    (void)cmd;
+    return -1;
+#endif
+}
+
+std::wstring quoted(const fs::path& p) { return L"\"" + p.wstring() + L"\""; }
+
+std::wstring widen(const std::string& s) { return fs::path(s).wstring(); }
+
 } // namespace
+
+ImportPanel::~ImportPanel() {
+    if (m_worker.joinable()) m_worker.join();
+}
+
+void ImportPanel::runImport(const fs::path& e3d, const std::string& name, bool normals) {
+    te::assets::E3dImportOptions o;
+    o.e3dFile = e3d;
+    o.outDir = m_vehiclesDir / name / "model";
+    for (const Choice& c : m_skins) {
+        if (c.selected) o.skins.push_back({c.name, c.number});
+    }
+    if (normals) {
+        for (const Choice& c : m_normals) {
+            if (c.selected) o.normals.push_back(c.name);
+        }
+    }
+    auto r = te::assets::importE3d(o);
+    if (r) {
+        m_message = "Gotowe: " + r.value();
+        std::error_code ec;
+        if (!fs::exists(m_vehiclesDir / name / (name + ".veh"), ec)) {
+            m_message += "\nBrak " + name + "/" + name + ".veh: model pojawi sie po dodaniu tego pliku.";
+        }
+        m_imported = true;
+    } else {
+        m_message = "Blad: " + r.error().message;
+    }
+}
+
+void ImportPanel::startPs2(const std::string& name) {
+    const fs::path script = m_vehiclesDir / ".." / ".." / ".." / "tools" / "ps2_vehicle" / "ps2_vehicle.py";
+    std::error_code ec;
+    if (!fs::is_regular_file(script, ec)) {
+        m_message = "Blad: nie ma " + fs::weakly_canonical(script, ec).string();
+        return;
+    }
+    m_ps2E3d = m_path;
+    m_ps2Name = name;
+    m_ps2Out = fs::temp_directory_path(ec) / "785_ps2" / name;
+    const std::wstring cmd = L"python -I " + quoted(fs::weakly_canonical(script, ec)) + L" " + quoted(m_ps2E3d) + L" " +
+                             quoted(m_ps2Out) + L" --ext " + widen(kPs2Ext[m_ps2Level]) + L" --cab " + widen(kPs2Cab[m_ps2Level]) +
+                             L" --int " + widen(kPs2Int[m_ps2Level]) + L" --skin-size " + widen(kPs2Skin[m_ps2Skin]) +
+                             L" --tex-size " + widen(kPs2Tex[m_ps2Tex]);
+    m_workerDone = false;
+    m_message = "Kompresja PS1/PS2 (Python), to trwa ok. minuty...";
+    m_worker = std::thread([this, cmd] {
+        m_workerExit = runHidden(cmd);
+        m_workerDone = true;
+    });
+}
+
+void ImportPanel::finishPs2() {
+    m_worker.join();
+    if (m_workerExit != 0) {
+        m_message = m_workerExit == -1 ? "Blad: nie da sie uruchomic python (czy jest w PATH?)"
+                                       : "Blad kompresji, kod " + std::to_string(m_workerExit) + " (python, numpy, Pillow?)";
+        return;
+    }
+    runImport(m_ps2Out / m_ps2E3d.filename(), m_ps2Name, false);
+    m_message += "\nKompresja PS1/PS2: raport w " + (m_ps2Out / "PS2_raport.txt").string();
+}
 
 void ImportPanel::fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers) {
     into.clear();
@@ -92,6 +184,7 @@ void ImportPanel::loadSkinSources(const fs::path& anyDds) {
 }
 
 void ImportPanel::draw() {
+    if (m_worker.joinable() && m_workerDone) finishPs2();
     if (!m_open) return;
     ImGui::SetNextWindowSize({600.f, 600.f}, ImGuiCond_Appearing);
     if (!ImGui::Begin("Importuj E3D", &m_open)) {
@@ -146,29 +239,24 @@ void ImportPanel::drawNewModel() {
     for (Choice& c : m_normals) ImGui::Checkbox(c.name.c_str(), &c.selected);
     ImGui::EndChild();
 
+    ImGui::Checkbox("Styl PS1/PS2 (kompresor tools/ps2_vehicle, Python)", &m_ps2);
+    if (m_ps2) {
+        ImGui::SetNextItemWidth(120.f);
+        ImGui::Combo("Kompresja modelu", &m_ps2Level, kPs2Levels, 3);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80.f);
+        ImGui::Combo("Malowanie px", &m_ps2Skin, kPs2Skin, 3);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(70.f);
+        ImGui::Combo("Tekstury px", &m_ps2Tex, kPs2Tex, 3);
+        ImGui::TextDisabled("Bez normalmap. Wynik posredni w %%TEMP%%\\785_ps2.");
+    }
+
     const std::string name = cleanName(m_name);
-    ImGui::BeginDisabled(m_path[0] == 0 || name.empty());
-    if (ImGui::Button("Importuj", {160.f, 30.f})) {
-        te::assets::E3dImportOptions o;
-        o.e3dFile = m_path;
-        o.outDir = m_vehiclesDir / name / "model";
-        for (const Choice& c : m_skins) {
-            if (c.selected) o.skins.push_back({c.name, c.number});
-        }
-        for (const Choice& c : m_normals) {
-            if (c.selected) o.normals.push_back(c.name);
-        }
-        auto r = te::assets::importE3d(o);
-        if (r) {
-            m_message = "Gotowe: " + r.value();
-            std::error_code ec;
-            if (!fs::exists(m_vehiclesDir / name / (name + ".veh"), ec)) {
-                m_message += "\nBrak " + name + "/" + name + ".veh: model pojawi sie po dodaniu tego pliku.";
-            }
-            m_imported = true;
-        } else {
-            m_message = "Blad: " + r.error().message;
-        }
+    ImGui::BeginDisabled(m_path[0] == 0 || name.empty() || m_worker.joinable());
+    if (ImGui::Button(m_worker.joinable() ? "Kompresja..." : "Importuj", {160.f, 30.f})) {
+        if (m_ps2) startPs2(name);
+        else runImport(m_path, name, true);
     }
     ImGui::EndDisabled();
 }

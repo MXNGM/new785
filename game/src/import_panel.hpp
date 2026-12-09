@@ -5,14 +5,20 @@
 
 #include "te/assets/e3d_import.hpp"
 
+#include <atomic>
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace game {
 
 class ImportPanel {
 public:
+    ImportPanel() = default;
+    ImportPanel(const ImportPanel&) = delete;
+    ImportPanel& operator=(const ImportPanel&) = delete;
+    ~ImportPanel();
     void setVehiclesDir(std::filesystem::path dir) { m_vehiclesDir = std::move(dir); }
     void open() { m_open = true; }
     void draw();
@@ -34,6 +40,20 @@ private:
     void drawNewModel();
     void drawAddSkins();
     static void fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers);
+    void startPs2(const std::string& name);
+    void finishPs2();
+    void runImport(const std::filesystem::path& e3d, const std::string& name, bool normals);
+
+    bool m_ps2 = false;
+    int m_ps2Level = 1;
+    int m_ps2Skin = 1;
+    int m_ps2Tex = 1;
+    std::thread m_worker;
+    std::atomic<bool> m_workerDone{false};
+    int m_workerExit = 0;
+    std::filesystem::path m_ps2Out;
+    std::filesystem::path m_ps2E3d;
+    std::string m_ps2Name;
 
     std::filesystem::path m_vehiclesDir;
     std::filesystem::path m_skinSourceDir;
