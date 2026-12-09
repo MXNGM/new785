@@ -96,6 +96,11 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Strefy roślinności (`veg`): drzewa liczy `game/src/vegetation.cpp` z hasha; edytor narzędzie „-”, „Save station (.stn)” w panelu edytora.
 - Stacje: też `majdan_krolewski` (z Podlaskiem) i `lowicz_przedmiescie` (wielokąty w `assets/osm/`, Wrocław jak wyżej z `--origin`).
 - Launcher: sekcja „Konfiguracje” (zapis/wczytanie `mods/scenarios/configs/<nazwa>.scn`).
+- **M5.6 (w toku):** edytor osobno: `785editor.exe` (`bar editor`, `editor/main.cpp`, biblioteka `game785_common`),
+  okno „New station from OSM” (`game/src/generator_panel.*`), generator w C++ `te::osm` (`engine/osm`) i narzędzie
+  `stationgen` (jak `station_gen.py`; test zgodności `python -m unittest tests.test_station_gen_cpp`). Regeneracja scala
+  ręczne zmiany przez `<stacja>.stn.gen` (`te/osm/station_merge.hpp`). Zostało: edycja budynków/dróg/drzew, ręczne złącze.
+  Szczegóły: `docs/roadmap/M5.6-edytor-osobno.md`.
 - Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.
 - Wygląd: `LookSettings` w rendererze (Gouraud, niebo z gradientem, mgła, bloom, grading, 15-bit + dither),
   suwaki w panelu Render, `--ps1` włącza twarde efekty PS1. Tekstury scenerii: `assets/mods/scenery/`

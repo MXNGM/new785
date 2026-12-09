@@ -1,0 +1,78 @@
+#pragma once
+
+// "New station from OSM" window of 785editor (M5.6): load an OSM extract (assets/osm/*.json.gz), draw the
+// station polygon on the map, generate (te::osm::generateStation) and write mods/stations/<name>.stn.
+// Regeneration keeps manual edits: the last generator output is kept as <name>.stn.gen and merged
+// (te/osm/station_merge.hpp).
+
+#include "te/osm/osm_data.hpp"
+
+#include <glm/vec2.hpp>
+
+#include <array>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace game {
+
+class GeneratorPanel {
+public:
+    void setAssetsDir(std::filesystem::path assets);
+    // Draws the window while open. Returns the written .stn to load, once.
+    std::optional<std::filesystem::path> draw();
+    void open() { m_open = true; }
+    [[nodiscard]] bool isOpen() const noexcept { return m_open; }
+
+    // Headless (tests, --generate): polygon file + data files -> .stn, with the merge. Returns a message.
+    struct Outcome {
+        bool ok = false;
+        std::filesystem::path stn;
+        std::string message;
+    };
+    [[nodiscard]] Outcome generate(const std::filesystem::path& stationsDir, const te::osm::PolygonFile& polygon,
+                                   const te::osm::OsmData& data) const;
+
+private:
+    void scanData();
+    void loadData(te::usize index);
+    void loadPolygonFile(const std::filesystem::path& path);
+    void drawMap();
+    [[nodiscard]] glm::dvec2 toLocal(double lat, double lon) const;
+    [[nodiscard]] std::pair<double, double> toLonLat(glm::dvec2 p) const;
+
+    std::filesystem::path m_assets;
+    bool m_open = true;
+    std::vector<std::filesystem::path> m_dataFiles; // *.json.gz without *_barriers
+    int m_selected = -1;
+    te::osm::OsmData m_data;
+    std::string m_loadedStem;
+    double m_lat0 = 0.0, m_lon0 = 0.0, m_kx = 1.0;
+
+    struct Line {
+        glm::dvec2 lo, hi;
+        std::vector<glm::dvec2> pts;
+        unsigned color;
+        float width;
+        bool closed;
+    };
+    std::vector<Line> m_lines;
+    struct Label {
+        glm::dvec2 p;
+        std::string text;
+    };
+    std::vector<Label> m_labels;
+
+    glm::dvec2 m_center{0.0};
+    double m_scale = 0.5; // pixels per metre
+    std::vector<glm::dvec2> m_polygon;   // local metres
+    std::array<char, 96> m_name{};
+    std::array<char, 16> m_startTrack{'1'};
+    double m_newLat = 50.32, m_newLon = 19.13, m_newHalf = 1500.0; // area for a new Overpass query
+    std::array<char, 256> m_exitsBuf{};
+    std::string m_message;
+    std::string m_query;
+};
+
+} // namespace game

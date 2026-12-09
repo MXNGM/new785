@@ -36,6 +36,11 @@ struct GeneratorResult {
 // `data` should be merged (loadOsmFiles does it).
 [[nodiscard]] GeneratorResult generateStation(const OsmData& data, const GeneratorInput& input);
 
+// Overpass QL for the data the generator needs around the polygon (300 m margin; station names 15 km around),
+// with the OpenRailwayMap tags kept (signals, level crossings, speed, electrification come with the rail ways).
+// The answer goes to assets/osm/<name>.json.gz. The editor has no network access: run it on overpass-api.de.
+[[nodiscard]] std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonLat);
+
 // "Łódź Kaliska" -> "Lodz Kaliska" (Latin letters without diacritics, other non-ASCII dropped).
 [[nodiscard]] std::string asciiName(std::string_view utf8);
 // "Łódź Kaliska" -> "lodz_kaliska" ("station" if empty).

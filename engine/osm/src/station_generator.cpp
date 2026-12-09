@@ -2043,6 +2043,29 @@ std::pair<double, double> polygonOrigin(const std::vector<std::pair<double, doub
     return {c.y, c.x / k};
 }
 
+std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonLat) {
+    double s = 90.0, w = 180.0, n = -90.0, e = -180.0;
+    for (const auto& [lon, lat] : ringLonLat) {
+        s = std::min(s, lat);
+        n = std::max(n, lat);
+        w = std::min(w, lon);
+        e = std::max(e, lon);
+    }
+    constexpr double margin = 300.0;
+    const double lat0 = (s + n) / 2;
+    const double dlat = margin / 110540.0, dlon = margin / (111320.0 * std::cos(lat0 * kPi / 180.0));
+    const double k = kStationSearch / margin;
+    const std::string b = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", s - dlat, w - dlon, n + dlat, e + dlon);
+    const std::string wide = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", s - dlat * k, w - dlon * k, n + dlat * k, e + dlon * k);
+    return "[out:json][timeout:180];(" + std::format("way[\"railway\"=\"rail\"]{0};node[\"railway\"~\"^(switch|buffer_stop|signal|"
+           "level_crossing|crossing|railway_crossing|derail|milestone)$\"]{0};"
+           "way[\"railway\"=\"platform\"]{0};way[\"public_transport\"=\"platform\"][\"train\"=\"yes\"]{0};"
+           "way[\"building\"]{0};way[\"highway\"]{0};nwr[\"landuse\"]{0};nwr[\"natural\"~\"^(wood|water|wetland|beach)$\"]{0};"
+           "nwr[\"leisure\"]{0};node[\"natural\"=\"tree\"]{0};way[\"barrier\"~\"^(fence|wall)$\"]{0};"
+           ");out body;>;out skel qt;node[\"railway\"~\"^(station|halt)$\"]{1};out body;",
+           b, wide);
+}
+
 GeneratorResult generateStation(const OsmData& data, const GeneratorInput& input) {
     if (input.ringLonLat.size() < 3) {
         GeneratorResult r;

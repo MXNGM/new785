@@ -3,14 +3,17 @@
 //   stationgen --polygon assets/osm/bedzin.geojson --json assets/osm/bedzin.json.gz assets/osm/bedzin_barriers.json.gz
 //              --out assets/mods/stations/bedzin.stn [--name N] [--origin lat lon] [--start-track 1] [--seed 785]
 //              [--exit-name N=Name ...]
+//   stationgen --polygon x.geojson --query     print the Overpass query for the area (with OpenRailwayMap tags)
 
 #include "te/osm/osm_data.hpp"
 #include "te/osm/station_generator.hpp"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <string_view>
+#include <tuple>
 
 int main(int argc, char** argv) {
     std::filesystem::path polygonPath, outPath;
@@ -18,11 +21,13 @@ int main(int argc, char** argv) {
     te::osm::GeneratorInput in;
     std::string name;
     bool haveOrigin = false;
+    bool query = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view a = argv[i];
         auto more = [&] { return i + 1 < argc && argv[i + 1][0] != '-'; };
         if (a == "--polygon" && more()) polygonPath = argv[++i];
         else if (a == "--out" && more()) outPath = argv[++i];
+        else if (a == "--query") query = true;
         else if (a == "--name" && i + 1 < argc) name = argv[++i];
         else if (a == "--start-track" && i + 1 < argc) in.startTrack = argv[++i];
         else if (a == "--seed" && i + 1 < argc) in.seed = static_cast<te::u32>(std::strtoul(argv[++i], nullptr, 10));
@@ -44,6 +49,15 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "unknown or incomplete argument: %s\n", argv[i]);
             return 2;
         }
+    }
+    if (query && !polygonPath.empty()) {
+        auto p = te::osm::loadPolygonGeoJson(polygonPath);
+        if (!p) {
+            std::fprintf(stderr, "%s\n", p.error().message.c_str());
+            return 1;
+        }
+        std::printf("%s\n", te::osm::overpassQuery(p.value().lonLat).c_str());
+        return 0;
     }
     if (polygonPath.empty() || outPath.empty() || json.empty()) {
         std::fprintf(stderr, "usage: stationgen --polygon x.geojson --json a.json.gz [b.json.gz] --out x.stn\n");
