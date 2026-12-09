@@ -9,7 +9,7 @@ Outputs (small, 15-bit colour like the PS1):
   platforms/top.png      64x64 tiles (2 m), platforms/edge.png 32x32 tactile strip, platforms/side.png 32x32 concrete
   track/ballast.png      32x32 gravel, track/sleeper.png 64x16 concrete sleeper, track/rail.png 16x16 steel
   track/bed.png          64x64 top of the ballast bed with 4 sleepers painted in (seen from afar)
-  roads.png              128x128: rows 0..63 two-lane road (top half of --road), 64..127 four-lane road
+  roads.png              128x256: bands of 64 rows: two-lane (top half of --road), four-lane, plain asphalt, path paving
   noise.png              128x128 grey macro noise for the ground (--noise, Screaming Brain Studios, CC0)
 """
 import argparse
@@ -105,9 +105,11 @@ def main():
 
     road = Image.open(a.road).convert("RGB")
     w, h = road.size
-    roads = Image.new("RGB", (128, 128))
+    roads = Image.new("RGB", (128, 256))
     roads.paste(fit(road, (128, 64), (0, 0, w, h // 2)), (0, 0))
     roads.paste(fit(road, (128, 64)), (0, 64))
+    roads.paste(fit(road, (128, 64), (0, h * 135 // 250, w, h * 175 // 250)), (0, 128))
+    roads.paste(fit(Image.open(os.path.join(urban, "sidewalk.jpg")), (128, 64)), (0, 192))
     save(roads, a.out, "roads.png")
     noise = Image.open(a.noise).convert("L").resize((128, 128), Image.LANCZOS)
     path = os.path.join(a.out, "noise.png")

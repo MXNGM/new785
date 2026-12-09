@@ -64,19 +64,20 @@ struct QualitySettings {
 // sky gradient with warm haze, muted colours, gentle tonemapping, 15-bit colour with ordered dither.
 // The hard PS1 effects (low line count, vertex snapping, unfiltered textures) are options, off by default.
 struct LookSettings {
-    float exposure = 1.0f;
-    float saturation = 0.82f; // 1 = unchanged
-    float sun = 1.0f;         // multiplies the sun colour
-    float ambient = 1.0f;     // multiplies the sky / ground ambient
-    float haze = 0.00030f;    // exponential fog density [1/m]
-    float bloom = 0.35f;      // glow strength (0 = off, saves 5 passes)
+    // Defaults chosen by the owner in game (2026-12-09).
+    float exposure = 0.829f;
+    float saturation = 0.753f; // 1 = unchanged
+    float sun = 1.003f;        // multiplies the sun colour
+    float ambient = 0.49f;     // multiplies the sky / ground ambient
+    float haze = 0.f;          // exponential fog density [1/m]
+    float bloom = 0.183f;      // glow strength (0 = off, saves 5 passes)
     float bloomThreshold = 0.9f;
     float warmth = 0.25f;     // colour grade towards warm highlights / cool shadows
     u32 lines = 0;            // PS1: internal render height (0 = full resolution)
     bool vertexSnap = false;  // PS1: vertices snap to the pixel grid
     bool nearestTextures = false;
     float colorLevels = 32.f; // levels per channel after tonemapping (32 = PS1 15-bit), 0 = off
-    float dither = 1.f;       // ordered dither strength in levels (with colorLevels)
+    float dither = 0.861f;    // ordered dither strength in levels (with colorLevels)
 
     [[nodiscard]] static LookSettings ps1() {
         return {.lines = 480, .vertexSnap = true, .nearestTextures = true};
