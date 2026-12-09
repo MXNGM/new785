@@ -1,7 +1,7 @@
 """Tree pack -> 785 scenery trees (M5): binary FBX models + PNG textures -> one atlas + one mesh file.
 
-    python tools/tree_pack.py <tree_pack_1.1 folder> --out assets/mods/scenery/trees
-    texcook assets/mods/scenery/trees/trees.png assets/mods/scenery/trees/trees.dds --format bc3
+    python tools/tree_pack.py <tree_pack_1.1 folder> --out assets/pack/<pack>/tree
+    texcook assets/pack/<pack>/tree/trees.png assets/pack/<pack>/tree/trees.dds --format bc3
 
 Writes trees.png (atlas of the 128 px textures, cooked to trees.dds) and trees.txt:
     texture trees.dds

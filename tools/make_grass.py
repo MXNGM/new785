@@ -1,7 +1,7 @@
 """Procedural tileable grass texture (stdlib only): writes a 64x64 RGB PNG (PSX style: low-res).
 
     python tools/make_grass.py grass.png
-    build/.../texcook grass.png assets/mods/scenery/grass.dds --format bc1
+    build/.../texcook grass.png assets/pack/785/grass_texture/grass.dds --format bc1
 """
 import random
 import struct

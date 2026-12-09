@@ -3,12 +3,17 @@
 Realistyczny symulator kolei (C++20, OpenGL 4.5). Rozmowa po polsku, krótko; kod bez komentarzy.
 Styl graficzny: **PSX** (jak gry z PlayStation 1): low-poly, tekstury małej rozdzielczości, proste kolory.
 
-Zasady pracy, architektura i styl są w skillu **`tengine`** (`.claude/skills/tengine/SKILL.md`):
-wywołaj go na początku pracy w tym repo. Potem przeczytaj `docs/HANDOFF.md` i `docs/ROADMAP.md`.
-Inne dokumenty czytaj tylko, gdy zadanie ich dotyczy (tabela w SKILL.md).
-Nowe decyzje dopisuj w `docs/DECISIONS.md` (nie w ROADMAP). Czego nie da się skończyć w etapie
-(brak danych, materiałów, testu), dopisz do `docs/roadmap/M+.md`. Komendy buildu: `.claude/skills/tengine/references/build.md`
-(jeśli go nie ma, są w SKILL.md).
+**Dokumentacja jest w `docs/`.** Na początku pracy wywołaj skill **`tengine`** (`.claude/skills/tengine/SKILL.md`),
+potem przeczytaj `docs/HANDOFF.md` i `docs/roadmap/NOW.md`. Resztę skilla (`references/*.md`) i `docs/*` czytaj tylko,
+gdy zadanie ich dotyczy (tabela w SKILL.md). Korzystaj z tego, czego potrzebujesz.
+
+Roadmapy (`docs/roadmap/`, zwięźle, bez lania wody):
+- `NOW.md`: priorytet teraz, robisz od góry.
+- `T0.md`–`T10.md`: kolejne etapy.
+- `Tbd.md`: kiedyś zrobimy.
+- `CD.md`: nie dało się zrobić (powód, czego trzeba). Wrzucaj tu wszystko, czego nie skończysz.
+- `DONE.md`: zrobione (dopisujesz skrót, **nie czytasz**).
+Decyzje: `docs/DECISIONS.md`. Build: `.claude/skills/tengine/references/build.md`.
 
 Pracujesz na gałęzi **`dev`**: commituj i pushuj do `dev` sam. Do `main` (merge, push, PR) tylko za wyraźną zgodą właściciela.
 

@@ -3,9 +3,9 @@
 // Static station scenery (M5) as GPU objects: grass, roads and buildings merged into meshes per
 // 256 m chunk (float vertices relative to the chunk origin), instanced trees, connector strips.
 // Ground level is y = 0 (rail head of generated stations at 0.45).
-// Trees: models from mods/scenery/trees/trees.txt (fallback: procedural cones); model, rotation and
+// Trees: models from pack/<pack>/tree/trees.txt (fallback: procedural cones); model, rotation and
 // size are picked from the position with a fixed seed, so every load looks the same.
-// Fences: models from mods/scenery/fences/fences.txt, repeated and stretched along each piece
+// Fences: models from pack/<pack>/fence/fences.txt, repeated and stretched along each piece
 // (fallback: procedural posts with a wire mesh or concrete panels).
 
 #include "te/rail/track_network.hpp"
@@ -54,7 +54,6 @@ private:
     te::render::MaterialHandle m_facades;
     te::render::MaterialHandle m_roofs;
     te::render::MaterialHandle m_fenceMesh;
-    te::render::MaterialHandle m_treeAtlas;
     std::vector<te::render::MeshHandle> m_treeMeshes;
     std::array<std::vector<te::u32>, te::world::kTreeVariants> m_treesByKind; // indices into m_treeMeshes
     struct FenceModel {

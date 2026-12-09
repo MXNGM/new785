@@ -1,6 +1,6 @@
 #pragma once
 
-// Scenery tree models (assets/mods/scenery/trees/trees.txt, written by tools/tree_pack.py): one texture
+// Scenery tree models (assets/pack/<pack>/tree/trees.txt, written by tools/tree_pack.py): one texture
 // atlas and several low-poly models per tree kind (te::world::Tree::variant).
 
 #include "te/core/result.hpp"

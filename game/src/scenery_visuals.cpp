@@ -312,7 +312,7 @@ void addRoad(ChunkedMeshes& chunks, const te::world::Road& road, std::size_t ind
     }
 }
 
-// Facade atlas (assets/mods/scenery/buildings/facades.dds): one 3 m bay wide, kFacadeStyles styles stacked;
+// Facade atlas (assets/pack/<pack>/tiling_texture/facades.dds): one 3 m bay wide, kFacadeStyles styles stacked;
 // each style is an upper floor band over a ground floor band. Style and floor count come from the
 // footprint, so a building looks the same on every load.
 constexpr int kFacadeStyles = 8;
@@ -562,38 +562,6 @@ void addFenceInstances(std::vector<te::render::Instance>& out, const te::world::
     }
 }
 
-// Overhead wire: a thin cross of two ribbons (flat and upright) along the polyline at `w.height`.
-void addWire(ChunkedMeshes& wires, const te::world::Wire& w) {
-    if (w.points.size() < 2) return;
-    MeshData& m = wires.at(w.points[0].x, w.points[0].z);
-    const glm::dvec3 origin = ChunkedMeshes::origin(w.points[0].x, w.points[0].z);
-    const glm::vec2 uv = paletteUv(kPost);
-    constexpr double kHalf = 0.02;
-    for (std::size_t i = 0; i + 1 < w.points.size(); ++i) {
-        const Point2 a = w.points[i];
-        const Point2 c = w.points[i + 1];
-        const glm::dvec2 e(c.x - a.x, c.z - a.z);
-        const double len = glm::length(e);
-        if (len < 0.05) continue;
-        const glm::dvec2 d = e / len;
-        const glm::dvec2 s(-d.y * kHalf, d.x * kHalf);
-        const glm::vec3 up(0.f, 1.f, 0.f);
-        const glm::vec3 side(static_cast<float>(-d.y), 0.f, static_cast<float>(d.x));
-        const glm::vec3 a0 = relative({a.x - s.x, a.z - s.y}, w.height, origin), a1 = relative({a.x + s.x, a.z + s.y}, w.height, origin);
-        const glm::vec3 c0 = relative({c.x - s.x, c.z - s.y}, w.height, origin), c1 = relative({c.x + s.x, c.z + s.y}, w.height, origin);
-        addTriangle(m, a0, c0, c1, up, uv, uv, uv);
-        addTriangle(m, a0, c1, a1, up, uv, uv, uv);
-        addTriangle(m, a0, c1, c0, -up, uv, uv, uv);
-        addTriangle(m, a0, a1, c1, -up, uv, uv, uv);
-        const glm::vec3 b0 = relative(a, w.height - kHalf, origin), b1 = relative(a, w.height + kHalf, origin);
-        const glm::vec3 e0 = relative(c, w.height - kHalf, origin), e1 = relative(c, w.height + kHalf, origin);
-        addTriangle(m, b0, e0, e1, side, uv, uv, uv);
-        addTriangle(m, b0, e1, b1, side, uv, uv, uv);
-        addTriangle(m, b0, e1, e0, -side, uv, uv, uv);
-        addTriangle(m, b0, b1, e1, -side, uv, uv, uv);
-    }
-}
-
 // Flat strip along the connector tracks: kConnectorStripWidth wide, kConnectorLength long.
 bool addConnectorStrip(MeshData& mesh, glm::dvec3& origin, const te::rail::TrackNetwork& track, const te::world::Connector& c) {
     glm::dvec3 outer(0.0);
@@ -626,31 +594,47 @@ bool addConnectorStrip(MeshData& mesh, glm::dvec3& origin, const te::rail::Track
 
 void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::filesystem::path& assetsDir) {
     m_shared = true;
-    const std::filesystem::path grassPath = assetsDir / "mods" / "scenery" / "grass.dds";
+    const std::filesystem::path grassPath = findAsset(assetsDir, "grass_texture", "grass.dds");
     auto grass = te::assets::loadDds(grassPath);
     if (!grass) TE_LOG_WARN("app", "{} (using plain green)", grass.error().message);
     const te::rhi::TextureHandle grassTex = renderer.createTexture(
         grass ? grass.value() : te::assets::solidColorTexture(72, 104, 44), "grass");
     m_grass = renderer.createMaterial({.albedo = grassTex, .macro = 1.f});
     m_palette = renderer.createMaterial({.albedo = renderer.createTexture(paletteTexture(), "scenery_palette")});
-    m_roads = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "roads.dds", 80, 80, 78)});
-    renderer.setMacroTexture(loadSceneryTexture(renderer, assetsDir, "noise.dds", 128, 128, 128));
-    m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/facades.dds", 200, 190, 175)});
+    m_roads = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "roads.dds", 80, 80, 78)});
+    renderer.setMacroTexture(loadSceneryTexture(renderer, assetsDir, "texture", "noise.dds", 128, 128, 128));
+    m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "facades.dds", 200, 190, 175)});
     m_fenceMesh = renderer.createMaterial({.albedo = renderer.createTexture(fenceMeshTexture(), "fence_mesh")});
-    m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/roofs.dds", 90, 88, 85)});
+    m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "roofs.dds", 90, 88, 85)});
     loadFenceModels(renderer, assetsDir);
-    const std::filesystem::path treesPath = assetsDir / "mods" / "scenery" / "trees" / "trees.txt";
-    auto models = loadTreeModels(treesPath);
-    auto atlas = models ? te::assets::loadDds(models.value().texture) : te::Result<te::assets::TextureData>(models.error());
-    if (models && atlas) {
-        m_treeAtlas = renderer.createMaterial({.albedo = renderer.createTexture(atlas.value(), "trees")});
-        for (const TreeModel& m : models.value().models) {
-            const auto kind = static_cast<std::size_t>(std::min(m.kind, te::world::kTreeVariants - 1));
-            m_treesByKind[kind].push_back(static_cast<u32>(m_treeMeshes.size()));
-            m_treeMeshes.push_back(renderer.createMesh(m.mesh, m.name, m_treeAtlas));
+    std::map<std::filesystem::path, te::render::MaterialHandle> atlases;
+    for (const char* type : {"tree", "bush"}) {
+        for (const std::filesystem::path& dir : assetTypeDirs(assetsDir, type)) {
+            std::error_code ec;
+            for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+                if (e.path().extension() != ".txt") continue;
+                auto models = loadTreeModels(e.path());
+                if (!models) {
+                    TE_LOG_WARN("app", "{}", models.error().message);
+                    continue;
+                }
+                auto it = atlases.find(models.value().texture);
+                if (it == atlases.end()) {
+                    auto atlas = te::assets::loadDds(models.value().texture);
+                    if (!atlas) {
+                        TE_LOG_WARN("app", "{}", atlas.error().message);
+                        continue;
+                    }
+                    it = atlases.emplace(models.value().texture,
+                                         renderer.createMaterial({.albedo = renderer.createTexture(atlas.value(), "trees")})).first;
+                }
+                for (const TreeModel& m : models.value().models) {
+                    const auto kind = static_cast<std::size_t>(std::min(m.kind, te::world::kTreeVariants - 1));
+                    m_treesByKind[kind].push_back(static_cast<u32>(m_treeMeshes.size()));
+                    m_treeMeshes.push_back(renderer.createMesh(m.mesh, m.name, it->second));
+                }
+            }
         }
-    } else {
-        TE_LOG_WARN("app", "{} (using simple trees)", models ? atlas.error().message : models.error().message);
     }
     for (std::size_t v = 0; v < m_treesByKind.size(); ++v) {
         if (!m_treesByKind[v].empty()) continue;
@@ -660,7 +644,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
 }
 
 void SceneryVisuals::loadFenceModels(te::render::Renderer& renderer, const std::filesystem::path& assetsDir) {
-    const std::filesystem::path dir = assetsDir / "mods" / "scenery" / "fences";
+    const std::filesystem::path dir = findAsset(assetsDir, "fence", "fences.txt").parent_path();
     std::ifstream in(dir / "fences.txt");
     if (!in) {
         TE_LOG_WARN("app", "{}: missing (using simple fences)", (dir / "fences.txt").string());
@@ -751,9 +735,6 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs"); });
 
 
-    ChunkedMeshes wires;
-    for (const te::world::Wire& w : scenery.wires) addWire(wires, w);
-    wires.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "wires"); });
 
     for (const te::world::Connector& c : connectors) {
         MeshData strip;

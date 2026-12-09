@@ -32,24 +32,18 @@ struct Building {
     double roof = 0.0; // > 0: gable roof, ridge this high above the walls, along the longer side
 };
 
-// Fence along a polyline: 0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (models: mods/scenery/fences/fences.txt).
+// Fence along a polyline: 0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (models: pack/<pack>/fence/fences.txt).
 inline constexpr int kFenceKinds = 4;
 struct Fence {
     int kind = 0;
     std::vector<Point2> points;
 };
 
-// Small object from mods/scenery/props/<model>/<model>.glb (bins, barrels, boxes), standing on the ground.
+// Small object from pack/<pack>/prop/<model>/<model>.glb (bins, barrels, boxes), standing on the ground.
 struct Prop {
     std::string model;
     double x = 0, z = 0;
     double yaw = 0; // radians, about +y
-};
-
-// Overhead wire (catenary) along a polyline, `height` above the ground.
-struct Wire {
-    double height = 6.0;
-    std::vector<Point2> points;
 };
 
 struct Tree {
@@ -71,12 +65,11 @@ struct Scenery {
     std::vector<Road> roads;
     std::vector<Building> buildings;
     std::vector<Tree> trees;
-    std::vector<Wire> wires;
     std::vector<Fence> fences;           // moved into the simulation on load (editable by commands)
     std::vector<VegetationZone> zones; // moved into the simulation on load (editable by commands)
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
     [[nodiscard]] bool empty() const noexcept {
-        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty() && wires.empty();
+        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty();
     }
 };
 

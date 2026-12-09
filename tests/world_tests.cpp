@@ -168,7 +168,6 @@ TEST_CASE("station file: scenery and connectors round trip, bad records rejected
     st.scenery.fences.push_back({1, {{0, 90}, {50, 90}}});
     st.scenery.props.push_back({"dumpster", 12.5, 20.0, 1.5707963267948966});
     st.scenery.zones.push_back({25.0, {{0, 0}, {60, 0}, {60, 50}}});
-    st.scenery.wires.push_back({6.05, {{0, 0}, {5, 0}, {10, 1}}});
     st.scenery.zones.push_back({0.0, {{5, 5}, {15, 5}, {15, 15}, {5, 15}}});
     for (int i = 0; i < 40; ++i) st.scenery.trees.push_back({i * 1.5, 70.0, static_cast<u8>(i % 3)});
     st.connectors.push_back({"Dabrowa Gornicza", 2, {rail::EndRef{1, rail::End::Finish}, rail::EndRef{2, rail::End::Finish}}});
@@ -191,9 +190,6 @@ TEST_CASE("station file: scenery and connectors round trip, bad records rejected
     REQUIRE(r.scenery.fences.size() == 1);
     CHECK(r.scenery.fences[0].kind == 1);
     CHECK(r.scenery.fences[0].points.size() == 2);
-    REQUIRE(r.scenery.wires.size() == 1);
-    CHECK(r.scenery.wires[0].height == doctest::Approx(6.05));
-    CHECK(r.scenery.wires[0].points.size() == 3);
     REQUIRE(r.scenery.zones.size() == 2);
     CHECK(r.scenery.zones[0].density == doctest::Approx(25.0));
     CHECK(r.scenery.zones[0].points.size() == 3);

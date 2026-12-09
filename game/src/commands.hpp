@@ -195,7 +195,7 @@ struct PasteTrackCommand {
     double angleDeg = 0.0;
     bool move = false;
 };
-// Scenery props (mods/scenery/props/<model>); the model name travels as fixed chars (commands stay trivially copyable).
+// Scenery props (pack/<pack>/prop/<model>); the model name travels as fixed chars (commands stay trivially copyable).
 inline constexpr std::size_t kPropNameChars = 32;
 struct AddPropCommand {
     std::array<char, kPropNameChars> model{};

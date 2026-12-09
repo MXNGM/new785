@@ -52,10 +52,6 @@ constexpr double kHouseRectFill = 0.75;
 constexpr double kRoofPitch = 0.7;
 constexpr double kFenceTrackClear = 3.0;
 constexpr double kPropSpacing = 40.0;
-constexpr double kContactWireY = 6.05;
-constexpr double kMessengerWireY = 6.9;
-constexpr double kMastSpacing = 55.0;
-constexpr double kMastOffset = 3.2;
 constexpr double kLampSpacing = 25.0;
 constexpr double kMaxPiece = 60.0;
 constexpr std::string_view kGauge = "1435";
@@ -1659,62 +1655,7 @@ private:
         }
     }
 
-    bool electrifiedEdge(int ei) const {
-        const auto& path = m_edges[static_cast<usize>(ei)].path;
-        for (usize i = 0; i + 1 < path.size(); ++i) {
-            const auto it = m_edgeTags.find(edgeKey(path[i], path[i + 1]));
-            if (it == m_edgeTags.end()) continue;
-            const auto e = it->second->tag("electrified");
-            if (e == "contact_line" || e == "yes" || e == "rail") return true;
-        }
-        return false;
-    }
-
-    std::set<int> electrifiedSegs() const {
-        std::set<int> out;
-        for (usize ei = 0; ei < m_edgeSegs.size(); ++ei) {
-            if (!electrifiedEdge(static_cast<int>(ei))) continue;
-            out.insert(m_edgeSegs[ei].begin(), m_edgeSegs[ei].end());
-        }
-        for (const Exit& ex : m_exits) {
-            for (const Cross& c : ex.tracks) {
-                if (c.seg < 0 || !electrifiedEdge(c.ei)) continue;
-                for (int s = c.firstSeg; s <= c.seg; ++s) out.insert(s);
-            }
-        }
-        return out;
-    }
-
-    bool linesideClear(V p, double need) const {
-        if (!inside(p) || m_trackIndex.clearance(p, need) < need) return false;
-        for (const Platform& pc : m_platforms) {
-            if (platformDistance(pc, p) < 0.3) return false;
-        }
-        return m_roadIndex.clearance(p, 0.5) >= 0.5 && !inBuilding(p);
-    }
-
     void buildLineside() {
-        for (const int sid : electrifiedSegs()) {
-            const Cubic& c = m_segs[static_cast<usize>(sid)].c;
-            const auto pts = cubicPoints(c, 5.0);
-            m_wires.emplace_back(kContactWireY, pts);
-            m_wires.emplace_back(kMessengerWireY, pts);
-            const int n = static_cast<int>(cubicLength(c) / kMastSpacing);
-            for (int k = 0; k < n; ++k) {
-                const double t = (k + 0.5) / n;
-                const V q = bezier(c, t);
-                const V f = norm(bezier(c, std::min(1.0, t + 0.01)) - bezier(c, std::max(0.0, t - 0.01)));
-                const V right{-f.y, f.x};
-                for (const double sgn : {1.0, -1.0}) {
-                    const V m = q + right * (sgn * kMastOffset);
-                    if (linesideClear(m, kMastOffset - 0.05) && m_trackIndex.clearance(m, 6.0) >= kMastOffset - 0.05) {
-                        const V to = q - m;
-                        m_props.push_back({"catenary_mast", m, std::atan2(-to.y, to.x) * 180.0 / kPi});
-                        break;
-                    }
-                }
-            }
-        }
         double along = 0.0;
         bool havePrev = false;
         V prevEnd{0.0};
@@ -1737,7 +1678,6 @@ private:
                 const double s0 = static_cast<double>(k) * kLampSpacing - along;
                 const V q = pl.a + d * s0;
                 if (pl.w >= 2.4) {
-                    m_props.push_back({"platform_lamp", q, yaw});
                     if (k % 2 == 0 && pl.w >= 3.2) {
                         const V bq = q + d * (kLampSpacing / 2);
                         if (s0 + kLampSpacing / 2 < len) m_props.push_back({"bench", bq, yaw + ((k / 2) % 2 == 0 ? 180.0 : 0.0)});
@@ -2007,7 +1947,6 @@ private:
         }
         for (const auto& z : m_zones) line(std::format("veg {:.1f} ", z.density) + pts2(z.ring));
         for (const auto& [kind, run] : m_fences) line(std::format("fence {} ", kind) + pts2(run));
-        for (const auto& [h, pts] : m_wires) line(std::format("wire {:.2f} ", h) + pts2(pts));
         for (const auto& p : m_props) line(std::format("prop {} {:.2f} {:.2f} {:.1f}", p.model, p.p.x, p.p.y, p.yaw));
         return out;
     }
@@ -2026,9 +1965,9 @@ private:
                              ex.base.x, ex.base.y, rs);
         }
         s += std::format("{} buildings ({} with gable roofs, {} skipped), {} roads, {} trees, {} vegetation zones, {} fences, "
-                         "{} props, {} wires",
+                         "{} props",
                          m_buildings.size(), roofs, m_buildingsSkipped, m_roads.size(), m_trees.size(), m_zones.size(),
-                         m_fences.size(), m_props.size(), m_wires.size());
+                         m_fences.size(), m_props.size());
         return s;
     }
 
@@ -2072,7 +2011,6 @@ private:
     std::unordered_map<u64, std::vector<usize>> m_bldCells;
     std::vector<std::pair<int, std::vector<V>>> m_fences;
     std::vector<PropOut> m_props;
-    std::vector<std::pair<double, std::vector<V>>> m_wires;
     std::vector<Zone> m_zones;
     std::vector<std::pair<int, V>> m_trees;
 };

@@ -1,5 +1,7 @@
 #include "prop_visuals.hpp"
 
+#include "asset_packs.hpp"
+
 #include "te/core/log.hpp"
 
 #include <glm/gtc/quaternion.hpp>
@@ -11,12 +13,14 @@ namespace game {
 std::vector<std::string> listPropModels(const std::filesystem::path& assetsDir) {
     std::vector<std::string> out;
     std::error_code ec;
-    const std::filesystem::path dir = assetsDir / "mods" / "scenery" / "props";
-    for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
-        const std::string name = e.path().filename().string();
-        if (e.is_directory(ec) && std::filesystem::exists(e.path() / (name + ".glb"), ec)) out.push_back(name);
+    for (const std::filesystem::path& dir : assetTypeDirs(assetsDir, "prop")) {
+        for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
+            const std::string name = e.path().filename().string();
+            if (e.is_directory(ec) && std::filesystem::exists(e.path() / (name + ".glb"), ec)) out.push_back(name);
+        }
     }
     std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
 }
 
@@ -38,7 +42,7 @@ void PropVisuals::rebuild(te::render::Renderer& renderer, std::span<const te::wo
     for (const auto& [name, instances] : byModel) {
         auto it = m_models.find(name);
         if (it == m_models.end()) {
-            auto model = renderer.loadModel(assetsDir / "mods" / "scenery" / "props" / name / (name + ".glb"));
+            auto model = renderer.loadModel(findAsset(assetsDir, "prop", std::filesystem::path(name) / (name + ".glb")));
             if (!model) TE_LOG_WARN("app", "prop {}: {}", name, model.error().message);
             it = m_models.emplace(name, model ? std::move(model).value() : te::render::Model{}).first;
         }

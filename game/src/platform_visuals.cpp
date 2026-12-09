@@ -52,9 +52,9 @@ void PlatformVisuals::rebuild(te::render::Renderer& renderer, std::span<const te
     if (platforms.empty()) return;
     if (!m_shared) {
         m_shared = true;
-        m_top = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "platforms/top.dds", 120, 120, 118)});
-        m_edge = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "platforms/edge.dds", 200, 190, 40)});
-        m_side = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "platforms/side.dds", 175, 172, 165)});
+        m_top = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "platform_top.dds", 120, 120, 118)});
+        m_edge = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "platform_edge.dds", 200, 190, 40)});
+        m_side = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "platform_side.dds", 175, 172, 165)});
     }
     const glm::dvec3 origin{platforms[0].x0, 0.0, platforms[0].z0};
     auto rel = [&](const glm::dvec2& p, double y) {

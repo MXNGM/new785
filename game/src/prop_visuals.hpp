@@ -1,6 +1,6 @@
 #pragma once
 
-// Scenery props (bins, barrels, boxes) as instance sets: one model per mods/scenery/props/<name>/<name>.glb,
+// Scenery props (bins, barrels, boxes) as instance sets: one model per pack/<pack>/prop/<name>/<name>.glb,
 // loaded on first use; rebuilt when the simulation's prop list changes (editor commands).
 
 #include "te/render/renderer.hpp"
@@ -14,7 +14,7 @@
 
 namespace game {
 
-// Names of the prop models found in assetsDir/mods/scenery/props (sorted).
+// Names of the prop models found in assetsDir/pack/<pack>/prop (sorted).
 [[nodiscard]] std::vector<std::string> listPropModels(const std::filesystem::path& assetsDir);
 
 class PropVisuals {

@@ -755,7 +755,7 @@ std::optional<Command> TrackEditor::updateParallel(const EditorInput& in, const 
 
 std::optional<Command> TrackEditor::updateProps(const EditorInput& in) {
     if (m_propModels.empty()) {
-        m_status = "no props in mods/scenery/props";
+        m_status = "no props in pack/<pack>/prop";
         return std::nullopt;
     }
     m_propIndex = std::clamp(m_propIndex, 0, static_cast<int>(m_propModels.size()) - 1);

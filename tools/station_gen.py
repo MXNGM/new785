@@ -43,11 +43,6 @@ TREE_TRACK_CLEAR = 6.0
 TREE_ROAD_CLEAR = 2.0
 BUILDING_TRACK_CLEAR = 3.0
 TREES_PER_LINE = 16
-ELECTRIFIED = ("contact_line", "yes", "rail")
-CONTACT_WIRE_Y = 6.05       # contact wire above the ground (rail head 0.45 + 5.6) [m]
-MESSENGER_WIRE_Y = 6.9
-MAST_SPACING = 55.0
-MAST_OFFSET = 3.2           # mast to track axis [m]
 LAMP_SPACING = 25.0
 PLATFORM_JOIN_GAP = 6.0     # pieces closer than this are one platform
 PLATFORM_SNAP_REACH = 30.0  # track search radius for platform snapping [m]
@@ -848,7 +843,7 @@ class Generator:
         return round(min(5.0, max(1.5, width * 0.5 * ROOF_PITCH)), 2)
 
     def fence_kind(self, tags, pts):
-        """0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (mods/scenery/fences/fences.txt)."""
+        """0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (pack/<pack>/fence/fences.txt)."""
         ft, mat = tags.get("fence_type", ""), tags.get("material", "")
         if mat == "brick" or ft == "brick":
             return 2
@@ -921,49 +916,8 @@ class Generator:
                 q = (p[0] + d[0] * 1.9 + out[0] * 0.4, p[1] + d[1] * 1.9 + out[1] * 0.4)
                 self.props.append((rnd.choice(("trash-bag", "cardboard-box", "barrel")), q, rnd.uniform(0, 360)))
 
-    def electrified_segs(self):
-        out = set()
-        for ei, ids in enumerate(self.edge_segs):
-            path = self.edges[ei][0]
-            if any(self.edge_tags.get(frozenset((p, q)), {}).get("electrified") in ELECTRIFIED for p, q in zip(path, path[1:])):
-                out.update(ids)
-        for ex in self.exits:
-            for c in ex["tracks"]:
-                if "seg" not in c:
-                    continue
-                path = self.edges[c["ei"]][0]
-                if any(self.edge_tags.get(frozenset((p, q)), {}).get("electrified") in ELECTRIFIED for p, q in zip(path, path[1:])):
-                    out.update(range(c["first_seg"], c["seg"] + 1))
-        return out
-
-    def lineside_clear(self, p, need):
-        """p is at least `need` from every track axis, off platforms, roads and buildings."""
-        return (self.inside(p) and self.track_index.clearance(p, need) >= need
-                and not any(platform_distance(pc, p) < 0.3 for pc in self.platforms)
-                and self.road_index.clearance(p, 0.5) >= 0.5 and not self.in_building(p))
-
     def build_lineside(self):
-        """Catenary (wires + masts) on electrified tracks, lamps, benches and shelters on
-        platforms. Masts and platform furniture are props (models from tools/psx_models.py)."""
-        self.wires = []
-        for sid in sorted(self.electrified_segs()):
-            c = self.segs[sid][:4]
-            pts = cubic_points(c, 5.0)
-            self.wires.append((CONTACT_WIRE_Y, pts))
-            self.wires.append((MESSENGER_WIRE_Y, pts))
-            L = cubic_length(c)
-            n = int(L // MAST_SPACING)
-            for k in range(n):
-                t = (k + 0.5) / n
-                q = osm.bezier(*c, t)
-                f = osm.norm(sub(osm.bezier(*c, min(1.0, t + 0.01)), osm.bezier(*c, max(0.0, t - 0.01))))
-                right = (-f[1], f[0])
-                for sgn in (1.0, -1.0):
-                    m = (q[0] + right[0] * sgn * MAST_OFFSET, q[1] + right[1] * sgn * MAST_OFFSET)
-                    if self.lineside_clear(m, MAST_OFFSET - 0.05) and self.track_index.clearance(m, 6.0) >= MAST_OFFSET - 0.05:
-                        to = (q[0] - m[0], q[1] - m[1])
-                        self.props.append(("catenary_mast", m, math.degrees(math.atan2(-to[1], to[0]))))
-                        break
+        """Benches and shelters on platforms (models from tools/psx_models.py)."""
         along = 0.0
         prev_end = None
         shelter_done = set()
@@ -982,7 +936,6 @@ class Generator:
                 s0 = k * LAMP_SPACING - along
                 q = (x0 + d[0] * s0, z0 + d[1] * s0)
                 if w >= 2.4:
-                    self.props.append(("platform_lamp", q, yaw))
                     if k % 2 == 0 and w >= 3.2:
                         b = (q[0] + d[0] * LAMP_SPACING / 2, q[1] + d[1] * LAMP_SPACING / 2)
                         if s0 + LAMP_SPACING / 2 < L:
@@ -1304,8 +1257,6 @@ class Generator:
             out.append(f"veg {density:.1f} " + pts2(ring))
         for kind, run in self.fences:
             out.append(f"fence {kind} " + pts2(run))
-        for h, pts in self.wires:
-            out.append(f"wire {h:.2f} " + pts2(pts))
         for model, (x, z), yaw in self.props:
             out.append(f"prop {model} {x:.2f} {z:.2f} {yaw:.1f}")
         return "\n".join(out) + "\n"
@@ -1322,7 +1273,7 @@ class Generator:
         lines.append(f"{len(self.buildings)} buildings ({sum(1 for b in self.buildings if b[2] > 0)} with gable roofs, "
                      f"{self.buildings_skipped} skipped), {len(self.roads)} roads, {len(self.trees)} trees, "
                      f"{len(self.zones)} vegetation zones, "
-                     f"{len(self.fences)} fences, {len(self.props)} props, {len(self.wires)} wires")
+                     f"{len(self.fences)} fences, {len(self.props)} props")
         return "\n".join(lines)
 
 

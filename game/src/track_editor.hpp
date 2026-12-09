@@ -56,7 +56,7 @@ public:
         m_fencePoints.clear();
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
-    // Prop models found in mods/scenery/props (tool 0).
+    // Prop models found in pack/<pack>/prop (tool 0).
     void setPropModels(std::vector<std::string> models) { m_propModels = std::move(models); }
     // Vegetation zones of the simulation (tool -), for the overlay and hover.
     void setZones(const std::vector<te::world::VegetationZone>* zones) noexcept { m_zones = zones; }

@@ -106,10 +106,10 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
     clear(renderer);
     if (!m_shared) {
         m_shared = true;
-        m_rail = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/rail.dds", 110, 105, 100)});
-        m_ballast = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/ballast.dds", 125, 118, 105)});
-        m_bed = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/bed.dds", 125, 118, 105)});
-        m_sleeper = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/sleeper.dds", 150, 148, 145)});
+        m_rail = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_rail.dds", 110, 105, 100)});
+        m_ballast = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_ballast.dds", 125, 118, 105)});
+        m_bed = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_bed.dds", 125, 118, 105)});
+        m_sleeper = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_sleeper.dds", 150, 148, 145)});
     }
     TrackVisualStats& stats = m_stats;
     const te::render::MeshHandle sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper", m_sleeper);

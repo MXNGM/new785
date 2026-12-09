@@ -16,7 +16,7 @@ disable-model-invocation: true
    - `CLAUDE.md`
    - skill `tengine` (`.claude/skills/tengine/SKILL.md`)
    - `docs/HANDOFF.md`
-   - plik bieżącego etapu wskazany w HANDOFF (`docs/roadmap/M*.md`) i `docs/roadmap/M+.md`
+   - `docs/roadmap/NOW.md`
    - końcówka `docs/DECISIONS.md` (ostatnie ~20 wierszy)
    - inne `.md`, które zmieniły się w tym pullu (`git diff --name-only ORIG_HEAD..HEAD -- '*.md'`)
 5. Jeśli był pull (są nowe commity), zbuduj od razu, żeby `bar` startował bez czekania:

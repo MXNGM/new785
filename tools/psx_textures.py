@@ -1,7 +1,7 @@
 """PSX scenery textures from the owner's asset packs (dev tool, needs Pillow).
 
     python tools/psx_textures.py --buildings <buildings dir> --metro <Metro_PSX dir> --urban <URBAN dir> --out <png dir>
-    then texcook every PNG: texcook <png> assets/mods/scenery/<group>/<name>.dds --format bc1
+    then texcook every PNG: texcook <png> assets/pack/<pack>/<type>/<name>.dds --format bc1
 
 Outputs (small, 15-bit colour like the PS1):
   buildings/facades.png  32x512, 8 styles stacked; style k: rows 64k..64k+31 upper floor, +32..+63 ground floor

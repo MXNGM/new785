@@ -1,6 +1,6 @@
 """Procedural PSX ballast (gravel) textures at 128x128, seamless, 15-bit colour (no asset pack needed).
 
-    python tools/make_ballast.py --out assets/mods/scenery/track --texcook <texcook.exe>
+    python tools/make_ballast.py --out assets/pack/785/texture --texcook <texcook.exe>
 
 track/ballast.dds: gravel for the ballast slopes. track/bed.dds: top of the bed, u across 3.1 m (sleeper 2.6 m centred),
 v along 4 sleeper spacings, one concrete sleeper per quarter (same layout as tools/psx_textures.py, twice the size).

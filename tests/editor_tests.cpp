@@ -140,8 +140,8 @@ TEST_CASE("editor: vegetation zones by commands, trees from the hash") {
     const auto trees = zoneTrees(e.sim.zones(), scenery, e.track(), e.sim.platforms());
     const auto again = zoneTrees(e.sim.zones(), scenery, e.track(), e.sim.platforms());
     REQUIRE(trees.size() == again.size());
-    CHECK(trees.size() > 150); // 100/ha over ~3 ha minus the clearing and the road
-    CHECK(trees.size() < 320);
+    CHECK(trees.size() > 1500); // 100/ha x10 over ~3 ha minus the clearing and the road
+    CHECK(trees.size() < 3200);
     for (std::size_t i = 0; i < trees.size(); ++i) {
         CHECK(trees[i].x == again[i].x);
         CHECK(trees[i].z >= 150.0);                   // none in the clearing

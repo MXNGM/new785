@@ -20,9 +20,8 @@
 //   bld height x z x z ...              building footprint (>= 3 points), box with a flat roof `height` high
 //   house height roof x z x z ...       the same with a gable roof: ridge `roof` above the walls, along the longer side
 //   fence kind x z x z ...              fence polyline (>= 2 points): 0 metal mesh, 1 concrete, 2 brick, 3 wood
-//   wire height x z x z ...             overhead wire (catenary) polyline `height` above the ground
 //   veg density x z x z ...             vegetation zone (>= 3 points): trees per hectare from a hash, 0 = clearing
-//   prop model x z yaw                  object mods/scenery/props/<model>/<model>.glb, yaw in degrees
+//   prop model x z yaw                  object pack/<pack>/prop/<model>/<model>.glb, yaw in degrees
 //   tree variant x z [x z ...]          trees of one variant (0..kTreeVariants-1) at the given points
 //   c tracks Name seg end [seg end]     connector (after its segments): 1 or 2 tracks, `seg end` = outer free end of each
 //                                       connector track, left to right looking outwards (te/world/connector.hpp)

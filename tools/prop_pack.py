@@ -1,7 +1,7 @@
 """Props and fences pack -> 785 scenery models (M5): binary glTF with embedded images -> .glb + cooked textures.
 
-    python tools/prop_pack.py <PSX-Waste/glb> --out assets/mods/scenery/props [--texcook build/.../texcook]
-    python tools/prop_pack.py <Fences/metal_fence/x.glb> ... --out assets/mods/scenery/fences
+    python tools/prop_pack.py <PSX-Waste/glb> --out assets/pack/<pack>/prop [--texcook build/.../texcook]
+    python tools/prop_pack.py <Fences/metal_fence/x.glb> ... --out assets/pack/<pack>/fence
 
 For every x.glb writes <out>/x/x.glb whose images point to <name>.png (the game loads <name>.dds next to
 it, see te/assets/model_data.hpp) and cooks each embedded PNG/JPEG to <name>.dds (BC1/BC3, max 128 px,

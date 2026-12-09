@@ -16,6 +16,10 @@ namespace {
 using te::world::Point2;
 
 constexpr double kIndexCell = 32.0;
+constexpr double kMaxScatterDensity = 2500.0;
+constexpr double kTreeDensityScale = 10.0;
+constexpr double kOpenZoneMax = 50.0;
+constexpr double kFieldBushScale = 20.0;
 constexpr double kTrackHalf = 3.5; // track axis to the edge of the ballast and a bit [m]
 
 te::u32 mix(te::u32 h) {
@@ -84,6 +88,9 @@ struct ScatterParams {
     te::u32 salt = 0;
     double marginScale = 1.0;
     double minMargin = 1.5;
+    double maxZoneDensity = 1e9;
+    int variant = -1;
+    int variants = te::world::kTreeVariants;
 };
 
 std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> sceneZones, const te::world::Scenery& scenery,
@@ -202,8 +209,8 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
     }
     for (std::size_t zi = 0; zi < zones.size(); ++zi) {
         const te::world::VegetationZone& zone = zones[zi];
-        if (zone.density <= 0.0 || zone.points.size() < 3) continue;
-        const double cell = 100.0 / std::sqrt(std::min(zone.density * sp.densityScale, te::world::kMaxVegetationDensity));
+        if (zone.density <= 0.0 || zone.density > sp.maxZoneDensity || zone.points.size() < 3) continue;
+        const double cell = 100.0 / std::sqrt(std::min(zone.density * sp.densityScale, kMaxScatterDensity));
         const double margin = std::clamp(cell * 0.25, sp.minMargin, 8.0 * sp.marginScale) * sp.marginScale;
         const auto cellBits = static_cast<te::u32>(std::lround(cell * 16.0)) ^ sp.salt;
         double x0 = zone.points[0].x, x1 = x0, z0 = zone.points[0].z, z1 = z0;
@@ -231,7 +238,7 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
                 if (tracks.clearance(q, margin) < margin || roads.clearance(q, margin) < margin * 0.5 ||
                     walls.clearance(q, margin) < margin * 0.5 || inBuilding(q))
                     continue;
-                out.push_back({q.x, q.y, static_cast<te::u8>(mix(h2) % static_cast<te::u32>(te::world::kTreeVariants))});
+                out.push_back({q.x, q.y, static_cast<te::u8>(sp.variant >= 0 ? sp.variant : static_cast<int>(mix(h2) % static_cast<te::u32>(sp.variants)))});
             }
         }
     }
@@ -243,19 +250,15 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
 std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
                                        const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
                                        std::span<const te::world::Connector> connectors) {
-    return scatter(zones, scenery, track, platforms, connectors, {});
+    return scatter(zones, scenery, track, platforms, connectors, {.densityScale = kTreeDensityScale, .variants = 2});
 }
 
 std::vector<te::world::Tree> zoneBushes(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
                                         const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
                                         std::span<const te::world::Connector> connectors) {
-    return scatter(zones, scenery, track, platforms, connectors, {.densityScale = 4.0, .salt = 0x5bd1e995u, .marginScale = 0.5, .minMargin = 2.2});
-}
-
-std::vector<te::world::Tree> zoneTufts(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
-                                       const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
-                                       std::span<const te::world::Connector> connectors) {
-    return scatter(zones, scenery, track, platforms, connectors, {.densityScale = 20.0, .salt = 0x27d4eb2fu, .marginScale = 0.2, .minMargin = 0.4});
+    return scatter(zones, scenery, track, platforms, connectors,
+                   {.densityScale = kFieldBushScale, .salt = 0x5bd1e995u, .marginScale = 0.5, .minMargin = 2.2,
+                    .maxZoneDensity = kOpenZoneMax, .variant = 2});
 }
 
 } // namespace game

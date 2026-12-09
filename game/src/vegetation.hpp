@@ -19,14 +19,11 @@ namespace game {
                                                      const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
                                                      std::span<const te::world::PlatformPiece> platforms,
                                                      std::span<const te::world::Connector> connectors = {});
-// Same zones, denser and closer to the tracks: bushes (4x) and grass tufts (20x); a forest band surrounds the ground (40 m).
+// Small pack bushes (variant 2) on open land (zones up to 50 per ha), 20x the zone density.
 [[nodiscard]] std::vector<te::world::Tree> zoneBushes(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
                                                       const te::rail::TrackNetwork& track,
                                                       std::span<const te::world::PlatformPiece> platforms,
                                                       std::span<const te::world::Connector> connectors = {});
-[[nodiscard]] std::vector<te::world::Tree> zoneTufts(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
-                                                     const te::rail::TrackNetwork& track,
-                                                     std::span<const te::world::PlatformPiece> platforms,
-                                                     std::span<const te::world::Connector> connectors = {});
+
 
 } // namespace game

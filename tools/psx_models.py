@@ -1,6 +1,6 @@
 """Simple PSX lineside models (M5): boxes with a small palette texture -> 785 props (.glb + .dds).
 
-    python tools/psx_models.py --out assets/mods/scenery/props [--texcook build/.../texcook]
+    python tools/psx_models.py --out assets/pack/<pack>/prop [--texcook build/.../texcook]
 
 Writes <out>/<name>/<name>.glb (image <name>.png, the game loads <name>.dds next to it) and cooks the
 palette to <name>.dds. Models stand on y = 0; the catenary mast's arm points to +X (towards the track),
@@ -32,15 +32,6 @@ def box(c, s, color):
 
 # name -> boxes (centre x y z, size x y z, colour). Units: metres.
 MODELS = {
-    # Catenary mast: pole at the origin, arm towards +X (the track), contact wire height ~6 m.
-    "catenary_mast": [
-        box((0, 3.75, 0), (0.28, 7.5, 0.28), "steel"),
-        box((0, 0.15, 0), (0.6, 0.3, 0.6), "concrete"),
-        box((1.7, 6.9, 0), (3.6, 0.1, 0.1), "steel"),
-        box((1.7, 6.2, 0), (3.6, 0.08, 0.08), "steel"),
-        box((3.4, 6.55, 0), (0.08, 0.8, 0.08), "steel"),
-        box((0.25, 6.55, 0), (0.25, 0.35, 0.25), "white"),
-    ],
     # Main signal: faces -Z (trains come from -Z), lights top to bottom.
     "signal": [
         box((0, 2.3, 0), (0.16, 4.6, 0.16), "steel"),
@@ -59,35 +50,11 @@ MODELS = {
         box((0, 2.18, -0.14), (0.16, 0.16, 0.04), "white"),
         box((0, 0.1, 0), (0.4, 0.2, 0.4), "concrete"),
     ],
-    "platform_lamp": [
-        box((0, 2.25, 0), (0.12, 4.5, 0.12), "steel"),
-        box((0.35, 4.45, 0), (0.8, 0.08, 0.08), "steel"),
-        box((0.7, 4.32, 0), (0.4, 0.15, 0.25), "dark"),
-        box((0.7, 4.23, 0), (0.32, 0.04, 0.18), "lamp"),
-    ],
     "bench": [
         box((-0.8, 0.22, 0), (0.08, 0.44, 0.4), "steel"),
         box((0.8, 0.22, 0), (0.08, 0.44, 0.4), "steel"),
         box((0, 0.46, 0), (1.9, 0.05, 0.42), "wood"),
         box((0, 0.75, 0.19), (1.9, 0.35, 0.05), "wood"),
-    ],
-    # Bush: a lumpy cluster of green blocks, about 1.2 m high.
-    "bush": [
-        box((0, 0.35, 0), (1.3, 0.7, 1.1), "leaf"),
-        box((0.3, 0.7, 0.1), (0.8, 0.6, 0.7), "leaf2"),
-        box((-0.35, 0.6, -0.2), (0.7, 0.6, 0.6), "leaf"),
-        box((0.05, 0.95, -0.05), (0.45, 0.4, 0.4), "leaf2"),
-    ],
-    # Grass tuft: thin blades crossed in a star, about 0.5 m high.
-    "grass_tuft": [
-        box((0.0, 0.275, 0.0), (0.05, 0.55, 0.05), "grass"),
-        box((0.12, 0.200, 0.05), (0.05, 0.4, 0.05), "grass2"),
-        box((-0.1, 0.310, 0.08), (0.05, 0.62, 0.05), "leaf2"),
-        box((0.05, 0.225, -0.12), (0.05, 0.45, 0.05), "grass"),
-        box((-0.14, 0.170, -0.07), (0.05, 0.34, 0.05), "grass2"),
-        box((0.17, 0.150, -0.1), (0.05, 0.3, 0.05), "grass"),
-        box((-0.04, 0.250, 0.16), (0.05, 0.5, 0.05), "grass2"),
-        box((0.09, 0.180, 0.14), (0.05, 0.36, 0.05), "leaf2"),
     ],
     # Shelter (wiata): open towards -Z.
     "shelter": [
