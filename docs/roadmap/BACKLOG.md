@@ -16,13 +16,24 @@ Rzeczy poza etapami M4–M10. Bierz je tylko, gdy właściciel o nie poprosi.
   hamulce ręczne, resory, model cieplny, usterki, kabina WLs150. Brakujące dane:
   `docs/vehicles/wls150.md`.
 - **Inne rozstawy:** 600, 750, 1000, 1520 i kolejne.
-- **Obrotnice** (na schematach kółko z kreską): tor obrotowy jako obiekt. Import OSM przerywa
-  dziś tor w tym miejscu.
 - Kolejne pojazdy 1435.
 - Backend Vulkan.
-- Wykolejenia, uszkodzenia zderzeniowe.
-- Pogoda, pora dnia, warunki przyczepności.
-- Mody (pojazdy i kafle z danych, później może skrypty).
+- **Wykolejenia i uszkodzenia zderzeniowe:** wykolejenie od nadmiernej prędkości w łuku,
+  na źle ustawionej zwrotnicy i po zderzeniu; uszkodzenia zderzeniowe pojazdów (sprzęgi,
+  ramy, wyłączenie z ruchu). Osobny etap, dopiero po M4 (potrzebuje profilu i przechyłki).
+- **Pogoda, pora dnia:** deszcz, śnieg, mgła, noc.
+- **Warunki przyczepności, rozwinięcie:** dziś jest prosty stan szyny (sucha, mokra, liście).
+  Do rozbudowy: szron, lód, olej, zanieczyszczenie, zależność od prędkości, wpływ pogody
+  i pory dnia, piasek i jego zużycie.
+- **Mody:** patrz sekcja „Mody” niżej.
+
+## Mody
+Zasada: gra bez modów jest pusta. Wszystko, co jeździ, jest modem, także bazowe SM42 i Eaos.
+- **Etap 1 (razem z M4):** mod = katalog z manifestem i danymi pojazdów (`.veh`). Dodaje
+  lokomotywy i wagony. Gra skanuje katalog modów tak jak stacje i niczego nie ma w kodzie.
+- **Etap 2 (późno):** mody z paczkami modeli specjalnych (obiekty, np. jeden mod = paczka modeli).
+- **Etap 3 (kiedyś):** skrypty.
+- Mody muszą działać z multiplayerem: serwer i klient sprawdzają ten sam zestaw modów.
 
 ## Kiedyś (pomysły bez terminu)
 Nie robić, dopóki właściciel nie uzna, że to czas.

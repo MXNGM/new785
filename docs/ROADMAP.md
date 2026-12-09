@@ -11,14 +11,14 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 | Etap | Co | Status | Plik |
 |---|---|---|---|
 | M0–M3 | Fundament, renderer, tory i edytor, dynamika pociągów | ✅ | `roadmap/DONE.md` |
-| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | ⬜ **następny** | `roadmap/M4-normalny-tor.md` |
+| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | 🟨 krok 1 z 6 gotowy | `roadmap/M4-normalny-tor.md` |
 | M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | ⬜ | `roadmap/M5-generator-stacji.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
 | M8 | GUI gry: ładne menu, pauza, ustawienia grafiki | ⬜ | `roadmap/M8-gui.md` |
 | M9 | SCS-1 testowo: zdalny pulpit po TCP | ⬜ | `roadmap/M9-scs.md` |
 | M10 | SRK naprawdę: mechaniczne, suwakowe, przekaźnikowe, komputerowe | ⬜ | `roadmap/M10-srk.md` |
-| Później | Dźwięk, multiplayer, modele 3D, wąski tor, obrotnice, Vulkan | | `roadmap/BACKLOG.md` |
+| Później | Dźwięk, multiplayer, mody (pojazdy w M4, modele później), wykolejenia, pogoda i przyczepność, modele 3D, wąski tor, Vulkan | | `roadmap/BACKLOG.md` |
 
 ---
 
@@ -30,6 +30,7 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 - Tor z pochyleniami i przechyłką.
 - Edytor „profesjonalny”: rozjazdy z katalogu, tory równoległe, numery, wymiary.
 - Perony (jednokolorowe klocki) zapisują się w mapie.
+- Pojazdy jako mody (`assets/mods/`), obrotnice w edytorze.
 
 ## M5: Generator stacji ⬜
 - Na stronie w przeglądarce rysujesz dowolny wielokąt na mapie, a skrypt robi z niego stację.
@@ -67,7 +68,8 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 
 ## Później
 Dźwięk, multiplayer, twoje modele lokomotyw i drzew, powrót wąskiego toru (WLs150, Lxd2),
-inne rozstawy, obrotnice, Vulkan, wykolejenia, pogoda, mody.
+inne rozstawy, Vulkan, wykolejenia i uszkodzenia, pogoda i rozwinięta przyczepność, mody
+(paczki modeli, skrypty).
 
 ## Kiedyś
 Pomysły bez terminu, zrobimy je, kiedy uznasz, że czas:

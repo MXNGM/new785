@@ -45,3 +45,10 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Kafel = stacja z kawałkiem szlaku; standardowe złącza (1 lub 2 tory, stałe międzytorze, płaski pas); przejazd przez złącze jak portal; plik świata = kafle + połączenia (też dla serwerów MP) | modularny świat w stylu TD2, decyzja użytkownika |
 | 2026-12-09 | Menu główne w grze (ImGui), nie osobny launcher | jedno exe, wspólne UI, później „Połącz z serwerem” w tym samym menu |
 | 2026-12-09 | Stacje testowe: Będzin i Dąbrowa Górnicza; Łazy usunięte z planów | decyzja użytkownika |
+| 2026-12-09 | Gra wczytuje tylko 1435 mm, do odwołania; rozstaw to flaga stacji (gracz docelowo zrobi dowolny, np. 670 mm) | decyzja użytkownika |
+| 2026-12-09 | Mody: gra bez modów jest pusta, pojazdy (nawet bazowe SM42, Eaos) to mody w `assets/mods/`; później paczki modeli, na końcu skrypty | decyzja użytkownika |
+| 2026-12-09 | Obrotnice przeniesione z BACKLOG do M4 (edytor); wykolejenia i uszkodzenia zderzeniowe, rozwinięta przyczepność w BACKLOG | decyzja użytkownika |
+| 2026-12-09 | Dźwięk i multiplayer później, ale kod ma być na nie gotowy | decyzja użytkownika |
+| 2026-12-09 | Lista rozstawów w `te/rail/supported_gauges.hpp`; bramki w grze (stacje, mapy, pojazdy, edytor), silnik bez ograniczeń | M4 krok 1 |
+| 2026-12-09 | Rozstaw: na stację/tor wjeżdża tylko tabor tego samego rozstawu, tabor sprzęga się tylko z taborem tego rozstawu, kafle łączą się tylko ze stacjami o tym samym rozstawie | decyzja użytkownika |
+| 2026-12-09 | Po każdym zrobionym kroku Claude podaje komendę do odpalenia 785.exe | decyzja użytkownika |

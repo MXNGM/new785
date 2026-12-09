@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "te/dyn/vehicle_io.hpp"
+#include "te/rail/supported_gauges.hpp"
 
 #include "te/world/station_file.hpp"
 
@@ -26,6 +27,8 @@
 #pragma warning(pop)
 
 #include <cmath>
+#include <cstdlib>
+#include <format>
 #include <span>
 #include <cstring>
 #include <numbers>
@@ -178,7 +181,9 @@ bool App::init() {
     setCameraPreset(m_options.cameraPreset);
     setEditorActive(m_options.editor);
     m_showDebugPanel = !m_options.hideUi;
-    if (m_options.loco == "wls150") m_commands.push(1, 0, SetNarrowLocoCommand{1});
+    if (!m_options.loco.empty() && m_options.loco != "sm42") {
+        TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
+    }
     if (m_options.throttle != 0) {
         m_commands.push(1, 0, SetReverserCommand{static_cast<te::i8>(m_options.throttle > 0 ? 1 : -1)});
         m_commands.push(1, 0, SetThrottleCommand{static_cast<te::i8>(std::abs(m_options.throttle))});
@@ -196,13 +201,21 @@ void App::scanStations() {
         std::string name = entry.path().stem().string();
         std::ifstream in(entry.path());
         std::string line;
-        for (int n = 0; n < 10 && std::getline(in, line); ++n) {
-            if (line.rfind("station ", 0) == 0) {
+        bool supported = true;
+        bool named = false;
+        for (int n = 0; std::getline(in, line); ++n) {
+            if (!named && n < 10 && line.rfind("station ", 0) == 0) {
                 name = line.substr(8);
                 while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) name.pop_back();
                 for (char& c : name) c = c == '_' ? ' ' : c;
-                break;
+                named = true;
+            } else if (line.rfind("gauge ", 0) == 0) {
+                if (!te::rail::isSupportedGauge(std::atof(line.c_str() + 6))) supported = false;
             }
+        }
+        if (!supported) {
+            TE_LOG_INFO("app", "station {} skipped: gauge not supported (only 1435 mm)", entry.path().stem().string());
+            continue;
         }
         m_stations.push_back({entry.path().stem().string(), name});
     }
@@ -218,6 +231,8 @@ void App::buildStation(const std::string& name) {
     for (const StationEntry& s : m_stations) {
         if (!found && s.first.rfind(name, 0) == 0) found = &s;
     }
+    const StationEntry direct{name, name};
+    if (!found && std::filesystem::exists(m_assetsDir / "stations" / (name + ".stn"))) found = &direct;
     if (!found) {
         m_mapMessage = "unknown station: " + name + " (assets/stations/*.stn)";
         TE_LOG_ERROR("app", "{}", m_mapMessage);
@@ -226,6 +241,11 @@ void App::buildStation(const std::string& name) {
     auto st = te::world::loadStationFile(m_assetsDir / "stations" / (found->first + ".stn"));
     if (!st) {
         m_mapMessage = st.error().message;
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return;
+    }
+    if (const auto bad = te::rail::firstUnsupportedGauge(st.value().net)) {
+        m_mapMessage = std::format("station {}: gauge {:.0f} mm not supported (only 1435 mm)", st.value().name, *bad * 1000.0);
         TE_LOG_ERROR("app", "{}", m_mapMessage);
         return;
     }
@@ -450,6 +470,11 @@ bool App::loadMap(const std::filesystem::path& path) {
     auto tile = te::world::loadTile(path);
     if (!tile) {
         m_mapMessage = tile.error().message;
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return false;
+    }
+    if (const auto bad = te::rail::firstUnsupportedGauge(tile.value().track)) {
+        m_mapMessage = std::format("map {}: gauge {:.0f} mm not supported (only 1435 mm)", path.string(), *bad * 1000.0);
         TE_LOG_ERROR("app", "{}", m_mapMessage);
         return false;
     }
@@ -987,12 +1012,6 @@ void App::drawDebugPanel() {
             m_commands.push(m_sim.currentTick() + 1, 0, SetRailConditionCommand{static_cast<te::u8>(rail)});
         }
         ImGui::SameLine();
-        static constexpr const char* kLoco[] = {"Lxd2", "WLs150"};
-        int loco = m_sim.narrowLoco() == "wls150" ? 1 : 0;
-        ImGui::SetNextItemWidth(110);
-        if (ImGui::Combo("lok 785 (stawia sklad od nowa)", &loco, kLoco, 2)) {
-            m_commands.push(m_sim.currentTick() + 1, 0, SetNarrowLocoCommand{static_cast<te::u8>(loco)});
-        }
     }
     const auto& ts = m_trackVisuals.stats();
     ImGui::Text("track: %zu segments, %zu nodes, %.0f m   visuals: %u meshes, %u sleepers, %u verts",

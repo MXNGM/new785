@@ -8,6 +8,7 @@ Pociąg przejeżdża przez złącze jak przez portal: maszynista nie widzi szwu 
 - Tekstowy, własny format (jak `.stn` i `.veh`): nazwa świata, lista kafli (plik i id),
   połączenia (kafel A, złącze X ↔ kafel B, złącze Y).
 - Kafle nie muszą do siebie pasować geograficznie. Połączenie dotyczy tylko złączy.
+- Złącza łączą się tylko między kaflami o tym samym rozstawie. Kreator świata nie pozwala na inne.
 - Ten sam plik później posłuży serwerowi multiplayer.
 
 ## 2. Portal (przejazd przez złącze) ⬜

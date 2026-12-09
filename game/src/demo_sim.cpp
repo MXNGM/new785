@@ -4,6 +4,7 @@
 #include "te/core/profiler.hpp"
 #include "te/dyn/vehicle_io.hpp"
 #include "te/rail/curve_builders.hpp"
+#include "te/rail/supported_gauges.hpp"
 #include "te/rail/track_io.hpp"
 
 #include <algorithm>
@@ -23,12 +24,16 @@ std::optional<te::rail::EndRef> freeEndAt(const te::rail::TrackNetwork& track, c
 } // namespace
 
 DemoSim::DemoSim() {
-    for (auto& [stem, def] : te::dyn::builtinVehicles()) m_vehicles[stem] = def;
+    for (auto& [stem, def] : te::dyn::builtinVehicles()) {
+        if (te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
+    }
     placeTrains(buildDemoTrack(m_track));
 }
 
 void DemoSim::setVehicles(const std::vector<std::pair<std::string, te::dyn::VehicleDef>>& defs) {
-    for (const auto& [stem, def] : defs) m_vehicles[stem] = def;
+    for (const auto& [stem, def] : defs) {
+        if (te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
+    }
     if (!m_track.segments().empty()) placeTrains(m_start);
 }
 
@@ -57,6 +62,10 @@ void DemoSim::placeTrains(te::rail::TrackPosition front) {
     // the same track (to run into, couple and push).
     m_start = front;
     const bool standard = m_track.segment(front.segment).gauge > 1.2;
+    if (!te::rail::isSupportedGauge(m_track.segment(front.segment).gauge)) {
+        m_trains.clear();
+        return;
+    }
     auto wagon = [&](bool loaded) {
         return vehicle(std::string(standard ? "wagon1435_" : "wagon785_") + (loaded ? "loaded" : "empty"));
     };
@@ -238,6 +247,10 @@ void DemoSim::applyEdit(const LayTrackCommand& cmd) {
     }
     const auto anchors = m_trains.anchor(m_track);
     const double gauge = fromEnd ? m_track.segment(fromEnd->segment).gauge : cmd.gauge;
+    if (!isSupportedGauge(gauge)) {
+        m_lastEditError = "lay: gauge not supported (only 1435 mm)";
+        return;
+    }
     if (toEnd && std::abs(m_track.segment(toEnd->segment).gauge - gauge) > 1e-6) {
         m_lastEditError = "lay: cannot connect different gauges";
         return;

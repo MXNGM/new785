@@ -8,7 +8,8 @@ Inne dokumenty czytaj tylko, gdy zadanie ich dotyczy (tabela w SKILL.md).
 Nowe decyzje dopisuj w `docs/DECISIONS.md` (nie w ROADMAP). Komendy buildu: `.claude/skills/tengine/references/build.md`
 (jeśli go nie ma, są w SKILL.md).
 
-Mów prosto, zwięźle i na temat.
+Mów prosto, zwięźle i na temat. Po każdym skończonym kroku wklej komendę do odpalenia 785.exe
+(np. `build\windows\bin\RelWithDebInfo\785.exe --station bedzin`).
 
 Oszczędzaj kontekst: nie czytaj `build/`, `third_party/` ani całych dużych plików, używaj Grep i
 zakresów linii. Przy zmianie tematu proponuj `/clear`; przed nim zapisz stan w `docs/HANDOFF.md`.

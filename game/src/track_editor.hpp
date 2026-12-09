@@ -65,7 +65,7 @@ private:
     std::optional<Command> commitTarget(const glm::dvec3& target, bool snapTo, const te::rail::CurvePlan& plan);
 
     EditorTool m_tool = EditorTool::Lay;
-    double m_gauge = te::rail::kGauge785;
+    double m_gauge = te::rail::kGauge1435;
     bool m_precise = true; // round lengths to 1 m, radii to 5 m, points to a 1 m grid
     NumericPiece m_numeric;
     bool m_reverse = false;

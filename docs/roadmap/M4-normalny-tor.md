@@ -6,17 +6,25 @@ Wąski tor jest wyłączony z gry, ale kod nie traci ogólności rozstawu.
 
 Kroki robimy w tej kolejności. Każdy kończy się buildem bez ostrzeżeń i testem.
 
-## 1. Wyłączenie 785 mm z gry ⬜
+## 1. Wyłączenie 785 mm z gry ✅
+**Tylko 1435 i wyłącznie 1435, dopóki właściciel nie odblokuje reszty.** Rozstaw jest flagą
+stacji (`gauge`), bo docelowo gracz zrobi stację w dowolnym rozstawie (nawet 670 mm).
 - Lista obsługiwanych rozstawów w jednym miejscu, na razie `{1435}`. Stacji ani pojazdów
   o innym rozstawie nie da się wczytać: nie ma ich w panelu ani w `--station` / `--loco`,
   a próba daje czytelny komunikat.
 - Pliki 785 (stacje, `.veh` Lxd2 i WLs150) zostają w `assets/`. Kod 785 zostaje, nie usuwamy go.
 - Testy specyficzne dla 785 (WLs150, Lxd2) wyłączamy. Testy rozstawu jako parametru zostają,
   np. tor i pojazd 1000 mm w teście.
+- Zasada rozstawu: na tor o danym rozstawie wjeżdża tylko tabor tego rozstawu (lokomotywy, wagony,
+  cały tabor); sprzęgać się da tylko tabor tego samego rozstawu.
 - Nic nie może zakładać 1435 na sztywno. Rozjazdy, międzytorza i skrajnia zależą od rozstawu
   przez tabele. Docelowo dowolny rozstaw (600, 750, 785, 1000, 1435, 1520, 1668).
 
 **Gotowe, gdy:** gra startuje i pokazuje tylko 1435, a test z innym rozstawem przechodzi.
+
+Zrobione: `engine/rail/include/te/rail/supported_gauges.hpp` (`kSupportedGauges`, `isSupportedGauge`,
+`firstUnsupportedGauge`). Bramki: skan stacji, `loadMap`, `buildStation`, pojazdy w `DemoSim`, edytor
+(tylko 1435), komenda kładzenia toru. Testy 785 w `tests/` zostają zielone (to testy silnika).
 
 ## 2. Dane techniczne SM42 i węglarki Eaos (z internetu) ⬜
 Właściciel nie ma dokumentacji, więc Claude szuka danych sam (WebSearch/WebFetch).
@@ -37,6 +45,12 @@ wartości. Wartości niepotwierdzone oznaczamy w kodzie `ASSUMPTION`.
   próżny/ładowny).
 
 **Gotowe, gdy:** oba pliki mają źródła, a wartości są w `.veh`.
+
+### Pojazdy jako mody
+Gra bez modów jest pusta. SM42 i Eaos są pierwszym modem bazowym:
+- `assets/mods/<nazwa>/mod.txt` (nazwa, wersja, lista plików) + `.veh` pojazdów.
+- Gra skanuje `assets/mods/*` przy starcie, pojazdy do panelu i `--loco` biorą się tylko stąd.
+- Nic w kodzie nie zna SM42 po nazwie. Modele 3D i skrypty dojdą później (`BACKLOG.md`).
 
 ## 3. Framework podzespołów i SM42 „naprawdę” ⬜
 - Framework podzespołów (przeniesiony z dawnego planu WLs150): domeny (mechanika, elektryka,
@@ -83,6 +97,8 @@ Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
 - Wymiarowanie na ekranie (długości, R, kąty, odległości między torami), widok z góry 2D.
 - Podkład: schemat albo ortofotomapa jako tekstura na ziemi do odrysowania.
 - Nazwy i numery torów i zwrotnic, kozły oporowe, ukresy, długości użyteczne.
+- Obrotnica: tor obrotowy jako obiekt z gwiazdą torów wyjściowych. Import OSM dziś przerywa
+  tor w tym miejscu, ma tu zakładać obrotnicę.
 
 **Gotowe, gdy:** da się w edytorze odtworzyć stację wielkości Będzina: rozjazdy z katalogu,
 tory równoległe, numery, perony i kozły.
@@ -92,4 +108,5 @@ SM42 z kilkoma węglarkami Eaos uruchomiona po kolei jedzie po stacji z profilem
 zbudowanej w edytorze lub zaimportowanej z OSM, a gra nie pokazuje nic z 785 mm.
 
 ## Uwagi
-- Łazy usunięte z planów. Obrotnice przeniesione do `BACKLOG.md`.
+- Łazy usunięte z planów.
+- Multiplayer i dźwięk poza M4, ale nie projektuj niczego, co by multiplayer wykluczało.

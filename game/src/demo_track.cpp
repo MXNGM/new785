@@ -2,6 +2,7 @@
 
 #include "te/core/assert.hpp"
 #include "te/core/log.hpp"
+#include "te/rail/curve_builders.hpp"
 
 #include <numbers>
 
@@ -18,18 +19,18 @@ te::rail::TrackPosition buildDemoTrack(te::rail::TrackNetwork& net) {
 
     net.clear();
     // East straight (x = 100, northbound) with the passing loop at x = 104.
-    const auto a = net.addSegment(CubicCurve::straight({R, h, -150}, {R, h, -90}));
-    const auto main = net.addSegment(CubicCurve::straight({R, h, -90}, {R, h, 90}));
-    const auto outS = net.addSegment(CubicCurve::hermite({R, h, -90}, north, {R + 4, h, -60}, north));
-    const auto loop = net.addSegment(CubicCurve::straight({R + 4, h, -60}, {R + 4, h, 60}));
-    const auto outN = net.addSegment(CubicCurve::hermite({R + 4, h, 60}, north, {R, h, 90}, north));
-    const auto f = net.addSegment(CubicCurve::straight({R, h, 90}, {R, h, 150}));
+    const auto a = net.addSegment(CubicCurve::straight({R, h, -150}, {R, h, -90}), te::rail::kGauge1435);
+    const auto main = net.addSegment(CubicCurve::straight({R, h, -90}, {R, h, 90}), te::rail::kGauge1435);
+    const auto outS = net.addSegment(CubicCurve::hermite({R, h, -90}, north, {R + 4, h, -60}, north), te::rail::kGauge1435);
+    const auto loop = net.addSegment(CubicCurve::straight({R + 4, h, -60}, {R + 4, h, 60}), te::rail::kGauge1435);
+    const auto outN = net.addSegment(CubicCurve::hermite({R + 4, h, 60}, north, {R, h, 90}, north), te::rail::kGauge1435);
+    const auto f = net.addSegment(CubicCurve::straight({R, h, 90}, {R, h, 150}), te::rail::kGauge1435);
     // North curve (center z = 150), west straight (southbound), south curve (center z = -150).
-    const auto g = net.addSegment(CubicCurve::arcXZ({0, h, 150}, R, 0.0, pi / 2));
-    const auto hh = net.addSegment(CubicCurve::arcXZ({0, h, 150}, R, pi / 2, pi));
-    const auto west = net.addSegment(CubicCurve::straight({-R, h, 150}, {-R, h, -150}));
-    const auto j = net.addSegment(CubicCurve::arcXZ({0, h, -150}, R, pi, 1.5 * pi));
-    const auto k = net.addSegment(CubicCurve::arcXZ({0, h, -150}, R, 1.5 * pi, 2.0 * pi));
+    const auto g = net.addSegment(CubicCurve::arcXZ({0, h, 150}, R, 0.0, pi / 2), te::rail::kGauge1435);
+    const auto hh = net.addSegment(CubicCurve::arcXZ({0, h, 150}, R, pi / 2, pi), te::rail::kGauge1435);
+    const auto west = net.addSegment(CubicCurve::straight({-R, h, 150}, {-R, h, -150}), te::rail::kGauge1435);
+    const auto j = net.addSegment(CubicCurve::arcXZ({0, h, -150}, R, pi, 1.5 * pi), te::rail::kGauge1435);
+    const auto k = net.addSegment(CubicCurve::arcXZ({0, h, -150}, R, 1.5 * pi, 2.0 * pi), te::rail::kGauge1435);
 
     net.addSwitch({a, End::Finish}, {main, End::Start}, {outS, End::Start});
     net.addSwitch({f, End::Start}, {main, End::Finish}, {outN, End::Finish});

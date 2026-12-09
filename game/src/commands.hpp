@@ -77,7 +77,7 @@ struct LayTrackCommand {
     glm::dvec3 to{0.0};
     bool snapFrom = false; // continue tangent from the free end at `from`
     bool snapTo = false;   // connect to the free end at `to`
-    double gauge = 0.785;  // for a new track; a continuation keeps the gauge of the end it starts from
+    double gauge = 1.435;  // for a new track; a continuation keeps the gauge of the end it starts from
 };
 struct AddSwitchCommand {
     glm::dvec3 point{0.0}; // on the track

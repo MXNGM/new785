@@ -152,13 +152,8 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
     using namespace te::rail;
     (void)track;
     std::optional<Command> out;
-    int gauge = m_gauge > 1.2 ? 1 : 0;
-    ImGui::TextUnformatted("Gauge:");
-    ImGui::SameLine();
-    ImGui::RadioButton("785 mm", &gauge, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton("1435 mm", &gauge, 1);
-    m_gauge = gauge == 1 ? kGauge1435 : kGauge785;
+    ImGui::TextUnformatted("Gauge: 1435 mm");
+    m_gauge = kGauge1435;
     ImGui::SameLine();
     ImGui::Checkbox("Precise (G)", &m_precise);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lengths to 1 m, radii to 5 m, headings to 0.5 deg, points to 1 m grid");

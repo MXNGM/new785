@@ -1,3 +1,4 @@
+#include "te/rail/supported_gauges.hpp"
 #include "te/rail/track_network.hpp"
 
 #include <doctest/doctest.h>
@@ -231,4 +232,23 @@ TEST_CASE("turnout branch: Rz 190-1:9 geometry and endOfTrack") {
     double len = 0.0;
     for (const auto& c : plan.pieces) len += c.length();
     CHECK(len == doctest::Approx(50.0).epsilon(1e-4));
+}
+
+TEST_CASE("supported gauges: only 1435 is playable, other gauges still work in the model") {
+    CHECK(isSupportedGauge(kGauge1435));
+    CHECK_FALSE(isSupportedGauge(kGauge785));
+    CHECK_FALSE(isSupportedGauge(1.0));
+
+    TrackNetwork net;
+    net.addSegment(CubicCurve::straight({0, 0, 0}, {100, 0, 0}), kGauge1435);
+    CHECK_FALSE(firstUnsupportedGauge(net).has_value());
+    const SegmentId narrow = net.addSegment(CubicCurve::straight({0, 0, 50}, {100, 0, 50}), 1.0);
+    const auto bad = firstUnsupportedGauge(net);
+    REQUIRE(bad.has_value());
+    CHECK(*bad == doctest::Approx(1.0));
+
+    const auto r = net.advance({narrow, 10.0, 1}, 30.0);
+    CHECK_FALSE(r.blocked);
+    CHECK(r.position.s == doctest::Approx(40.0));
+    CHECK(standardTurnout(1.0).radius > 0.0);
 }
