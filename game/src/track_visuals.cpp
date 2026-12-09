@@ -23,8 +23,6 @@ constexpr float kSleeperWidth = 0.16f;
 constexpr double kSleeperSpacing = 0.7;
 constexpr float kBallastTop = -0.20f;
 constexpr float kBallastBottom = -0.45f;
-constexpr float kShoulderWidth = 1.3f; // gravel shoulder beyond the ballast top [m]
-constexpr float kShoulderY = 0.012f;
 constexpr float kUvPerMeter = 0.5f; // track textures repeat every 2 m
 // bed.dds paints 4 sleepers per repeat, so the bed looks right where the 3D sleepers are culled.
 constexpr int kBedSleepersPerRepeat = 4;
@@ -141,11 +139,6 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         const ProfilePoint slopeR[] = {{top, kBallastTop}, {bottom, kBallastBottom}};
         extrude(ballast, seg, origin, slopeL);
         extrude(ballast, seg, origin, slopeR);
-        // Gravel shoulder: flat band beside the ballast, just above the ground.
-        const ProfilePoint shoulderL[] = {{-(top + kShoulderWidth), kShoulderY}, {-(top + 0.3f), kShoulderY}, {-top, kBallastTop}};
-        const ProfilePoint shoulderR[] = {{top, kBallastTop}, {top + 0.3f, kShoulderY}, {top + kShoulderWidth, kShoulderY}};
-        extrude(ballast, seg, origin, shoulderL);
-        extrude(ballast, seg, origin, shoulderR);
         // Sleepers centered in each spacing interval, so joints between segments stay even.
         const double len = seg.curve.length();
         const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));

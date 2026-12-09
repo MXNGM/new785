@@ -56,7 +56,6 @@ constexpr double kContactWireY = 6.05;
 constexpr double kMessengerWireY = 6.9;
 constexpr double kMastSpacing = 55.0;
 constexpr double kMastOffset = 3.2;
-constexpr double kSignalOffset = 2.4;
 constexpr double kLampSpacing = 25.0;
 constexpr double kMaxPiece = 60.0;
 constexpr std::string_view kGauge = "1435";
@@ -1715,37 +1714,6 @@ private:
                     }
                 }
             }
-        }
-        std::unordered_map<i64, const Element*> onWay;
-        for (const Element* w : m_ways) {
-            if (w->tag("railway") != "rail") continue;
-            for (const i64 n : w->nodes) onWay.emplace(n, w);
-        }
-        for (const Element& el : m_data.elements) {
-            if (el.type != ElementType::Node || el.tag("railway") != "signal") continue;
-            const auto wit = onWay.find(el.id);
-            if (wit == onWay.end() || !m_pos.contains(el.id)) continue;
-            std::vector<i64> nodes;
-            for (const i64 n : wit->second->nodes) {
-                if (m_pos.contains(n)) nodes.push_back(n);
-            }
-            const auto self = std::find(nodes.begin(), nodes.end(), el.id);
-            if (nodes.size() < 2 || self == nodes.end()) continue;
-            const auto i = static_cast<usize>(self - nodes.begin());
-            const V a = pos(nodes[i > 0 ? i - 1 : 0]), b = pos(nodes[std::min(i + 1, nodes.size() - 1)]);
-            V t = norm(b - a);
-            if (el.tag("railway:signal:direction") == "backward") t = -t;
-            const double side = el.tag("railway:signal:position") == "left" ? -1.0 : 1.0;
-            const V p = pos(el.id);
-            const V q{p.x - t.y * side * kSignalOffset, p.y + t.x * side * kSignalOffset};
-            if (!linesideClear(q, kSignalOffset - 0.4)) continue;
-            bool mainSig = false, shunt = false;
-            for (const auto& kv : el.tags) {
-                const std::string_view k = kv.first;
-                if (k.starts_with("railway:signal:main") || k.starts_with("railway:signal:distant") || k.starts_with("railway:signal:combined")) mainSig = true;
-                if (k.starts_with("railway:signal:shunting")) shunt = true;
-            }
-            m_props.push_back({shunt && !mainSig ? "signal_shunt" : "signal", q, std::atan2(t.x, t.y) * 180.0 / kPi});
         }
         double along = 0.0;
         bool havePrev = false;

@@ -1956,8 +1956,6 @@ prop catenary_mast 76.65 -61.47 -75.9
 prop catenary_mast 276.51 -140.08 126.9
 prop catenary_mast 548.31 -288.24 -64.2
 prop catenary_mast 196.51 -88.07 110.1
-prop signal 64.24 -50.80 -70.4
-prop signal 159.53 -75.72 -79.2
 prop platform_lamp 33.71 -40.80 -160.1
 prop platform_lamp 10.17 -32.38 -160.4
 prop platform_lamp -13.37 -23.97 -160.4

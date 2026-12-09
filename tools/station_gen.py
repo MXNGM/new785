@@ -48,7 +48,6 @@ CONTACT_WIRE_Y = 6.05       # contact wire above the ground (rail head 0.45 + 5.
 MESSENGER_WIRE_Y = 6.9
 MAST_SPACING = 55.0
 MAST_OFFSET = 3.2           # mast to track axis [m]
-SIGNAL_OFFSET = 2.4
 LAMP_SPACING = 25.0
 PLATFORM_JOIN_GAP = 6.0     # pieces closer than this are one platform
 PLATFORM_SNAP_REACH = 30.0  # track search radius for platform snapping [m]
@@ -944,8 +943,8 @@ class Generator:
                 and self.road_index.clearance(p, 0.5) >= 0.5 and not self.in_building(p))
 
     def build_lineside(self):
-        """Catenary (wires + masts) on electrified tracks, signals from OSM, lamps, benches and shelters on
-        platforms. Masts, signals and platform furniture are props (models from tools/psx_models.py)."""
+        """Catenary (wires + masts) on electrified tracks, lamps, benches and shelters on
+        platforms. Masts and platform furniture are props (models from tools/psx_models.py)."""
         self.wires = []
         for sid in sorted(self.electrified_segs()):
             c = self.segs[sid][:4]
@@ -965,34 +964,6 @@ class Generator:
                         to = (q[0] - m[0], q[1] - m[1])
                         self.props.append(("catenary_mast", m, math.degrees(math.atan2(-to[1], to[0]))))
                         break
-        on_way = {}
-        for el in self.data["elements"]:
-            if el["type"] == "way" and el.get("tags", {}).get("railway") == "rail":
-                for i, n in enumerate(el["nodes"]):
-                    on_way.setdefault(n, (el, i))
-        for el in self.data["elements"]:
-            tags = el.get("tags", {})
-            if el["type"] != "node" or tags.get("railway") != "signal" or el["id"] not in on_way or el["id"] not in self.pos:
-                continue
-            way, i = on_way[el["id"]]
-            nodes = [n for n in way["nodes"] if n in self.pos]
-            if len(nodes) < 2 or el["id"] not in nodes:
-                continue
-            i = nodes.index(el["id"])
-            a, b = self.pos[nodes[max(i - 1, 0)]], self.pos[nodes[min(i + 1, len(nodes) - 1)]]
-            t = osm.norm(sub(b, a))
-            if tags.get("railway:signal:direction") == "backward":
-                t = (-t[0], -t[1])
-            side = -1.0 if tags.get("railway:signal:position") == "left" else 1.0
-            p = self.pos[el["id"]]
-            q = (p[0] - t[1] * side * SIGNAL_OFFSET, p[1] + t[0] * side * SIGNAL_OFFSET)
-            if not self.lineside_clear(q, SIGNAL_OFFSET - 0.4):
-                continue
-            main = any(k.startswith(("railway:signal:main", "railway:signal:distant", "railway:signal:combined"))
-                       for k in tags)
-            shunt = any(k.startswith("railway:signal:shunting") for k in tags)
-            model = "signal_shunt" if shunt and not main else "signal"
-            self.props.append((model, q, math.degrees(math.atan2(t[0], t[1]))))
         along = 0.0
         prev_end = None
         shelter_done = set()

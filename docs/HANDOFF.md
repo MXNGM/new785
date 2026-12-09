@@ -115,10 +115,11 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 
 ## Sceneria przy torach (2026-12-09, gałąź `dev`)
 - Zrobione: perony jako wstęga, kozioł na najbliższym torze, rekord `wire` (druty sieci trakcyjnej, rysowane w
-  `scenery_visuals.cpp`), maszty, semafory z OSM, lampy/ławki/wiaty na peronach (generator Python i C++ dają to samo;
+  `scenery_visuals.cpp`), maszty, lampy/ławki/wiaty na peronach (generator Python i C++ dają to samo;
   test zgodności zielony), krzaki i kępy trawy (`zoneBushes`, `zoneTufts` w `game/src/vegetation.cpp`, modele `bush` i
-  `grass_tuft` z `tools/psx_models.py`), pas żwiru 1,3 m przy torach (`track_visuals.cpp`), pas lasu 40 m wokół kafla
+  `grass_tuft` z `tools/psx_models.py`), tłuczeń 128x128 z `tools/make_ballast.py` (pas żwiru przy torach cofnięty: wchodził na tory i rozjazdy), pas lasu 40 m wokół kafla
   (strefy dociągnięte w `vegetation.cpp`), drzewa stref omijają złącza. Stacje przegenerowane.
 - Nie zrobione: obejrzenie na GTX 960 (60 FPS), LOD drutów, druty przy rozjazdach (sieć jest po prostu wzdłuż odcinków).
 - Pułapka: MSVC czasem sypie ICE w `te_tests` (`binary_io.cpp`, LNK1000); wtedy usuń `build/windows/tests/**/*.pdb|obj`
   i `te_tests.*`, zbuduj z `bar --rebuild --no-run`.
+- Semafory: wyłączone z generatorów na prośbę właściciela (modele `signal`, `signal_shunt` zostały w `mods/scenery/props`).
