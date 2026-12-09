@@ -95,15 +95,6 @@ int currentNotch(std::span<const ValveNotch> notches, const te::dyn::AirControls
     return best;
 }
 
-// Cheap deterministic hash -> [0,1).
-float hash01(te::u32 x) {
-    x ^= x >> 16;
-    x *= 0x7feb352dU;
-    x ^= x >> 15;
-    x *= 0x846ca68bU;
-    x ^= x >> 16;
-    return static_cast<float>(x & 0xffffffu) / 16777216.f;
-}
 } // namespace
 
 bool App::init() {
@@ -180,6 +171,7 @@ bool App::init() {
     m_actions.bind(Action::ToggleSwitchAhead, Key::T);
     m_actions.bind(Action::ToggleFollowCamera, Key::C);
     m_actions.bind(Action::ToggleMinimap, Key::M);
+    m_actions.bind(Action::ToggleTrackLabels, Key::N);
     m_actions.bind(Action::ToggleEditor, Key::Tab);
 
     buildTestScene();
@@ -341,11 +333,7 @@ void App::setCameraPreset(const std::string& name) {
         m_camera.pitch = -0.25f;
         return;
     }
-    if (name == "boxes") {
-        m_camera.position = {200.0, 40.0, 0.0};
-        m_camera.yaw = -1.3f;
-        m_camera.pitch = -0.3f;
-    } else if (name == "ladder") {
+    if (name == "ladder") {
         m_camera.position = {150.0, 70.0, 1010.0};
         m_camera.yaw = 0.f;
         m_camera.pitch = -1.55f;
@@ -360,10 +348,6 @@ void App::setCameraPreset(const std::string& name) {
         m_camera.position = {250.0, 750.0, 1010.0}; // above Będzin Łagisza, looking down
         m_camera.yaw = 0.f;
         m_camera.pitch = -1.55f;
-    } else if (name == "far") {
-        m_camera.position = {9006.0, 4.0, 9020.0};
-        m_camera.yaw = 0.f;
-        m_camera.pitch = -0.2f;
     } else {
         m_camera.position = {300.0, 90.0, 300.0};
         m_camera.yaw = 0.785f;
@@ -380,32 +364,6 @@ void App::saveScreenshot(te::u32 width, te::u32 height) {
 
 void App::buildTestScene() {
     m_box = m_renderer->createMesh(te::render::makeBox(), "box");
-
-    // Stress test: 450 x 450 = 202 500 static boxes east of the demo loop.
-    std::vector<te::render::Instance> instances;
-    constexpr int kSide = 450;
-    instances.reserve(kSide * kSide + 64);
-    for (int z = 0; z < kSide; ++z) {
-        for (int x = 0; x < kSide; ++x) {
-            const auto id = static_cast<te::u32>(z * kSide + x);
-            const float h = 0.3f + 2.5f * hash01(id);
-            te::render::Instance inst;
-            inst.position = {250.0 + x * 2.5, h * 0.5, -560.0 + z * 2.5};
-            inst.scale = {1.2f, h, 1.2f};
-            inst.rotation = glm::angleAxis(hash01(id * 7u) * 3.14159f, glm::vec3(0, 1, 0));
-            const auto g = static_cast<te::u8>(90 + 120 * hash01(id * 13u));
-            inst.color = rgba(static_cast<te::u8>(g / 2), g, static_cast<te::u8>(g / 3));
-            instances.push_back(inst);
-        }
-    }
-    // Precision markers 9 km away: should look exactly as stable as near the origin.
-    for (int i = 0; i < 16; ++i) {
-        te::render::Instance inst;
-        inst.position = {9000.0 + (i % 4) * 4.0, 0.5, 9000.0 + (i / 4) * 4.0};
-        inst.color = rgba(220, 60, 60);
-        instances.push_back(inst);
-    }
-    m_renderer->createInstanceSet(m_box, instances);
 }
 
 void App::handleInput() {
@@ -485,7 +443,8 @@ void App::handleInput() {
     if (m_actions.wasPressed(Action::ToggleFollowCamera, in)) {
         setCameraPreset(m_followTrain ? "origin" : "train");
     }
-    if (m_actions.wasPressed(Action::ToggleMinimap, in)) m_showMinimap = !m_showMinimap;
+    if (m_actions.wasPressed(Action::ToggleMinimap, in)) m_mapMode = (m_mapMode + 2) % 3;
+    if (m_actions.wasPressed(Action::ToggleTrackLabels, in)) m_showTrackLabels = !m_showTrackLabels;
     if (in.wasPressed(Key::Space) && m_sim.hasVehicle() && !m_editorActive) {
         m_commands.push(m_sim.currentTick() + 1, 0, VigilanceCommand{m_sim.cabVehicle()});
     }
@@ -873,6 +832,8 @@ void App::saveUserTurnout(const te::world::TurnoutPrefab& t) {
 void App::rebuildMinimap() {
     const te::rail::TrackNetwork& track = m_sim.track();
     m_minimapLines.clear();
+    glm::dvec2 lo(1e300);
+    glm::dvec2 hi(-1e300);
     for (const te::rail::TrackSegment& seg : track.segments()) {
         auto& line = m_minimapLines.emplace_back();
         const double len = seg.curve.length();
@@ -880,7 +841,13 @@ void App::rebuildMinimap() {
         for (int i = 0; i <= n; ++i) {
             const glm::dvec3 p = seg.curve.position(len * i / n);
             line.emplace_back(p.x, p.z);
+            lo = glm::min(lo, line.back());
+            hi = glm::max(hi, line.back());
         }
+    }
+    if (lo.x <= hi.x) {
+        m_mapCenter = (lo + hi) * 0.5;
+        m_fullMapRange = std::max(100.0, std::max(hi.x - lo.x, hi.y - lo.y) * 0.55);
     }
 }
 
@@ -933,35 +900,43 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
 }
 
 void App::drawMinimap() {
-    if (!m_showMinimap || m_options.hideUi) return;
+    if (m_mapMode == 0 || m_options.hideUi) return;
+    const bool full = m_mapMode == 2;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    constexpr float kSize = 280.f;
-    ImGui::SetNextWindowPos({display.x - kSize - 10.f, display.y - kSize - 40.f}, ImGuiCond_Always);
-    ImGui::SetNextWindowSize({kSize, kSize + 28.f}, ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.75f);
-    if (!ImGui::Begin("Mapa (M)", nullptr,
+    const float size = full ? std::max(280.f, std::min(display.x, display.y) - 90.f) : 280.f;
+    if (full) {
+        ImGui::SetNextWindowPos({(display.x - size) * 0.5f, (display.y - size - 28.f) * 0.5f}, ImGuiCond_Always);
+    } else {
+        ImGui::SetNextWindowPos({display.x - size - 10.f, display.y - size - 40.f}, ImGuiCond_Always);
+    }
+    ImGui::SetNextWindowSize({size, size + 28.f}, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(full ? 0.9f : 0.75f);
+    if (!ImGui::Begin(full ? "Mapa (M)##full" : "Mapa (M)", nullptr,
                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
     }
-    if (ImGui::SmallButton(" + ")) m_minimapRange = std::max(50.0, m_minimapRange / 1.5);
+    double& range = full ? m_fullMapRange : m_minimapRange;
+    if (ImGui::SmallButton(" + ")) range = std::max(50.0, range / 1.5);
     ImGui::SameLine();
-    if (ImGui::SmallButton(" - ")) m_minimapRange = std::min(5000.0, m_minimapRange * 1.5);
+    if (ImGui::SmallButton(" - ")) range = std::min(20000.0, range * 1.5);
     ImGui::SameLine();
-    ImGui::Text("%.0f m", m_minimapRange * 2.0);
+    ImGui::Text("%.0f m", range * 2.0);
 
     const te::rail::TrackNetwork& track = m_sim.track();
     const te::dyn::TrainVehicle* cab = m_sim.trains().findVehicle(m_sim.cabVehicle());
     // Free camera: map follows the camera. Following the train: map follows the driven loco.
     const bool onLoco = m_followTrain && cab;
     const glm::dvec3 c3 = onLoco ? track.worldPosition(cab->pos) : m_camera.position;
-    const glm::dvec2 center{c3.x, c3.z};
+    const glm::dvec2 player{c3.x, c3.z};
+    // Full map: the whole station, centred on the track.
+    const glm::dvec2 center = full ? m_mapCenter : player;
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const float side = std::min(avail.x, avail.y);
     const ImVec2 mid{p0.x + side * 0.5f, p0.y + side * 0.5f};
-    const double scale = side * 0.5 / m_minimapRange;
+    const double scale = side * 0.5 / range;
     auto toScreen = [&](glm::dvec2 w) {
         return ImVec2{mid.x + static_cast<float>((w.x - center.x) * scale), mid.y + static_cast<float>((w.y - center.y) * scale)};
     };
@@ -970,7 +945,7 @@ void App::drawMinimap() {
     dl->AddRectFilled(p0, {p0.x + side, p0.y + side}, IM_COL32(30, 34, 30, 255));
 
     // Track: segments whose bounds touch the view.
-    const double reach = m_minimapRange * 1.5;
+    const double reach = range * 1.5;
     for (std::size_t sIdx = 0; sIdx < m_minimapLines.size(); ++sIdx) {
         const auto& line = m_minimapLines[sIdx];
         if (line.empty()) continue;
@@ -994,7 +969,7 @@ void App::drawMinimap() {
         const ImVec2 s = toScreen({w.x, w.z});
         const bool diverging = n.state == te::rail::SwitchState::Diverging;
         dl->AddCircleFilled(s, 3.f, diverging ? IM_COL32(255, 210, 50, 255) : IM_COL32(120, 220, 120, 255));
-        if (n.number != 0 && m_minimapRange <= 300.0) {
+        if (n.number != 0 && range <= (full ? 150.0 : 300.0)) {
             std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(n.number));
             dl->AddText({s.x + 4.f, s.y - 14.f}, IM_COL32(230, 230, 230, 255), buf);
         }
@@ -1015,7 +990,7 @@ void App::drawMinimap() {
     // Player marker: the camera (free) or the driven loco, pointing where it faces.
     glm::vec3 f = m_camera.forward();
     if (onLoco) f = glm::vec3(track.facing(cab->pos) * (cab->reversed ? -1.0 : 1.0));
-    const ImVec2 cam = toScreen(center);
+    const ImVec2 cam = toScreen(player);
     const glm::vec2 d = glm::length(glm::vec2(f.x, f.z)) > 1e-3f ? glm::normalize(glm::vec2(f.x, f.z)) : glm::vec2(0, -1);
     dl->AddTriangleFilled({cam.x + d.x * 10.f, cam.y + d.y * 10.f}, {cam.x - d.x * 4.f - d.y * 5.f, cam.y - d.y * 4.f + d.x * 5.f},
                           {cam.x - d.x * 4.f + d.y * 5.f, cam.y - d.y * 4.f - d.x * 5.f}, IM_COL32(255, 255, 255, 220));
@@ -1132,10 +1107,12 @@ void App::drawWorldLabels() {
             text(at, size, b.def->label.c_str(), IM_COL32(255, 255, 240, 255), 0);
         }
     }
-    // Switch numbers above the points.
+    // Switch numbers above the points, track numbers: always in the editor, in play mode toggled with N.
+    const bool numbers = m_editorActive || m_showTrackLabels;
     const te::rail::TrackNetwork& track = m_sim.track();
     char buf[16];
     for (const te::rail::TrackNode& n : track.nodes()) {
+        if (!numbers) break;
         if (n.kind != te::rail::NodeKind::Switch || n.number == 0) continue;
         ImVec2 at;
         double dist;
@@ -1146,9 +1123,9 @@ void App::drawWorldLabels() {
         text(at, size, buf, diverging ? IM_COL32(255, 220, 60, 255) : IM_COL32(255, 255, 255, 255),
              IM_COL32(20, 20, 30, 170));
     }
-    // Track numbers (always), dimensions and fouling points (editor).
+    // Track numbers, dimensions and fouling points (editor).
     for (const TrackLabel& l : m_trackLabels) {
-        const bool show = l.kind == TrackLabel::Number || (m_editorActive && ((l.kind == TrackLabel::Dimension && m_showDimensions) ||
+        const bool show = (l.kind == TrackLabel::Number && numbers) || (m_editorActive && ((l.kind == TrackLabel::Dimension && m_showDimensions) ||
                                                                              (l.kind == TrackLabel::Fouling && m_showFouling)));
         if (!show) continue;
         ImVec2 at;
@@ -1298,6 +1275,8 @@ void App::drawDebugPanel() {
     if (ImGui::Checkbox("VSync (V)", &vsync)) {
         m_window->setVsync(vsync);
     }
+    ImGui::SameLine();
+    ImGui::Checkbox("Track / switch numbers (N)", &m_showTrackLabels);
 
     ImGui::SeparatorText("Render");
     const auto& rs = m_renderer->stats();
@@ -1331,20 +1310,12 @@ void App::drawDebugPanel() {
         setCameraPreset("origin");
     }
     ImGui::SameLine();
-    if (ImGui::Button("Box field")) {
-        setCameraPreset("boxes");
-    }
-    ImGui::SameLine();
     if (ImGui::Button("Train (C)")) {
         setCameraPreset("train");
     }
     ImGui::SameLine();
     if (ImGui::Button("Station")) {
         setCameraPreset("station");
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("9 km markers")) {
-        setCameraPreset("far");
     }
 
     const DemoState& st = m_sim.state();

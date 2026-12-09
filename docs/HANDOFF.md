@@ -85,4 +85,8 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Testy Python: `python -m unittest discover -s tests -p "test_*.py"`.
 - `--station bedzin` ładuje teraz wygenerowany Będzin; ręczny Będzin Łagisza to `--station bedzin_lagisza`.
 - Styl graficzny: PSX (decyzja właściciela). Łazy usunięte z planów.
+- Drzewa: modele z `assets/mods/scenery/trees/` (atlas `trees.dds` + `trees.txt`, z `tools/tree_pack.py`
+  i paczki `tree_pack_1.1`, której nie ma w repo); wybór modelu ze stałego seedu w `scenery_visuals.cpp`.
+- Wrocław Gł.: wielokąt i dane OSM obejmują całą wschodnią głowicę; regeneracja z `--origin 51.0981461 17.0371566`.
+- Klawisze: N numery torów/rozjazdów, M mapa (pusto → minimapa → pełna).
 - Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.

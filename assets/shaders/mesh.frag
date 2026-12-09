@@ -15,7 +15,9 @@ void main() {
     float ndl = max(dot(n, frame.sunDirection.xyz), 0.0);
     float hemi = 0.5 + 0.5 * n.y;
     vec3 tint = vColor.rgb * vColor.rgb; // instance color is sRGB-ish: approx to linear
-    vec3 albedo = texture(uAlbedo, vUv).rgb * material.baseColor.rgb * tint;
+    vec4 tex = texture(uAlbedo, vUv);
+    if (tex.a < 0.5) discard; // cut-out (tree cards)
+    vec3 albedo = tex.rgb * material.baseColor.rgb * tint;
     vec3 lit = albedo * (frame.sunColor.rgb * ndl + frame.ambientColor.rgb * hemi);
     outColor = vec4(applyFog(lit, length(vRelPos)), 1.0);
 }

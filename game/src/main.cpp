@@ -6,7 +6,7 @@
 // Options:
 //   --screenshot <file.png>  save a PNG after --frames N frames (default 60), then exit
 //   --launcher               open the launcher (default without --station/--map/--editor/--screenshot)
-//   --camera origin|boxes|far  starting camera preset
+//   --camera origin|train|station|ladder|plan  starting camera preset
 int main(int argc, char** argv) {
     game::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {

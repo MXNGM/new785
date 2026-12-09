@@ -6,6 +6,7 @@ add_executable(game785
     src/launcher.cpp
     src/track_visuals.cpp
     src/scenery_visuals.cpp
+    src/tree_models.cpp
     src/track_editor.cpp)
 target_include_directories(game785 PRIVATE src)
 target_link_libraries(game785 PRIVATE te::core te::platform te::sim te::rail te::dyn te::world te::rhi_gl te::render te::debugui stb)

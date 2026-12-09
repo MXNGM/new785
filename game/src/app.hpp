@@ -138,7 +138,10 @@ private:
     std::vector<BodyPose> m_bodies;
     std::vector<te::render::Instance> m_platforms; // placeholder boxes of the loaded station
     // Minimap: track as XZ polylines (rebuilt on track change), north = -Z up.
-    bool m_showMinimap = true;
+    int m_mapMode = 1; // M cycles: 0 off, 1 minimap, 2 full map
+    double m_fullMapRange = 1000.0; // half width of the full map [m], fitted to the track on rebuild
+    glm::dvec2 m_mapCenter{0.0};
+    bool m_showTrackLabels = false; // track and switch numbers outside the editor (N)
     double m_minimapRange = 400.0; // half width shown [m]
     std::vector<std::vector<glm::dvec2>> m_minimapLines;
 
