@@ -273,6 +273,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     m_driver.controls.air.independent = std::min<int>(cmd.percent, 100) / 100.0;
                 } else if constexpr (std::is_same_v<T, SetReleaserCommand>) {
                     m_driver.controls.air.releaser = cmd.held;
+                } else if constexpr (std::is_same_v<T, SetHornCommand>) {
+                    m_horn = cmd.held;
                 } else if constexpr (std::is_same_v<T, SetSandCommand>) {
                     m_driver.controls.sand = cmd.held;
                 } else if constexpr (std::is_same_v<T, SetLightsCommand>) {

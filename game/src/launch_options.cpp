@@ -18,6 +18,8 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.screenshotFrame = std::atoi(argv[++i]);
         } else if (arg == "--throttle" && hasValue) {
             options.throttle = std::atoi(argv[++i]);
+        } else if (arg == "--mute") {
+            options.mute = true;
         } else if (arg == "--no-debug") {
             options.noDebug = true;
         } else if (arg == "--dashboard") {

@@ -100,6 +100,13 @@ te_add_module(assets
     DEPS te::rhi)
 target_link_libraries(te_assets PRIVATE cgltf)
 
+# Audio playback (miniaudio): sounds with volume, pitch and 3D position. Reads no simulation state.
+te_add_module(audio
+    SOURCES
+        audio/src/audio.cpp
+    DEPS te::core)
+target_link_libraries(te_audio PRIVATE miniaudio)
+
 # Renderer: passes, camera, instancing, debug draw. Talks only to te::rhi.
 te_add_module(render
     SOURCES

@@ -4,6 +4,7 @@
 #include "demo_sim.hpp"
 #include "generator_panel.hpp"
 #include "launcher.hpp"
+#include "loco_sound.hpp"
 #include "platform_visuals.hpp"
 #include "prop_visuals.hpp"
 #include "scenery_visuals.hpp"
@@ -36,6 +37,7 @@ struct LaunchOptions {
     bool cabPanel = false; // open the F3 panel at start (screenshots)
     bool dashboard = false; // open the F2 gauges at start
     bool noDebug = false;   // hide the F1 debug panel at start
+    bool mute = false;      // no audio device
     int lights = 0;   // initial headlamp mode 0..2 (tests/screenshots)
     std::string mapPath; // empty = assets/maps/test.785t if present, else the demo track
     bool editor = false; // start in editor mode
@@ -120,6 +122,9 @@ private:
     std::unique_ptr<te::platform::Window> m_window;
     std::unique_ptr<te::rhi::Device> m_device;
     std::unique_ptr<te::render::Renderer> m_renderer;
+    std::unique_ptr<te::audio::AudioEngine> m_audio;
+    LocoSound m_locoSound;
+    void updateSound();
     std::unique_ptr<te::debugui::DebugUi> m_ui;
     te::platform::ActionMap m_actions;
 
@@ -150,6 +155,7 @@ private:
     bool m_showCabPanel = false;  // F3 in play mode: clickable loco controls
     bool m_panelReleaser = false; // held by the F3 buttons (OR-ed with the keys)
     bool m_panelSand = false;
+    bool m_panelHorn = false;
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     GeneratorPanel m_generator; // 785editor only

@@ -1,6 +1,6 @@
 # Notatka przekazania — projekt 785 / TEngine
 
-Stan na 2026-12-09. Wersja krótka; bieżący etap: `docs/roadmap/M4-normalny-tor.md`, przegląd: `docs/ROADMAP.md`, decyzje: `docs/DECISIONS.md`, SCS: `docs/SCS.md`, zasady pracy i architektura: `.claude/skills/tengine/SKILL.md`.
+Stan na 2026-12-09. Priorytet: `docs/roadmap/NOW.md`, przegląd: `docs/ROADMAP.md`, decyzje: `docs/DECISIONS.md`, SCS: `docs/SCS.md`, zasady pracy i architektura: `.claude/skills/tengine/SKILL.md`.
 
 ## Co to jest
 - **785** to realistyczny symulator kolei, wąskotorowej (785 mm) i normalnotorowej.
@@ -50,17 +50,8 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   - Skrypt przycina perony tak, żeby krawędź była co najmniej 1,75 m od osi toru.
 
 ## Stan roadmapy
-- **M0–M4 są gotowe** (M0–M3: `docs/roadmap/DONE.md`, M4: `docs/roadmap/M4-normalny-tor.md`).
-- **Resztki etapów** (brak danych, materiałów, testu na Windows) są w `docs/roadmap/M+.md`. Czego nie da się
-  skończyć, dopisz tam, zamiast zostawiać etap otwarty.
-- **Teraz tylko normalny tor (1435 mm).** Wąski tor (785) jest zamrożony: kod zostaje, gra go nie wczytuje.
-- **M4.5 launcher** (wybór mapy, skład, rozstawienie wagonów, Graj): osobny wątek, plik `docs/roadmap/M4.5-launcher.md`.
-- Kolejne etapy, każdy w osobnym pliku w `docs/roadmap/`: M5 generator stacji z OSM,
-  M6 świat z kafli, menu i zapis gry, M7 gracz i kabina (Jolt), M8 GUI, M9 SCS-1 (test),
-  M10 SRK. `BACKLOG.md` to „Później” i „Kiedyś”.
-- `docs/ROADMAP.md` to przegląd dla właściciela: nie czytaj go na starcie, tylko aktualizuj w nim status.
-- Stacje testowe dla M5 i M6: Będzin i Dąbrowa Górnicza.
-- Generatora pulpitów SCS **nie robić**, to decyzja właściciela.
+- Roadmapy od nowa: `docs/roadmap/NOW.md` (teraz), `T0`–`T10`, `Tbd.md`, `CD.md`, `DONE.md` (nie czytać). Stare M*.md usunięte.
+- Assety w `assets/pack/<paczka>/<typ>/` (`game/src/asset_packs.hpp`, opis `assets/pack/SOURCES.md`).
 
 ## Pułapki
 - `std::format` z `i8` drukuje znak, nie liczbę. Rzutuj na `int`.
@@ -133,3 +124,10 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Pułapka: MSVC czasem sypie ICE w `te_tests` (`binary_io.cpp`, LNK1000); wtedy usuń `build/windows/tests/**/*.pdb|obj`
   i `te_tests.*`, zbuduj z `bar --rebuild --no-run`.
 - Semafory: wyłączone z generatorów na prośbę właściciela (modele `signal`, `signal_shunt` zostały w `mods/scenery/props`).
+
+## Stan bieżący (2026-12-09, `dev`)
+- Zrobione: sprzątanie scenerii, gęstsza roślinność, E3D bez z-fightingu, wnętrze i kabina w `.785m` v2, światła per lampa, malowanie w launcherze, kompaktowe F2/F3, dźwięk lokomotywy (miniaudio).
+- Po zmianie importera trzeba przeimportować SM42: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
+- Flagi: `--no-debug`, `--dashboard`, `--cab-panel`, `--lights N` (1 = Pc1, 2 = 3 białe, >2 = maska), `--mute`. Syrena: H.
+- Do sprawdzenia: wydajność gęstej roślinności na GTX 960 (Będzin ~80 tys. instancji), odsłuch dźwięków.
+- Następny krok: `docs/roadmap/NOW.md`.

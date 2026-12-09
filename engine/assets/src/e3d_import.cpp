@@ -492,6 +492,110 @@ int copySounds(const fs::path& e3dFile, const fs::path& srcDir, const fs::path& 
     return copied;
 }
 
+// Tokens of <stem>.mmd with `include` files expanded (comments dropped, braces as tokens).
+void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in || depth > 4) return;
+    std::string line, tok;
+    std::vector<std::string> toks;
+    while (std::getline(in, line)) {
+        if (const auto c = line.find("//"); c != std::string::npos) line.resize(c);
+        for (char ch : line + " ") {
+            if (std::isspace(static_cast<unsigned char>(ch)) || ch == '{' || ch == '}' || ch == '[' || ch == ']') {
+                if (!tok.empty()) toks.push_back(std::move(tok));
+                tok.clear();
+                if (ch == '{' || ch == '}' || ch == '[' || ch == ']') toks.emplace_back(1, ch);
+            } else {
+                tok += ch;
+            }
+        }
+    }
+    for (usize i = 0; i < toks.size(); ++i) {
+        if (lower(toks[i]) != "include") {
+            out.push_back(toks[i]);
+            continue;
+        }
+        usize j = i + 1;
+        const bool list = j < toks.size() && toks[j] == "[";
+        if (list) ++j;
+        for (; j < toks.size() && toks[j] != "]" && lower(toks[j]) != "end"; ++j) {
+            mmdTokens(file.parent_path() / toks[j], out, depth + 1);
+            if (!list) break;
+        }
+        while (j < toks.size() && lower(toks[j]) != "end") ++j;
+        i = j;
+    }
+}
+
+// model/sounds.txt for the game (game/src/loco_sound.hpp) from the .mmd sound blocks; files as copied to sounds/.
+int writeSoundList(const fs::path& e3dFile, const fs::path& outDir) {
+    fs::path mmd = e3dFile;
+    mmd.replace_extension(".mmd");
+    std::vector<std::string> t;
+    mmdTokens(mmd, t, 0);
+    std::map<std::string, std::string> files;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(outDir / "sounds", ec)) files.emplace(lower(e.path().stem().string()), e.path().filename().string());
+    auto file = [&](std::string name) -> std::string {
+        if (const auto b = name.find(']'); b != std::string::npos) name = name.substr(b + 1);
+        std::replace(name.begin(), name.end(), '\\', '/');
+        const std::string stem = lower(fs::path(name).stem().string());
+        if (stem.starts_with("silence")) return {};
+        const auto it = files.find(stem);
+        return it == files.end() ? std::string{} : it->second;
+    };
+    std::string out = "# 785 loco sounds from " + mmd.filename().string() + " (written by the E3D import)\n";
+    int lines = 0;
+    auto emit = [&](const std::string& l) {
+        out += l + '\n';
+        ++lines;
+    };
+    std::set<std::string> done;
+    for (usize i = 0; i + 1 < t.size(); ++i) {
+        const std::string key = lower(t[i]);
+        if (key.empty() || key.back() != ':') continue;
+        const std::string name = key.substr(0, key.size() - 1);
+        if (done.contains(name)) continue;
+        std::map<std::string, std::string> kv;
+        if (t[i + 1] == "{") {
+            usize j = i + 2;
+            for (; j + 1 < t.size() && t[j] != "}"; ++j) {
+                if (!t[j].empty() && t[j].back() == ':') kv[lower(t[j].substr(0, t[j].size() - 1))] = t[j + 1];
+            }
+        } else {
+            kv["soundmain"] = t[i + 1];
+        }
+        if (name == "engine") {
+            for (const auto& [k, v] : kv) {
+                if (k.size() > 5 && k.starts_with("sound") && std::isdigit(static_cast<unsigned char>(k[5]))) {
+                    if (const std::string f = file(v); !f.empty()) emit("engine " + k.substr(5) + " " + f);
+                }
+            }
+            if (const std::string f = file(kv["soundend"]); !f.empty()) emit("engine_stop " + f);
+        } else if (name == "brakesound") {
+            for (const auto& [k, v] : kv) {
+                if (k.size() > 5 && k.starts_with("sound") && std::isdigit(static_cast<unsigned char>(k[5]))) {
+                    if (const std::string f = file(v); !f.empty()) emit("brake " + k.substr(5) + " " + f);
+                }
+            }
+        } else if (name == "horn1") {
+            const std::string a = file(kv["soundbegin"]), b = file(kv["soundmain"]), c = file(kv["soundend"]);
+            if (!b.empty()) emit("horn " + (a.empty() ? "-" : a) + " " + b + " " + (c.empty() ? "-" : c));
+        } else {
+            static const std::map<std::string, std::string> kSingle{
+                {"turbo", "turbo"}, {"tractionmotor", "motor"}, {"runningnoise", "running"}, {"oilpump", "oilpump"}};
+            const auto it = kSingle.find(name);
+            if (it == kSingle.end()) continue;
+            if (const std::string f = file(kv["soundmain"]); !f.empty()) emit(it->second + " " + f);
+        }
+        done.insert(name);
+    }
+    if (lines == 0) return 0;
+    std::ofstream o(outDir / "sounds.txt", std::ios::binary);
+    o << out;
+    return lines;
+}
+
 // First value after `key:` in <stem>.mmd (case-insensitive), "" when absent.
 std::string mmdValue(const fs::path& e3dFile, const std::string& key) {
     fs::path mmd = e3dFile;
@@ -599,11 +703,12 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         else missing.insert("normal " + s);
     }
     const int sounds = copySounds(o.e3dFile, srcDir, root, o.outDir, missing);
+    const int soundLines = writeSoundList(o.e3dFile, o.outDir);
     if (auto r = saveModel785(o.outDir / "model.785m", model.value()); !r) return r.error();
     usize tris = 0;
     for (const Model785Part& p : model.value().parts) tris += p.mesh.indices.size() / 3;
     report = std::to_string(model.value().parts.size()) + " parts, " + std::to_string(tris) + " triangles, " +
-             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds, " + std::to_string(extras) + " interior/cab models";
+             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds (" + std::to_string(soundLines) + " in sounds.txt), " + std::to_string(extras) + " interior/cab models";
     int shown = 0;
     for (const std::string& m : missing) {
         if (++shown > 12) {

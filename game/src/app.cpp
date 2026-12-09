@@ -137,6 +137,7 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_assetsDir = assets.value();
+    if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) m_audio = std::make_unique<te::audio::AudioEngine>();
     loadVehicles();
     loadTurnouts();
     scanStations();
@@ -156,6 +157,7 @@ bool App::init() {
     m_actions.bind(Action::Releaser, Key::O);
     m_actions.bind(Action::Sand, Key::X);
     m_actions.bind(Action::ToggleLights, Key::L);
+    m_actions.bind(Action::Horn, Key::H);
     m_actions.bind(Action::Sand, Key::Kp0);
     // Numpad (NumLock on): 9/3 main brake valve towards release / braking, 6 back to Jazda,
     // 7/1 independent brake off / on, 4 releaser (held), +/- controller.
@@ -460,6 +462,7 @@ void App::handleInput() {
     if (m_actions.wasPressed(Action::IndependentLess, in)) {
         m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::max(indep - 25, 0))});
     }
+    if (const bool held = m_actions.isDown(Action::Horn, in) || m_panelHorn; held != m_sim.horn()) m_commands.push(nextTick, 0, SetHornCommand{held});
     if (const bool held = m_actions.isDown(Action::Releaser, in) || m_panelReleaser; held != ctl.air.releaser) {
         m_commands.push(nextTick, 0, SetReleaserCommand{held});
     }
@@ -663,8 +666,34 @@ void App::updateCamera(double frameSeconds) {
     }
 }
 
+void App::updateSound() {
+    if (!m_audio || !m_audio->ok()) return;
+    const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
+    const auto model = cab ? m_modelPaths.find(cab->def.name) : m_modelPaths.end();
+    const std::filesystem::path dir = model != m_modelPaths.end() ? model->second.parent_path() : std::filesystem::path{};
+    if (dir != m_locoSound.modelDir()) {
+        if (dir.empty()) m_locoSound.clear(*m_audio);
+        else m_locoSound.load(*m_audio, dir);
+    }
+    if (!cab || dir.empty()) return;
+    m_audio->setListener(m_camera.forward(), {0.f, 1.f, 0.f});
+    LocoSoundState s;
+    s.engine = cab->def.diesel.present;
+    s.rpm = cab->diesel.rpm;
+    s.idleRpm = cab->def.diesel.idleRpm;
+    s.maxRpm = cab->def.diesel.maxRpm;
+    s.running = cab->diesel.running;
+    s.oilPump = cab->diesel.oilPumpOn;
+    s.load = cab->diesel.output * m_sim.train().controls.notch / std::max(1, m_sim.train().maxNotch());
+    s.speed = std::abs(cab->v);
+    s.brake = cab->brake;
+    s.horn = m_sim.horn();
+    m_locoSound.update(*m_audio, s, glm::vec3(m_sim.track().worldPosition(cab->pos) - m_camera.position));
+}
+
 void App::submitScene(double alpha) {
     TE_PROFILE_ZONE();
+    updateSound();
     const te::rail::TrackNetwork& track = m_sim.track();
     if (m_sim.trackVersion() != m_trackVersionSeen) {
         m_trackVersionSeen = m_sim.trackVersion();
@@ -1095,7 +1124,7 @@ void App::drawCabDashboard() {
 // Clickable control desk of the driven loco (F3 in play mode).
 void App::drawCabPanel() {
     if (!m_showCabPanel || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) {
-        m_panelReleaser = m_panelSand = false;
+        m_panelReleaser = m_panelSand = m_panelHorn = false;
         return;
     }
     const te::dyn::Train& train = m_sim.train();
@@ -1152,6 +1181,9 @@ void App::drawCabPanel() {
     m_panelSand = ImGui::IsItemActive();
     ImGui::SameLine();
     if (keyButton("RECZNY", cab->handbrakeOn, 0.f, cab->handbrakeOn ? 2 : 0)) m_commands.push(next, 0, HandbrakeCommand{cab->id, !cab->handbrakeOn});
+    ImGui::SameLine();
+    keyButton("SYRENA", m_sim.horn(), 0.f);
+    m_panelHorn = ImGui::IsItemActive();
 
     drawDieselPanel(train);
 

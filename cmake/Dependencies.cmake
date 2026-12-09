@@ -62,7 +62,24 @@ FetchContent_Declare(cgltf
     GIT_SHALLOW    TRUE
     SOURCE_SUBDIR  _no_cmake_)
 
-FetchContent_MakeAvailable(glfw glm imgui tracy doctest stb cgltf)
+# --- miniaudio (audio playback; OGG through stb_vorbis), single file ---
+FetchContent_Declare(miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG        0.11.26
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  _no_cmake_)
+
+FetchContent_MakeAvailable(glfw glm imgui tracy doctest stb cgltf miniaudio)
+
+add_library(miniaudio STATIC ${CMAKE_CURRENT_LIST_DIR}/miniaudio_impl.c)
+target_include_directories(miniaudio SYSTEM PUBLIC ${miniaudio_SOURCE_DIR} ${stb_SOURCE_DIR})
+target_compile_definitions(miniaudio PUBLIC MA_NO_ENCODING MA_NO_GENERATION)
+if(MSVC)
+    target_compile_options(miniaudio PRIVATE /W0)
+else()
+    target_compile_options(miniaudio PRIVATE -w)
+endif()
+set_target_properties(miniaudio PROPERTIES FOLDER "third_party")
 
 add_library(cgltf INTERFACE)
 target_include_directories(cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})

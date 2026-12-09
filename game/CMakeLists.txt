@@ -14,9 +14,10 @@ add_library(game785_common STATIC
     src/tree_models.cpp
     src/prop_visuals.cpp
     src/vegetation.cpp
+    src/loco_sound.cpp
     src/track_editor.cpp)
 target_include_directories(game785_common PUBLIC src)
-target_link_libraries(game785_common PUBLIC te::osm te::core te::platform te::sim te::rail te::dyn te::world te::rhi_gl te::render te::debugui stb)
+target_link_libraries(game785_common PUBLIC te::osm te::core te::platform te::sim te::rail te::dyn te::world te::rhi_gl te::render te::debugui te::audio stb)
 te_set_compile_options(game785_common)
 
 add_executable(game785 src/main.cpp)
