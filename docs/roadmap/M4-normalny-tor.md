@@ -1,0 +1,95 @@
+# M4: Normalny tor (1435 mm) ⬜
+
+**Cel:** grywalna podstawa na 1435 mm. SM42 symulowana według prawdziwych danych, ciągnie
+węglarki po torze z profilem i przechyłką, a edytorem da się zrobić stację „na serio”.
+Wąski tor jest wyłączony z gry, ale kod nie traci ogólności rozstawu.
+
+Kroki robimy w tej kolejności. Każdy kończy się buildem bez ostrzeżeń i testem.
+
+## 1. Wyłączenie 785 mm z gry ⬜
+- Lista obsługiwanych rozstawów w jednym miejscu, na razie `{1435}`. Stacji ani pojazdów
+  o innym rozstawie nie da się wczytać: nie ma ich w panelu ani w `--station` / `--loco`,
+  a próba daje czytelny komunikat.
+- Pliki 785 (stacje, `.veh` Lxd2 i WLs150) zostają w `assets/`. Kod 785 zostaje, nie usuwamy go.
+- Testy specyficzne dla 785 (WLs150, Lxd2) wyłączamy. Testy rozstawu jako parametru zostają,
+  np. tor i pojazd 1000 mm w teście.
+- Nic nie może zakładać 1435 na sztywno. Rozjazdy, międzytorza i skrajnia zależą od rozstawu
+  przez tabele. Docelowo dowolny rozstaw (600, 750, 785, 1000, 1435, 1520, 1668).
+
+**Gotowe, gdy:** gra startuje i pokazuje tylko 1435, a test z innym rozstawem przechodzi.
+
+## 2. Dane techniczne SM42 i węglarki Eaos (z internetu) ⬜
+Właściciel nie ma dokumentacji, więc Claude szuka danych sam (WebSearch/WebFetch).
+Wyniki trafiają do `docs/vehicles/sm42.md` i `docs/vehicles/eaos.md`, z linkiem przy każdej
+wartości. Wartości niepotwierdzone oznaczamy w kodzie `ASSUMPTION`.
+
+- **SM42 (Fablok 6D):**
+  - silnik a8C22: moc, obroty biegu jałowego i maksymalne, moment, zużycie paliwa, temperatury
+    pracy wody i oleju;
+  - prądnica główna i jej wzbudzenie, 4 silniki trakcyjne (prądy, charakterystyki), pozycje
+    nastawnika, ewentualne osłabianie pola;
+  - chłodzenie: wentylator, żaluzje, termostaty;
+  - pneumatyka: sprężarka, zbiornik główny, FV4a, hamulec dodatkowy, ręczny;
+  - obwody pomocnicze: bateria, pompa paliwa, pompa oleju, procedura rozruchu;
+  - zabezpieczenia: czuwak / SHP;
+  - układ kabiny i pulpitu (przyda się w M7).
+- **Węglarka Eaos:** masa własna, ładowność, długość, wózki, hamulec (zawór, nastawy G/P,
+  próżny/ładowny).
+
+**Gotowe, gdy:** oba pliki mają źródła, a wartości są w `.veh`.
+
+## 3. Framework podzespołów i SM42 „naprawdę” ⬜
+- Framework podzespołów (przeniesiony z dawnego planu WLs150): domeny (mechanika, elektryka,
+  pneumatyka, chłodzenie), wielotaktowość (podzespół może tykać rzadziej), połączenia jako
+  indeksy, zero alokacji w ticku, zmiany stanu tylko przez komendy.
+- SM42 na frameworku:
+  - uruchamianie po kolei: bateria, pompa paliwa, rozruch, obroty;
+  - silnik spalinowy (moment, obroty, temperatury);
+  - przekładnia elektryczna: prądnica i silniki trakcyjne;
+  - chłodzenie i sprężarka;
+  - usterki od złej jazdy: przegrzanie, przeciążenie prądowe.
+- Przełączniki na razie w panelu debug i pod bindami. Kabina 3D dopiero w M7.
+
+**Gotowe, gdy:** SM42 uruchamia się po kolei jak prawdziwa, przy złej jazdzie się przegrzewa
+albo wyłącza, a test potwierdza osiągi z danych (siła rozruchowa, prędkość maksymalna).
+
+## 4. Profil pionowy i przechyłka ⬜
+- Pochylenia (‰) i łuki pionowe w torze, przechyłka (mm) na łukach z rampami. Nowa wersja
+  formatu toru, stare wersje nadal czytane.
+- Fizyka bierze pochylenie z profilu (siła z pochylenia już jest). Przechyłka idzie do
+  rysowania, a później też do sił w łuku (niedobór przechyłki).
+- Edytor: ustawianie pochylenia i przechyłki na odcinku.
+
+**Gotowe, gdy:** na torze z górką i łukiem z przechyłką skład zwalnia pod górę zgodnie z oporem,
+a łuk jest rysowany pochylony.
+
+## 5. Perony w mapie ⬜
+- Perony z OSM i z edytora zapisują się w `.785t` (dziś mapa ich nie trzyma).
+- Perony to jednokolorowe klocki: wysokość (0,55 / 0,76 / 0,96 m), długość, szerokość,
+  krawędź co najmniej 1,75 m od osi toru.
+- Edytor: stawianie, przesuwanie i usuwanie peronu.
+
+**Gotowe, gdy:** peron postawiony lub zaimportowany przeżywa zapis i wczytanie mapy.
+
+## 6. Edytor „profesjonalny” ⬜
+Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
+- Rozjazdy jako obiekty z katalogu: Rz 190-1:9, 300-1:9, 500-1:12, angielskie, krzyżownice
+  i skrzyżowania torów (model toru dostaje węzeł typu „crossing”).
+- Tory równoległe: połączenie dwóch torów jednym kliknięciem (rozjazd, prosta 1:n, rozjazd),
+  drabinka rozjazdów, tor równoległy w zadanym międzytorzu (4,75 / 4,5 m).
+- Przesuwanie i edycja węzłów uchwytami, zmiana promienia i długości odcinka, krzywe
+  przejściowe (klotoida).
+- Zaznaczanie wielu elementów, kopiuj i wklej, przesuwanie i obrót całych fragmentów.
+- Wymiarowanie na ekranie (długości, R, kąty, odległości między torami), widok z góry 2D.
+- Podkład: schemat albo ortofotomapa jako tekstura na ziemi do odrysowania.
+- Nazwy i numery torów i zwrotnic, kozły oporowe, ukresy, długości użyteczne.
+
+**Gotowe, gdy:** da się w edytorze odtworzyć stację wielkości Będzina: rozjazdy z katalogu,
+tory równoległe, numery, perony i kozły.
+
+## Gotowe, gdy (cały etap)
+SM42 z kilkoma węglarkami Eaos uruchomiona po kolei jedzie po stacji z profilem i przechyłką,
+zbudowanej w edytorze lub zaimportowanej z OSM, a gra nie pokazuje nic z 785 mm.
+
+## Uwagi
+- Łazy usunięte z planów. Obrotnice przeniesione do `BACKLOG.md`.

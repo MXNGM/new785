@@ -1,5 +1,18 @@
 {
   "env": {
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "60"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '## Handoff z poprzedniej sesji (docs/HANDOFF.md) — kontynuuj od sekcji Stan bieżący:'; cat \"$CLAUDE_PROJECT_DIR/docs/HANDOFF.md\""
+          }
+        ]
+      }
+    ]
   }
 }

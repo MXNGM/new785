@@ -2,7 +2,7 @@
 
 SCS-1 (ISDR, td2.info.pl, wersja 2021.12.28) to pulpit dyżurnego ruchu dla MaSzyny / TrainDrivera 2:
 ustawia przebiegi swoją logiką, a symulatorowi wysyła tylko pojedyncze rozkazy (zwrotnica, semafor)
-i dostaje meldunki (zajętość, położenie, sygnał). Plan: zanim powstanie SRK w grze (M7), gra
+i dostaje meldunki (zajętość, położenie, sygnał). Plan: zanim powstanie SRK w grze (M10; ten test to M9), gra
 obsługuje połączenie TCP z SCS-1, więc da się prowadzić ruch na stacji z prawdziwego pulpitu.
 
 Źródło: https://td2.info.pl/scs/dokumentacja.html (instrukcja użytkownika). Formatu pliku `.scs`

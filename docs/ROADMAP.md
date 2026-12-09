@@ -1,115 +1,91 @@
-# new-785 / TEngine: plan projektu
+# 785 / TEngine: roadmapa
 
-Realistyczny symulator kolei wąskotorowej (na start 785 mm): własny silnik w C++20,
-renderer OpenGL 4.5 z interfejsem gotowym na Vulkana, fizyka pociągów wzdłuż toru,
-symulacja podzespołów lokomotyw, świat składany z kafli-stacji budowanych w grze,
-na razie singleplayer, docelowo multiplayer z maszynistami i dyżurnymi ruchu.
+Realistyczny symulator kolei na własnym silniku (C++20, OpenGL, później Vulkan).
+**Teraz robimy grę na normalnym torze (1435 mm).** Wąski tor (785 mm) jest zamrożony i wróci
+później. Rozstaw zostaje parametrem, więc gra ma docelowo obsłużyć dowolny rozstaw.
 
-Zasady pracy i architektura: `.claude/skills/tengine/` (SKILL.md + references/).
-Stan i pułapki: `docs/HANDOFF.md`.
+To jest przegląd do oglądania. Dokładny opis każdego etapu jest w osobnym pliku w `docs/roadmap/`.
 
-**Mapa dokumentów** (czytaj tylko to, czego potrzebujesz):
-- `docs/ROADMAP.md`: ten plik, status i etapy przed nami.
-- `docs/roadmap/DONE.md`: archiwum M0–M3. `docs/roadmap/BACKLOG.md`: otwarte rzeczy z M2.
-- `docs/DECISIONS.md`: dziennik decyzji (dopisuj tu).
-- `docs/SCS.md`: pulpit SCS-1 (tylko przy pracy nad SCS/M7). `docs/vehicles/`: dane pojazdów.
+Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 
-Status etapu: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
-
-| Etap | Temat | Status |
-|---|---|---|
-| M0 | Fundament: okno, pętla 60 Hz, CMake | ✅ |
-| M1 | RHI i renderer podstawowy | ✅ |
-| M2 | Tory, zwrotnice, edytor torów, stacje `.stn` | ✅ (otwarte rzeczy: `roadmap/BACKLOG.md`) |
-| M3 | Dynamika pociągów, hamulec zespolony, lokomotywy | ✅ |
-| M4 | Gracz i kabina (Jolt) | ⬜ **następny** |
-| M5 | Świat z kafli-stacji | ⬜ |
-| M6 | WLs150 „naprawdę” | ⬜ |
-| M7 | SRK / SCS-1 | ⬜ |
-| M8 | UI gry i dźwięk | ⬜ |
-| M9 | Multiplayer | ⬜ |
+| Etap | Co | Status | Plik |
+|---|---|---|---|
+| M0–M3 | Fundament, renderer, tory i edytor, dynamika pociągów | ✅ | `roadmap/DONE.md` |
+| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | ⬜ **następny** | `roadmap/M4-normalny-tor.md` |
+| M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | ⬜ | `roadmap/M5-generator-stacji.md` |
+| M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
+| M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
+| M8 | GUI gry: ładne menu, pauza, ustawienia grafiki | ⬜ | `roadmap/M8-gui.md` |
+| M9 | SCS-1 testowo: zdalny pulpit po TCP | ⬜ | `roadmap/M9-scs.md` |
+| M10 | SRK naprawdę: mechaniczne, suwakowe, przekaźnikowe, komputerowe | ⬜ | `roadmap/M10-srk.md` |
+| Później | Dźwięk, multiplayer, modele 3D, wąski tor, obrotnice, Vulkan | | `roadmap/BACKLOG.md` |
 
 ---
 
-## M4: Gracz i kabina ⬜
-- Jolt Physics: kontroler postaci, kolizje ze scenerią i pojazdami.
-- Chodzenie, wsiadanie do pojazdu, poruszanie się w pojeździe w ruchu, siadanie
-  w fotelu, wysiadanie.
-- Kamery: z oczu, swobodna (debug), zewnętrzna.
-- Kabina: **klikanie myszką** w elementy 3D (raycast → komenda) oraz **bindy
-  klawiszowe** aktywne w kabinie.
-**Gotowe, gdy:** da się dojść do lokomotywy, wsiąść, usiąść i ruszyć myszką lub klawiszem.
+## M4: Normalny tor (1435 mm) ⬜
+- Gra wczytuje tylko 1435. Wąski tor schowany, ale kod nadal rozumie dowolny rozstaw.
+- SM42 symulowana według prawdziwych danych (Claude szuka ich w internecie): silnik a8C22,
+  prądnica, silniki trakcyjne, chłodzenie, pneumatyka, uruchamianie po kolei.
+- Węglarki Eaos.
+- Tor z pochyleniami i przechyłką.
+- Edytor „profesjonalny”: rozjazdy z katalogu, tory równoległe, numery, wymiary.
+- Perony (jednokolorowe klocki) zapisują się w mapie.
 
-## M5: Świat z kafli-stacji ⬜
-- Pełny format kafla: tory, teren, sceneria, złącza (binarny, chunkowy, wersjonowany).
-- Edytor v2: rzeźbienie terenu, stawianie obiektów, definiowanie złączy (punkt styku
-  w połowie szlaku).
-- Konfiguracja świata: lista kafli i połączeń złączy, transformacja i sklejanie grafu torów.
-- Streaming kafli, LOD terenu i scenerii, instancjonowana sceneria, streaming tekstur.
-- Dwie testowe stacje połączone szlakiem.
-**Gotowe, gdy:** przejazd ze stacji A do B bez przycięć na GTX 960 (preset niski).
+## M5: Generator stacji ⬜
+- Na stronie w przeglądarce rysujesz dowolny wielokąt na mapie, a skrypt robi z niego stację.
+- Z OSM: tory, zwrotnice, perony, lasy (drzewa wstawiane same), budynki (klocki), drogi (asfalt).
+- Trawa z teksturą. Teren na razie płaski.
+- Na każdym wyjeździe stawia **złącze** (1 albo 2 tory w stałym rozstawie), żeby stacje dało
+  się spinać.
+- Drzewa to na razie prosty model bazowy, który podmienisz na swój.
+- Test: Będzin i Dąbrowa Górnicza.
 
-## M6: WLs150 (Lyd2) „naprawdę” ⬜
-- Framework podzespołów (domeny, wielotaktowość, połączenia jako indeksy).
-- Model silnika spalinowego (moment, obroty, temperatura, filtr powietrza…)
-  i układu chłodzenia wg dokumentacji.
-- Przekładnia mechaniczna: sprzęgło, skrzynia biegów, nawrotnica, przekładnia główna.
-- Pneumatyka: sprężarka, zbiornik główny, **hamulec pomocniczy (bezpośredni)**,
-  cylindry. WLs150 nie ma hamulca zespolonego. Hamulce ręczne lokomotywy i wagonów.
-- Mechanika: resory i zawieszenie, zestawy kołowe.
-- Model cieplny i system usterek.
-- Kabina WLs150 z działającymi elementami.
-**Gotowe, gdy:** lokomotywę da się uruchomić „po kolei” jak prawdziwą, zepsuć złą
-jazdą, a hamulec zachowuje się realistycznie.
+## M6: Świat z kafli ⬜
+- Kafel to stacja z kawałkiem szlaku. Stacje spinasz złączami, a pociąg przejeżdża przez złącze
+  jak przez portal, bez ładowania.
+- Menu główne: Nowa gra, Wczytaj, Kreator świata (składasz kafle i zapisujesz świat), Wyjdź.
+- Zapis i wczytanie gry.
+- Plik świata posłuży później też serwerom multiplayer.
 
-## M7: SRK: sterowanie ruchem ⬜
-- Najpierw (przed własnym SRK): zdalny pulpit **SCS-1** po TCP (gra = serwer, port 7424), notatki
-  w `docs/SCS.md`. Wymaga odcinków izolowanych, nazw zwrotnic i semaforów w torze.
-- Semafory, tarcze, napędy zwrotnic, przebiegi, zależności, kontrola niezajętości.
-- Blokada liniowa między stacjami przez złącza.
-- Edytor v3: stawianie SRK i definiowanie przebiegów.
-- Pulpit dyżurnego ruchu (UI) działający przez komendy.
-**Gotowe, gdy:** jedna osoba ustawia przebiegi, a pociąg jedzie zgodnie z sygnałami między dwiema stacjami.
+## M7: Gracz i kabina ⬜
+- Chodzenie po stacji, podejście do lokomotywy, wsiadanie, chodzenie po kabinie, siadanie.
+- Kamery: z oczu, swobodna (jak teraz) i na lokomotywę.
+- Prosta kabina SM42 z klocków z klikanymi przełącznikami. Nastawnik, pompa oleju i reszta
+  dojdą później.
 
-## M8: UI gry i dźwięk ⬜
-- Menu, ustawienia (presety jakości, bindy), wybór świata i pojazdu.
-- Dźwięk (miniaudio): silnik, sprężarka, koła na stykach, hamulce, otoczenie.
+## M8: GUI gry ⬜
+- Proste, ale ładne menu, które zostaje w grze.
+- Pauza: Kontynuuj, Ustawienia, Wyjdź z gry.
+- Ustawienia: na razie tylko grafika, ale przygotowane na więcej zakładek.
 
-## M9: Multiplayer ⬜
-- Serwer dedykowany, autorytatywny. Komendy klient → serwer, migawki serwer → klient.
-- Role: maszynista, dyżurny ruchu.
-- Interpolacja i predykcja dla własnego gracza. Konfiguracja świata po stronie serwera.
+## M9: SCS-1 (test) ⬜
+- Pulpit SCS-1 łączy się z grą po TCP, przestawia zwrotnice i semafory, widzi zajętość torów.
+
+## M10: SRK naprawdę ⬜
+- Prawdziwe urządzenia: mechaniczne (dźwignie), suwakowe, przekaźnikowe, komputerowe.
+- Semafory, przebiegi, zależności, blokada liniowa między stacjami, pulpit dyżurnego.
 
 ## Później
-- Backend Vulkan.
-- Kolejne pojazdy i rozstawy (750, 1000, 1435 mm).
-- Wykolejenia, uszkodzenia zderzeniowe.
-- Pogoda, pora dnia, warunki przyczepności.
-- Mody (pojazdy i kafle z danych, później może skrypty).
+Dźwięk, multiplayer, twoje modele lokomotyw i drzew, powrót wąskiego toru (WLs150, Lxd2),
+inne rozstawy, obrotnice, Vulkan, wykolejenia, pogoda, mody.
+
+## Kiedyś
+Pomysły bez terminu, zrobimy je, kiedy uznasz, że czas:
+- Mapa wysokości (górki, doliny, nasypy, przekopy). Do tego czasu teren jest płaski.
 
 ---
 
-## Sprzęt i budżety
-| | Minimum (preset niski) | Typowy (użytkownika) |
+## Sprzęt
+| | Minimum (musi działać) | Typowy |
 |---|---|---|
-| CPU | Xeon E5-1650 v1 (AVX, bez AVX2) | ten sam |
-| GPU | GTX 960, 2 GB VRAM | RTX 2070 |
-| RAM | 8 GB w systemie, proces ≤ 4 GB | 16 GB |
+| CPU | Xeon E5-1650 v1 | ten sam |
+| GPU | GTX 960, 2 GB | RTX 2070 |
+| RAM | proces ≤ 4 GB | 16 GB |
 
-| Co | Budżet |
-|---|---|
-| Klatka | 16.6 ms (60 FPS) |
-| Tick symulacji (cały świat) | ≤ 4 ms |
-| VRAM (preset niski) | ≤ 1.5 GB |
-| Draw calle / klatkę | < 2000 na start |
-| Alokacje w ticku/klatce | 0 |
-| Ładowanie kafla 10×10 km | w tle, bez przycięć |
+Cel: 60 FPS, grafika lekka i low-poly.
 
----
-
-## Pytania otwarte
-1. Dane WLs150 (Lyd2): podstawowe dane są (`docs/vehicles/wls150.md`, starczą na M3).
-   Brakuje szczegółów silnika, skrzyni biegów, pneumatyki i zdjęć kabiny (na M6).
-2. Jaki rodzaj blokady liniowej i SRK na pierwszych stacjach (np. ręczne
-   zwrotnice + telefoniczne zapowiadanie, czy semafory kształtowe)? Potrzebne w M7.
-3. Wagony na start: jakie typy (węglarki, wagony osobowe…)? Potrzebne w M3.
+## Inne dokumenty
+- `docs/HANDOFF.md`: stan pracy i pułapki.
+- `docs/DECISIONS.md`: dziennik decyzji.
+- `docs/SCS.md`: notatki o pulpicie SCS-1.
+- `docs/vehicles/`: dane pojazdów.

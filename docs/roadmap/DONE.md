@@ -1,7 +1,7 @@
 # Zrobione etapy (M0–M3): archiwum
 
 Szczegóły ukończonych etapów. **Nie czytaj tego na starcie**, tylko gdy potrzebujesz historii
-konkretnej funkcji. Aktualny plan: `docs/ROADMAP.md`. Otwarte pozycje z M2: `docs/roadmap/BACKLOG.md`.
+konkretnej funkcji. Przegląd planu: `docs/ROADMAP.md`. Otwarte pozycje z M2 trafiły do `M4-normalny-tor.md` i `BACKLOG.md`.
 
 ## M0: Fundament ✅ (2026-12-09)
 Cel: puste okno z pętlą gry, które się buduje jednym poleceniem.

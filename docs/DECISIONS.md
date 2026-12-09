@@ -35,3 +35,13 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Wersje: GLFW 3.4, GLM 1.0.3, ImGui v1.93.1-docking, Tracy v0.15.0, doctest 2.4.12; glad2 (GL 4.6 core) wygenerowany do `third_party/glad` | przypięte tagi, build bez Pythona |
 | 2026-12-09 | Generator CMake: Visual Studio 17 2022 (multi-config) | działa bez środowiska vcvars |
 | 2026-12-09 | Repo: `new-785` (nazwa robocza), stare `MXNGM/785mm` nietknięte | decyzja użytkownika |
+| 2026-12-09 | Teraz tylko 1435 mm; 785 zamrożony (kod zostaje, gra go nie wczytuje); rozstaw dalej parametrem, docelowo dowolny | decyzja użytkownika |
+| 2026-12-09 | Roadmapa: przegląd `ROADMAP.md` dla właściciela, etapy M4–M10 w osobnych plikach `docs/roadmap/`, Claude czyta HANDOFF + plik bieżącego etapu | porządek, mniej tokenów na starcie |
+| 2026-12-09 | Kolejność: M4 normalny tor, M5 generator stacji, M6 świat z kafli, M7 gracz i kabina, M8 GUI, M9 SCS-1, M10 SRK | decyzja użytkownika |
+| 2026-12-09 | Dane techniczne SM42 i Eaos szuka Claude w internecie, źródła w `docs/vehicles/` | właściciel nie ma dokumentacji |
+| 2026-12-09 | Wagony na start: węglarki Eaos | decyzja użytkownika |
+| 2026-12-09 | Generator stacji: strona HTML (wielokąt na mapie) + skrypt Python w `tools/`; sceneria z OSM (lasy, budynki-klocki, drogi-asfalt), teren płaski | decyzja użytkownika, najszybsza droga |
+| 2026-12-09 | Mapa wysokości odłożona do „Kiedyś” | decyzja użytkownika |
+| 2026-12-09 | Kafel = stacja z kawałkiem szlaku; standardowe złącza (1 lub 2 tory, stałe międzytorze, płaski pas); przejazd przez złącze jak portal; plik świata = kafle + połączenia (też dla serwerów MP) | modularny świat w stylu TD2, decyzja użytkownika |
+| 2026-12-09 | Menu główne w grze (ImGui), nie osobny launcher | jedno exe, wspólne UI, później „Połącz z serwerem” w tym samym menu |
+| 2026-12-09 | Stacje testowe: Będzin i Dąbrowa Górnicza; Łazy usunięte z planów | decyzja użytkownika |
