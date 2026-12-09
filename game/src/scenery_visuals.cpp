@@ -25,7 +25,7 @@ using te::world::Point2;
 
 // Heights relative to the ground (y = 0): grass a bit below the editor grid, connector strips and roads above it.
 constexpr double kGroundY = -0.02;
-constexpr double kStripY = -0.01;
+constexpr double kStripY = 0.015; // 3.5 cm over the grass: 1 cm z-fought far away
 constexpr double kRoadY = 0.03; // + layer: wider roads lie over narrower ones, so crossings never z-fight
 constexpr double kSurroundY = -0.3;         // grass around the station tile
 constexpr double kSurroundMargin = 600.0;   // [m]
