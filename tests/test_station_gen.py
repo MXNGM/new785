@@ -55,6 +55,12 @@ def parse_stn(text):
             f = list(map(float, v[1:]))
             assert len(f) % 2 == 0
             st[k].append((float(v[0]), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
+        elif k in ("house", "fence"):
+            f = list(map(float, v[2:] if k == "house" else v[1:]))
+            assert len(f) % 2 == 0
+            st.setdefault(k, []).append((float(v[0]), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
+        elif k == "prop":
+            st.setdefault("prop", []).append((v[0], float(v[1]), float(v[2]), float(v[3])))
         elif k == "start":
             st["start"] = (int(v[0]), float(v[1]), int(v[2]))
         elif k in ("station", "origin"):
@@ -207,10 +213,16 @@ class StationGenTest(unittest.TestCase):
     def test_buildings(self):
         st = self.st
         ground = st["ground"][0]
-        self.assertEqual(len(st["bld"]), 6)
-        heights = sorted(h for h, _ in st["bld"])
+        houses = st.get("house", [])
+        self.assertEqual(len(st["bld"]) + len(houses), 6)
+        self.assertGreater(len(houses), 0)
+        heights = sorted(h for h, _ in st["bld"] + houses)
         self.assertEqual(heights, [7.0, 8.0, 8.0, 8.0, 8.0, 24.0])
-        for _, ring in st["bld"]:
+        self.assertTrue(all(h <= station_gen.HOUSE_MAX_HEIGHT for h, _ in houses))
+        for line in self.text.splitlines():
+            if line.startswith("house "):
+                self.assertTrue(1.5 <= float(line.split()[2]) <= 5.0, line)
+        for _, ring in st["bld"] + houses:
             for p in ring:
                 self.assertTrue(station_gen.point_in_ring(p, ground), p)
                 self.assertGreater(self.track_dist(p), 3.0)

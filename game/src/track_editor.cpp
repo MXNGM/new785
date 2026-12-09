@@ -83,6 +83,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Select: return updateSelect(in, track);
     case EditorTool::Numbers: return updateNumbers(in, track);
     case EditorTool::Handles: return updateHandles(in, track);
+    case EditorTool::Props: return updateProps(in);
     }
     return std::nullopt;
 }
@@ -257,6 +258,29 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             ImGui::InputDouble("length m", &m_ladderLength, 0.0, 0.0, "%.0f");
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
+        }
+        return out;
+    }
+    if (m_tool == EditorTool::Props) {
+        ImGui::RadioButton("place##prop", &m_propMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("delete##prop", &m_propMode, 1);
+        if (!m_propModels.empty()) {
+            m_propIndex = std::clamp(m_propIndex, 0, static_cast<int>(m_propModels.size()) - 1);
+            ImGui::SetNextItemWidth(160);
+            if (ImGui::BeginCombo("model##prop", m_propModels[static_cast<std::size_t>(m_propIndex)].c_str())) {
+                for (std::size_t i = 0; i < m_propModels.size(); ++i) {
+                    if (ImGui::Selectable(m_propModels[i].c_str(), static_cast<int>(i) == m_propIndex)) m_propIndex = static_cast<int>(i);
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SameLine();
+            ImGui::Checkbox("random turn", &m_propRandomYaw);
+            if (!m_propRandomYaw) {
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(120);
+                ImGui::SliderFloat("turn deg", &m_propYawDeg, 0.f, 360.f, "%.0f");
+            }
         }
         return out;
     }
@@ -690,6 +714,36 @@ std::optional<Command> TrackEditor::updateParallel(const EditorInput& in, const 
     m_status = std::format("parallel track {:.2f} m to the {}", m_spacing, left ? "left" : "right");
     if (in.click) return ParallelTrackCommand{p, offset};
     return std::nullopt;
+}
+
+std::optional<Command> TrackEditor::updateProps(const EditorInput& in) {
+    if (m_propModels.empty()) {
+        m_status = "no props in mods/scenery/props";
+        return std::nullopt;
+    }
+    m_propIndex = std::clamp(m_propIndex, 0, static_cast<int>(m_propModels.size()) - 1);
+    if (m_propMode == 1) {
+        m_status = "click a prop to delete it";
+        if (in.click) return DeletePropCommand{in.cursor.x, in.cursor.z};
+        return std::nullopt;
+    }
+    const std::string& model = m_propModels[static_cast<std::size_t>(m_propIndex)];
+    m_status = "click: place " + model;
+    if (!in.click) return std::nullopt;
+    AddPropCommand cmd;
+    std::copy_n(model.data(), std::min(model.size(), cmd.model.size() - 1), cmd.model.data());
+    cmd.x = in.cursor.x;
+    cmd.z = in.cursor.z;
+    double yawDeg = m_propYawDeg;
+    if (m_propRandomYaw) {
+        te::u32 h = (++m_propPlaced) * 0x9e3779b9u ^ 785u;
+        h ^= h >> 15;
+        h *= 0x2c1b3c6du;
+        h ^= h >> 12;
+        yawDeg = static_cast<double>(h % 360u);
+    }
+    cmd.yaw = yawDeg * 0.017453292519943295;
+    return cmd;
 }
 
 std::optional<Command> TrackEditor::updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track) {

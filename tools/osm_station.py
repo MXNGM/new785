@@ -47,6 +47,19 @@ def norm(v):
     return (v[0] / l, v[1] / l) if l > 1e-9 else (0.0, 0.0)
 
 
+def closest_on_polyline(poly, p):
+    best, bq = None, poly[0]
+    for u, v in zip(poly, poly[1:]):
+        dx, dz = v[0] - u[0], v[1] - u[1]
+        L2 = dx * dx + dz * dz
+        t = 0.0 if L2 < 1e-12 else max(0.0, min(1.0, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dz) / L2))
+        q = (u[0] + dx * t, u[1] + dz * t)
+        d = math.dist(p, q)
+        if best is None or d < best:
+            best, bq = d, q
+    return bq
+
+
 def platforms(data, pos, piece=15.0, line_width=4.0):
     """Platform ways -> pieces (p0, p1, width) along their centre line.
     Areas (closed ways): the outline is split at its two farthest vertices into two sides; the centre
@@ -86,7 +99,10 @@ def platforms(data, pos, piece=15.0, line_width=4.0):
             side_a = ring[i:j + 1]
             side_b = (ring[j:] + ring[:i + 1])[::-1]
             n = max(1, round(math.dist(ring[i], ring[j]) / piece))
-            ra, rb = resample(side_a, n), resample(side_b, n)
+            # Pair every point of one side with the nearest point of the other (sides of different length
+            # or with ramps would skew pieces if paired by index).
+            ra = resample(side_a, n)
+            rb = [closest_on_polyline(side_b, p) for p in ra]
             centre = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(ra, rb)]
             widths = [math.dist(p, q) for p, q in zip(ra, rb)]
         else:

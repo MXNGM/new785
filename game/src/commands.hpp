@@ -191,11 +191,21 @@ struct PasteTrackCommand {
     double angleDeg = 0.0;
     bool move = false;
 };
+// Scenery props (mods/scenery/props/<model>); the model name travels as fixed chars (commands stay trivially copyable).
+inline constexpr std::size_t kPropNameChars = 32;
+struct AddPropCommand {
+    std::array<char, kPropNameChars> model{};
+    double x = 0, z = 0;
+    double yaw = 0; // radians
+};
+struct DeletePropCommand {
+    double x = 0, z = 0; // nearest prop within 1.5 m
+};
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
 using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, EditUndoCommand, EditRedoCommand,
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, EditUndoCommand, EditRedoCommand,
                              CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 

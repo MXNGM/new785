@@ -9,6 +9,7 @@
 #include "te/dyn/train_system.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
+#include "te/world/scenery.hpp"
 #include "te/world/scenario_file.hpp"
 
 #include <deque>
@@ -59,6 +60,9 @@ public:
     [[nodiscard]] const te::rail::TrackNetwork& track() const noexcept { return m_track; }
     [[nodiscard]] const std::vector<te::world::PlatformPiece>& platforms() const noexcept { return m_platforms; }
     [[nodiscard]] te::u64 platformVersion() const noexcept { return m_platformVersion; }
+    [[nodiscard]] const std::vector<te::world::Prop>& props() const noexcept { return m_props; }
+    [[nodiscard]] te::u64 propVersion() const noexcept { return m_propVersion; }
+    void resetProps(std::vector<te::world::Prop> props);
     // Bumped on every structural track change (not switch states): visuals rebuild on change.
     [[nodiscard]] te::u64 trackVersion() const noexcept { return m_trackVersion; }
     [[nodiscard]] bool canUndo() const noexcept { return !m_undo.empty(); }
@@ -87,6 +91,8 @@ private:
     void applyPlatform(const AddPlatformCommand& cmd);
     void applyPlatform(const MovePlatformCommand& cmd);
     void applyPlatform(const DeletePlatformCommand& cmd);
+    void applyProp(const AddPropCommand& cmd);
+    void applyProp(const DeletePropCommand& cmd);
     [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
     void pushUndo();
     void restore(const std::vector<te::u8>& snapshot);
@@ -104,6 +110,8 @@ private:
     te::u64 m_trackVersion = 1;
     std::vector<te::world::PlatformPiece> m_platforms;
     te::u64 m_platformVersion = 1;
+    std::vector<te::world::Prop> m_props;
+    te::u64 m_propVersion = 1;
     std::deque<std::vector<te::u8>> m_undo; // serialized snapshots (a few KB each)
     std::deque<std::vector<te::u8>> m_redo;
     std::string m_lastEditError;

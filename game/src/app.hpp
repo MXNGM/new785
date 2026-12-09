@@ -4,6 +4,7 @@
 #include "demo_sim.hpp"
 #include "launcher.hpp"
 #include "platform_visuals.hpp"
+#include "prop_visuals.hpp"
 #include "scenery_visuals.hpp"
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
@@ -98,6 +99,7 @@ private:
     void drawWorldLabels();
     void rebuildMinimap();
     void drawMinimap();
+    void drawCabDashboard();
     void drawDebugPanel();
     void updateStats(double frameSeconds, double tickMs, te::u32 ticks);
 
@@ -123,6 +125,8 @@ private:
     SceneryVisuals m_sceneryVisuals;
     te::u64 m_trackVersionSeen = 0;
     te::u64 m_platformVersionSeen = 0;
+    te::u64 m_propVersionSeen = 0;
+    bool m_showDashboard = false; // F2 in play mode
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     bool m_editorActive = false;
@@ -139,10 +143,13 @@ private:
     };
     std::vector<BodyPose> m_bodies;
     PlatformVisuals m_platformVisuals;
+    PropVisuals m_propVisuals;
     // Minimap: track as XZ polylines (rebuilt on track change), north = -Z up.
     int m_mapMode = 1; // M cycles: 0 off, 1 minimap, 2 full map
     double m_fullMapRange = 1000.0; // half width of the full map [m], fitted to the track on rebuild
     glm::dvec2 m_mapCenter{0.0};
+    glm::dvec2 m_minimapPan{0.0}; // map drag offsets [m]
+    glm::dvec2 m_fullMapPan{0.0};
     bool m_showTrackLabels = false; // track and switch numbers outside the editor (N)
     double m_minimapRange = 400.0; // half width shown [m]
     std::vector<std::vector<glm::dvec2>> m_minimapLines;

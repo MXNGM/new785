@@ -86,3 +86,28 @@ TEST_CASE("editor: reshape a track with a free end") {
     CHECK(seg.curve.length() == doctest::Approx(200.0).epsilon(0.002));
     CHECK(seg.curve.position(seg.curve.length()).z < -4.75 - 10.0); // turned left (towards -z)
 }
+
+TEST_CASE("editor: props are placed and deleted by commands") {
+    Editor e;
+    const te::u64 v0 = e.sim.propVersion();
+    AddPropCommand add;
+    const std::string name = "dumpster";
+    std::copy(name.begin(), name.end(), add.model.begin());
+    add.x = 10.0;
+    add.z = 20.0;
+    add.yaw = 1.0;
+    e.apply(add);
+    REQUIRE(e.sim.props().size() == 1);
+    CHECK(e.sim.props()[0].model == "dumpster");
+    CHECK(e.sim.props()[0].yaw == doctest::Approx(1.0));
+    CHECK(e.sim.propVersion() > v0);
+    AddPropCommand bad;
+    const std::string path = "../x";
+    std::copy(path.begin(), path.end(), bad.model.begin());
+    e.apply(bad);
+    CHECK(e.sim.props().size() == 1);
+    e.apply(DeletePropCommand{30.0, 20.0});
+    CHECK(e.sim.props().size() == 1);
+    e.apply(DeletePropCommand{10.5, 20.5});
+    CHECK(e.sim.props().empty());
+}

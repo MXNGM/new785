@@ -88,7 +88,9 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Drzewa: modele z `assets/mods/scenery/trees/` (atlas `trees.dds` + `trees.txt`, z `tools/tree_pack.py`
   i paczki `tree_pack_1.1`, której nie ma w repo); wybór modelu ze stałego seedu w `scenery_visuals.cpp`.
 - Wrocław Gł.: wielokąt i dane OSM obejmują całą wschodnią głowicę; regeneracja z `--origin 51.0981461 17.0371566`.
-- Klawisze: N numery torów/rozjazdów, M mapa (pusto → minimapa → pełna).
+- Klawisze: N numery torów/rozjazdów, M mapa (pusto → minimapa → pełna, przeciąganie, kółko), F2 w grze pulpit nastaw.
+- Sceneria: domy z dachami (`house`), płoty (`fence`, dane `assets/osm/*_barriers.json.gz` jako drugi `--json`),
+  rekwizyty (`prop`, modele w `mods/scenery/props/`, edytor: narzędzie 0).
 - Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.
 - Wygląd: `LookSettings` w rendererze (Gouraud, niebo z gradientem, mgła, bloom, grading, 15-bit + dither),
   suwaki w panelu Render, `--ps1` włącza twarde efekty PS1. Tekstury scenerii: `assets/mods/scenery/`

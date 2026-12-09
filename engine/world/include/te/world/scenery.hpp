@@ -6,6 +6,7 @@
 #include "te/core/types.hpp"
 
 #include <span>
+#include <string>
 #include <vector>
 
 namespace te::world {
@@ -26,8 +27,23 @@ struct Road {
 };
 
 struct Building {
-    double height = 9.0;
+    double height = 9.0; // walls
     std::vector<Point2> points;
+    double roof = 0.0; // > 0: gable roof, ridge this high above the walls, along the longer side
+};
+
+// Fence along a polyline: 0 wire mesh, 1 concrete panels.
+inline constexpr int kFenceKinds = 2;
+struct Fence {
+    int kind = 0;
+    std::vector<Point2> points;
+};
+
+// Small object from mods/scenery/props/<model>/<model>.glb (bins, barrels, boxes), standing on the ground.
+struct Prop {
+    std::string model;
+    double x = 0, z = 0;
+    double yaw = 0; // radians, about +y
 };
 
 struct Tree {
@@ -40,7 +56,11 @@ struct Scenery {
     std::vector<Road> roads;
     std::vector<Building> buildings;
     std::vector<Tree> trees;
-    [[nodiscard]] bool empty() const noexcept { return ground.empty() && roads.empty() && buildings.empty() && trees.empty(); }
+    std::vector<Fence> fences;
+    std::vector<Prop> props; // moved into the simulation on load (editable by commands)
+    [[nodiscard]] bool empty() const noexcept {
+        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty();
+    }
 };
 
 // Signed area in (x, z): sum of x_i * z_(i+1) - x_(i+1) * z_i, halved.

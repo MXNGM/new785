@@ -40,6 +40,7 @@ private:
     te::render::MaterialHandle m_roads;
     te::render::MaterialHandle m_facades;
     te::render::MaterialHandle m_roofs;
+    te::render::MaterialHandle m_fenceMesh;
     te::render::MaterialHandle m_treeAtlas;
     std::vector<te::render::MeshHandle> m_treeMeshes;
     std::array<std::vector<te::u32>, te::world::kTreeVariants> m_treesByKind; // indices into m_treeMeshes

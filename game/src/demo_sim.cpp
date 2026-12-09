@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <format>
 
@@ -328,6 +329,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 } else if constexpr (std::is_same_v<T, AddPlatformCommand> || std::is_same_v<T, MovePlatformCommand> ||
                                      std::is_same_v<T, DeletePlatformCommand>) {
                     applyPlatform(cmd);
+                } else if constexpr (std::is_same_v<T, AddPropCommand> || std::is_same_v<T, DeletePropCommand>) {
+                    applyProp(cmd);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {
@@ -887,6 +890,41 @@ void DemoSim::applyPlatform(const DeletePlatformCommand& cmd) {
     }
     m_platforms.erase(m_platforms.begin() + i);
     ++m_platformVersion;
+}
+
+void DemoSim::resetProps(std::vector<te::world::Prop> props) {
+    m_props = std::move(props);
+    ++m_propVersion;
+}
+
+void DemoSim::applyProp(const AddPropCommand& cmd) {
+    m_lastEditError.clear();
+    const std::string model(cmd.model.data(), strnlen(cmd.model.data(), cmd.model.size()));
+    if (model.empty() || model.find_first_of("/\\. ") != std::string::npos) {
+        m_lastEditError = "prop: bad model name";
+        return;
+    }
+    m_props.push_back({model, cmd.x, cmd.z, cmd.yaw});
+    ++m_propVersion;
+}
+
+void DemoSim::applyProp(const DeletePropCommand& cmd) {
+    m_lastEditError.clear();
+    std::size_t best = m_props.size();
+    double bestDist = 1.5;
+    for (std::size_t i = 0; i < m_props.size(); ++i) {
+        const double d = std::hypot(m_props[i].x - cmd.x, m_props[i].z - cmd.z);
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    if (best == m_props.size()) {
+        m_lastEditError = "prop: none at the point";
+        return;
+    }
+    m_props.erase(m_props.begin() + static_cast<std::ptrdiff_t>(best));
+    ++m_propVersion;
 }
 
 void DemoSim::afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors) {

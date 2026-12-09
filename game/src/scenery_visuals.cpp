@@ -27,6 +27,8 @@ using te::world::Point2;
 constexpr double kGroundY = -0.02;
 constexpr double kStripY = -0.01;
 constexpr double kRoadY = 0.01;
+constexpr double kSurroundY = -0.3;         // grass around the station tile
+constexpr double kSurroundMargin = 600.0;   // [m]
 constexpr double kChunkSize = 256.0;
 constexpr double kUvCell = 64.0;     // grass UV restarts every cell (half-float UVs stay precise)
 constexpr double kUvPerMeter = 0.25; // grass texture repeats every 4 m
@@ -35,8 +37,8 @@ constexpr u32 kTreeSeed = 785; // fixed: the same trees on every load
 constexpr double kTwoPi = 6.283185307179586;
 
 // One texel per colour: trees, walls and roofs share one material and one texture.
-enum PaletteEntry : int { kTrunk, kCrown0, kCrown1, kCrown2, kWall0, kRoof = kWall0 + 4, kAsphalt, kGravel, kPaletteSize = 16 };
-constexpr std::array<std::array<u8, 3>, 11> kPaletteColors{{
+enum PaletteEntry : int { kTrunk, kCrown0, kCrown1, kCrown2, kWall0, kRoof = kWall0 + 4, kAsphalt, kGravel, kConcrete, kPost, kPaletteSize = 16 };
+constexpr std::array<std::array<u8, 3>, 13> kPaletteColors{{
     {92, 70, 52},    // trunk
     {88, 128, 52},   // deciduous crown
     {46, 82, 46},    // conifer crown
@@ -48,7 +50,35 @@ constexpr std::array<std::array<u8, 3>, 11> kPaletteColors{{
     {104, 98, 94},   // roof
     {66, 66, 68},    // asphalt
     {128, 124, 104}, // connector strip
+    {150, 147, 138}, // concrete fence panels
+    {78, 84, 80},    // fence posts
 }};
+
+// Wire mesh fence: 16 x 16 texels, diagonal wires on a transparent background (alpha-tested).
+te::assets::TextureData fenceMeshTexture() {
+    te::assets::TextureData tex;
+    tex.format = te::rhi::Format::RGBA8_SRGB;
+    tex.width = 16;
+    tex.height = 16;
+    std::vector<u8> px(16 * 16 * 4, 0);
+    for (u32 y = 0; y < 16; ++y) {
+        for (u32 x = 0; x < 16; ++x) {
+            const bool wire = (x + y) % 8 == 0 || (x + 16 - y) % 8 == 0 || y == 0;
+            u8* p = &px[(y * 16 + x) * 4];
+            p[0] = 96;
+            p[1] = 104;
+            p[2] = 100;
+            p[3] = wire ? 255 : 0;
+        }
+    }
+    tex.mips.push_back(std::move(px));
+    return tex;
+}
+
+constexpr double kMeshFenceHeight = 1.6;
+constexpr double kConcreteFenceHeight = 2.0;
+constexpr double kFencePostSpacing = 2.5;
+constexpr double kFenceMeshUvPerMeter = 2.0; // one texture tile per 0.5 m
 
 glm::vec2 paletteUv(int entry) { return {(static_cast<float>(entry) + 0.5f) / static_cast<float>(kPaletteSize), 0.5f}; }
 
@@ -190,7 +220,7 @@ void clipAxis(std::vector<Point2>& poly, std::vector<Point2>& scratch, bool xAxi
     poly.swap(scratch);
 }
 
-void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, const Point2& c) {
+void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, const Point2& c, double y = kGroundY) {
     const auto x0 = static_cast<i64>(std::floor(std::min({a.x, b.x, c.x}) / kUvCell));
     const auto x1 = static_cast<i64>(std::floor(std::max({a.x, b.x, c.x}) / kUvCell));
     const auto z0 = static_cast<i64>(std::floor(std::min({a.z, b.z, c.z}) / kUvCell));
@@ -216,8 +246,8 @@ void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, 
                 return glm::vec2(static_cast<float>((p.x - cx) * kUvPerMeter), static_cast<float>((p.z - cz) * kUvPerMeter));
             };
             for (std::size_t i = 1; i + 1 < poly.size(); ++i) {
-                addTriangle(mesh, relative(poly[0], kGroundY, origin), relative(poly[i], kGroundY, origin),
-                            relative(poly[i + 1], kGroundY, origin), up, uv(poly[0]), uv(poly[i]), uv(poly[i + 1]));
+                addTriangle(mesh, relative(poly[0], y, origin), relative(poly[i], y, origin), relative(poly[i + 1], y, origin), up,
+                            uv(poly[0]), uv(poly[i]), uv(poly[i + 1]));
             }
         }
     }
@@ -289,6 +319,109 @@ constexpr double kFloorHeight = 3.2;
 constexpr float kFacadeTexels = 512.f;
 constexpr double kRoofUvPerMeter = 0.2;
 
+// Keep the part of `poly` with dot(p, n) * sign >= limit * sign (Sutherland-Hodgman, one line).
+void clipLine(std::vector<Point2>& poly, glm::dvec2 n, double limit, double sign) {
+    std::vector<Point2> out;
+    auto value = [&](const Point2& p) { return (p.x * n.x + p.z * n.y - limit) * sign; };
+    for (std::size_t i = 0; i < poly.size(); ++i) {
+        const Point2& a = poly[i];
+        const Point2& b = poly[(i + 1) % poly.size()];
+        const double va = value(a);
+        const double vb = value(b);
+        if (va >= 0.0) out.push_back(a);
+        if ((va >= 0.0) != (vb >= 0.0)) {
+            const double t = va / (va - vb);
+            out.push_back({a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t});
+        }
+    }
+    poly.swap(out);
+}
+
+// Gable roof over a (near-rectangular) footprint: ridge along the longer side of the smallest edge-aligned
+// bounding rectangle, slopes down to the walls; gable ends close the walls up to the roof.
+void addGableRoof(MeshData& wallMesh, MeshData& roofMesh, const std::vector<Point2>& pts, const te::world::Building& b,
+                  const glm::dvec3& origin, glm::vec2 gableUv) {
+    glm::dvec2 across(0.0);
+    double lo = 0.0, hi = 0.0, bestArea = 1e300;
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        const Point2& p = pts[i];
+        const Point2& q = pts[(i + 1) % pts.size()];
+        glm::dvec2 u(q.x - p.x, q.z - p.z);
+        if (glm::length(u) < 1e-4) continue;
+        u = glm::normalize(u);
+        const glm::dvec2 v(-u.y, u.x);
+        double u0 = 1e300, u1 = -1e300, v0 = 1e300, v1 = -1e300;
+        for (const Point2& k : pts) {
+            const double su = k.x * u.x + k.z * u.y;
+            const double sv = k.x * v.x + k.z * v.y;
+            u0 = std::min(u0, su);
+            u1 = std::max(u1, su);
+            v0 = std::min(v0, sv);
+            v1 = std::max(v1, sv);
+        }
+        if ((u1 - u0) * (v1 - v0) >= bestArea) continue;
+        bestArea = (u1 - u0) * (v1 - v0);
+        const bool alongU = u1 - u0 >= v1 - v0; // ridge along the longer side
+        across = alongU ? v : u;
+        lo = alongU ? v0 : u0;
+        hi = alongU ? v1 : u1;
+    }
+    const double mid = 0.5 * (lo + hi);
+    const double half = std::max(0.5 * (hi - lo), 0.1);
+    auto heightAt = [&](const Point2& p) {
+        const double s = p.x * across.x + p.z * across.y;
+        return b.height + b.roof * std::max(0.0, 1.0 - std::abs(s - mid) / half);
+    };
+    auto roofUv = [&](const glm::vec3& p) {
+        return glm::vec2(static_cast<float>(p.x * kRoofUvPerMeter), static_cast<float>(p.z * kRoofUvPerMeter));
+    };
+    for (const double sign : {1.0, -1.0}) {
+        std::vector<Point2> side = pts;
+        clipLine(side, across, mid, sign);
+        if (side.size() < 3) continue;
+        const std::vector<u32> tris = te::world::triangulatePolygon(side);
+        for (std::size_t i = 0; i + 2 < tris.size(); i += 3) {
+            const glm::vec3 p0 = relative(side[tris[i]], heightAt(side[tris[i]]), origin);
+            const glm::vec3 p1 = relative(side[tris[i + 1]], heightAt(side[tris[i + 1]]), origin);
+            const glm::vec3 p2 = relative(side[tris[i + 2]], heightAt(side[tris[i + 2]]), origin);
+            glm::vec3 n = glm::cross(p1 - p0, p2 - p0);
+            if (glm::length(n) < 1e-6f) continue;
+            n = glm::normalize(n);
+            if (n.y < 0.f) n = -n;
+            addTriangle(roofMesh, p0, p1, p2, n, roofUv(p0), roofUv(p1), roofUv(p2));
+        }
+    }
+    // Gables: wall pieces between the eaves (b.height) and the roof, split where an edge crosses the ridge.
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        const Point2& a = pts[i];
+        const Point2& c = pts[(i + 1) % pts.size()];
+        const glm::dvec2 e(c.x - a.x, c.z - a.z);
+        if (glm::length(e) < 1e-4) continue;
+        const glm::dvec2 out = glm::normalize(glm::dvec2(e.y, -e.x));
+        const glm::vec3 n(static_cast<float>(out.x), 0.f, static_cast<float>(out.y));
+        std::array<Point2, 3> run{a, c, c};
+        std::size_t count = 2;
+        const double sa = a.x * across.x + a.z * across.y - mid;
+        const double sc = c.x * across.x + c.z * across.y - mid;
+        if ((sa > 0.0) != (sc > 0.0) && std::abs(sa - sc) > 1e-9) {
+            const double t = sa / (sa - sc);
+            run = {a, Point2{a.x + (c.x - a.x) * t, a.z + (c.z - a.z) * t}, c};
+            count = 3;
+        }
+        for (std::size_t k = 0; k + 1 < count; ++k) {
+            const double ha = heightAt(run[k]) - b.height;
+            const double hc = heightAt(run[k + 1]) - b.height;
+            if (ha < 0.05 && hc < 0.05) continue;
+            const glm::vec3 a0 = relative(run[k], b.height, origin);
+            const glm::vec3 c0 = relative(run[k + 1], b.height, origin);
+            const glm::vec3 a1 = relative(run[k], b.height + ha, origin);
+            const glm::vec3 c1 = relative(run[k + 1], b.height + hc, origin);
+            addTriangle(wallMesh, a0, c0, c1, n, gableUv, gableUv, gableUv);
+            if (ha >= 0.05) addTriangle(wallMesh, a0, c1, a1, n, gableUv, gableUv, gableUv);
+        }
+    }
+}
+
 void addBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::world::Building& b) {
     if (b.points.size() < 3) return;
     std::vector<Point2> pts = b.points;
@@ -325,6 +458,10 @@ void addBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::world::Bu
             addTriangle(wallMesh, a0, c1, a1, n, {0.f, base}, {bays, top}, {0.f, top});
         }
     }
+    if (b.roof > 0.0) {
+        addGableRoof(wallMesh, roofMesh, pts, b, origin, {0.02f, styleV + bandV + 3.f * inset});
+        return;
+    }
     const std::vector<u32> tris = te::world::triangulatePolygon(pts);
     const glm::vec3 up(0.f, 1.f, 0.f);
     auto roofCorner = [&](u32 k) { return relative(pts[k], b.height, origin); };
@@ -336,6 +473,67 @@ void addBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::world::Bu
         const glm::vec3 p1 = roofCorner(tris[i + 1]);
         const glm::vec3 p2 = roofCorner(tris[i + 2]);
         addTriangle(roofMesh, p0, p1, p2, up, roofUv(p0), roofUv(p1), roofUv(p2));
+    }
+}
+
+// Box from y0 to y1 around the segment a-c (half thickness `half`), sides and top only.
+void addSlab(MeshData& m, const glm::dvec3& origin, glm::dvec2 a, glm::dvec2 c, double half, double y0, double y1, glm::vec2 uv) {
+    const glm::dvec2 d = glm::normalize(c - a);
+    const glm::dvec2 s(-d.y * half, d.x * half);
+    const std::array<glm::dvec2, 4> q{a - d * half - s, c + d * half - s, c + d * half + s, a - d * half + s};
+    for (std::size_t i = 0; i < 4; ++i) {
+        const glm::dvec2 p0 = q[i];
+        const glm::dvec2 p1 = q[(i + 1) % 4];
+        const glm::dvec2 e = p1 - p0;
+        const glm::vec3 n = glm::normalize(glm::vec3(static_cast<float>(e.y), 0.f, static_cast<float>(-e.x)));
+        const glm::vec3 b0 = relative({p0.x, p0.y}, y0, origin), b1 = relative({p1.x, p1.y}, y0, origin);
+        const glm::vec3 t0 = relative({p0.x, p0.y}, y1, origin), t1 = relative({p1.x, p1.y}, y1, origin);
+        addTriangle(m, b0, b1, t1, n, uv, uv, uv);
+        addTriangle(m, b0, t1, t0, n, uv, uv, uv);
+    }
+    const glm::vec3 up(0.f, 1.f, 0.f);
+    addTriangle(m, relative({q[0].x, q[0].y}, y1, origin), relative({q[1].x, q[1].y}, y1, origin),
+                relative({q[2].x, q[2].y}, y1, origin), up, uv, uv, uv);
+    addTriangle(m, relative({q[0].x, q[0].y}, y1, origin), relative({q[2].x, q[2].y}, y1, origin),
+                relative({q[3].x, q[3].y}, y1, origin), up, uv, uv, uv);
+}
+
+// Fence: posts every kFencePostSpacing metres; concrete panels (palette) or a wire mesh (two faces, alpha-tested).
+void addFence(ChunkedMeshes& solid, ChunkedMeshes& wire, const te::world::Fence& f) {
+    if (f.points.size() < 2) return;
+    MeshData& s = solid.at(f.points[0].x, f.points[0].z);
+    MeshData& w = wire.at(f.points[0].x, f.points[0].z);
+    const glm::dvec3 origin = ChunkedMeshes::origin(f.points[0].x, f.points[0].z);
+    const bool concrete = f.kind == 1;
+    const double height = concrete ? kConcreteFenceHeight : kMeshFenceHeight;
+    double along = 0.0;
+    for (std::size_t i = 0; i + 1 < f.points.size(); ++i) {
+        const glm::dvec2 a(f.points[i].x, f.points[i].z);
+        const glm::dvec2 c(f.points[i + 1].x, f.points[i + 1].z);
+        const double len = glm::length(c - a);
+        if (len < 0.05) continue;
+        const glm::dvec2 d = (c - a) / len;
+        const int posts = std::max(1, static_cast<int>(std::ceil(len / kFencePostSpacing)));
+        for (int k = 0; k <= posts; ++k) {
+            if (k == 0 && i > 0) continue;
+            const glm::dvec2 p = a + d * (len * k / posts);
+            addSlab(s, origin, p - d * 0.06, p + d * 0.06, concrete ? 0.09 : 0.03, kGroundY, height + 0.05, paletteUv(kPost));
+        }
+        if (concrete) {
+            addSlab(s, origin, a, c, 0.04, kGroundY, height, paletteUv(kConcrete));
+        } else {
+            const auto u0 = static_cast<float>(along * kFenceMeshUvPerMeter);
+            const auto u1 = static_cast<float>((along + len) * kFenceMeshUvPerMeter);
+            const auto v = static_cast<float>(height * kFenceMeshUvPerMeter);
+            const glm::vec3 a0 = relative({a.x, a.y}, 0.0, origin), c0 = relative({c.x, c.y}, 0.0, origin);
+            const glm::vec3 a1 = relative({a.x, a.y}, height, origin), c1 = relative({c.x, c.y}, height, origin);
+            const glm::vec3 n(static_cast<float>(d.y), 0.f, static_cast<float>(-d.x));
+            for (const float sgn : {1.f, -1.f}) {
+                addTriangle(w, a0, c0, c1, n * sgn, {u0, v}, {u1, v}, {u1, 0.f});
+                addTriangle(w, a0, c1, a1, n * sgn, {u0, v}, {u1, 0.f}, {u0, 0.f});
+            }
+        }
+        along += len;
     }
 }
 
@@ -381,6 +579,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_roads = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "roads.dds", 80, 80, 78)});
     renderer.setMacroTexture(loadSceneryTexture(renderer, assetsDir, "noise.dds", 128, 128, 128));
     m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/facades.dds", 200, 190, 175)});
+    m_fenceMesh = renderer.createMaterial({.albedo = renderer.createTexture(fenceMeshTexture(), "fence_mesh")});
     m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/roofs.dds", 90, 88, 85)});
     const std::filesystem::path treesPath = assetsDir / "mods" / "scenery" / "trees" / "trees.txt";
     auto models = loadTreeModels(treesPath);
@@ -435,6 +634,21 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
             addGroundTriangle(ground, g.points[tris[i]], g.points[tris[i + 1]], g.points[tris[i + 2]]);
         }
     }
+    // Surroundings: grass a bit lower than the station ground, kSurroundMargin around it, so the tile does not end in the void.
+    if (!scenery.ground.empty()) {
+        Point2 lo{1e300, 1e300};
+        Point2 hi{-1e300, -1e300};
+        for (const te::world::GroundPolygon& g : scenery.ground) {
+            for (const Point2& p : g.points) {
+                lo = {std::min(lo.x, p.x), std::min(lo.z, p.z)};
+                hi = {std::max(hi.x, p.x), std::max(hi.z, p.z)};
+            }
+        }
+        lo = {std::floor((lo.x - kSurroundMargin) / kUvCell) * kUvCell, std::floor((lo.z - kSurroundMargin) / kUvCell) * kUvCell};
+        hi = {std::ceil((hi.x + kSurroundMargin) / kUvCell) * kUvCell, std::ceil((hi.z + kSurroundMargin) / kUvCell) * kUvCell};
+        addGroundTriangle(ground, lo, {hi.x, lo.z}, hi, kSurroundY);
+        addGroundTriangle(ground, lo, hi, {lo.x, hi.z}, kSurroundY);
+    }
     ground.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_grass, "ground"); });
 
     ChunkedMeshes built;
@@ -446,6 +660,12 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     for (const te::world::Building& b : scenery.buildings) addBuilding(walls, roofs, b);
     walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_facades, "walls"); });
     roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs"); });
+
+    ChunkedMeshes fenceSolid;
+    ChunkedMeshes fenceWire;
+    for (const te::world::Fence& f : scenery.fences) addFence(fenceSolid, fenceWire, f);
+    fenceSolid.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "fences"); });
+    fenceWire.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_fenceMesh, "fence_mesh"); });
 
     for (const te::world::Connector& c : connectors) {
         MeshData strip;
