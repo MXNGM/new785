@@ -59,3 +59,8 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - PSX: filtrowanie tekstur „nearest” i ewentualne drganie wierzchołków to zmiana renderera, do decyzji przy M8.
 - Budynki z multipoligonów OSM i budynki przecinające granicę wielokąta są pomijane (Wrocław: ok. 3 tys.).
 - Złącza nie mają jeszcze etykiety w grze; ręczne stawianie złącza w edytorze do zrobienia (M6).
+
+## Na później: kreator świata (M6)
+- Stacje mogą mieć różną liczbę torów szlakowych (np. 4), więc złącza sąsiednich kafli nie zawsze pasują.
+  W kreatorze świata trzeba umieć połączyć takie kafle: ustawić je na mapie z odstępem, a tory w luce
+  przeciągnąć jak spline, żeby się zeszły (prośba właściciela, 2026-12-09).
