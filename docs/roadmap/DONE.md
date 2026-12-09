@@ -126,3 +126,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-09: zasada: na koniec każdego zadania przegląd wszystkich list (NOW, T0–T10, Tbd, TbdAudio, CD) w CLAUDE.md, skillach `tengine`, `handoff`, `commit`.
 - 2026-12-09: drzewa i krzaki: impostory od 200 m (wypalane na CPU z atlasu, 2 na rodzaj, decyzja per komórka 128 m), Będzin 2300 draw calli zamiast 10 700; FXAA w tonemapie (F1).
 - 2026-12-09: E3D: koła kręcą się wg przejechanej drogi (`animwheelprefix`), części z zakresem odległości jak w MaSzynie (LOD zamiast pomijania, `.785m` v5); kabina: kółko myszy na nastawniku/kranie/nawrotniku, klik przełączników, przytrzymanie START/STOP/czuwaka/syreny/odluźniacza (przyciski się wciskają).
+- 2026-12-09: SM42 6d przerobiony na PS1/PS2 (poza repo: `C:\Users\hamax\Desktop\QC\sm42_6d_ps2`): mniej trójkątów (nadwozie 22,5k→14,7k, kabina 41k→21k), tekstury 256/128 px z paletą 256 kolorów, bez normalmap; narzędzie w `_narzedzie/`.
