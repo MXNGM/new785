@@ -84,6 +84,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Numbers: return updateNumbers(in, track);
     case EditorTool::Handles: return updateHandles(in, track);
     case EditorTool::Props: return updateProps(in);
+    case EditorTool::Zones: return updateZones(in);
     }
     return std::nullopt;
 }
@@ -259,6 +260,27 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
         }
+        return out;
+    }
+    if (m_tool == EditorTool::Zones) {
+        ImGui::RadioButton("draw##zone", &m_zoneMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("set density##zone", &m_zoneMode, 1);
+        ImGui::SameLine();
+        ImGui::RadioButton("delete##zone", &m_zoneMode, 2);
+        ImGui::SetNextItemWidth(200);
+        ImGui::SliderFloat("trees per ha", &m_zoneDensity, 0.f, static_cast<float>(te::world::kMaxVegetationDensity), "%.0f",
+                           ImGuiSliderFlags_Logarithmic);
+        static constexpr std::pair<const char*, float> kPresets[] = {{"clearing", 0.f}, {"rare", 8.f}, {"sparse", 30.f},
+                                                                    {"park", 80.f}, {"forest", 250.f}};
+        for (const auto& [label, value] : kPresets) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(label)) m_zoneDensity = value;
+        }
+        if (m_zoneMode == 0 && m_zonePoints.size() >= 3) {
+            if (ImGui::Button("Close zone (Enter)")) out = finishZone();
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) && m_zoneMode == 0 && !out) out = finishZone();
         return out;
     }
     if (m_tool == EditorTool::Props) {
@@ -746,6 +768,44 @@ std::optional<Command> TrackEditor::updateProps(const EditorInput& in) {
     return cmd;
 }
 
+std::optional<Command> TrackEditor::finishZone() {
+    if (m_zonePoints.size() < 3) return std::nullopt;
+    AddVegetationZoneCommand cmd;
+    cmd.density = static_cast<double>(m_zoneDensity);
+    cmd.count = static_cast<te::u32>(std::min(m_zonePoints.size(), kZoneMaxPoints));
+    for (te::u32 i = 0; i < cmd.count; ++i) cmd.points[i] = {m_zonePoints[i].x, m_zonePoints[i].z};
+    m_zonePoints.clear();
+    return cmd;
+}
+
+std::optional<Command> TrackEditor::updateZones(const EditorInput& in) {
+    m_zoneCursorShown = in.hasCursor;
+    m_zoneCursor = in.cursor;
+    m_zoneHover = -1;
+    if (m_zones && in.hasCursor) {
+        for (int i = static_cast<int>(m_zones->size()) - 1; i >= 0 && m_zoneHover < 0; --i) {
+            if (te::world::pointInPolygon((*m_zones)[static_cast<std::size_t>(i)].points, in.cursor.x, in.cursor.z)) m_zoneHover = i;
+        }
+    }
+    if (m_zoneMode != 0) {
+        m_zonePoints.clear();
+        const char* what = m_zoneMode == 1 ? "set its density" : "delete it";
+        m_status = m_zoneHover >= 0 ? std::format("zone {:.0f} trees/ha: click to {}", (*m_zones)[static_cast<std::size_t>(m_zoneHover)].density, what)
+                                    : "hover a zone";
+        if (!in.click || m_zoneHover < 0) return std::nullopt;
+        if (m_zoneMode == 1) return SetZoneDensityCommand{in.cursor.x, in.cursor.z, static_cast<double>(m_zoneDensity)};
+        return DeleteVegetationZoneCommand{in.cursor.x, in.cursor.z};
+    }
+    const bool closing = m_zonePoints.size() >= 3 && glm::length(glm::dvec2(in.cursor.x - m_zonePoints[0].x, in.cursor.z - m_zonePoints[0].z)) < 4.0;
+    m_status = m_zonePoints.empty() ? "click the zone corners; click the first one (or Enter) to close, Esc cancels"
+                                    : std::format("{} points{}", m_zonePoints.size(), closing ? ": click to close the zone" : "");
+    if (!in.click) return std::nullopt;
+    if (closing) return finishZone();
+    m_zonePoints.push_back(in.cursor);
+    if (m_zonePoints.size() >= kZoneMaxPoints) return finishZone();
+    return std::nullopt;
+}
+
 std::optional<Command> TrackEditor::updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track) {
     using namespace te::world;
     const glm::dvec3 cur = m_precise ? snapPrecise(in.cursor) : in.cursor;
@@ -849,6 +909,26 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
             }
         }
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
+    if (m_tool == EditorTool::Zones) {
+        if (m_zones) {
+            for (std::size_t i = 0; i < m_zones->size(); ++i) {
+                const auto& pts = (*m_zones)[i].points;
+                const bool hover = static_cast<int>(i) == m_zoneHover && m_zoneMode != 0;
+                const te::u32 color = hover ? (m_zoneMode == 2 ? rgba(255, 60, 50) : rgba(255, 230, 40))
+                                            : ((*m_zones)[i].density <= 0.0 ? rgba(200, 160, 90) : rgba(60, 200, 80));
+                for (std::size_t k = 0; k < pts.size(); ++k) {
+                    const auto& a = pts[k];
+                    const auto& b = pts[(k + 1) % pts.size()];
+                    r.debugLine({a.x, 0.5, a.z}, {b.x, 0.5, b.z}, color);
+                }
+            }
+        }
+        for (std::size_t k = 0; k + 1 < m_zonePoints.size(); ++k) r.debugLine(m_zonePoints[k], m_zonePoints[k + 1], rgba(255, 230, 40));
+        if (!m_zonePoints.empty() && m_zoneCursorShown) {
+            r.debugLine(m_zonePoints.back(), m_zoneCursor, rgba(255, 230, 40));
+            if (m_zonePoints.size() >= 2) r.debugLine(m_zoneCursor, m_zonePoints.front(), rgba(160, 160, 60));
+        }
     }
     if (m_tool == EditorTool::Parallel && m_parallel) drawCurve(r, *m_parallel, rgba(80, 230, 90));
     if (m_tool == EditorTool::Platform) {

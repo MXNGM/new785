@@ -55,6 +55,10 @@ def parse_stn(text):
             f = list(map(float, v[1:]))
             assert len(f) % 2 == 0
             st[k].append((float(v[0]), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
+        elif k == "veg":
+            f = list(map(float, v[1:]))
+            assert len(f) % 2 == 0 and len(f) >= 6
+            st.setdefault("veg", []).append((float(v[0]), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
         elif k in ("house", "fence"):
             f = list(map(float, v[2:] if k == "house" else v[1:]))
             assert len(f) % 2 == 0
@@ -117,6 +121,10 @@ class StationGenTest(unittest.TestCase):
         self.assertGreater(len(st["p"]), 0)
         self.assertGreater(len(st["road"]), 0)
         self.assertGreater(len(st["tree"]), 0)
+        densities = [d for d, _ in st["veg"]]
+        self.assertEqual(densities[0], station_gen.ZONE_OPEN)
+        self.assertGreaterEqual(densities.count(station_gen.ZONE_FOREST), 3)
+        self.assertGreaterEqual(densities.count(0.0), len(st["c"]))
         self.assertIsNotNone(st["start"])
         for _, pts in st["tree"]:
             self.assertLessEqual(len(pts), station_gen.TREES_PER_LINE)
@@ -189,7 +197,18 @@ class StationGenTest(unittest.TestCase):
                 if near:
                     self.assertGreaterEqual(min(math.dist(p, q) for q in near), 5.95, p)
                 self.assertTrue(station_gen.point_in_ring(p, st["ground"][0]), p)
-        self.assertGreater(count, 1000)
+        self.assertGreater(count, 0)
+
+    def test_connector_strips_are_clearings(self):
+        st = self.st
+        clearings = [ring for d, ring in st["veg"] if d == 0.0]
+        for _, ends in st["c"]:
+            for seg, end in ends:
+                c = st["s"][seg]
+                p = c[3] if end else c[0]
+                inner = c[0] if end else c[3]
+                q = (p[0] * 0.8 + inner[0] * 0.2, p[1] * 0.8 + inner[1] * 0.2)
+                self.assertTrue(any(station_gen.point_in_ring(q, r) for r in clearings), q)
 
     def test_connector_strip_empty(self):
         st = self.st

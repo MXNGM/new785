@@ -1,4 +1,5 @@
 #include "demo_sim.hpp"
+#include "vegetation.hpp"
 
 #include "te/rail/station_layout.hpp"
 
@@ -110,4 +111,46 @@ TEST_CASE("editor: props are placed and deleted by commands") {
     CHECK(e.sim.props().size() == 1);
     e.apply(DeletePropCommand{10.5, 20.5});
     CHECK(e.sim.props().empty());
+}
+
+TEST_CASE("editor: vegetation zones by commands, trees from the hash") {
+    Editor e;
+    AddVegetationZoneCommand add;
+    add.density = 100.0;
+    add.count = 4;
+    add.points[0] = {0.0, 100.0};
+    add.points[1] = {200.0, 100.0};
+    add.points[2] = {200.0, 300.0};
+    add.points[3] = {0.0, 300.0};
+    e.apply(add);
+    REQUIRE(e.sim.zones().size() == 1);
+    AddVegetationZoneCommand clearing = add;
+    clearing.density = 0.0;
+    clearing.points[2] = {200.0, 150.0};
+    clearing.points[3] = {0.0, 150.0};
+    e.apply(clearing);
+    REQUIRE(e.sim.zones().size() == 2);
+    AddVegetationZoneCommand bad = add;
+    bad.count = 2;
+    e.apply(bad);
+    CHECK(e.sim.zones().size() == 2);
+
+    te::world::Scenery scenery;
+    scenery.roads.push_back({6.0, {{-10, 250}, {210, 250}}});
+    const auto trees = zoneTrees(e.sim.zones(), scenery, e.track(), e.sim.platforms());
+    const auto again = zoneTrees(e.sim.zones(), scenery, e.track(), e.sim.platforms());
+    REQUIRE(trees.size() == again.size());
+    CHECK(trees.size() > 150); // 100/ha over ~3 ha minus the clearing and the road
+    CHECK(trees.size() < 320);
+    for (std::size_t i = 0; i < trees.size(); ++i) {
+        CHECK(trees[i].x == again[i].x);
+        CHECK(trees[i].z >= 150.0);                   // none in the clearing
+        CHECK(std::abs(trees[i].z - 250.0) > 3.0);    // clear of the road
+    }
+
+    e.apply(SetZoneDensityCommand{50.0, 120.0, 30.0});
+    CHECK(e.sim.zones()[1].density == doctest::Approx(30.0));
+    e.apply(DeleteVegetationZoneCommand{50.0, 120.0});
+    REQUIRE(e.sim.zones().size() == 1);
+    CHECK(e.sim.zones()[0].density == doctest::Approx(100.0));
 }

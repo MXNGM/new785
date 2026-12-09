@@ -50,7 +50,8 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
   i nie myszką. Do przeklikania przez właściciela; błędy dopisywać tutaj.
 
 ## Z M5: sceneria w grze
-- Edytor zapisuje tylko `.785t` (bez scenerii i złączy); zapis stacji do `.stn` ze scenerią, gdy będzie potrzebny.
+- Edytor: „Save station (.stn)” nadpisuje plik stacji (tor, perony, sceneria, rekwizyty, strefy). Ponowne
+  uruchomienie generatora te zmiany kasuje. Złącza, których tor zmieniono, są pomijane przy zapisie.
 - Przejazd kolejowy: droga leży na y = 0,01, pod podsypką; asfalt nad torem do zrobienia.
 - Brak LOD/billboardów drzew; brak widoku 60 FPS na GTX 960 (pomiar w Tracy na Windows).
 - Drzewa z `tree_pack_1.1` i alpha-test nie były oglądane na ekranie (chmura bez nagłówków X11): sprawdzić skalę
@@ -65,13 +66,24 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Budynki z multipoligonów OSM i budynki przecinające granicę wielokąta są pomijane (Wrocław: ok. 3 tys.).
 - Złącza nie mają jeszcze etykiety w grze; ręczne stawianie złącza w edytorze do zrobienia (M6).
 
+## Z M5: nowe stacje (2026-12-09)
+- Majdan Królewski (z przystankiem Podlasek, linia 71) i Łowicz Przedmieście: wygenerowane, nie oglądane na ekranie.
+  Wielokąty: `assets/osm/majdan_krolewski.geojson` (pas 300 m wzdłuż linii 71), `lowicz_przedmiescie.geojson` (prostokąt).
+- Łowicz Przedmieście ma dwa złącza „Lowicz Glowny” (linie 531 i 532); do rozróżnienia, gdy powstanie Łowicz Główny.
+- Nazwy złączy Majdanu i Łowicza (Huta Komorowska, Komorów Podmurynia, Łódź Kaliska, Bednary) są z mapy, nie sprawdzone
+  z rozkładem; złącza sąsiadów muszą się zgadzać przy łączeniu kafli.
+
 ## Na później: kreator świata (M6)
 - Stacje mogą mieć różną liczbę torów szlakowych (np. 4), więc złącza sąsiednich kafli nie zawsze pasują.
   W kreatorze świata trzeba umieć połączyć takie kafle: ustawić je na mapie z odstępem, a tory w luce
   przeciągnąć jak spline, żeby się zeszły (prośba właściciela, 2026-12-09).
 
 ## Z M5: poprawki po teście (2026-12-09)
-- Paczka płotów `all_fences.zip` doszła pusta: płoty są proceduralne. Po ponownym przesłaniu podmienić je na modele.
+- Płoty z paczki: 4 modele (metalowy, plackard, ceglany, drewniany). Nie użyte: bramy, słupki końcowe, narożniki,
+  sztachety, tynkowany mur, mur z kamienia (paczka w `all_fences.zip`; `tools/prop_pack.py` je spakuje). Ostatni
+  odcinek płotu nie ma słupka na końcu. Płotów z modeli nie oglądano na ekranie (chmura bez X11).
+- Strefy roślinności: tylko drzewa. Krzewów i wysokiej trawy brak (nie ma modeli). Drzewa stref nie omijają
+  płotów i rekwizytów; nie przeliczają się po edycji toru (dopiero po zmianie strefy albo wczytaniu).
 - Płoty tylko z OSM (barrier=fence/wall); płot wzdłuż torów bez danych OSM nie jest stawiany (ryzyko przecięcia dróg i peronów).
 - Dachy, płoty, rekwizyty i trawa dookoła stacji nie były oglądane na ekranie (chmura bez X11).
 - M7: `assets/models/humanoid/Humanoid.fbx` (+ `Overlapping.png`, `NonOverlapping.png`): bazowy model człowieka

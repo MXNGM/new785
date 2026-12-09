@@ -10,6 +10,7 @@ add_executable(te_tests
     diesel_tests.cpp
     editor_tests.cpp
     ${PROJECT_SOURCE_DIR}/game/src/demo_sim.cpp
+    ${PROJECT_SOURCE_DIR}/game/src/vegetation.cpp
     ${PROJECT_SOURCE_DIR}/game/src/demo_track.cpp)
 target_include_directories(te_tests PRIVATE ${PROJECT_SOURCE_DIR}/game/src)
 target_compile_definitions(te_tests PRIVATE TE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

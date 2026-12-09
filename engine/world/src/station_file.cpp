@@ -131,6 +131,11 @@ Result<StationFile> parseStationFile(std::string_view text) {
             ss >> f.kind;
             ok = ss && f.kind >= 0 && f.kind < kFenceKinds && readPoints(ss, f.points, 2);
             if (ok) out.scenery.fences.push_back(std::move(f));
+        } else if (kind == "veg") {
+            VegetationZone z;
+            ss >> z.density;
+            ok = ss && z.density >= 0.0 && z.density <= kMaxVegetationDensity && readPoints(ss, z.points, 3);
+            if (ok) out.scenery.zones.push_back(std::move(z));
         } else if (kind == "prop") {
             Prop p;
             double yawDeg = 0.0;
@@ -244,6 +249,11 @@ std::string formatStationFile(const StationFile& st) {
     for (const Fence& f : st.scenery.fences) {
         out += std::format("fence {}", f.kind);
         for (const Point2& p : f.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
+        out += '\n';
+    }
+    for (const VegetationZone& z : st.scenery.zones) {
+        out += std::format("veg {:.1f}", z.density);
+        for (const Point2& p : z.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
         out += '\n';
     }
     for (const Prop& p : st.scenery.props) {

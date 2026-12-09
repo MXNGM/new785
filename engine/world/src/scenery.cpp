@@ -29,6 +29,16 @@ double polygonArea(std::span<const Point2> polygon) noexcept {
     return sum * 0.5;
 }
 
+bool pointInPolygon(std::span<const Point2> polygon, double x, double z) noexcept {
+    bool in = false;
+    for (usize i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+        const Point2& a = polygon[i];
+        const Point2& b = polygon[j];
+        if ((a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) in = !in;
+    }
+    return in;
+}
+
 std::vector<u32> triangulatePolygon(std::span<const Point2> polygon) {
     std::vector<u32> out;
     if (polygon.size() < 3) return out;

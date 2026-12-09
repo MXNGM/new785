@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "vegetation.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -211,6 +212,7 @@ void App::initLauncher() {
     for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setStations(std::move(stations));
+    m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
         m_launcher.setScenario(std::move(last).value());
     }
@@ -310,12 +312,36 @@ void App::buildStation(const std::string& name) {
         if (const std::string bad = te::world::validateConnector(m_sim.track(), c); !bad.empty()) TE_LOG_WARN("app", "{}", bad);
     }
     m_sim.resetProps(std::move(st.value().scenery.props));
+    m_sim.resetZones(std::move(st.value().scenery.zones));
+    m_stationPath = m_stationFiles[found->first];
+    m_stationName = st.value().name;
+    m_stationStart = st.value().start;
     setScenery(std::move(st.value().scenery), std::move(st.value().connectors));
     const std::string mapPath = "maps/" + found->first + ".785t";
     m_mapPathBuf.fill('\0');
     std::strncpy(m_mapPathBuf.data(), mapPath.c_str(), m_mapPathBuf.size() - 1);
     m_mapMessage = st.value().name + " loaded. Save to keep it as a map.";
     setCameraPreset("train");
+}
+
+void App::saveStation() {
+    te::world::StationFile st;
+    st.name = m_stationName;
+    st.net = m_sim.track();
+    if (m_stationStart.segment < st.net.segments().size()) st.start = m_stationStart;
+    st.platforms = m_sim.platforms();
+    st.scenery = m_scenery;
+    st.scenery.props = m_sim.props();
+    st.scenery.zones = m_sim.zones();
+    int dropped = 0;
+    for (const te::world::Connector& c : m_connectors) {
+        if (te::world::validateConnector(st.net, c).empty()) st.connectors.push_back(c);
+        else ++dropped;
+    }
+    const auto ok = te::world::saveStationFile(m_stationPath, st);
+    m_mapMessage = ok ? std::format("saved {}{}", m_stationPath.string(), dropped ? std::format(" ({} connectors no longer fit the track, dropped)", dropped) : "")
+                      : ok.error().message;
+    TE_LOG_INFO("app", "{}", m_mapMessage);
 }
 
 void App::setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors) {
@@ -486,6 +512,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D8)) m_editor.setTool(EditorTool::Numbers);
     if (in.wasPressed(Key::D9)) m_editor.setTool(EditorTool::Handles);
     if (in.wasPressed(Key::D0)) m_editor.setTool(EditorTool::Props);
+    if (in.wasPressed(Key::Minus)) m_editor.setTool(EditorTool::Zones);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -515,6 +542,8 @@ bool App::loadMap(const std::filesystem::path& path) {
     te::world::TileData data = std::move(tile).value();
     m_sim.resetTrack(std::move(data.track), {}, std::move(data.platforms));
     m_sim.resetProps({});
+    m_sim.resetZones({});
+    m_stationPath.clear();
     setScenery({}, {});
     m_mapMessage = "Loaded " + path.string();
     TE_LOG_INFO("app", "{}", m_mapMessage);
@@ -624,6 +653,11 @@ void App::submitScene(double alpha) {
         m_propVersionSeen = m_sim.propVersion();
         m_propVisuals.rebuild(*m_renderer, m_sim.props(), m_assetsDir);
     }
+    if (m_sim.zoneVersion() != m_zoneVersionSeen) {
+        m_zoneVersionSeen = m_sim.zoneVersion();
+        const auto trees = zoneTrees(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms());
+        m_sceneryVisuals.rebuildZoneTrees(*m_renderer, trees, m_assetsDir);
+    }
 
     if (m_editorActive) {
         const auto& in = m_window->input();
@@ -645,6 +679,7 @@ void App::submitScene(double alpha) {
         }
         ei.straight = in.isDown(Key::LeftShift);
         m_editor.setPlatforms(&m_sim.platforms());
+        m_editor.setZones(&m_sim.zones());
         if (auto cmd = m_editor.update(ei, track)) {
             m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
         }
@@ -1266,6 +1301,8 @@ void App::drawEditorPanel() {
     ImGui::RadioButton("9 Handles", &tool, 8);
     ImGui::SameLine();
     ImGui::RadioButton("0 Props", &tool, 9);
+    ImGui::SameLine();
+    ImGui::RadioButton("- Vegetation zones", &tool, 10);
     bool plan = m_planView;
     if (ImGui::Checkbox("2D plan view (F2)", &plan)) setPlanView(plan);
     ImGui::SameLine();
@@ -1308,6 +1345,9 @@ void App::drawEditorPanel() {
         te::rail::TrackNetwork demo;
         const te::rail::TrackPosition start = buildDemoTrack(demo);
         m_sim.resetTrack(std::move(demo), start);
+        m_sim.resetProps({});
+        m_sim.resetZones({});
+        m_stationPath.clear();
         setScenery({}, {});
     }
     ImGui::SameLine();
@@ -1316,6 +1356,10 @@ void App::drawEditorPanel() {
         ImGui::PushID(s.first.c_str());
         if (ImGui::Button(s.second.c_str())) buildStation(s.first);
         ImGui::PopID();
+    }
+    if (!m_stationPath.empty()) {
+        if (ImGui::Button("Save station (.stn)")) saveStation();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m_stationPath.string().c_str());
     }
     if (!m_mapMessage.empty()) ImGui::TextWrapped("%s", m_mapMessage.c_str());
     if (m_trackErrors.empty()) {
