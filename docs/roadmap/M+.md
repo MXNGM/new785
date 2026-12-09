@@ -53,6 +53,8 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Edytor zapisuje tylko `.785t` (bez scenerii i złączy); zapis stacji do `.stn` ze scenerią, gdy będzie potrzebny.
 - Przejazd kolejowy: droga leży na y = 0,01, pod podsypką; asfalt nad torem do zrobienia.
 - Brak LOD/billboardów drzew; brak widoku 60 FPS na GTX 960 (pomiar w Tracy na Windows).
+- Drzewa z `tree_pack_1.1` i alpha-test nie były oglądane na ekranie (chmura bez nagłówków X11): sprawdzić skalę
+  (`SCALE` w `tools/tree_pack.py`), orientację UV i krawędzie atlasu na dalekich mipach.
 - Sceneria nie była oglądana na ekranie (chmura bez X11): obejrzeć `--station bedzin`, `dabrowa_gornicza`, `wroclaw_glowny`.
 - PSX: shadery zrobione (`PsxSettings`), sprawdzone tylko kompilacją GLSL na Mesa; obejrzeć na Windows i dostroić
   suwakami (linie, affine, mgła). Mgła 2600 m może być za bliska dla jazdy pociągiem.
@@ -60,3 +62,8 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
   sprawdzić źródło (itch.io?) i dopisać autorów; tekstury są w `assets/mods/scenery/{buildings,platforms,track}/`.
 - Budynki z multipoligonów OSM i budynki przecinające granicę wielokąta są pomijane (Wrocław: ok. 3 tys.).
 - Złącza nie mają jeszcze etykiety w grze; ręczne stawianie złącza w edytorze do zrobienia (M6).
+
+## Na później: kreator świata (M6)
+- Stacje mogą mieć różną liczbę torów szlakowych (np. 4), więc złącza sąsiednich kafli nie zawsze pasują.
+  W kreatorze świata trzeba umieć połączyć takie kafle: ustawić je na mapie z odstępem, a tory w luce
+  przeciągnąć jak spline, żeby się zeszły (prośba właściciela, 2026-12-09).

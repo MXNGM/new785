@@ -3,6 +3,8 @@
 // Static station scenery (M5) as GPU objects: grass, roads and buildings merged into meshes per
 // 256 m chunk (float vertices relative to the chunk origin), instanced trees, connector strips.
 // Ground level is y = 0 (rail head of generated stations at 0.45).
+// Trees: models from mods/scenery/trees/trees.txt (fallback: procedural cones); model, rotation and
+// size are picked from the position with a fixed seed, so every load looks the same.
 
 #include "te/rail/track_network.hpp"
 #include "te/render/renderer.hpp"
@@ -37,7 +39,9 @@ private:
     te::render::MaterialHandle m_palette;
     te::render::MaterialHandle m_facades;
     te::render::MaterialHandle m_roofs;
-    std::array<te::render::MeshHandle, te::world::kTreeVariants> m_treeMeshes{};
+    te::render::MaterialHandle m_treeAtlas;
+    std::vector<te::render::MeshHandle> m_treeMeshes;
+    std::array<std::vector<te::u32>, te::world::kTreeVariants> m_treesByKind; // indices into m_treeMeshes
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;
     SceneryVisualStats m_stats;

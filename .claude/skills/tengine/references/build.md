@@ -21,7 +21,7 @@ ctest --preset windows-release            # albo bin/<Config>/te_tests.exe
 
 ```
 785.exe --station czestochowa [--loco wls150]
-785.exe --camera origin|boxes|far|train|station|ladder --screenshot out.png --frames 90
+785.exe --camera origin|train|station|ladder --screenshot out.png --frames 90
         [--no-vsync] [--throttle N] [--map plik.785t] [--editor] [--station <stem>]
         [--hide-ui] [--export-vehicles]
 ```
