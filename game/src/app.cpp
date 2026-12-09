@@ -194,7 +194,7 @@ bool App::init() {
     }
     setCameraPreset(m_options.cameraPreset);
     setEditorActive(m_options.editor);
-    m_showDebugPanel = !m_options.hideUi;
+    m_showDebugPanel = !m_options.hideUi && !m_options.editorApp;
     m_launcherActive = m_options.launcher || (m_options.station.empty() && m_options.mapPath.empty() &&
                                               m_options.screenshotPath.empty() && !m_options.editor);
     if (m_launcherActive) initLauncher();
@@ -1302,34 +1302,17 @@ void App::drawWorldLabels() {
 void App::drawEditorPanel() {
     ImGui::SeparatorText("Editor (Tab exits)");
     int tool = static_cast<int>(m_editor.tool());
-    ImGui::RadioButton("1 Lay track", &tool, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton("2 Switch", &tool, 1);
-    ImGui::SameLine();
-    ImGui::RadioButton("3 Delete", &tool, 2);
-    ImGui::SameLine();
-    ImGui::RadioButton("4 Grade / cant", &tool, 3);
-    ImGui::SameLine();
-    ImGui::RadioButton("5 Platform", &tool, 4);
-    ImGui::SameLine();
-    ImGui::RadioButton("6 Parallel", &tool, 5);
-    ImGui::SameLine();
-    ImGui::RadioButton("7 Select / copy", &tool, 6);
-    ImGui::SameLine();
-    ImGui::RadioButton("8 Numbers / buffer stops", &tool, 7);
-    ImGui::SameLine();
-    ImGui::RadioButton("9 Handles", &tool, 8);
-    ImGui::SameLine();
-    ImGui::RadioButton("0 Props", &tool, 9);
-    ImGui::SameLine();
-    ImGui::RadioButton("- Vegetation zones", &tool, 10);
-    ImGui::SameLine();
-    ImGui::RadioButton("= Fences", &tool, 11);
+    static constexpr const char* kTools[] = {"1 Lay track", "2 Switch", "3 Delete", "4 Grade / cant", "5 Platform",
+                                             "6 Parallel", "7 Select / copy", "8 Numbers / stops", "9 Handles",
+                                             "0 Props", "- Vegetation", "= Fences"};
+    for (int i = 0; i < 12; ++i) {
+        if (i % 2 == 1) ImGui::SameLine(190.f);
+        ImGui::RadioButton(kTools[i], &tool, i);
+    }
     bool plan = m_planView;
     if (ImGui::Checkbox("2D plan view (F2)", &plan)) setPlanView(plan);
-    ImGui::SameLine();
     ImGui::Checkbox("Dimensions", &m_showDimensions);
-    ImGui::SameLine();
+    ImGui::SameLine(190.f);
     ImGui::Checkbox("Fouling points", &m_showFouling);
     if (tool != static_cast<int>(m_editor.tool())) {
         m_editor.setTool(static_cast<EditorTool>(tool));
@@ -1338,7 +1321,7 @@ void App::drawEditorPanel() {
         bool reverse = m_editor.reverse();
         if (ImGui::Checkbox("Reverse (R)", &reverse)) m_editor.toggleReverse();
     }
-    ImGui::TextUnformatted(m_editor.tool() == EditorTool::Lay
+    ImGui::TextWrapped("%s", m_editor.tool() == EditorTool::Lay
                                ? "LMB: start / place, Shift: straight, Esc: stop chain, end cross = connect"
                                : "LMB on a track");
     if (auto cmd = m_editor.drawPanel(m_sim.track())) {
@@ -1356,9 +1339,8 @@ void App::drawEditorPanel() {
     if (ImGui::Button("Redo (Ctrl+Y)")) m_commands.push(nextTick, 0, EditRedoCommand{});
     ImGui::EndDisabled();
 
-    ImGui::SetNextItemWidth(260);
+    ImGui::SetNextItemWidth(-1.f);
     ImGui::InputText("##map", m_mapPathBuf.data(), m_mapPathBuf.size());
-    ImGui::SameLine();
     if (ImGui::Button("Save")) saveMap(resolveMapPath(m_mapPathBuf.data()));
     ImGui::SameLine();
     if (ImGui::Button("Load")) loadMap(resolveMapPath(m_mapPathBuf.data()));
@@ -1373,16 +1355,20 @@ void App::drawEditorPanel() {
         m_stationPath.clear();
         setScenery({}, {});
     }
-    ImGui::SameLine();
-    for (const StationEntry& s : m_stations) {
-        ImGui::SameLine();
-        ImGui::PushID(s.first.c_str());
-        if (ImGui::Button(s.second.c_str())) buildStation(s.first);
-        ImGui::PopID();
+    ImGui::SeparatorText("Stations");
+    {
+        const float wrapX = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        for (const StationEntry& s : m_stations) {
+            ImGui::PushID(s.first.c_str());
+            if (ImGui::Button(s.second.c_str())) buildStation(s.first);
+            const float nextX = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + 120.f;
+            ImGui::PopID();
+            if (nextX < wrapX) ImGui::SameLine();
+        }
+        ImGui::NewLine();
     }
     if (m_options.editorApp) {
         if (ImGui::Button("New station from OSM...")) m_generator.open();
-        ImGui::SameLine();
     }
     if (!m_stationPath.empty()) {
         if (ImGui::Button("Save station (.stn)")) saveStation();
@@ -1417,7 +1403,8 @@ void App::drawDebugPanel() {
     if (!m_showDebugPanel) {
         return;
     }
-    ImGui::SetNextWindowPos({10, 10}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos({m_options.editorApp ? 530.f : 10.f, 10.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({520.f, 480.f}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Debug (F1)");
     ImGui::Text("FPS: %.1f   TPS: %.1f   tick: %.3f ms   render CPU: %.2f ms", m_fps, m_tps, m_avgTickMs,
                 m_renderCpuMs);
@@ -1651,9 +1638,22 @@ void App::drawDebugPanel() {
     if (!m_editorActive && !m_sim.lastEditError().empty()) {
         ImGui::TextColored({1, 0.4f, 0.3f, 1}, "%s", m_sim.lastEditError().c_str());
     }
-    if (m_editorActive) {
+    if (m_editorActive && !m_options.editorApp) {
         drawEditorPanel();
     }
+    ImGui::End();
+}
+
+void App::drawEditorWindow() {
+    if (!m_options.editorApp || !m_editorActive) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({0.f, 0.f}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({520.f, display.y}, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.9f);
+    ImGui::Begin("Editor", nullptr,
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
+    drawEditorPanel();
     ImGui::End();
 }
 
@@ -1713,6 +1713,7 @@ int App::run() {
         drawMinimap();
         drawCabDashboard();
         drawDebugPanel();
+        drawEditorWindow();
         if (m_options.editorApp) {
             if (const auto stn = m_generator.draw()) {
                 scanStations();

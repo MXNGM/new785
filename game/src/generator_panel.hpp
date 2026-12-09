@@ -43,7 +43,7 @@ private:
     [[nodiscard]] std::pair<double, double> toLonLat(glm::dvec2 p) const;
 
     std::filesystem::path m_assets;
-    bool m_open = true;
+    bool m_open = false;
     std::vector<std::filesystem::path> m_dataFiles; // *.json.gz without *_barriers
     int m_selected = -1;
     te::osm::OsmData m_data;

@@ -1,5 +1,7 @@
 #include "generator_panel.hpp"
 
+#include <cfloat>
+
 #include "te/core/log.hpp"
 #include "te/osm/station_generator.hpp"
 #include "te/osm/station_merge.hpp"
@@ -291,8 +293,9 @@ void GeneratorPanel::drawMap() {
 std::optional<std::filesystem::path> GeneratorPanel::draw() {
     if (!m_open) return std::nullopt;
     std::optional<std::filesystem::path> result;
-    ImGui::SetNextWindowSize({900, 700}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos({420, 20}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({std::min(900.f, ImGui::GetIO().DisplaySize.x - 550.f), 700}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos({530, 20}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowSizeConstraints({600, 400}, {FLT_MAX, FLT_MAX});
     if (!ImGui::Begin("New station from OSM", &m_open)) {
         ImGui::End();
         return result;

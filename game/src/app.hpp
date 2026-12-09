@@ -73,6 +73,7 @@ private:
     void scanStations();
     void initLauncher();
     void launchEditorTool(bool generator);
+    void drawEditorWindow();
     void startFromLauncher();
     Launcher m_launcher;
     bool m_launcherActive = false;
