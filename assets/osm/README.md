@@ -11,6 +11,7 @@ Czytanie w Pythonie: `json.load(gzip.open(path, "rt", encoding="utf-8"))`.
 | `bedzin.json.gz` | 50.305, 19.095, 50.338, 19.170 | 217 478 | Będzin Miasto + Będzin Ksawera i szlak; w OSM nie ma węzła `railway=station` „Będzin” |
 | `dabrowa_gornicza.json.gz` | 50.318, 19.160, 50.343, 19.215 | 172 161 | stacja 50.330374, 19.184823 |
 | `wroclaw_glowny.json.gz` | 51.090, 17.020, 51.106, 17.058 | 114 287 | część pasażerska, stacja 51.097916, 17.037951 |
+| `wroclaw_glowny_wide.json.gz` | 51.084, 17.015, 51.108, 17.072 | 224 369 | szerszy obszar Wrocławia Gł. dla scenerii (pobrane 14:37 UTC, overpass-api.de) |
 
 Zapytanie (bbox podstawiony z tabeli):
 
