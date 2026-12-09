@@ -480,8 +480,16 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
     VehicleModel out;
     out.boundsMin = data.value().boundsMin;
     out.boundsMax = data.value().boundsMax;
+    bool cabEmpty = true;
     for (const assets::Model785Part& p : data.value().parts) {
-        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant, p.group});
+        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant, p.group, p.control, p.motion, p.scale, p.offset, p.axis, p.pivot});
+        if (p.group == 2) {
+            for (const assets::MeshVertex& v : p.mesh.vertices) {
+                out.cabMin = cabEmpty ? v.position : glm::min(out.cabMin, v.position);
+                out.cabMax = cabEmpty ? v.position : glm::max(out.cabMax, v.position);
+                cabEmpty = false;
+            }
+        }
     }
     return out;
 }

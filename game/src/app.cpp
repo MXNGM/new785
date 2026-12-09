@@ -344,7 +344,7 @@ void App::buildStation(const std::string& name) {
     m_mapPathBuf.fill('\0');
     std::strncpy(m_mapPathBuf.data(), mapPath.c_str(), m_mapPathBuf.size() - 1);
     m_mapMessage = st.value().name + " loaded. Save to keep it as a map.";
-    setCameraPreset("train");
+    setCameraPreset(m_options.cameraPreset == "cab" ? "cab" : "train");
 }
 
 void App::saveStation() {
@@ -379,7 +379,13 @@ void App::setCameraPreset(const std::string& name) {
         m_planView = false;
         m_camera.orthoHeight = 0.f;
     }
-    m_followTrain = name == "train";
+    m_followTrain = name == "train" || name == "cab";
+    m_cabCamera = name == "cab";
+    if (m_cabCamera) {
+        m_cabAim = true;
+        m_camera.pitch = -0.45f;
+        return;
+    }
     if (m_followTrain) {
         m_camera.yaw = 2.4f;
         m_camera.pitch = -0.25f;
@@ -498,7 +504,7 @@ void App::handleInput() {
         setEditorActive(!m_editorActive);
     }
     if (m_actions.wasPressed(Action::ToggleFollowCamera, in)) {
-        setCameraPreset(m_followTrain ? "origin" : "train");
+        setCameraPreset(!m_followTrain ? "train" : m_cabCamera ? "origin" : "cab");
     }
     if (m_actions.wasPressed(Action::ToggleMinimap, in)) m_mapMode = (m_mapMode + 2) % 3;
     if (m_actions.wasPressed(Action::ToggleTrackLabels, in)) m_showTrackLabels = !m_showTrackLabels;
@@ -666,6 +672,34 @@ void App::updateCamera(double frameSeconds) {
     }
 }
 
+void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, te::assets::kCtlCount>& out) const {
+    using namespace te::assets;
+    const te::dyn::TrainControls& c = m_sim.train().controls;
+    out[kCtlThrottle] = static_cast<float>(c.notch);
+    float valve = 0.f;
+    switch (c.air.valve) {
+    case te::dyn::ValvePosition::Lap: valve = -2.f; break;
+    case te::dyn::ValvePosition::Fill: valve = -1.f; break;
+    case te::dyn::ValvePosition::Running: valve = 0.f; break;
+    case te::dyn::ValvePosition::Service: valve = 1.f + 4.f * static_cast<float>(c.air.service); break;
+    case te::dyn::ValvePosition::Emergency: valve = 6.f; break;
+    }
+    out[kCtlBrakeValve] = valve;
+    out[kCtlIndependent] = static_cast<float>(c.air.independent);
+    out[kCtlReverser] = static_cast<float>(c.reverser);
+    out[kCtlSpeed] = static_cast<float>(std::abs(veh.v) * 3.6);
+    out[kCtlBrakeCylinder] = static_cast<float>(veh.air.brakeCylinder() * 0.1);
+    out[kCtlBrakePipe] = static_cast<float>(veh.air.pipe * 0.1);
+    out[kCtlMainReservoir] = static_cast<float>(veh.air.main * 0.1);
+    out[kCtlEngineRevs] = static_cast<float>(veh.diesel.rpm / 60.0);
+    out[kCtlOilPressure] = static_cast<float>(veh.diesel.oilPressure * 0.1);
+    out[kCtlHorn] = m_sim.horn() ? 1.f : 0.f;
+    out[kCtlReleaser] = c.air.releaser ? 1.f : 0.f;
+    out[kCtlFuelPump] = veh.diesel.fuelPumpOn ? 1.f : 0.f;
+    out[kCtlOilPump] = veh.diesel.oilPumpOn ? 1.f : 0.f;
+    for (int b = 0; b < 12; ++b) out[static_cast<std::size_t>(kCtlLamp + b)] = (m_sim.lightMask() >> b & 1u) != 0 ? 1.f : 0.f;
+}
+
 void App::updateSound() {
     if (!m_audio || !m_audio->ok()) return;
     const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
@@ -801,8 +835,29 @@ void App::submitScene(double alpha) {
             const glm::dvec3 local = glm::inverse(glm::dquat(mi.rotation)) * (m_camera.position - center);
             const bool inside = local.x > model->boundsMin.x && local.x < model->boundsMax.x && local.y > model->boundsMin.y &&
                                 local.y < model->boundsMax.y && local.z > model->boundsMin.z && local.z < model->boundsMax.z;
-            m_renderer->drawVehicleModel(*model, mi, mask, inside);
-            if (veh.id == m_sim.cabVehicle()) leadCenter = center;
+            std::array<float, te::assets::kCtlCount> controls{};
+            if (veh.id == m_sim.cabVehicle()) cabControlValues(veh, controls);
+            m_renderer->drawVehicleModel(*model, mi, mask, inside, veh.id == m_sim.cabVehicle() ? std::span<const float>(controls) : std::span<const float>{});
+            if (veh.id == m_sim.cabVehicle()) {
+                leadCenter = center;
+                if (model->cabMin != model->cabMax) {
+                    // ASSUMPTION: seated driver behind the throttle lever (else the cab centre), eye 0.55 m above it.
+                    glm::vec3 eye((model->cabMin.x + model->cabMax.x) * 0.5f, model->cabMin.y + 1.6f,
+                                  model->cabMin.z + (model->cabMax.z - model->cabMin.z) * 0.45f);
+                    for (const te::render::VehicleModel::Part& p : model->parts) {
+                        if (p.group != 2 || p.control != te::assets::kCtlThrottle) continue;
+                        const float inward = p.pivot.x > eye.x ? -1.f : 1.f;
+                        eye = p.pivot + glm::vec3(inward * 0.3f, 0.55f, -0.75f);
+                        break;
+                    }
+                    m_cabEye = center + glm::dvec3(mi.rotation * eye);
+                    if (m_cabAim) {
+                        const glm::vec3 ahead = mi.rotation * glm::vec3(0.f, 0.f, 1.f);
+                        m_camera.yaw = std::atan2(-ahead.x, -ahead.z);
+                        m_cabAim = false;
+                    }
+                }
+            }
             continue;
         }
         te::render::Instance v;
@@ -826,7 +881,9 @@ void App::submitScene(double alpha) {
     }
     }
 
-    if (m_followTrain) {
+    if (m_cabCamera && m_cabEye) {
+        m_camera.position = *m_cabEye;
+    } else if (m_followTrain) {
         const glm::dvec3 target = leadCenter + glm::dvec3(0.0, 2.0, 0.0);
         m_camera.position = target - glm::dvec3(m_camera.forward()) * m_followDistance;
     }

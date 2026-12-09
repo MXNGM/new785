@@ -9,7 +9,7 @@ namespace te::assets {
 
 namespace {
 constexpr u32 kMagic = 0x4d353837; // "785M"
-constexpr u32 kVersion = 2;
+constexpr u32 kVersion = 3;
 } // namespace
 
 std::vector<u8> encodeModel785(const Model785& model) {
@@ -35,6 +35,12 @@ std::vector<u8> encodeModel785(const Model785& model) {
         w.write(p.light);
         w.write(p.variant);
         w.write(p.group);
+        w.write(p.control);
+        w.write(p.motion);
+        w.write(p.scale);
+        w.write(p.offset);
+        for (int i = 0; i < 3; ++i) w.write(p.axis[i]);
+        for (int i = 0; i < 3; ++i) w.write(p.pivot[i]);
         w.write(static_cast<u32>(p.mesh.vertices.size()));
         for (const MeshVertex& v : p.mesh.vertices) {
             for (int i = 0; i < 3; ++i) w.write(v.position[i]);
@@ -76,6 +82,15 @@ Result<Model785> decodeModel785(std::span<const u8> bytes) {
         p.light = r.read<i8>();
         p.variant = r.read<u8>();
         if (version >= 2) p.group = r.read<u8>();
+        if (version >= 3) {
+            p.control = r.read<u8>();
+            p.motion = r.read<u8>();
+            p.scale = r.read<float>();
+            p.offset = r.read<float>();
+            for (int c = 0; c < 3; ++c) p.axis[c] = r.read<float>();
+            for (int c = 0; c < 3; ++c) p.pivot[c] = r.read<float>();
+            if (p.control >= kCtlCount) return Error{"785M: bad control"};
+        }
         const u32 vc = r.read<u32>();
         if (vc > r.remaining() / 32) return Error{"785M: truncated vertices"};
         p.mesh.vertices.resize(vc);

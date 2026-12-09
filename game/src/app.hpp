@@ -11,6 +11,7 @@
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
 
+#include "te/assets/model785.hpp"
 #include "te/core/clock.hpp"
 #include "te/debugui/debug_ui.hpp"
 #include "te/platform/action_map.hpp"
@@ -125,6 +126,7 @@ private:
     std::unique_ptr<te::audio::AudioEngine> m_audio;
     LocoSound m_locoSound;
     void updateSound();
+    void cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, te::assets::kCtlCount>& out) const;
     std::unique_ptr<te::debugui::DebugUi> m_ui;
     te::platform::ActionMap m_actions;
 
@@ -167,6 +169,9 @@ private:
     te::rail::TrackPosition m_stationStart{};
     bool m_followTrain = false;
     double m_followDistance = 18.0;
+    bool m_cabCamera = false;
+    bool m_cabAim = false;
+    std::optional<glm::dvec3> m_cabEye;
     bool m_showDebugPanel = true;
     // Vehicle bodies of the current frame (for side labels).
     struct BodyPose {

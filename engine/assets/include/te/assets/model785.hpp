@@ -22,12 +22,27 @@ constexpr i8 kNoLight = -1;
 constexpr u8 kAlways = 0, kWhenOn = 1, kWhenOff = 2;
 constexpr u8 kExterior = 0, kInterior = 1, kCab = 2; // kInterior: low-poly, seen from outside; kCab: driver view
 
+// Moving cab parts (levers, switches, needles) follow a value from the game: angle or shift =
+// (scale * value + offset) turns (rot) or metres (mov). Lamp switches: kCtlLamp + lamp bit.
+enum CabControl : u8 {
+    kCtlNone = 0, kCtlThrottle, kCtlBrakeValve, kCtlIndependent, kCtlReverser, kCtlSpeed, kCtlBrakeCylinder, kCtlBrakePipe,
+    kCtlMainReservoir, kCtlEngineRevs, kCtlOilPressure, kCtlHorn, kCtlReleaser, kCtlFuelPump, kCtlOilPump, kCtlLamp = 32,
+    kCtlCount = 48
+};
+constexpr u8 kMotionRotate = 0, kMotionMove = 1;
+
 struct Model785Part {
     std::string name;
     u32 material = 0;
     i8 light = kNoLight; // 0..5 headlamp <end><pos>, 6..11 end signal <end><pos>
     u8 variant = kAlways;
     u8 group = kExterior;
+    u8 control = kCtlNone;
+    u8 motion = kMotionRotate;
+    float scale = 0.f;
+    float offset = 0.f;
+    glm::vec3 axis{0.f, 1.f, 0.f}; // model space: rotation axis or move direction
+    glm::vec3 pivot{0.f};          // model space: rotation centre
     MeshData mesh;
 };
 

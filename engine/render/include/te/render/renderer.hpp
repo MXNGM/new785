@@ -51,10 +51,17 @@ struct VehicleModel {
         i8 light = -1;
         u8 variant = 0;
         u8 group = 0;
+        u8 control = 0; // assets::CabControl; 0 = fixed
+        u8 motion = 0;  // 0 rotate, 1 move
+        float scale = 0.f, offset = 0.f;
+        glm::vec3 axis{0.f, 1.f, 0.f};
+        glm::vec3 pivot{0.f};
     };
     std::vector<Part> parts;
     glm::vec3 boundsMin{0.f};
     glm::vec3 boundsMax{0.f};
+    glm::vec3 cabMin{0.f}; // bounds of the cab parts (group 2), empty when none
+    glm::vec3 cabMax{0.f};
 };
 
 struct Instance {
@@ -142,9 +149,25 @@ public:
     // Lamp parts draw their _on variant when the bit is set in lightMask, else their _off variant.
     // Other on/off pairs (couplers, hoses) show the _off variant.
     // cabView draws the driver's cab (group 2) instead of the low-poly interior (group 1).
-    void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask, bool cabView = false) {
+    // controls[i] = value of cab control i (moving parts); empty = all at rest.
+    void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask, bool cabView = false,
+                          std::span<const float> controls = {}) {
         for (const VehicleModel::Part& p : model.parts) {
             if (p.group == (cabView ? 1 : 2)) continue;
+            if (p.control != 0) {
+                const float v = p.control < controls.size() ? controls[p.control] : 0.f;
+                const float a = p.scale * v + p.offset;
+                Instance moved = instance;
+                if (p.motion == 0) {
+                    const glm::quat r = glm::angleAxis(a * 6.2831853f, p.axis);
+                    moved.position += glm::dvec3(instance.rotation * (p.pivot - r * p.pivot));
+                    moved.rotation = instance.rotation * r;
+                } else {
+                    moved.position += glm::dvec3(instance.rotation * (p.axis * a));
+                }
+                drawMesh(p.mesh, moved);
+                continue;
+            }
             const bool on = p.light >= 0 && ((lightMask >> p.light) & 1u) != 0;
             if (p.variant == 1 && !on) continue;
             if (p.variant == 2 && on) continue;

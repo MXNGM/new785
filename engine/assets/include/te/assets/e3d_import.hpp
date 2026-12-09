@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -18,7 +19,17 @@ namespace te::assets {
 using E3dTextureResolver = std::function<std::string(const std::string& name)>;
 
 // Far LOD submodels (min distance > 0) and the drop shadow ("cien") are skipped; parts get `group`.
-[[nodiscard]] Result<Model785> convertE3d(std::span<const u8> e3d, const E3dTextureResolver& resolve, u8 group = kExterior);
+// Moving cab part from the .mmd: submodel name (lower case) -> control, motion, scale, offset.
+struct E3dControl {
+    u8 control = kCtlNone;
+    u8 motion = kMotionRotate;
+    float scale = 0.f;
+    float offset = 0.f;
+};
+using E3dControls = std::map<std::string, E3dControl>;
+// Figures (materials under textures/posers/) are skipped too. Lamp bits follow the geometry (left, right, top).
+[[nodiscard]] Result<Model785> convertE3d(std::span<const u8> e3d, const E3dTextureResolver& resolve, u8 group = kExterior,
+                                          const E3dControls* controls = nullptr);
 
 struct E3dSources {
     std::vector<std::string> skins;   // file stems found in <e3d dir>/skins

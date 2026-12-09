@@ -2,6 +2,6 @@
 
 Kolejka od góry. Zrobione → skrót do `DONE.md`, usuń stąd. Nie da się → `CD.md`.
 
-1. Import E3D do końca (`docs/E3D_IMPORT.md` §5 krok 4): animacje kół, LOD (min/max odległość części).
+0. Drzewa i krzaki: LOD, od ~200 m impostory (skrzyżowane quady z wypalonej tekstury), mniej draw calli; antyaliasing (FXAA w tonemapie lub MSAA).
+1. Import E3D: animacje kół, znikanie drobnych części z odległością; klikanie kontrolek w kabinie myszką.
 2. Dźwięk lokomotywy: odsłuch i strojenie głośności (`game/src/loco_sound.cpp`); sprężarka i kran FV4a (`airsound*` w `.mmd`).
-3. Kamera w kabinie (pozycja `driver1sitpos` z `.mmd`), kabina rysowana zamiast wnętrza.

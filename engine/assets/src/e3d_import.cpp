@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -28,6 +29,7 @@ struct Sub {
     float selfIllum = -1.f;
     float minDist2 = 0.f;
     i32 parent = -1;
+    i32 anchor = -1;
     bool skip = false;
 };
 
@@ -108,7 +110,7 @@ std::string safeName(std::string s) {
 
 } // namespace
 
-Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve, u8 group) {
+Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve, u8 group, const E3dControls* controls) {
     if (data.size() < 8 || std::memcmp(data.data(), "E3D0", 4) != 0) return Error{"not an E3D file"};
     const usize end = std::min<usize>(data.size(), rd<u32>(data, 4));
     std::map<std::string, std::span<const u8>> chunks;
@@ -211,7 +213,10 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
             seen[static_cast<usize>(i)] = 1;
             s.parent = parent;
             const std::string nm = s.name >= 0 && static_cast<usize>(s.name) < names.size() ? lower(names[static_cast<usize>(s.name)]) : "";
-            s.skip = (parent >= 0 && subs[static_cast<usize>(parent)].skip) || s.minDist2 > 0.f || nm == "cien";
+            const bool figure = s.material > 0 && static_cast<usize>(s.material) < textures.size() &&
+                                lower(textures[static_cast<usize>(s.material)]).find("posers/") != std::string::npos;
+            s.skip = (parent >= 0 && subs[static_cast<usize>(parent)].skip) || s.minDist2 > 0.f || nm == "cien" || figure;
+            s.anchor = controls && controls->contains(nm) ? i : (parent >= 0 ? subs[static_cast<usize>(parent)].anchor : -1);
             const glm::mat4 local = s.matrix >= 0 && static_cast<usize>(s.matrix) < matrices.size()
                                         ? matrices[static_cast<usize>(s.matrix)]
                                         : glm::mat4(1.f);
@@ -225,7 +230,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
 
     Model785 model;
     std::map<std::pair<i32, bool>, u32> materialIds;
-    std::map<std::tuple<u32, i8, u8>, u32> partIds;
+    std::map<std::tuple<u32, i8, u8, i32>, u32> partIds;
     glm::vec3 bmin(1e9f), bmax(-1e9f);
 
     auto materialFor = [&](const Sub& s, bool emissive) -> u32 {
@@ -262,11 +267,25 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
         const glm::mat3 nm = glm::transpose(glm::inverse(glm::mat3(w)));
         const bool mirrored = glm::determinant(glm::mat3(w)) < 0.f;
         const u32 mat = materialFor(s, emissive);
-        const auto pk = std::make_tuple(mat, li.light, li.variant);
+        const auto pk = std::make_tuple(mat, li.light, li.variant, s.anchor);
         auto it = partIds.find(pk);
         if (it == partIds.end()) {
             Model785Part p;
             p.name = li.light != kNoLight || li.variant != kAlways ? lower(name) : "body";
+            if (s.anchor >= 0) {
+                const Sub& a = subs[static_cast<usize>(s.anchor)];
+                const std::string an = a.name >= 0 && static_cast<usize>(a.name) < names.size() ? lower(names[static_cast<usize>(a.name)]) : "";
+                const E3dControl& c = controls->at(an);
+                const glm::mat4& aw = world[static_cast<usize>(s.anchor)];
+                p.name = an;
+                p.control = c.control;
+                p.motion = c.motion;
+                p.scale = c.scale;
+                p.offset = c.offset;
+                const glm::vec3 axis(c.motion == kMotionMove ? aw[2] : aw[1]);
+                p.axis = glm::length(axis) > 1e-6f ? glm::normalize(axis) : glm::vec3(0.f, 1.f, 0.f);
+                p.pivot = glm::vec3(aw[3]);
+            }
             p.material = mat;
             p.light = li.light;
             p.variant = li.variant;
@@ -303,6 +322,45 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
     }
     std::erase_if(model.parts, [](const Model785Part& p) { return p.mesh.indices.empty(); });
     if (model.parts.empty()) return Error{"E3D: no triangle geometry"};
+    // Lamp bits from the geometry: per end and kind, the highest headlamp is the top one, the others left / right
+    // as seen looking out of that end (names differ between models).
+    std::map<i8, glm::vec3> centre;
+    std::map<i8, int> count;
+    for (const Model785Part& p : model.parts) {
+        if (p.light == kNoLight) continue;
+        glm::vec3 sum(0.f);
+        for (const MeshVertex& v : p.mesh.vertices) sum += v.position;
+        centre[p.light] += sum / static_cast<float>(std::max<usize>(1, p.mesh.vertices.size()));
+        ++count[p.light];
+    }
+    for (auto& [code, c] : centre) c /= static_cast<float>(count[code]);
+    std::map<i8, i8> remap;
+    for (int kind = 0; kind < 2; ++kind) {
+        for (int e = 0; e < 2; ++e) {
+            std::vector<std::pair<i8, glm::vec3>> lamps;
+            for (int pos = 0; pos < 3; ++pos) {
+                const auto code = static_cast<i8>(kind * 6 + e * 3 + pos);
+                if (const auto f = centre.find(code); f != centre.end()) lamps.emplace_back(code, f->second);
+            }
+            if (lamps.empty()) continue;
+            float meanZ = 0.f, top = -1e9f, low = 1e9f;
+            for (const auto& [code, c] : lamps) {
+                meanZ += c.z / static_cast<float>(lamps.size());
+                top = std::max(top, c.y);
+                low = std::min(low, c.y);
+            }
+            const float leftSign = meanZ >= 0.f ? 1.f : -1.f; // looking along +Z, +X is on the left
+            const auto endIndex = meanZ >= 0.f ? 0 : 1;
+            for (const auto& [code, c] : lamps) {
+                int slot = c.x * leftSign > 0.f ? 0 : 1;
+                if (kind == 0 && lamps.size() > 2 && c.y == top && top - low > 0.3f) slot = 2;
+                remap[code] = static_cast<i8>(kind * 6 + endIndex * 3 + slot);
+            }
+        }
+    }
+    for (Model785Part& p : model.parts) {
+        if (const auto f = remap.find(p.light); f != remap.end()) p.light = f->second;
+    }
     model.boundsMin = bmin;
     model.boundsMax = bmax;
     return model;
@@ -596,6 +654,42 @@ int writeSoundList(const fs::path& e3dFile, const fs::path& outDir) {
     return lines;
 }
 
+// Moving cab parts named in the .mmd (key: { submodel rot|mov scale offset ... } or key: submodel rot ...).
+E3dControls cabControls(const fs::path& e3dFile) {
+    static const std::map<std::string, u8> kKeys{
+        {"jointctrl", kCtlThrottle}, {"mainctrl", kCtlThrottle}, {"brakectrl", kCtlBrakeValve}, {"localbrake", kCtlIndependent},
+        {"dirkey", kCtlReverser}, {"tachometer", kCtlSpeed}, {"brakepress", kCtlBrakeCylinder}, {"pipepress", kCtlBrakePipe},
+        {"compressor", kCtlMainReservoir}, {"compressorb", kCtlMainReservoir}, {"enrot1m", kCtlEngineRevs}, {"enrot2m", kCtlEngineRevs},
+        {"oilpress", kCtlOilPressure}, {"horn_bt", kCtlHorn}, {"releaser_bt", kCtlReleaser}, {"fuelpump_sw", kCtlFuelPump},
+        {"oilpump_sw", kCtlOilPump},
+        {"leftlight_sw", kCtlLamp + 0}, {"rightlight_sw", kCtlLamp + 1}, {"upperlight_sw", kCtlLamp + 2},
+        {"rearleftlight_sw", kCtlLamp + 3}, {"rearrightlight_sw", kCtlLamp + 4}, {"rearupperlight_sw", kCtlLamp + 5},
+        {"leftend_sw", kCtlLamp + 6}, {"rightend_sw", kCtlLamp + 7}, {"rearleftend_sw", kCtlLamp + 9}, {"rearrightend_sw", kCtlLamp + 10}};
+    fs::path mmd = e3dFile;
+    mmd.replace_extension(".mmd");
+    std::vector<std::string> t;
+    mmdTokens(mmd, t, 0);
+    E3dControls out;
+    for (usize i = 0; i + 4 < t.size(); ++i) {
+        const std::string key = lower(t[i]);
+        if (key.empty() || key.back() != ':') continue;
+        const auto k = kKeys.find(key.substr(0, key.size() - 1));
+        if (k == kKeys.end()) continue;
+        usize j = i + 1;
+        if (t[j] == "{") ++j;
+        if (j + 3 >= t.size()) continue;
+        const std::string motion = lower(t[j + 1]);
+        if (motion != "rot" && motion != "mov") continue;
+        E3dControl c;
+        c.control = k->second;
+        c.motion = motion == "mov" ? kMotionMove : kMotionRotate;
+        c.scale = static_cast<float>(std::atof(t[j + 2].c_str()));
+        c.offset = static_cast<float>(std::atof(t[j + 3].c_str()));
+        out.emplace(lower(t[j]), c);
+    }
+    return out;
+}
+
 // First value after `key:` in <stem>.mmd (case-insensitive), "" when absent.
 std::string mmdValue(const fs::path& e3dFile, const std::string& key) {
     fs::path mmd = e3dFile;
@@ -683,7 +777,8 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
             continue;
         }
         const std::vector<u8> eb((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
-        auto extra = convertE3d(eb, resolver, group);
+        const E3dControls controls = group == kCab ? cabControls(o.e3dFile) : E3dControls{};
+        auto extra = convertE3d(eb, resolver, group, &controls);
         if (!extra) {
             missing.insert(key + ": " + extra.error().message);
             continue;
