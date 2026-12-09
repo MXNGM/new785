@@ -1,7 +1,8 @@
 #pragma once
 
 // Platforms as textured PSX meshes (assets/mods/scenery/platforms/): tiled top, tactile strip along the
-// edges that face a track, concrete sides. All pieces merge into one mesh per texture.
+// edges that face a track, concrete sides. Pieces that meet end to end form one continuous ribbon with
+// mitred joints; all platforms merge into one mesh per texture.
 
 #include "te/rail/track_network.hpp"
 #include "te/render/renderer.hpp"

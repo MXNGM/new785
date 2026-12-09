@@ -55,6 +55,10 @@ def parse_stn(text):
             f = list(map(float, v[1:]))
             assert len(f) % 2 == 0
             st[k].append((float(v[0]), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
+        elif k == "wire":
+            f = list(map(float, v[1:]))
+            assert len(f) % 2 == 0 and len(f) >= 4
+            st.setdefault("wire", []).append((float(v[0]), [(f[i], f[i + 1]) for i in range(0, len(f), 2)]))
         elif k == "veg":
             f = list(map(float, v[1:]))
             assert len(f) % 2 == 0 and len(f) >= 6

@@ -43,6 +43,13 @@ TREE_TRACK_CLEAR = 6.0
 TREE_ROAD_CLEAR = 2.0
 BUILDING_TRACK_CLEAR = 3.0
 TREES_PER_LINE = 16
+ELECTRIFIED = ("contact_line", "yes", "rail")
+CONTACT_WIRE_Y = 6.05       # contact wire above the ground (rail head 0.45 + 5.6) [m]
+MESSENGER_WIRE_Y = 6.9
+MAST_SPACING = 55.0
+MAST_OFFSET = 3.2           # mast to track axis [m]
+SIGNAL_OFFSET = 2.4
+LAMP_SPACING = 25.0
 PLATFORM_JOIN_GAP = 6.0     # pieces closer than this are one platform
 PLATFORM_SNAP_REACH = 30.0  # track search radius for platform snapping [m]
 PLATFORM_EDGE = 1.75        # platform edge to track axis, at least [m]
@@ -915,6 +922,108 @@ class Generator:
                 q = (p[0] + d[0] * 1.9 + out[0] * 0.4, p[1] + d[1] * 1.9 + out[1] * 0.4)
                 self.props.append((rnd.choice(("trash-bag", "cardboard-box", "barrel")), q, rnd.uniform(0, 360)))
 
+    def electrified_segs(self):
+        out = set()
+        for ei, ids in enumerate(self.edge_segs):
+            path = self.edges[ei][0]
+            if any(self.edge_tags.get(frozenset((p, q)), {}).get("electrified") in ELECTRIFIED for p, q in zip(path, path[1:])):
+                out.update(ids)
+        for ex in self.exits:
+            for c in ex["tracks"]:
+                if "seg" not in c:
+                    continue
+                path = self.edges[c["ei"]][0]
+                if any(self.edge_tags.get(frozenset((p, q)), {}).get("electrified") in ELECTRIFIED for p, q in zip(path, path[1:])):
+                    out.update(range(c["first_seg"], c["seg"] + 1))
+        return out
+
+    def lineside_clear(self, p, need):
+        """p is at least `need` from every track axis, off platforms, roads and buildings."""
+        return (self.inside(p) and self.track_index.clearance(p, need) >= need
+                and not any(platform_distance(pc, p) < 0.3 for pc in self.platforms)
+                and self.road_index.clearance(p, 0.5) >= 0.5 and not self.in_building(p))
+
+    def build_lineside(self):
+        """Catenary (wires + masts) on electrified tracks, signals from OSM, lamps, benches and shelters on
+        platforms. Masts, signals and platform furniture are props (models from tools/psx_models.py)."""
+        self.wires = []
+        rnd = random.Random(f"{self.seed}:lineside")
+        for sid in sorted(self.electrified_segs()):
+            c = self.segs[sid][:4]
+            pts = cubic_points(c, 5.0)
+            self.wires.append((CONTACT_WIRE_Y, pts))
+            self.wires.append((MESSENGER_WIRE_Y, pts))
+            L = cubic_length(c)
+            n = int(L // MAST_SPACING)
+            for k in range(n):
+                t = (k + 0.5) / n
+                q = osm.bezier(*c, t)
+                f = osm.norm(sub(osm.bezier(*c, min(1.0, t + 0.01)), osm.bezier(*c, max(0.0, t - 0.01))))
+                right = (-f[1], f[0])
+                for sgn in (1.0, -1.0):
+                    m = (q[0] + right[0] * sgn * MAST_OFFSET, q[1] + right[1] * sgn * MAST_OFFSET)
+                    if self.lineside_clear(m, MAST_OFFSET - 0.05) and self.track_index.clearance(m, 6.0) >= MAST_OFFSET - 0.05:
+                        to = (q[0] - m[0], q[1] - m[1])
+                        self.props.append(("catenary_mast", m, math.degrees(math.atan2(-to[1], to[0]))))
+                        break
+        on_way = {}
+        for el in self.data["elements"]:
+            if el["type"] == "way" and el.get("tags", {}).get("railway") == "rail":
+                for i, n in enumerate(el["nodes"]):
+                    on_way.setdefault(n, (el, i))
+        for el in self.data["elements"]:
+            tags = el.get("tags", {})
+            if el["type"] != "node" or tags.get("railway") != "signal" or el["id"] not in on_way or el["id"] not in self.pos:
+                continue
+            way, i = on_way[el["id"]]
+            nodes = [n for n in way["nodes"] if n in self.pos]
+            if len(nodes) < 2 or el["id"] not in nodes:
+                continue
+            i = nodes.index(el["id"])
+            a, b = self.pos[nodes[max(i - 1, 0)]], self.pos[nodes[min(i + 1, len(nodes) - 1)]]
+            t = osm.norm(sub(b, a))
+            if tags.get("railway:signal:direction") == "backward":
+                t = (-t[0], -t[1])
+            side = -1.0 if tags.get("railway:signal:position") == "left" else 1.0
+            p = self.pos[el["id"]]
+            q = (p[0] - t[1] * side * SIGNAL_OFFSET, p[1] + t[0] * side * SIGNAL_OFFSET)
+            if not self.lineside_clear(q, SIGNAL_OFFSET - 0.4):
+                continue
+            main = any(k.startswith(("railway:signal:main", "railway:signal:distant", "railway:signal:combined"))
+                       for k in tags)
+            shunt = any(k.startswith("railway:signal:shunting") for k in tags)
+            model = "signal_shunt" if shunt and not main else "signal"
+            self.props.append((model, q, math.degrees(math.atan2(t[0], t[1]))))
+        along = 0.0
+        prev_end = None
+        shelter_done = set()
+        for pi, ((x0, z0), (x1, z1), w) in enumerate(self.platforms):
+            L = math.dist((x0, z0), (x1, z1))
+            if L < 0.5:
+                continue
+            if prev_end is None or math.dist(prev_end, (x0, z0)) > 1.0:
+                along = rnd.uniform(0.0, LAMP_SPACING / 2)
+                run_id = pi
+            prev_end = (x1, z1)
+            d = ((x1 - x0) / L, (z1 - z0) / L)
+            yaw = math.degrees(math.atan2(-d[1], d[0]))
+            k = math.floor(along / LAMP_SPACING) + 1
+            while k * LAMP_SPACING < along + L:
+                s0 = k * LAMP_SPACING - along
+                q = (x0 + d[0] * s0, z0 + d[1] * s0)
+                if w >= 2.4:
+                    self.props.append(("platform_lamp", q, yaw))
+                    if k % 2 == 0 and w >= 3.2:
+                        b = (q[0] + d[0] * LAMP_SPACING / 2, q[1] + d[1] * LAMP_SPACING / 2)
+                        if s0 + LAMP_SPACING / 2 < L:
+                            self.props.append(("bench", b, yaw + (180.0 if rnd.random() < 0.5 else 0.0)))
+                    if k % 4 == 3 and w >= 5.0 and run_id not in shelter_done and s0 + 6.0 < L:
+                        shelter_done.add(run_id)
+                        c = (q[0] + d[0] * 5.0, q[1] + d[1] * 5.0)
+                        self.props.append(("shelter", c, yaw + (180.0 if rnd.random() < 0.5 else 0.0)))
+                k += 1
+            along += L
+
     def in_building(self, p):
         return any(point_in_ring(p, self.buildings[bi][1]) for bi in self.bld_cells.get((int(p[0] // 25), int(p[1] // 25)), ()))
 
@@ -1166,6 +1275,7 @@ class Generator:
         self.build_trees()
         self.build_fences()
         self.build_props()
+        self.build_lineside()
 
     # ---- output
 
@@ -1224,6 +1334,8 @@ class Generator:
             out.append(f"veg {density:.1f} " + pts2(ring))
         for kind, run in self.fences:
             out.append(f"fence {kind} " + pts2(run))
+        for h, pts in self.wires:
+            out.append(f"wire {h:.2f} " + pts2(pts))
         for model, (x, z), yaw in self.props:
             out.append(f"prop {model} {x:.2f} {z:.2f} {yaw:.1f}")
         return "\n".join(out) + "\n"
@@ -1240,7 +1352,7 @@ class Generator:
         lines.append(f"{len(self.buildings)} buildings ({sum(1 for b in self.buildings if b[2] > 0)} with gable roofs, "
                      f"{self.buildings_skipped} skipped), {len(self.roads)} roads, {len(self.trees)} trees, "
                      f"{len(self.zones)} vegetation zones, "
-                     f"{len(self.fences)} fences, {len(self.props)} props")
+                     f"{len(self.fences)} fences, {len(self.props)} props, {len(self.wires)} wires")
         return "\n".join(lines)
 
 
