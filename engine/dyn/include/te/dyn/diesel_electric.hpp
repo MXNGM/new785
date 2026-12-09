@@ -45,6 +45,13 @@ struct DieselDef {
     double vigilanceInterval = 60.0; // ASSUMPTION: the driver must press the vigilance button this often [s]
     double vigilanceWarning = 6.0;   // warning before the emergency brake [s]
     double vigilanceSpeed = 1.0;     // active above this speed [m/s]
+    // Generator: excitation follows the controller with these time constants (0 = at once); the power the
+    // engine gives is maxPower * (rpm / maxRpm)^powerExponent (0 = follows the controller only); below
+    // hyperbolaSpeed the force is capped by the current, not the power (0 = 0.1 m/s).
+    double excitationUpS = 0.0;
+    double excitationDownS = 0.0;
+    double powerExponent = 0.0;
+    double hyperbolaSpeed = 0.0;
 };
 
 enum class DieselStop : unsigned char { None, Commanded, NoFuel, LowOil, Overheat, Stalled };
@@ -81,6 +88,8 @@ struct DieselState {
     double fuelRate = 0.0;     // [l/h] (telemetry)
     double slowAccum = 0.0;
     double output = 0.0;       // 0..1 share of the notch the traction chain may use now
+    double excitation = 0.0;   // generator excitation 0..1 (lags the controller)
+    double powerCap = 1.0;     // share of maxPower the engine gives at its speed now
 };
 
 // Driver presses the vigilance button: restarts the timer; clears a trip once standing.

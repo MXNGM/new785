@@ -76,6 +76,7 @@ void startDieselInstantly(const DieselDef& def, DieselState& s) noexcept {
     s.shutters = false;
     s.lastStop = DieselStop::None;
     s.output = 0.0;
+    s.excitation = 0.0;
 }
 
 double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double speed, double forceShare,
@@ -148,7 +149,13 @@ double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double s
         s.vigilanceWarn = false;
         s.vigilanceTripped = false;
     }
-    s.output = (s.running && !s.motorTripped && !s.vigilanceTripped) ? std::min(std::clamp(notchFrac, 0.0, 1.0), s.rpm / d.maxRpm) : 0.0;
+    const bool traction = s.running && !s.motorTripped && !s.vigilanceTripped;
+    const double want = traction ? std::clamp(notchFrac, 0.0, 1.0) : 0.0;
+    const double tau = want > s.excitation ? d.excitationUpS : d.excitationDownS;
+    s.excitation = tau > 0.0 ? s.excitation + (want - s.excitation) * std::min(1.0, dt / tau) : want;
+    if (!traction) s.excitation = 0.0;
+    s.powerCap = d.powerExponent > 0.0 ? std::pow(std::clamp(s.rpm / d.maxRpm, 0.0, 1.0), d.powerExponent) : 1.0;
+    s.output = d.powerExponent > 0.0 ? s.excitation : std::min(s.excitation, s.rpm / d.maxRpm);
     return s.output;
 }
 

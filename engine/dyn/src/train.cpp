@@ -14,10 +14,11 @@ constexpr double kSlideShare = 0.7;  // sliding / static adhesion (spinning or l
 constexpr double kSandGain = 1.25;   // sanding raises adhesion (but not above dry rail)
 constexpr double kSkidSpeed = 0.3;   // below this locked wheels stop sliding [m/s]
 
-double tractiveEffort(const VehicleDef& d, double n, double speed) {
+double tractiveEffort(const VehicleDef& d, double n, double speed, double powerCap = 1.0) {
     if (!d.powered() || n <= 0.0) return 0.0;
     const double v = std::abs(speed);
-    double f = std::min(d.maxTractiveForce * n, d.maxPower * n / std::max(v, 0.1));
+    const double floor = d.diesel.hyperbolaSpeed > 0.0 ? d.diesel.hyperbolaSpeed : 0.1;
+    double f = std::min(d.maxTractiveForce * n, d.maxPower * std::min(n, powerCap) / std::max(v, floor));
     if (d.maxSpeed > 0.0) f *= std::clamp((d.maxSpeed - v) / (0.1 * d.maxSpeed), 0.0, 1.0);
     return std::min(f, d.adhesion * d.adhesionMass * kGravity); // rated limit; the rail may give less
 }
@@ -150,7 +151,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
             notchFrac = stepDiesel(d.diesel, veh.diesel, notchFrac, veh.v, forceShare, powerShare, dt);
         }
         const double demand = driven ? train.controls.reverser * (veh.reversed ? -1.0 : 1.0) *
-                                           tractiveEffort(d, notchFrac, veh.v)
+                                           tractiveEffort(d, notchFrac, veh.v, d.diesel.present ? veh.diesel.powerCap : 1.0)
                                      : 0.0;
         // Wheel slip: past the grip the wheels spin and only sliding adhesion pulls; they grip again
         // once the driver eases the controller below it.

@@ -80,3 +80,7 @@ coupler.buffer_kn_per_mm = 4
 coupler.buffer_stroke_mm = 105
 coupler.solid_kn_per_mm = 100
 coupler.damping_kns_per_m = 300
+diesel.excitation_up_s = 5  # ASSUMPTION: generator field build-up
+diesel.excitation_down_s = 1  # ASSUMPTION
+diesel.power_exponent = 2  # ASSUMPTION: engine power ~ rpm^2 along the governor line
+diesel.hyperbola_speed_ms = 1.944  # MaSzyna 6d.fiz Vhyp = 7 km/h

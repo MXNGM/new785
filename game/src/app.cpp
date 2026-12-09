@@ -731,7 +731,7 @@ void App::updateSound() {
     s.idleRpm = cab->def.diesel.idleRpm;
     s.maxRpm = cab->def.diesel.maxRpm;
     s.running = cab->diesel.running;
-    s.oilPump = cab->diesel.oilPumpOn;
+    s.oilPump = cab->diesel.oilPumpOn && cab->diesel.batteryOn;
     s.load = cab->diesel.output * m_sim.train().controls.notch / std::max(1, m_sim.train().maxNotch());
     s.speed = std::abs(cab->v);
     s.brake = cab->brake;

@@ -329,9 +329,12 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     } else {
                         te::dyn::DieselState& d = v->diesel;
                         switch (cmd.which) {
-                        case LocoSwitch::Battery: d.batteryOn = cmd.on; break;
-                        case LocoSwitch::FuelPump: d.fuelPumpOn = cmd.on; break;
-                        case LocoSwitch::OilPump: d.oilPumpOn = cmd.on; break;
+                        case LocoSwitch::Battery:
+                            d.batteryOn = cmd.on;
+                            if (!cmd.on) d.fuelPumpOn = d.oilPumpOn = false;
+                            break;
+                        case LocoSwitch::FuelPump: d.fuelPumpOn = cmd.on && d.batteryOn; break;
+                        case LocoSwitch::OilPump: d.oilPumpOn = cmd.on && d.batteryOn; break;
                         case LocoSwitch::Starter: d.starterHeld = cmd.on; break;
                         case LocoSwitch::Stop: d.stopHeld = cmd.on; break;
                         case LocoSwitch::Vigilance: d.vigilanceOn = cmd.on; break;

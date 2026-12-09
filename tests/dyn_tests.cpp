@@ -499,3 +499,30 @@ TEST_CASE("WLs150: rigid frame, hauls wagons with hand brakes only, stops on its
     for (int i = 0; i < 60 * 120; ++i) stepTrain(t, net, kDt, scratch);
     CHECK(std::abs(t.speed()) < 0.01);
 }
+
+TEST_CASE("train: generator excitation lag and the engine power curve soften a light diesel's start") {
+    TrackNetwork net;
+    net.addSegment(CubicCurve::straight({0, 0, 0}, {3000, 0, 0}), 1.435);
+    auto speedAfter = [&](bool soft, double seconds) {
+        VehicleDef d = sm42();
+        if (soft) {
+            d.diesel.excitationUpS = 5.0;
+            d.diesel.excitationDownS = 1.0;
+            d.diesel.powerExponent = 2.0;
+            d.diesel.hyperbolaSpeed = 7.0 / 3.6;
+        }
+        const std::vector<VehicleDef> defs{d};
+        Train train = placeTrain(net, {0, 500.0, 1}, defs);
+        REQUIRE(train.vehicles.size() == 1);
+        startDieselInstantly(train.vehicles[0].def.diesel, train.vehicles[0].diesel);
+        train.cab = train.vehicles[0].id;
+        train.controls = {d.notches, 1, {}};
+        TrainScratch scratch;
+        for (int i = 0; i < static_cast<int>(seconds * 60.0); ++i) stepTrain(train, net, kDt, scratch);
+        return train.speed();
+    };
+    const double hard = speedAfter(false, 3.0), soft = speedAfter(true, 3.0);
+    MESSAGE("light SM42 after 3 s at full notch: " << hard * 3.6 << " km/h before, " << soft * 3.6 << " km/h now");
+    CHECK(soft < 0.6 * hard);
+    CHECK(soft > 0.5);
+}
