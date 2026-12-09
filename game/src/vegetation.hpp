@@ -6,6 +6,7 @@
 // to the last zone that contains them (density 0 = clearing).
 
 #include "te/rail/track_network.hpp"
+#include "te/world/connector.hpp"
 #include "te/world/platform.hpp"
 #include "te/world/scenery.hpp"
 
@@ -16,6 +17,16 @@ namespace game {
 
 [[nodiscard]] std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone> zones,
                                                      const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
-                                                     std::span<const te::world::PlatformPiece> platforms);
+                                                     std::span<const te::world::PlatformPiece> platforms,
+                                                     std::span<const te::world::Connector> connectors = {});
+// Same zones, denser and closer to the tracks: bushes (4x) and grass tufts (20x); a forest band surrounds the ground (40 m).
+[[nodiscard]] std::vector<te::world::Tree> zoneBushes(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                                      const te::rail::TrackNetwork& track,
+                                                      std::span<const te::world::PlatformPiece> platforms,
+                                                      std::span<const te::world::Connector> connectors = {});
+[[nodiscard]] std::vector<te::world::Tree> zoneTufts(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                                     const te::rail::TrackNetwork& track,
+                                                     std::span<const te::world::PlatformPiece> platforms,
+                                                     std::span<const te::world::Connector> connectors = {});
 
 } // namespace game

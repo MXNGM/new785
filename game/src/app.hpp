@@ -158,6 +158,8 @@ private:
     std::vector<BodyPose> m_bodies;
     PlatformVisuals m_platformVisuals;
     PropVisuals m_propVisuals;
+    PropVisuals m_bushVisuals;
+    PropVisuals m_tuftVisuals;
     // Minimap: track as XZ polylines (rebuilt on track change), north = -Z up.
     int m_mapMode = 1; // M cycles: 0 off, 1 minimap, 2 full map
     double m_fullMapRange = 1000.0; // half width of the full map [m], fitted to the track on rebuild

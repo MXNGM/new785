@@ -674,8 +674,19 @@ void App::submitScene(double alpha) {
     }
     if (m_sim.zoneVersion() != m_zoneVersionSeen) {
         m_zoneVersionSeen = m_sim.zoneVersion();
-        const auto trees = zoneTrees(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms());
+        const auto trees = zoneTrees(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
         m_sceneryVisuals.rebuildZoneTrees(*m_renderer, trees, m_assetsDir);
+        auto scrubProps = [](const std::vector<te::world::Tree>& list, const char* model) {
+            std::vector<te::world::Prop> props;
+            props.reserve(list.size());
+            for (const te::world::Tree& t : list) {
+                const auto h = static_cast<te::u32>(std::llround(t.x * 37.0 + t.z * 91.0)) * 2654435761u;
+                props.push_back({model, t.x, t.z, static_cast<double>(h >> 8 & 0xffffu) / 65536.0 * 6.2831853});
+            }
+            return props;
+        };
+        m_bushVisuals.rebuild(*m_renderer, scrubProps(zoneBushes(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors), "bush"), m_assetsDir, 0.45);
+        m_tuftVisuals.rebuild(*m_renderer, scrubProps(zoneTufts(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors), "grass_tuft"), m_assetsDir, 0.2);
     }
 
     if (m_editorActive) {

@@ -19,7 +19,8 @@ namespace game {
 
 class PropVisuals {
 public:
-    void rebuild(te::render::Renderer& renderer, std::span<const te::world::Prop> props, const std::filesystem::path& assetsDir);
+    void rebuild(te::render::Renderer& renderer, std::span<const te::world::Prop> props, const std::filesystem::path& assetsDir,
+                 double distanceScale = 0.4);
     void clear(te::render::Renderer& renderer);
 
 private:

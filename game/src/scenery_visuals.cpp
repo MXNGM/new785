@@ -562,6 +562,38 @@ void addFenceInstances(std::vector<te::render::Instance>& out, const te::world::
     }
 }
 
+// Overhead wire: a thin cross of two ribbons (flat and upright) along the polyline at `w.height`.
+void addWire(ChunkedMeshes& wires, const te::world::Wire& w) {
+    if (w.points.size() < 2) return;
+    MeshData& m = wires.at(w.points[0].x, w.points[0].z);
+    const glm::dvec3 origin = ChunkedMeshes::origin(w.points[0].x, w.points[0].z);
+    const glm::vec2 uv = paletteUv(kPost);
+    constexpr double kHalf = 0.02;
+    for (std::size_t i = 0; i + 1 < w.points.size(); ++i) {
+        const Point2 a = w.points[i];
+        const Point2 c = w.points[i + 1];
+        const glm::dvec2 e(c.x - a.x, c.z - a.z);
+        const double len = glm::length(e);
+        if (len < 0.05) continue;
+        const glm::dvec2 d = e / len;
+        const glm::dvec2 s(-d.y * kHalf, d.x * kHalf);
+        const glm::vec3 up(0.f, 1.f, 0.f);
+        const glm::vec3 side(static_cast<float>(-d.y), 0.f, static_cast<float>(d.x));
+        const glm::vec3 a0 = relative({a.x - s.x, a.z - s.y}, w.height, origin), a1 = relative({a.x + s.x, a.z + s.y}, w.height, origin);
+        const glm::vec3 c0 = relative({c.x - s.x, c.z - s.y}, w.height, origin), c1 = relative({c.x + s.x, c.z + s.y}, w.height, origin);
+        addTriangle(m, a0, c0, c1, up, uv, uv, uv);
+        addTriangle(m, a0, c1, a1, up, uv, uv, uv);
+        addTriangle(m, a0, c1, c0, -up, uv, uv, uv);
+        addTriangle(m, a0, a1, c1, -up, uv, uv, uv);
+        const glm::vec3 b0 = relative(a, w.height - kHalf, origin), b1 = relative(a, w.height + kHalf, origin);
+        const glm::vec3 e0 = relative(c, w.height - kHalf, origin), e1 = relative(c, w.height + kHalf, origin);
+        addTriangle(m, b0, e0, e1, side, uv, uv, uv);
+        addTriangle(m, b0, e1, b1, side, uv, uv, uv);
+        addTriangle(m, b0, e1, e0, -side, uv, uv, uv);
+        addTriangle(m, b0, b1, e1, -side, uv, uv, uv);
+    }
+}
+
 // Flat strip along the connector tracks: kConnectorStripWidth wide, kConnectorLength long.
 bool addConnectorStrip(MeshData& mesh, glm::dvec3& origin, const te::rail::TrackNetwork& track, const te::world::Connector& c) {
     glm::dvec3 outer(0.0);
@@ -718,6 +750,10 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_facades, "walls"); });
     roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs"); });
 
+
+    ChunkedMeshes wires;
+    for (const te::world::Wire& w : scenery.wires) addWire(wires, w);
+    wires.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "wires"); });
 
     for (const te::world::Connector& c : connectors) {
         MeshData strip;

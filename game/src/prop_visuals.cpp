@@ -26,7 +26,7 @@ void PropVisuals::clear(te::render::Renderer& renderer) {
 }
 
 void PropVisuals::rebuild(te::render::Renderer& renderer, std::span<const te::world::Prop> props,
-                          const std::filesystem::path& assetsDir) {
+                          const std::filesystem::path& assetsDir, double distanceScale) {
     clear(renderer);
     std::map<std::string, std::vector<te::render::Instance>> byModel;
     for (const te::world::Prop& p : props) {
@@ -42,7 +42,7 @@ void PropVisuals::rebuild(te::render::Renderer& renderer, std::span<const te::wo
             if (!model) TE_LOG_WARN("app", "prop {}: {}", name, model.error().message);
             it = m_models.emplace(name, model ? std::move(model).value() : te::render::Model{}).first;
         }
-        for (te::render::MeshHandle part : it->second.parts) m_sets.push_back(renderer.createInstanceSet(part, instances, 256, 64.0, 0.4));
+        for (te::render::MeshHandle part : it->second.parts) m_sets.push_back(renderer.createInstanceSet(part, instances, 256, 64.0, distanceScale));
     }
 }
 

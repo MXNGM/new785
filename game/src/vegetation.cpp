@@ -1,5 +1,7 @@
 #include "vegetation.hpp"
 
+#include "te/world/connector.hpp"
+
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 
@@ -72,9 +74,42 @@ private:
 
 } // namespace
 
-std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
-                                       const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms) {
+namespace {
+
+constexpr double kBorderWidth = 40.0;     // forest band outside the station ground [m]
+constexpr double kBorderDensity = 250.0;
+
+struct ScatterParams {
+    double densityScale = 1.0;
+    te::u32 salt = 0;
+    double marginScale = 1.0;
+    double minMargin = 1.5;
+};
+
+std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> sceneZones, const te::world::Scenery& scenery,
+                                     const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
+                                     std::span<const te::world::Connector> connectors, const ScatterParams& sp) {
     std::vector<te::world::Tree> out;
+    std::vector<te::world::VegetationZone> zones(sceneZones.begin(), sceneZones.end());
+    if (!scenery.ground.empty()) {
+        double bx0 = 1e18, bx1 = -1e18, bz0 = 1e18, bz1 = -1e18;
+        for (const te::world::GroundPolygon& g : scenery.ground) {
+            for (const Point2& p : g.points) {
+                bx0 = std::min(bx0, p.x);
+                bx1 = std::max(bx1, p.x);
+                bz0 = std::min(bz0, p.z);
+                bz1 = std::max(bz1, p.z);
+            }
+        }
+        const double w = kBorderWidth;
+        auto band = [&](double x0, double z0, double x1, double z1) {
+            zones.push_back({kBorderDensity, {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}}});
+        };
+        band(bx0 - w, bz0 - w, bx0, bz1 + w);
+        band(bx1, bz0 - w, bx1 + w, bz1 + w);
+        band(bx0, bz0 - w, bx1, bz0);
+        band(bx0, bz1, bx1, bz1 + w);
+    }
     if (zones.empty()) return out;
     PieceIndex tracks;
     for (const auto& seg : track.segments()) {
@@ -88,6 +123,23 @@ std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone
         }
     }
     for (const auto& p : platforms) tracks.add({p.x0, p.z0}, {p.x1, p.z1}, p.width * 0.5);
+    for (const te::world::Connector& c : connectors) {
+        glm::dvec3 outer(0.0), dir(0.0);
+        int used = 0;
+        for (int t = 0; t < c.tracks && t < 2; ++t) {
+            const te::rail::EndRef e = c.ends[static_cast<std::size_t>(t)];
+            if (e.segment >= track.segments().size()) continue;
+            outer += track.endPosition(e);
+            dir += te::rail::outwardDirection(track.segment(e.segment), e.end);
+            ++used;
+        }
+        dir.y = 0.0;
+        if (used == 0 || glm::length(dir) < 1e-6) continue;
+        outer /= static_cast<double>(used);
+        dir = glm::normalize(dir);
+        const glm::dvec3 far = outer - dir * te::world::kConnectorLength;
+        tracks.add({outer.x, outer.z}, {far.x, far.z}, std::max(kTrackHalf, te::world::kConnectorStripWidth * 0.5 + 1.0));
+    }
     PieceIndex roads;
     for (const te::world::Road& r : scenery.roads)
         for (std::size_t i = 0; i + 1 < r.points.size(); ++i)
@@ -117,13 +169,14 @@ std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone
         return std::any_of(it->second.begin(), it->second.end(),
                            [&](te::u32 bi) { return te::world::pointInPolygon(scenery.buildings[bi].points, q.x, q.y); });
     };
+    double gx0 = -1e18, gx1 = 1e18, gz0 = -1e18, gz1 = 1e18; // zones are cut to the ground's bounds (plus the border band)
     auto onGround = [&](const glm::dvec2& q) {
         if (scenery.ground.empty()) return true;
+        if (q.x >= gx0 - kBorderWidth && q.x <= gx1 + kBorderWidth && q.y >= gz0 - kBorderWidth && q.y <= gz1 + kBorderWidth) return true;
         return std::any_of(scenery.ground.begin(), scenery.ground.end(),
                            [&](const te::world::GroundPolygon& g) { return te::world::pointInPolygon(g.points, q.x, q.y); });
     };
 
-    double gx0 = -1e18, gx1 = 1e18, gz0 = -1e18, gz1 = 1e18; // zones are cut to the ground's bounds
     if (!scenery.ground.empty()) {
         gx0 = gz0 = 1e18;
         gx1 = gz1 = -1e18;
@@ -150,9 +203,9 @@ std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone
     for (std::size_t zi = 0; zi < zones.size(); ++zi) {
         const te::world::VegetationZone& zone = zones[zi];
         if (zone.density <= 0.0 || zone.points.size() < 3) continue;
-        const double cell = 100.0 / std::sqrt(std::min(zone.density, te::world::kMaxVegetationDensity));
-        const double margin = std::clamp(cell * 0.25, 1.5, 8.0);
-        const auto cellBits = static_cast<te::u32>(std::lround(cell * 16.0));
+        const double cell = 100.0 / std::sqrt(std::min(zone.density * sp.densityScale, te::world::kMaxVegetationDensity));
+        const double margin = std::clamp(cell * 0.25, sp.minMargin, 8.0 * sp.marginScale) * sp.marginScale;
+        const auto cellBits = static_cast<te::u32>(std::lround(cell * 16.0)) ^ sp.salt;
         double x0 = zone.points[0].x, x1 = x0, z0 = zone.points[0].z, z1 = z0;
         for (const Point2& p : zone.points) {
             x0 = std::min(x0, p.x);
@@ -160,10 +213,10 @@ std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone
             z0 = std::min(z0, p.z);
             z1 = std::max(z1, p.z);
         }
-        x0 = std::max(x0, gx0);
-        x1 = std::min(x1, gx1);
-        z0 = std::max(z0, gz0);
-        z1 = std::min(z1, gz1);
+        x0 = std::max(x0, gx0 - kBorderWidth);
+        x1 = std::min(x1, gx1 + kBorderWidth);
+        z0 = std::max(z0, gz0 - kBorderWidth);
+        z1 = std::min(z1, gz1 + kBorderWidth);
         if (x0 > x1 || z0 > z1) continue;
         for (auto iz = static_cast<std::int64_t>(std::floor(z0 / cell)); iz <= static_cast<std::int64_t>(std::floor(z1 / cell)); ++iz) {
             for (auto ix = static_cast<std::int64_t>(std::floor(x0 / cell)); ix <= static_cast<std::int64_t>(std::floor(x1 / cell)); ++ix) {
@@ -183,6 +236,26 @@ std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone
         }
     }
     return out;
+}
+
+} // namespace
+
+std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                       const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
+                                       std::span<const te::world::Connector> connectors) {
+    return scatter(zones, scenery, track, platforms, connectors, {});
+}
+
+std::vector<te::world::Tree> zoneBushes(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                        const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
+                                        std::span<const te::world::Connector> connectors) {
+    return scatter(zones, scenery, track, platforms, connectors, {.densityScale = 4.0, .salt = 0x5bd1e995u, .marginScale = 0.5, .minMargin = 2.2});
+}
+
+std::vector<te::world::Tree> zoneTufts(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                       const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
+                                       std::span<const te::world::Connector> connectors) {
+    return scatter(zones, scenery, track, platforms, connectors, {.densityScale = 20.0, .salt = 0x27d4eb2fu, .marginScale = 0.2, .minMargin = 0.4});
 }
 
 } // namespace game
