@@ -1,0 +1,24 @@
+# Build output
+/build/
+/out/
+/bin/
+/_deps/
+
+# Visual Studio / CMake
+/.vs/
+*.user
+*.suo
+CMakeUserPresets.json
+CMakeSettings.json
+
+# Profiling / crash dumps
+*.tracy
+*.dmp
+
+# Local Claude settings
+.claude/settings.local.json
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
