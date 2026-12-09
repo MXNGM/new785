@@ -17,6 +17,7 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 | M5.5 | Malowanie podłoża w edytorze: piasek, trawa, kamień, asfalt | ⬜ | `roadmap/M5.5-malowanie-podloza.md` |
 | M5.6 | Edytor jako osobny program, z generatorem stacji z OSM w środku | 🔶 | `roadmap/M5.6-edytor-osobno.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
+| M6.5 | Generator z prawdziwą mapą: wielokąty rysowane na mapie OSM, granice (złącza) przez klik w koniec toru | ⬜ | `roadmap/M6.5-generator-z-mapa.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
 | M8 | GUI gry: ładne menu, pauza, ustawienia grafiki | ⬜ | `roadmap/M8-gui.md` |
 | M9 | SCS-1 testowo: zdalny pulpit po TCP | ⬜ | `roadmap/M9-scs.md` |
@@ -69,6 +70,10 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 - Menu główne: Nowa gra, Wczytaj, Kreator świata (składasz kafle i zapisujesz świat), Wyjdź.
 - Zapis i wczytanie gry.
 - Plik świata posłuży później też serwerom multiplayer.
+
+## M6.5: Generator z prawdziwą mapą ⬜
+- W generatorze jest normalna mapa i na niej rysujesz wielokąty: co i jaki zakres wygenerować.
+- Granice (złącza) dodajesz klikając koniec toru, a nie wpisując nazwy.
 
 ## M7: Gracz i kabina ⬜
 - Chodzenie po stacji, podejście do lokomotywy, wsiadanie, chodzenie po kabinie, siadanie.

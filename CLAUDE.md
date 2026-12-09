@@ -10,6 +10,8 @@ Nowe decyzje dopisuj w `docs/DECISIONS.md` (nie w ROADMAP). Czego nie da się sk
 (brak danych, materiałów, testu), dopisz do `docs/roadmap/M+.md`. Komendy buildu: `.claude/skills/tengine/references/build.md`
 (jeśli go nie ma, są w SKILL.md).
 
+Pracujesz na gałęzi **`dev`**: commituj i pushuj do `dev` sam. Do `main` (merge, push, PR) tylko za wyraźną zgodą właściciela.
+
 Mów prosto, zwięźle i na temat. Po każdym skończonym kroku wklej komendę do odpalenia 785.exe
 (np. `build\windows\bin\RelWithDebInfo\785.exe --station bedzin`).
 

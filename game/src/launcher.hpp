@@ -36,6 +36,14 @@ public:
     [[nodiscard]] bool draw(float width, float height);
     // Exit requested from the launcher.
     [[nodiscard]] bool quitRequested() const noexcept { return m_quit; }
+    // "Edytor" / "Generator" buttons: 0 none, 1 editor, 2 generator (read once, then cleared).
+    [[nodiscard]] int takeToolRequest() noexcept { const int r = m_tool; m_tool = 0; return r; }
+
+private:
+    int m_tool = 0;
+
+public:
+    void setMessage(std::string message) { m_message = std::move(message); }
 
 private:
     struct VehicleSpan {

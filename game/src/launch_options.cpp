@@ -36,6 +36,8 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.hideUi = true;
         } else if (arg == "--editor") {
             options.editor = true;
+        } else if (arg == "--generator") {
+            options.openGenerator = true;
         } else if (arg == "--no-vsync") {
             options.vsync = false;
         } else if (arg == "--camera" && hasValue) {

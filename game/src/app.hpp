@@ -43,6 +43,7 @@ struct LaunchOptions {
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
     bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
+    bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
 };
 
 [[nodiscard]] LaunchOptions parseLaunchOptions(int argc, char** argv);
@@ -71,6 +72,7 @@ private:
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     void scanStations();
     void initLauncher();
+    void launchEditorTool(bool generator);
     void startFromLauncher();
     Launcher m_launcher;
     bool m_launcherActive = false;

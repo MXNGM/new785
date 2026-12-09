@@ -11,7 +11,7 @@ Stan na 2026-12-09. Wersja krótka; bieżący etap: `docs/roadmap/M4-normalny-to
 ## Zasady
 - Starego repo **MXNGM/785mm** nie ruszać.
 - **Nowe zależności tylko po zgodzie właściciela.** Jolt Physics jest zatwierdzony, ale jeszcze niedodany.
-- Commity i push robi właściciel; wyjątek: gdy sam wpisze `/commit` lub `/handoff-commit`.
+- Pracujesz na gałęzi `dev`: commity i push do `dev` rób sam. Do `main` tylko za zgodą właściciela.
 - Komunikacja jest po polsku i krótko. Edytuj fragmenty plików, nie przepisuj całych.
 - Wartości, których nie da się potwierdzić w źródłach, oznaczaj w kodzie jako `ASSUMPTION`.
 
@@ -106,6 +106,8 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   `stationgen` (jak `station_gen.py`; test zgodności `python -m unittest tests.test_station_gen_cpp`). Regeneracja scala
   ręczne zmiany przez `<stacja>.stn.gen` (`te/osm/station_merge.hpp`). Zostało: edycja budynków/dróg/drzew, ręczne złącze.
   Szczegóły: `docs/roadmap/M5.6-edytor-osobno.md`.
+- **Launcher** ma przyciski „Edytor” i „Generator” (`game/src/tool_launch.cpp`, flaga `--generator` w `785editor`).
+- **M6.5 (do zrobienia):** generator z prawdziwą mapą, wielokąty rysowane na mapie, złącza przez klik w koniec toru (`docs/roadmap/M6.5-generator-z-mapa.md`).
 - Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.
 - Wygląd: `LookSettings` w rendererze (Gouraud, niebo z gradientem, mgła, bloom, grading, 15-bit + dither),
   suwaki w panelu Render, `--ps1` włącza twarde efekty PS1. Tekstury scenerii: `assets/mods/scenery/`

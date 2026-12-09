@@ -33,7 +33,7 @@ status i etapy przed nami). Resztę czytaj **na żądanie**, gdy zadanie tego do
    `docs/roadmap/M+.md` (co, dlaczego, czego trzeba) i zamknij etap, zamiast go wlec.
 4. **Decyzje zapisujesz** w `docs/DECISIONS.md` (dopisz wiersz na końcu tabeli).
 5. **Edytuj fragmenty plików** (Edit / skrypt), nie przepisuj całych.
-6. **Commity i push robi użytkownik.** Nie pytaj o commit.
+6. **Gałąź `dev`:** commituj i pushuj do `dev` sam, bez pytania. Do `main` (merge, push, PR) tylko za wyraźną zgodą użytkownika.
 7. **Repo `MXNGM/785mm` jest tylko do czytania.**
 8. **Nie dodawaj zależności bez pytania** (lista niżej).
 9. Wartości niepotwierdzone w źródłach oznaczaj w kodzie `ASSUMPTION`.

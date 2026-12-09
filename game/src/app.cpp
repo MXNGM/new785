@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "tool_launch.hpp"
 #include "vegetation.hpp"
 
 #include <algorithm>
@@ -136,7 +137,10 @@ bool App::init() {
     loadVehicles();
     loadTurnouts();
     scanStations();
-    if (m_options.editorApp) m_generator.setAssetsDir(m_assetsDir);
+    if (m_options.editorApp) {
+        m_generator.setAssetsDir(m_assetsDir);
+        if (m_options.openGenerator) m_generator.open();
+    }
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
 
     m_actions.bind(Action::ThrottleUp, Key::Up);
@@ -207,6 +211,10 @@ bool App::init() {
 
 static std::filesystem::path lastScenarioPath(const std::filesystem::path& assets) {
     return assets / "mods" / "scenarios" / "last.scn";
+}
+
+void App::launchEditorTool(bool generator) {
+    if (!launchEditorProcess(generator)) m_launcher.setMessage("Nie uruchomiono 785editor.exe (zbuduj: bar editor).");
 }
 
 void App::initLauncher() {
@@ -1668,6 +1676,7 @@ int App::run() {
         if (m_launcherActive) {
             const ImVec2 size = ImGui::GetIO().DisplaySize;
             if (m_launcher.draw(size.x, size.y)) startFromLauncher();
+            if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2);
             if (m_launcher.quitRequested()) m_window->requestClose();
             const auto fb = m_window->framebufferSize();
             if (!m_window->isMinimized()) m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));

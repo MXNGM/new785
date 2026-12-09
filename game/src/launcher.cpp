@@ -253,6 +253,9 @@ bool Launcher::draw(float width, float height) {
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Wyjdz", {100.f, 40.f})) m_quit = true;
+    if (ImGui::Button("Edytor", {200.f, 30.f})) m_tool = 1;
+    ImGui::SameLine();
+    if (ImGui::Button("Generator", {100.f, 30.f})) m_tool = 2;
     if (!hasLoco) ImGui::TextDisabled("Postaw sklad z lokomotywa, zeby grac.");
     if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
     ImGui::EndChild();
