@@ -1005,6 +1005,7 @@ void App::rebuildTrackLabels() {
         TrackLabel dim;
         dim.kind = TrackLabel::Dimension;
         dim.a = seg.curve.position(len * 0.5);
+        dim.b.x = len;
         dim.text = r > 0.0 && r < 5000.0 ? std::format("{:.1f} m  R {:.0f}", len, r) : std::format("{:.1f} m", len);
         m_trackLabels.push_back(std::move(dim));
         // Buffer stops: a red block across the track end.
@@ -1127,7 +1128,7 @@ void App::drawWorldLabels() {
             if (m_editorActive && px > 1.5) {
                 text({at.x, at.y + size}, 13.f, l.detail.c_str(), IM_COL32(255, 255, 255, 255), IM_COL32(20, 20, 30, 170));
             }
-        } else if (px > (l.kind == TrackLabel::Dimension ? 0.8 : 1.5)) {
+        } else if (l.kind == TrackLabel::Dimension ? l.b.x * px > 110.0 : px > 1.5) {
             text(at, 13.f, l.text.c_str(), l.kind == TrackLabel::Fouling ? IM_COL32(255, 120, 110, 255) : IM_COL32(180, 230, 255, 255),
                  IM_COL32(20, 20, 30, 150));
         }

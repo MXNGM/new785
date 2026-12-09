@@ -1,4 +1,4 @@
-# M4: Normalny tor (1435 mm) ⬜
+# M4: Normalny tor (1435 mm) ✅ (resztki w `M+.md`)
 
 **Cel:** grywalna podstawa na 1435 mm. SM42 symulowana według prawdziwych danych, ciągnie
 węglarki po torze z profilem i przechyłką, a edytorem da się zrobić stację „na serio”.
@@ -51,11 +51,13 @@ SM42: gabaryty, masa, moc 588 kW, siła 228 kN, 90 km/h potwierdzone. **Brakuje*
 (obroty, prądnica, silniki trakcyjne, nastawnik, chłodzenie, sprężarka, rozruch). Publiczne strony
 ich nie mają: potrzebna instrukcja obsługi SM42 (DTR) albo forum; jeśli masz, wrzuć do `docs/vehicles/`.
 
-### Pojazdy jako mody
-Gra bez modów jest pusta. SM42 i Eaos są pierwszym modem bazowym:
-- `assets/mods/<nazwa>/mod.txt` (nazwa, wersja, lista plików) + `.veh` pojazdów.
-- Gra skanuje `assets/mods/*` przy starcie, pojazdy do panelu i `--loco` biorą się tylko stąd.
-- Nic w kodzie nie zna SM42 po nazwie. Modele 3D i skrypty dojdą później (`BACKLOG.md`).
+### Pojazdy jako mody ✅
+Gra bez modów jest pusta. Treść leży w `assets/mods/` w folderach według rodzaju (decyzja właściciela,
+bez manifestów): `mods/vehicles/` (lokomotywy i wagony `.veh`), `mods/stations/` (`.stn`), `mods/tracks/`
+(prefaby rozjazdów), `mods/consists/default.txt` (skład gracza do czasu launchera M4.5). Gra szuka plików
+także w podfolderach do 5 poziomów (`mods/vehicles/sm42/sm42.veh`). Opis: `te/world/mods.hpp`.
+Nic w kodzie nie zna SM42 ani rozjazdu po nazwie (wbudowane definicje zostają tylko jako zapas dla testów).
+Modele 3D i skrypty dojdą później (`BACKLOG.md`).
 
 ## 3. Framework podzespołów i SM42 „naprawdę” ✅ (bez ogólnych domen)
 - Framework podzespołów (przeniesiony z dawnego planu WLs150): domeny (mechanika, elektryka,
@@ -118,7 +120,7 @@ sekcja `PLAT` w `.785t`, opcjonalna wysokość w rekordzie `p` pliku `.stn`, per
 edytora „5 Platform” (stawianie, przesuwanie, usuwanie, wysokość 0,55 / 0,76 / 0,96 m). Perony nie są
 objęte undo.
 
-## 6. Edytor „profesjonalny” 🟨
+## 6. Edytor „profesjonalny” ✅ (resztki w `M+.md`)
 Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
 - Rozjazdy jako obiekty z katalogu: Rz 190-1:9, 300-1:9, 500-1:12, angielskie, krzyżownice
   i skrzyżowania torów (model toru dostaje węzeł typu „crossing”).
@@ -136,8 +138,24 @@ Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
 Zrobione: zaznaczanie wielu segmentów (do 64), kopiuj i przesuń z obrotem (narzędzie „7 Select / copy”,
 `PasteTrackCommand`: kopiuje też złącza i rozjazdy między zaznaczonymi), katalog rozjazdów (Rz 190-1:9, 300-1:9, 500-1:12; wybór w narzędziu „2 Switch”),
 tory równoległe w zadanym międzytorzu (narzędzie „6 Parallel”, 4,75 / 4,50 m lub dowolne, `ParallelTrackCommand`).
-**Zostaje:** krzyżownice i skrzyżowania (węzeł „crossing”), rozjazdy angielskie, drabinka rozjazdów, uchwyty
-węzłów, klotoida, wymiarowanie, widok 2D, podkład, numeracja torów, kozły, obrotnica.
+Dalej zrobione (2026-12-09):
+- Rozjazdy jako prefaby z modów (`mods/tracks/*.txt`: PKP Rz 190-1:9, 300-1:9, 500-1:12, 760-1:14, 1200-1:18,5)
+  oraz „custom”: wpisujesz R i 1:n, „save to my list” dopisuje go do `mods/tracks/user.txt`. Geometria
+  rozjazdu (R, kąt) jedzie w komendzie, nie numer z listy.
+- Narzędzie „2 Switch” ma trzy tryby: rozjazd, **połączenie torów** (rozjazd, prosta 1:n, rozjazd do toru
+  równoległego, `CrossoverCommand`) i **drabinka** (N nowych torów równoległych w zadanym międzytorzu
+  i długości, `LadderCommand`). Geometria w `te/rail/station_layout.hpp` (`planCrossover`, `planLadder`).
+- Narzędzie „8 Numbers / buffer stops”: numer toru (cały tor między rozjazdami, `trackRun`), numer zwrotnicy,
+  kozioł oporowy na wolnym końcu. Format toru v4 (numer toru i kozły w segmencie), w `.stn` rekordy `t` i `b`.
+- Narzędzie „9 Handles”: przeciąganie węzła albo końca toru (styczne zostają, `MoveEndCommand`), zmiana
+  długości i promienia odcinka z wolnym końcem (`ReshapeSegmentCommand`).
+- Ukresy (3,5 m między osiami dla 1435) liczone dla każdej zwrotnicy i rysowane; długość całkowita
+  i użyteczna toru (między ukresami) przy numerze toru.
+- Wymiarowanie (checkbox „Dimensions”): długość i R każdego odcinka, międzytorze pod kursorem.
+- Widok 2D z góry (F2 albo checkbox): kamera ortograficzna, WASD przesuwa, kółko przybliża, Q/E obraca.
+- Złożone edycje (połączenie, drabinka, uchwyt) są cofane same, jeśli psują walidację toru.
+- Testy: `tests/editor_tests.cpp` (komendy edytora na `DemoSim`), `rail_tests.cpp`, `world_tests.cpp`.
+**Odłożone do `M+.md`:** skrzyżowania i rozjazdy krzyżowe (węzeł „crossing”), klotoida, podkład, obrotnica.
 
 **Gotowe, gdy:** da się w edytorze odtworzyć stację wielkości Będzina: rozjazdy z katalogu,
 tory równoległe, numery, perony i kozły.

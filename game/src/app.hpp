@@ -30,11 +30,11 @@ struct LaunchOptions {
     int throttle = 0; // initial notch (tests/screenshots)
     std::string mapPath; // empty = assets/maps/test.785t if present, else the demo track
     bool editor = false; // start in editor mode
-    bool exportVehicles = false; // write the built-in vehicles to assets/vehicles and exit
+    bool exportVehicles = false; // write the built-in vehicles to assets/mods/vehicles and exit
     std::string loco;            // narrow-gauge player loco: lxd2 (default) | wls150
     bool autostart = false; // diesel loco engine running at once
     bool hideUi = false; // start with the debug panel hidden (screenshots)
-    std::string station; // load assets/stations/<name>.stn (or the first stem starting with it)
+    std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
 };
 
 class App {

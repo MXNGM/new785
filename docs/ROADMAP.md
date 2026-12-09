@@ -11,18 +11,19 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 | Etap | Co | Status | Plik |
 |---|---|---|---|
 | M0–M3 | Fundament, renderer, tory i edytor, dynamika pociągów | ✅ | `roadmap/DONE.md` |
-| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | 🟨 kroki 1–5 ✅, 6 w części | `roadmap/M4-normalny-tor.md` |
+| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | ✅ (resztki w `M+.md`) | `roadmap/M4-normalny-tor.md` |
 | M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | ⬜ | `roadmap/M5-generator-stacji.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
 | M8 | GUI gry: ładne menu, pauza, ustawienia grafiki | ⬜ | `roadmap/M8-gui.md` |
 | M9 | SCS-1 testowo: zdalny pulpit po TCP | ⬜ | `roadmap/M9-scs.md` |
 | M10 | SRK naprawdę: mechaniczne, suwakowe, przekaźnikowe, komputerowe | ⬜ | `roadmap/M10-srk.md` |
+| M+ | Resztki etapów do powrotu (brak danych, materiałów, testu): skrzyżowania, klotoida, podkład, obrotnica, dane SM42 | | `roadmap/M+.md` |
 | Później | Dźwięk, multiplayer, mody (pojazdy w M4, modele później), wykolejenia, pogoda i przyczepność, modele 3D, wąski tor, Vulkan | | `roadmap/BACKLOG.md` |
 
 ---
 
-## M4: Normalny tor (1435 mm) ⬜
+## M4: Normalny tor (1435 mm) ✅
 - Gra wczytuje tylko 1435. Wąski tor schowany, ale kod nadal rozumie dowolny rozstaw.
 - SM42 symulowana według prawdziwych danych (Claude szuka ich w internecie): silnik a8C22,
   prądnica, silniki trakcyjne, chłodzenie, pneumatyka, uruchamianie po kolei.

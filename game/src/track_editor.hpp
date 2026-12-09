@@ -125,7 +125,6 @@ private:
     double m_reshapeLength = 50.0;
     double m_reshapeRadius = 0.0;
     bool m_reshapeLeft = true;
-    std::optional<Command> m_panelCommand;
     double m_spacing = te::rail::kTrackSpacingStation;
     std::optional<te::rail::CubicCurve> m_parallel;
     int m_platMode = 0; // 0 place, 1 move, 2 delete

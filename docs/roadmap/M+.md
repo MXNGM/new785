@@ -1,0 +1,50 @@
+# M+: rzeczy do powrotu
+
+Tu trafia to, czego nie dało się skończyć w etapie (brak danych, materiałów, decyzji albo testu
+na Windows). Każdy wpis: co, dlaczego odłożone, czego trzeba, żeby wrócić. Przy starcie etapu
+sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w `DONE.md`).
+`BACKLOG.md` to inne rzeczy: duże tematy na później, nie resztki etapów.
+
+## Z M4: dane SM42 (brak materiałów)
+- **Prądnica jako osobny model** (napięcie, prąd, wzbudzenie), **osłabianie pola**, **charakterystyka F(v)**
+  poza modelem moc/siła. Brak danych: potrzebna DTR / instrukcja obsługi SM42 (wrzuć do `docs/vehicles/`).
+- **Trakcja wielokrotna** i **SHP**: jak wyżej, brak opisu układów.
+- Weryfikacja wartości `ASSUMPTION` w `diesel.*` (rozruch, chłodzenie, termostaty) po dostaniu DTR.
+
+## Z M4: profil i przechyłka
+- Siły w łuku z niedoboru przechyłki (dziś tylko `maxCurveSpeed` do podglądu). Wróci razem z wykolejeniami
+  (`BACKLOG.md`), bo bez nich nie ma skutku.
+- Pochylenie pojazdów na rysunku (pudło jedzie poziomo na pochyleniu i przechyłce).
+- Przechyłka w plikach `.stn` (rekord) i z OSM (OSM jej nie ma: ewentualnie z `maxspeed` + R).
+- Łuki pionowe jako osobny obiekt (dziś pochylenie jest geometrią segmentu).
+
+## Z M4: perony
+- Undo dla peronów (dziś cofanie obejmuje tylko tor).
+
+## Z M4: edytor (krok 6)
+- **Skrzyżowania torów i rozjazdy krzyżowe (angielskie, Rkp/Rkpd).** Trzeba nowego typu węzła „crossing”
+  w `TrackNetwork` (dwie pary końców, bez przełożenia) i jego obsługi w `advance`, zajętości i SRK,
+  plus geometrii rozjazdów krzyżowych (brak danych: kąty i długości Rkp 190-1:9). Fizycznie pociągi się
+  dziś nie zderzają na skrzyżowaniu, więc to głównie topologia, rysunek i zależności.
+- **Klotoida (krzywe przejściowe).** Potrzebny konstruktor przybliżający klotoidę kilkoma krzywymi Béziera
+  i nowe pole „długość krzywej przejściowej” w wpisywaniu liczbami. Odłożone: czas, a układ torów
+  stacyjnych z rozjazdów jej nie potrzebuje.
+- **Podkład** (schemat albo ortofotomapa jako tekstura na ziemi do odrysowania). Brak materiału: daj
+  przykładowy plik (PNG/JPG + skala i punkt zaczepienia). Potrzebny prosty quad z teksturą w rendererze.
+- **Obrotnica:** tor obrotowy jako obiekt z gwiazdą torów; import OSM ma ją zakładać zamiast przerywać tor.
+  Potrzebny obiekt ruchomy w `TrackNetwork` (obracany segment, łączenia zmieniane komendą).
+- **Ukresy dla innych rozstawów:** dziś 3,5 m dla 1435, dla reszty skalowane (`ASSUMPTION`, `station_layout.cpp`).
+- **Długość użyteczna** odejmuje tylko ukresy; brak zapasu przy kozłach i sygnalizatorów (wróci w M10 SRK).
+- **Połączenie torów i drabinka** działają na torach prostych i równoległych; na łukach odrzucane przez
+  walidację (potrzebna geometria na łuku).
+- Uchwyty: brak obrotu węzła/rozjazdu i zmiany kierunku stycznej; zmiana długości/promienia tylko dla
+  odcinka z wolnym końcem.
+- Wymiarowanie: brak miarki punkt-punkt i kątów; widok 2D to kamera ortograficzna nad 3D (schemat
+  liniowy i eksport do PNG/PDF później).
+- **Kozły z OSM** (`railway=buffer_stop`) i numery torów z OSM w generatorze: zrobić w M5
+  (format `.stn` już ma rekordy `b` i `t`).
+
+## Z M4: sprawdzenie na Windows
+- Nowe narzędzia edytora (8 Numbers, 9 Handles, połączenie torów, drabinka, custom rozjazd, widok 2D F2,
+  wymiary, ukresy) były testowane automatycznie i na screenshotach z Linuksa (clang, Mesa), nie na MSVC
+  i nie myszką. Do przeklikania przez właściciela; błędy dopisywać tutaj.

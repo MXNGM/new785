@@ -1,7 +1,7 @@
 #pragma once
 
 // Station files (.stn): text, one record per line, '#' = comment. Written by tools/osm_station.py
-// (from OpenStreetMap) and by saveStationFile. Stations are data: the game lists assets/stations/*.stn.
+// (from OpenStreetMap) and by saveStationFile. Stations are data: the game lists assets/mods/stations/ (subfolders too).
 //   station <Name_with_underscores>     display name
 //   gauge <m>                           gauge of the following segments (default 1.435)
 //   s x0 z0 x1 z1 x2 z2 x3 z3           cubic segment on y = 0, numbered in order
