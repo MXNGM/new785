@@ -128,6 +128,7 @@ private:
     te::u64 m_platformVersionSeen = 0;
     te::u64 m_propVersionSeen = 0;
     te::u64 m_zoneVersionSeen = 0;
+    te::u64 m_fenceVersionSeen = 0;
     bool m_showDashboard = false; // F2 in play mode
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;

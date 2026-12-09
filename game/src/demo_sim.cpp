@@ -334,6 +334,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 } else if constexpr (std::is_same_v<T, AddVegetationZoneCommand> || std::is_same_v<T, DeleteVegetationZoneCommand> ||
                                      std::is_same_v<T, SetZoneDensityCommand>) {
                     applyZone(cmd);
+                } else if constexpr (std::is_same_v<T, AddFenceCommand> || std::is_same_v<T, DeleteFenceCommand>) {
+                    applyFence(cmd);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {
@@ -979,6 +981,57 @@ void DemoSim::applyZone(const SetZoneDensityCommand& cmd) {
     }
     m_zones[static_cast<std::size_t>(i)].density = cmd.density;
     ++m_zoneVersion;
+}
+
+void DemoSim::resetFences(std::vector<te::world::Fence> fences) {
+    m_fences = std::move(fences);
+    ++m_fenceVersion;
+}
+
+void DemoSim::applyFence(const AddFenceCommand& cmd) {
+    m_lastEditError.clear();
+    if (cmd.count < 2 || cmd.count > kZoneMaxPoints || cmd.kind < 0 || cmd.kind >= te::world::kFenceKinds) {
+        m_lastEditError = "fence: needs 2+ points and a known kind";
+        return;
+    }
+    te::world::Fence f;
+    f.kind = cmd.kind;
+    for (te::u32 i = 0; i < cmd.count; ++i) {
+        const te::world::Point2 p{cmd.points[i][0], cmd.points[i][1]};
+        if (f.points.empty() || std::hypot(p.x - f.points.back().x, p.z - f.points.back().z) > 0.1) f.points.push_back(p);
+    }
+    if (f.points.size() < 2) {
+        m_lastEditError = "fence: too short";
+        return;
+    }
+    m_fences.push_back(std::move(f));
+    ++m_fenceVersion;
+}
+
+void DemoSim::applyFence(const DeleteFenceCommand& cmd) {
+    m_lastEditError.clear();
+    std::size_t best = m_fences.size();
+    double bestDist = 2.0;
+    for (std::size_t i = 0; i < m_fences.size(); ++i) {
+        const auto& pts = m_fences[i].points;
+        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
+            const glm::dvec2 a(pts[k].x, pts[k].z), b(pts[k + 1].x, pts[k + 1].z), q(cmd.x, cmd.z);
+            const glm::dvec2 ab = b - a;
+            const double len2 = glm::dot(ab, ab);
+            const double t = len2 > 1e-12 ? std::clamp(glm::dot(q - a, ab) / len2, 0.0, 1.0) : 0.0;
+            const double d = glm::length(q - (a + ab * t));
+            if (d < bestDist) {
+                bestDist = d;
+                best = i;
+            }
+        }
+    }
+    if (best == m_fences.size()) {
+        m_lastEditError = "fence: none at the point";
+        return;
+    }
+    m_fences.erase(m_fences.begin() + static_cast<std::ptrdiff_t>(best));
+    ++m_fenceVersion;
 }
 
 void DemoSim::afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors) {

@@ -43,6 +43,10 @@ TREE_TRACK_CLEAR = 6.0
 TREE_ROAD_CLEAR = 2.0
 BUILDING_TRACK_CLEAR = 3.0
 TREES_PER_LINE = 16
+PLATFORM_JOIN_GAP = 6.0     # pieces closer than this are one platform
+PLATFORM_SNAP_REACH = 30.0  # track search radius for platform snapping [m]
+PLATFORM_EDGE = 1.75        # platform edge to track axis, at least [m]
+PLATFORM_PARALLEL = 0.94    # cos of the largest angle between a platform and its track
 ZONE_OPEN = 10.0             # trees per hectare on the whole tile (te::world::VegetationZone)
 ZONE_FOREST = 250.0
 NO_TREE_LANDUSE = ("farmland", "railway", "industrial", "commercial", "retail", "construction", "garages",
@@ -167,6 +171,18 @@ def buffer_polyline(pts, pad):
         left.append((p[0] + nx, p[1] + nz))
         right.append((p[0] - nx, p[1] - nz))
     return left + right[::-1]
+
+
+def platform_distance(pc, p):
+    """Distance of p from a platform piece rectangle (0 inside), as te::world::platformDistance."""
+    (x0, z0), (x1, z1), w = pc
+    L = math.hypot(x1 - x0, z1 - z0)
+    if L < 1e-9:
+        return math.dist(p, (x0, z0))
+    ux, uz = (x1 - x0) / L, (z1 - z0) / L
+    along = (p[0] - x0) * ux + (p[1] - z0) * uz
+    across = abs(-(p[0] - x0) * uz + (p[1] - z0) * ux)
+    return math.hypot(max(-along, along - L, 0.0), max(across - w / 2, 0.0))
 
 
 def clip_ring_box(ring, box):
@@ -1033,15 +1049,113 @@ class Generator:
     def build_platforms(self):
         inside_pos = {k: v for k, v in self.pos.items() if k >= 0 and self.inside(v)}
         track_pts = osm.track_samples([s for s in self.segs])
-        plat = []
+        groups, prev_end = [], None
         for pc in osm.platforms(self.data, inside_pos):
+            if prev_end is None or math.dist(prev_end, pc[0]) > 1e-6:
+                groups.append([])
+            prev_end = pc[1]
             mid = ((pc[0][0] + pc[1][0]) / 2, (pc[0][1] + pc[1][1]) / 2)
             if osm.near_track(track_pts, mid, pc[2]):
                 a = self.align_to_track(pc)
                 c = osm.clear_track(track_pts, a) if a else None
+                groups[-1].append(c)
+            else:
+                groups[-1].append(None)
+        runs = []
+        for g in groups:
+            run = []
+            for c in g + [None]:
+                if c and run and math.dist(run[-1][1], c[0]) > PLATFORM_JOIN_GAP:
+                    runs.append(self.snap_platform(run, track_pts))
+                    run = []
                 if c:
-                    plat.append(c)
+                    run.append(c)
+                elif run:
+                    runs.append(self.snap_platform(run, track_pts))
+                    run = []
+        # OSM often maps one platform twice (area and line, or two ways): keep the longer copy.
+        runs.sort(key=lambda r: -sum(math.dist(a, b) for a, b, _ in r))
+        plat = []
+        for r in runs:
+            mids = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b, _ in r]
+            covered = sum(1 for m in mids if any(platform_distance(pc, m) < 1.0 for pc in plat))
+            if r and covered * 2 < len(mids):
+                plat += r
         self.platforms = plat
+
+    def track_near(self, p, u, sign=0, target=None):
+        """Nearest track point to p on a track running along u: (|lateral|, point, unit tangent along u,
+        signed lateral); with sign, only points that have p on that side (looking along u); with target,
+        the track whose lateral distance is closest to it (stays on one track along a platform)."""
+        if not hasattr(self, "_plat_cells"):
+            self._plat_cells = {}
+            for c in self.segs:
+                pts = cubic_points(c[:4])
+                for a, b in zip(pts, pts[1:]):
+                    for ix in range(int(min(a[0], b[0]) // 32), int(max(a[0], b[0]) // 32) + 1):
+                        for iz in range(int(min(a[1], b[1]) // 32), int(max(a[1], b[1]) // 32) + 1):
+                            self._plat_cells.setdefault((ix, iz), []).append((a, b))
+        best = None
+        cx, cz = int(p[0] // 32), int(p[1] // 32)
+        for a, b in {ab for dx in (-1, 0, 1) for dz in (-1, 0, 1) for ab in self._plat_cells.get((cx + dx, cz + dz), ())}:
+            ab = sub(b, a)
+            L2 = dot(ab, ab)
+            if L2 < 1e-12:
+                continue
+            t = dot(sub(p, a), ab) / L2
+            if t < -0.05 or t > 1.05:
+                continue
+            t = max(0.0, min(1.0, t))
+            q = (a[0] + ab[0] * t, a[1] + ab[1] * t)
+            if math.dist(p, q) > PLATFORM_SNAP_REACH:
+                continue
+            f = osm.norm(ab)
+            if abs(dot(f, u)) < PLATFORM_PARALLEL:
+                continue
+            if dot(f, u) < 0:
+                f = (-f[0], -f[1])
+            lat = (p[0] - q[0]) * -f[1] + (p[1] - q[1]) * f[0]
+            if sign and lat * sign <= 0:
+                continue
+            key = abs(abs(lat) - target) if target is not None else abs(lat)
+            if best is None or key < best[4]:
+                best = (abs(lat), q, f, lat, key)
+        return best[:4] if best else None
+
+    def snap_platform(self, run, track_pts):
+        """Pieces of one platform -> pieces at one distance from one track, one width, joined end to end
+        (OSM outlines give each piece its own width and offset: steps at the joins)."""
+        ends = [run[0][0]] + [((a[1][0] + b[0][0]) / 2, (a[1][1] + b[0][1]) / 2) for a, b in zip(run, run[1:])] + [run[-1][1]]
+        dirs = [osm.norm(sub(b, a)) for a, b, _ in run]
+        end_dirs = [dirs[0]] + [osm.norm((a[0] + b[0], a[1] + b[1])) for a, b in zip(dirs, dirs[1:])] + [dirs[-1]]
+        mids = [((a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2) for a in run]
+        near = [self.track_near(m, u) for m, u in zip(mids, dirs)]
+        votes = sum(n[3] for n in near if n)
+        if not any(near):
+            return run
+        sign = 1.0 if votes >= 0 else -1.0
+        width = sorted(c[2] for c in run)[len(run) // 2]
+        side = [self.track_near(m, u, sign) for m, u in zip(mids, dirs)]
+        offs = sorted(n[0] for n in side if n)
+        if not offs:
+            return run
+        edge = max(offs[len(offs) // 2] - width / 2, PLATFORM_EDGE)
+        base = []
+        for e, u in zip(ends, end_dirs):
+            n = self.track_near(e, u, sign, edge + width / 2)
+            if not n:
+                return run
+            base.append(n)
+
+        def pieces(w):
+            off = edge + w / 2
+            pts = [(q[0] - f[1] * sign * off, q[1] + f[0] * sign * off) for _, q, f, _ in base]
+            return [(a, b, w) for a, b in zip(pts, pts[1:]) if math.dist(a, b) > 0.5]
+        # One width for the whole platform: what the far side allows on most pieces (the near edge stays put).
+        fits = sorted(c[2] if c else 0.0 for c in (osm.clear_track(track_pts, pc) for pc in pieces(width)))
+        if fits:
+            width = max(1.5, min(width, fits[len(fits) // 4]))
+        return [c for c in (osm.clear_track(track_pts, pc) for pc in pieces(width)) if c]
 
     def run(self):
         self.build_tracks()

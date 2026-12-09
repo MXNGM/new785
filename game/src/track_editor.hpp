@@ -20,7 +20,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -53,12 +53,15 @@ public:
         m_selPasting = false;
         m_handlePicked = false;
         m_zonePoints.clear();
+        m_fencePoints.clear();
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     // Prop models found in mods/scenery/props (tool 0).
     void setPropModels(std::vector<std::string> models) { m_propModels = std::move(models); }
     // Vegetation zones of the simulation (tool -), for the overlay and hover.
     void setZones(const std::vector<te::world::VegetationZone>* zones) noexcept { m_zones = zones; }
+    // Fences of the simulation (tool =), for the overlay.
+    void setFences(const std::vector<te::world::Fence>* fences) noexcept { m_fences = fences; }
     // Turnout prefabs from mods (and the player's own list).
     void setTurnouts(const std::vector<te::world::TurnoutPrefab>* turnouts) noexcept { m_turnouts = turnouts; }
     // A custom turnout the player asked to keep (the app appends it to the user mod).
@@ -91,6 +94,8 @@ private:
     std::optional<Command> updateHandles(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateProps(const EditorInput& in);
     std::optional<Command> updateZones(const EditorInput& in);
+    std::optional<Command> updateFences(const EditorInput& in);
+    [[nodiscard]] std::optional<Command> finishFence();
     [[nodiscard]] std::optional<Command> finishZone();
     // Turnout currently chosen (prefab of the gauge or the custom one) and its name.
     [[nodiscard]] TurnoutGeometry currentTurnout(double gauge, std::string* name = nullptr) const;
@@ -147,6 +152,10 @@ private:
     int m_zoneMode = 0; // 0 draw, 1 set density, 2 delete
     int m_zoneHover = -1;
     float m_zoneDensity = 10.f; // trees per hectare
+    const std::vector<te::world::Fence>* m_fences = nullptr;
+    std::vector<glm::dvec3> m_fencePoints; // fence being drawn
+    int m_fenceMode = 0; // 0 draw, 1 delete
+    int m_fenceKind = 0;
     float m_propYawDeg = 0.f;
     bool m_propRandomYaw = true;
     te::u32 m_propPlaced = 0; // seeds the random yaw (same clicks, same result)

@@ -154,3 +154,27 @@ TEST_CASE("editor: vegetation zones by commands, trees from the hash") {
     REQUIRE(e.sim.zones().size() == 1);
     CHECK(e.sim.zones()[0].density == doctest::Approx(100.0));
 }
+
+TEST_CASE("editor: fences are drawn as polylines and deleted by commands") {
+    Editor e;
+    const te::u64 v0 = e.sim.fenceVersion();
+    AddFenceCommand add;
+    add.kind = 3;
+    add.count = 3;
+    add.points[0] = {0.0, 50.0};
+    add.points[1] = {20.0, 50.0};
+    add.points[2] = {20.0, 70.0};
+    e.apply(add);
+    REQUIRE(e.sim.fences().size() == 1);
+    CHECK(e.sim.fences()[0].kind == 3);
+    CHECK(e.sim.fences()[0].points.size() == 3);
+    CHECK(e.sim.fenceVersion() > v0);
+    AddFenceCommand bad = add;
+    bad.kind = 7;
+    e.apply(bad);
+    CHECK(e.sim.fences().size() == 1);
+    e.apply(DeleteFenceCommand{40.0, 60.0});
+    CHECK(e.sim.fences().size() == 1);
+    e.apply(DeleteFenceCommand{21.0, 60.0});
+    CHECK(e.sim.fences().empty());
+}

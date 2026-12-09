@@ -92,6 +92,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Sceneria: domy z dachami (`house`), płoty (`fence`, dane `assets/osm/*_barriers.json.gz` jako drugi `--json`),
   rekwizyty (`prop`, modele w `mods/scenery/props/`, edytor: narzędzie 0).
 - Płoty: modele w `mods/scenery/fences/` (`fences.txt`: rodzaj → model), pakowane `tools/prop_pack.py <x.glb ...> --out assets/mods/scenery/fences`.
+- Płoty w edytorze: narzędzie „=” (łamana, rodzaj z listy, usuwanie).
 - Strefy roślinności (`veg`): drzewa liczy `game/src/vegetation.cpp` z hasha; edytor narzędzie „-”, „Save station (.stn)” w panelu edytora.
 - Stacje: też `majdan_krolewski` (z Podlaskiem) i `lowicz_przedmiescie` (wielokąty w `assets/osm/`, Wrocław jak wyżej z `--origin`).
 - Launcher: sekcja „Konfiguracje” (zapis/wczytanie `mods/scenarios/configs/<nazwa>.scn`).

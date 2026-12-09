@@ -85,6 +85,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Handles: return updateHandles(in, track);
     case EditorTool::Props: return updateProps(in);
     case EditorTool::Zones: return updateZones(in);
+    case EditorTool::Fences: return updateFences(in);
     }
     return std::nullopt;
 }
@@ -260,6 +261,20 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
         }
+        return out;
+    }
+    if (m_tool == EditorTool::Fences) {
+        ImGui::RadioButton("draw##fence", &m_fenceMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("delete##fence", &m_fenceMode, 1);
+        static constexpr const char* kKinds[] = {"metal mesh", "concrete slabs", "brick", "wood"};
+        static_assert(std::size(kKinds) == te::world::kFenceKinds);
+        ImGui::SetNextItemWidth(160);
+        ImGui::Combo("kind##fence", &m_fenceKind, kKinds, te::world::kFenceKinds);
+        if (m_fenceMode == 0 && m_fencePoints.size() >= 2) {
+            if (ImGui::Button("Finish fence (Enter)")) out = finishFence();
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) && m_fenceMode == 0 && !out) out = finishFence();
         return out;
     }
     if (m_tool == EditorTool::Zones) {
@@ -806,6 +821,41 @@ std::optional<Command> TrackEditor::updateZones(const EditorInput& in) {
     return std::nullopt;
 }
 
+std::optional<Command> TrackEditor::finishFence() {
+    if (m_fencePoints.size() < 2) {
+        m_fencePoints.clear();
+        return std::nullopt;
+    }
+    AddFenceCommand cmd;
+    cmd.kind = m_fenceKind;
+    cmd.count = static_cast<te::u32>(std::min(m_fencePoints.size(), kZoneMaxPoints));
+    for (te::u32 i = 0; i < cmd.count; ++i) cmd.points[i] = {m_fencePoints[i].x, m_fencePoints[i].z};
+    m_fencePoints.clear();
+    return cmd;
+}
+
+std::optional<Command> TrackEditor::updateFences(const EditorInput& in) {
+    m_zoneCursorShown = in.hasCursor;
+    m_zoneCursor = in.cursor;
+    if (m_fenceMode == 1) {
+        m_fencePoints.clear();
+        m_status = "click a fence to delete it";
+        if (in.click) return DeleteFenceCommand{in.cursor.x, in.cursor.z};
+        return std::nullopt;
+    }
+    const bool onLast = !m_fencePoints.empty() &&
+                        glm::length(glm::dvec2(in.cursor.x - m_fencePoints.back().x, in.cursor.z - m_fencePoints.back().z)) < 1.0;
+    m_status = m_fencePoints.empty() ? "click the fence start, then each next post; click the last point again (or Enter) to finish, Esc cancels"
+                                     : std::format("{} points, {:.1f} m to the cursor{}", m_fencePoints.size(),
+                                                   glm::length(glm::dvec2(in.cursor.x - m_fencePoints.back().x, in.cursor.z - m_fencePoints.back().z)),
+                                                   onLast ? ": click to finish" : "");
+    if (!in.click) return std::nullopt;
+    if (onLast) return finishFence();
+    m_fencePoints.push_back(in.cursor);
+    if (m_fencePoints.size() >= kZoneMaxPoints) return finishFence();
+    return std::nullopt;
+}
+
 std::optional<Command> TrackEditor::updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track) {
     using namespace te::world;
     const glm::dvec3 cur = m_precise ? snapPrecise(in.cursor) : in.cursor;
@@ -909,6 +959,18 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
             }
         }
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
+    if (m_tool == EditorTool::Fences) {
+        if (m_fences) {
+            for (const te::world::Fence& f : *m_fences) {
+                for (std::size_t k = 0; k + 1 < f.points.size(); ++k)
+                    r.debugLine({f.points[k].x, 1.2, f.points[k].z}, {f.points[k + 1].x, 1.2, f.points[k + 1].z},
+                                m_fenceMode == 1 ? rgba(255, 120, 90) : rgba(200, 200, 210));
+            }
+        }
+        for (std::size_t k = 0; k + 1 < m_fencePoints.size(); ++k) r.debugLine(m_fencePoints[k], m_fencePoints[k + 1], rgba(255, 230, 40));
+        for (const glm::dvec3& p : m_fencePoints) drawCross(r, p, 0.5, rgba(255, 230, 40));
+        if (!m_fencePoints.empty() && m_zoneCursorShown) r.debugLine(m_fencePoints.back(), m_zoneCursor, rgba(255, 230, 40));
     }
     if (m_tool == EditorTool::Zones) {
         if (m_zones) {

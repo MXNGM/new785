@@ -66,6 +66,9 @@ public:
     [[nodiscard]] const std::vector<te::world::VegetationZone>& zones() const noexcept { return m_zones; }
     [[nodiscard]] te::u64 zoneVersion() const noexcept { return m_zoneVersion; }
     void resetZones(std::vector<te::world::VegetationZone> zones);
+    [[nodiscard]] const std::vector<te::world::Fence>& fences() const noexcept { return m_fences; }
+    [[nodiscard]] te::u64 fenceVersion() const noexcept { return m_fenceVersion; }
+    void resetFences(std::vector<te::world::Fence> fences);
     // Bumped on every structural track change (not switch states): visuals rebuild on change.
     [[nodiscard]] te::u64 trackVersion() const noexcept { return m_trackVersion; }
     [[nodiscard]] bool canUndo() const noexcept { return !m_undo.empty(); }
@@ -100,6 +103,8 @@ private:
     void applyZone(const DeleteVegetationZoneCommand& cmd);
     void applyZone(const SetZoneDensityCommand& cmd);
     [[nodiscard]] int zoneAt(double x, double z) const;
+    void applyFence(const AddFenceCommand& cmd);
+    void applyFence(const DeleteFenceCommand& cmd);
     [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
     void pushUndo();
     void restore(const std::vector<te::u8>& snapshot);
@@ -121,6 +126,8 @@ private:
     te::u64 m_propVersion = 1;
     std::vector<te::world::VegetationZone> m_zones;
     te::u64 m_zoneVersion = 1;
+    std::vector<te::world::Fence> m_fences;
+    te::u64 m_fenceVersion = 1;
     std::deque<std::vector<te::u8>> m_undo; // serialized snapshots (a few KB each)
     std::deque<std::vector<te::u8>> m_redo;
     std::string m_lastEditError;

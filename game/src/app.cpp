@@ -313,6 +313,8 @@ void App::buildStation(const std::string& name) {
     }
     m_sim.resetProps(std::move(st.value().scenery.props));
     m_sim.resetZones(std::move(st.value().scenery.zones));
+    m_sim.resetFences(std::move(st.value().scenery.fences));
+    st.value().scenery.fences.clear();
     m_stationPath = m_stationFiles[found->first];
     m_stationName = st.value().name;
     m_stationStart = st.value().start;
@@ -333,6 +335,7 @@ void App::saveStation() {
     st.scenery = m_scenery;
     st.scenery.props = m_sim.props();
     st.scenery.zones = m_sim.zones();
+    st.scenery.fences = m_sim.fences();
     int dropped = 0;
     for (const te::world::Connector& c : m_connectors) {
         if (te::world::validateConnector(st.net, c).empty()) st.connectors.push_back(c);
@@ -513,6 +516,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D9)) m_editor.setTool(EditorTool::Handles);
     if (in.wasPressed(Key::D0)) m_editor.setTool(EditorTool::Props);
     if (in.wasPressed(Key::Minus)) m_editor.setTool(EditorTool::Zones);
+    if (in.wasPressed(Key::Equal)) m_editor.setTool(EditorTool::Fences);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -543,6 +547,7 @@ bool App::loadMap(const std::filesystem::path& path) {
     m_sim.resetTrack(std::move(data.track), {}, std::move(data.platforms));
     m_sim.resetProps({});
     m_sim.resetZones({});
+    m_sim.resetFences({});
     m_stationPath.clear();
     setScenery({}, {});
     m_mapMessage = "Loaded " + path.string();
@@ -653,6 +658,10 @@ void App::submitScene(double alpha) {
         m_propVersionSeen = m_sim.propVersion();
         m_propVisuals.rebuild(*m_renderer, m_sim.props(), m_assetsDir);
     }
+    if (m_sim.fenceVersion() != m_fenceVersionSeen) {
+        m_fenceVersionSeen = m_sim.fenceVersion();
+        m_sceneryVisuals.rebuildFences(*m_renderer, m_sim.fences(), m_assetsDir);
+    }
     if (m_sim.zoneVersion() != m_zoneVersionSeen) {
         m_zoneVersionSeen = m_sim.zoneVersion();
         const auto trees = zoneTrees(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms());
@@ -680,6 +689,7 @@ void App::submitScene(double alpha) {
         ei.straight = in.isDown(Key::LeftShift);
         m_editor.setPlatforms(&m_sim.platforms());
         m_editor.setZones(&m_sim.zones());
+        m_editor.setFences(&m_sim.fences());
         if (auto cmd = m_editor.update(ei, track)) {
             m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
         }
@@ -1303,6 +1313,8 @@ void App::drawEditorPanel() {
     ImGui::RadioButton("0 Props", &tool, 9);
     ImGui::SameLine();
     ImGui::RadioButton("- Vegetation zones", &tool, 10);
+    ImGui::SameLine();
+    ImGui::RadioButton("= Fences", &tool, 11);
     bool plan = m_planView;
     if (ImGui::Checkbox("2D plan view (F2)", &plan)) setPlanView(plan);
     ImGui::SameLine();
@@ -1347,6 +1359,7 @@ void App::drawEditorPanel() {
         m_sim.resetTrack(std::move(demo), start);
         m_sim.resetProps({});
         m_sim.resetZones({});
+        m_sim.resetFences({});
         m_stationPath.clear();
         setScenery({}, {});
     }
