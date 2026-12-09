@@ -12,6 +12,8 @@ Nowe decyzje dopisuj w `docs/DECISIONS.md` (nie w ROADMAP). Czego nie da się sk
 Mów prosto, zwięźle i na temat. Po każdym skończonym kroku wklej komendę do odpalenia 785.exe
 (np. `build\windows\bin\RelWithDebInfo\785.exe --station bedzin`).
 
+Po pracy w chmurze (gałęzie i PR na GitHubie) wpisz lokalnie `/pull`: pobiera `main` i raz czyta dokumenty.
+
 Oszczędzaj kontekst: nie czytaj `build/`, `third_party/` ani całych dużych plików, używaj Grep i
 zakresów linii. Przy zmianie tematu proponuj `/clear`; przed nim zapisz stan w `docs/HANDOFF.md`.
 
