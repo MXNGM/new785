@@ -12,6 +12,7 @@
 #include <sstream>
 #include <unordered_map>
 
+#include "te/assets/model785.hpp"
 #include "te/assets/model_data.hpp"
 
 #include <glm/gtc/packing.hpp>
@@ -405,7 +406,7 @@ rhi::TextureHandle Renderer::createTexture(const assets::TextureData& data, cons
 MaterialHandle Renderer::createMaterial(const MaterialDesc& desc) {
     Impl::Material m;
     m.albedo = desc.albedo.isNull() ? m_impl->whiteTexture : desc.albedo;
-    const std::array<glm::vec4, 2> params{desc.baseColor, glm::vec4(desc.macro, 0.f, 0.f, 0.f)};
+    const std::array<glm::vec4, 2> params{desc.baseColor, glm::vec4(desc.macro, desc.emissive, 0.f, 0.f)};
     m.params = m_device.createBuffer(
         {.size = sizeof(params), .usage = rhi::BufferUsage::Uniform, .initialData = params.data(),
          .debugName = "material"});
@@ -443,6 +444,46 @@ Result<Model> Renderer::loadModel(const fs::path& gltfPath) {
         model.parts.push_back(createMesh(part.mesh, gltfPath.stem().string(), materials[part.material]));
     }
     return model;
+}
+
+Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin) {
+    auto data = assets::loadModel785(path);
+    if (!data) return data.error();
+    const fs::path dir = path.parent_path();
+    const std::vector<assets::SkinEntry> skins = assets::loadSkinList(dir);
+    auto texture = [&](const fs::path& file) -> rhi::TextureHandle {
+        const std::string key = file.lexically_normal().string();
+        auto it = m_impl->textureCache.find(key);
+        if (it == m_impl->textureCache.end()) {
+            auto tex = assets::loadDds(file);
+            if (!tex) {
+                TE_LOG_WARN("render", "{}", tex.error().message);
+                return {};
+            }
+            it = m_impl->textureCache.emplace(key, createTexture(tex.value(), key)).first;
+        }
+        return it->second;
+    };
+    std::vector<MaterialHandle> materials;
+    for (const assets::Model785Material& m : data.value().materials) {
+        MaterialDesc desc;
+        desc.baseColor = m.color;
+        desc.emissive = m.emissive ? 1.f : 0.f;
+        if (m.skin && skin < skins.size()) {
+            desc.albedo = texture(dir / "skins" / (skins[skin].stem + ".dds"));
+        } else if (!m.texture.empty()) {
+            desc.albedo = texture(dir / m.texture);
+        }
+        if (m.skin && desc.albedo.isNull()) desc.baseColor = {0.6f, 0.6f, 0.62f, 1.f};
+        materials.push_back(createMaterial(desc));
+    }
+    VehicleModel out;
+    out.boundsMin = data.value().boundsMin;
+    out.boundsMax = data.value().boundsMax;
+    for (const assets::Model785Part& p : data.value().parts) {
+        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant});
+    }
+    return out;
 }
 
 void Renderer::createInstanceSet(const Model& model, std::span<const Instance> instances) {

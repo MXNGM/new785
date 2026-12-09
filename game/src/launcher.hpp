@@ -3,6 +3,8 @@
 // Temporary launcher (M4.5): pick a station, build consists from the vehicle library, place them
 // on the station's tracks on an overview map, then "Graj". Replaced by the main menu in M6.
 
+#include "import_panel.hpp"
+
 #include "te/dyn/vehicle_def.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/scenario_file.hpp"
@@ -41,8 +43,12 @@ public:
 
 private:
     int m_tool = 0;
+    ImportPanel m_import;
 
 public:
+    void setVehiclesDir(std::filesystem::path dir) { m_import.setVehiclesDir(std::move(dir)); }
+    // True once after an E3D import (reload the vehicle library).
+    [[nodiscard]] bool takeVehiclesChanged() noexcept { return m_import.takeImported(); }
     void setMessage(std::string message) { m_message = std::move(message); }
 
 private:

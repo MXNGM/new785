@@ -2,7 +2,7 @@
 
 Instrukcja do wdrożenia. Opisuje własny format modeli gry (`.785m`), narzędzie
 `tools/e3d_convert.py` (E3D z MaSzyny → `.785m` + DDS) i podpięcie do silnika.
-Stan: projekt, nic z tego nie jest jeszcze w kodzie.
+Stan (2026-12-09): zrobione inaczej niż w § 3–5: import w C++ w grze (`engine/assets/src/e3d_import.cpp`), prostszy `.785m` (`model785.hpp`), bez Pythona. Szczegóły w `docs/DECISIONS.md`. Reszta dokumentu opisuje format E3D (nadal aktualny).
 
 Źródło wiedzy o E3D: wiki.eu07.pl „Format E3D” (oldid 26378) i pomiary na
 `I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d` (wyniki w § 2.6).
@@ -83,6 +83,7 @@ Rozwiązywanie (pierwsze trafienie wygrywa; `R` = katalog główny MaSzyny, wykr
 rodzic `dynamic/`):
 1. `<folder modelu>/<nazwa>.mat`, potem `<folder modelu>/<nazwa>.dds|.tga|.png`
 2. `R/textures/<nazwa>.mat`, potem `R/textures/<nazwa>.dds|.tga|.png`
+3. `R/<nazwa>` (nazwy typu `dynamic/pkp/sp42_v1/reczny`, `textures/tabor/radiotel`: spotykane w kabinach)
 
 Plik `.mat` jest tekstowy, para `klucz: wartość` rozdzielona białymi znakami:
 - tekstura główna: `texture1:` albo `texture_diffuse:`. Pozostałe klucze (normalmap, `shader:`, `texture2`) pomijamy, bo PSX;
@@ -115,8 +116,10 @@ To ten sam układ co w 785: pojazd w grze stoi tak, że **+Z = kierunek jazdy**
 - Który koniec to przód: ASSUMPTION, przełącznik `--turn180`.
 - Kolejność wierzchołków w trójkącie: zakładamy CCW = przód. Przy macierzy z ujemnym wyznacznikiem
   (lustro) translator odwraca trójkąt. Gdy model w grze świeci „od środka”, użyć `--flip-winding`.
-- DDS MaSzyny bywają odwrócone w pionie względem TGA (ASSUMPTION). Translator ma
-  `--flip-v`; rozstrzygnąć na SM42 (napisy na pudle) i wpisać domyślną wartość do DECISIONS.
+- **DDS MaSzyny są zapisane do góry nogami (sprawdzone na SM42 w Blenderze).** Dla części z teksturą
+  DDS: `v = 1 - v` (albo odwrócić obraz przy konwersji). TGA/PNG zostają bez zmian. Działająca
+  implementacja całego odczytu E3D: `tools/blender/io_import_e3d.py` (funkcje `parse_e3d`,
+  `submodel_geometry`, `resolve_texture`, bez `bpy`), translator może je zaimportować.
 
 ### 2.6 Pomiary na SM42 (`6d.e3d`, 1.34 MB)
 - Kromki: `SUB0` (118 submodeli), `TRA0`, `IDX2`, `VNT2` (24 336 wierzchołków), `TEX0`, `NAM0`.

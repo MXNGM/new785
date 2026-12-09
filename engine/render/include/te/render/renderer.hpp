@@ -36,11 +36,24 @@ struct MaterialDesc {
     rhi::TextureHandle albedo; // null = white
     glm::vec4 baseColor{1.f};  // linear, multiplies the texture
     float macro = 0.f;         // strength of the world-space macro variation (ground)
+    float emissive = 0.f;      // 1 = drawn unlit and bright (lamps)
 };
 
 // A loaded model: one mesh per material (draw calls = parts).
 struct Model {
     std::vector<MeshHandle> parts;
+};
+
+// A vehicle model from a .785m file: parts with optional lamp / state variants (see assets/model785.hpp).
+struct VehicleModel {
+    struct Part {
+        MeshHandle mesh;
+        i8 light = -1;
+        u8 variant = 0;
+    };
+    std::vector<Part> parts;
+    glm::vec3 boundsMin{0.f};
+    glm::vec3 boundsMax{0.f};
 };
 
 struct Instance {
@@ -113,6 +126,7 @@ public:
     InstanceSetHandle createInstanceSet(MeshHandle mesh, std::span<const Instance> instances,
                                         u32 maxChunkSize = 1024, double cellSize = 128.0, double distanceScale = 1.0);
     void createInstanceSet(const Model& model, std::span<const Instance> instances);
+    [[nodiscard]] Result<VehicleModel> loadVehicleModel(const std::filesystem::path& model785Path, usize skin = 0);
 
     // Destruction is safe while frames are in flight (GL defers internally; the Vulkan
     // backend will queue deletions until the frame fence passes).
@@ -123,6 +137,16 @@ public:
     void drawMesh(MeshHandle mesh, const Instance& instance);
     void drawModel(const Model& model, const Instance& instance) {
         for (MeshHandle part : model.parts) drawMesh(part, instance);
+    }
+    // Lamp parts draw their _on variant when the bit is set in lightMask, else their _off variant.
+    // Other on/off pairs (couplers, hoses) show the _off variant.
+    void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask) {
+        for (const VehicleModel::Part& p : model.parts) {
+            const bool on = p.light >= 0 && ((lightMask >> p.light) & 1u) != 0;
+            if (p.variant == 1 && !on) continue;
+            if (p.variant == 2 && on) continue;
+            drawMesh(p.mesh, instance);
+        }
     }
     void debugLine(const glm::dvec3& a, const glm::dvec3& b, u32 color);
 

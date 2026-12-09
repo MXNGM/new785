@@ -256,12 +256,14 @@ bool Launcher::draw(float width, float height) {
     if (ImGui::Button("Edytor", {200.f, 30.f})) m_tool = 1;
     ImGui::SameLine();
     if (ImGui::Button("Generator", {100.f, 30.f})) m_tool = 2;
+    if (ImGui::Button("Importuj E3D", {200.f, 30.f})) m_import.open();
     if (!hasLoco) ImGui::TextDisabled("Postaw sklad z lokomotywa, zeby grac.");
     if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
     ImGui::EndChild();
     ImGui::SameLine();
     drawMap();
     ImGui::End();
+    m_import.draw();
     if (play) {
         const bool anyPlayer = std::any_of(m_scenario.consists.begin(), m_scenario.consists.end(),
                                            [](const te::world::ScenarioConsist& c) { return c.player; });

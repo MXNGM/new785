@@ -1,0 +1,44 @@
+#pragma once
+
+// Import of MaSzyna E3D models into the game's .785m format (model785.hpp).
+// Geometry is baked into the model space (Y up, Z along the vehicle, Y = 0 on the rail head), parts are merged
+// by (material, light, variant). Source folders are only read.
+
+#include "te/assets/model785.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace te::assets {
+
+// Maps a texture name from the E3D (e.g. "tabor/coupler") to a path relative to the output model; "" = none.
+using E3dTextureResolver = std::function<std::string(const std::string& name)>;
+
+[[nodiscard]] Result<Model785> convertE3d(std::span<const u8> e3d, const E3dTextureResolver& resolve);
+
+struct E3dSources {
+    std::vector<std::string> skins;   // file stems found in <e3d dir>/skins
+    std::vector<std::string> normals; // file stems found in <e3d dir>/normals
+};
+[[nodiscard]] E3dSources scanE3dSources(const std::filesystem::path& e3dFile);
+
+struct E3dImportOptions {
+    std::filesystem::path e3dFile;
+    std::filesystem::path outDir; // the vehicle's model/ folder
+    std::vector<SkinEntry> skins; // chosen paintings, with typed numbers
+    std::vector<std::string> normals;
+};
+
+// Dds files (stems) in a folder, sorted.
+[[nodiscard]] std::vector<std::string> listDds(const std::filesystem::path& dir);
+// Adds paintings from srcDir to an existing model folder (model/skins/, model/skins.txt); same stem = replaced.
+[[nodiscard]] Result<std::string> addSkins(const std::filesystem::path& modelDir, const std::filesystem::path& srcDir,
+                                           const std::vector<SkinEntry>& skins);
+
+// Writes outDir/model.785m, outDir/tex, outDir/skins, outDir/normals. Returns a short report.
+[[nodiscard]] Result<std::string> importE3d(const E3dImportOptions& options);
+
+} // namespace te::assets

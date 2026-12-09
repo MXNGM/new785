@@ -35,6 +35,10 @@ struct SetRailConditionCommand {
 struct SetNarrowLocoCommand {
     te::u8 loco = 0;
 };
+// Headlamps of the driven loco: 0 off, 1 two lower white at the front (red at the rear), 2 all three.
+struct SetLightsCommand {
+    te::u8 mode = 0;
+};
 struct SetReverserCommand {
     te::i8 direction = 0; // +1 forward (towards the loco end), 0 neutral, -1 backward
 };
@@ -225,7 +229,7 @@ struct DeleteFenceCommand {
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
-using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
+using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetLightsCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
                              AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, EditUndoCommand, EditRedoCommand,
                              CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
@@ -240,6 +244,7 @@ enum class Action : te::u16 {
     IndependentLess,
     Releaser,
     Sand,
+    ToggleLights,
     BrakeRunning,
     EmergencyBrake,
     ReverserForward,

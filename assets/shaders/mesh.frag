@@ -32,5 +32,7 @@ void main() {
     if (tex.a < 0.5) discard; // cut-out (tree cards)
     vec3 albedo = tex.rgb * material.baseColor.rgb;
     if (material.params.x > 0.0) albedo *= macroTint(material.params.x);
-    outColor = vec4(mix(albedo * vLight, frame.skyColor.rgb, vFog), 1.0);
+    bool glow = material.params.y > 0.0;
+    vec3 lit = glow ? max(albedo, vec3(0.9)) * 1.6 : albedo * vLight;
+    outColor = vec4(mix(lit, frame.skyColor.rgb, glow ? 0.0 : vFog), 1.0);
 }

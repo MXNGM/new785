@@ -29,3 +29,6 @@ desktop.ini
 __pycache__/
 tools/osm_cache/
 /assets/mods/scenarios/configs/
+
+# imported vehicle models (MaSzyna data, licence unclear): local only
+assets/mods/vehicles/*/model/

@@ -60,3 +60,27 @@ TEST_CASE("glTF loader bakes node transforms and computes normals") {
     CHECK(mesh.vertices[2].position.y == doctest::Approx(2.0));
     CHECK(mesh.vertices[0].normal.z == doctest::Approx(1.0));
 }
+
+#include "te/assets/e3d_import.hpp"
+#include "te/assets/model785.hpp"
+
+TEST_CASE("model785: encode/decode round trip and bad data") {
+    using namespace te::assets;
+    Model785 m;
+    m.materials.push_back({"skin", "", true, false, {1.f, 1.f, 1.f, 1.f}});
+    Model785Part p;
+    p.name = "headlamp11_on";
+    p.light = 0;
+    p.variant = kWhenOn;
+    p.mesh = makeBox();
+    m.parts.push_back(p);
+    const auto bytes = encodeModel785(m);
+    const auto back = decodeModel785(bytes);
+    REQUIRE(back.ok());
+    CHECK(back.value().parts.size() == 1);
+    CHECK(back.value().parts[0].light == 0);
+    CHECK(back.value().parts[0].variant == kWhenOn);
+    CHECK(back.value().parts[0].mesh.indices.size() == m.parts[0].mesh.indices.size());
+    CHECK_FALSE(decodeModel785(std::span<const te::u8>(bytes.data(), bytes.size() / 2)).ok());
+    CHECK_FALSE(convertE3d(std::span<const te::u8>(bytes), nullptr).ok());
+}

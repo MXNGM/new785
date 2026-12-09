@@ -152,6 +152,7 @@ bool App::init() {
     m_actions.bind(Action::IndependentLess, Key::LeftBracket);
     m_actions.bind(Action::Releaser, Key::O);
     m_actions.bind(Action::Sand, Key::X);
+    m_actions.bind(Action::ToggleLights, Key::L);
     m_actions.bind(Action::Sand, Key::Kp0);
     // Numpad (NumLock on): 9/3 main brake valve towards release / braking, 6 back to Jazda,
     // 7/1 independent brake off / on, 4 releaser (held), +/- controller.
@@ -202,6 +203,7 @@ bool App::init() {
     if (!m_options.loco.empty() && m_options.loco != "sm42") {
         TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
     }
+    if (m_options.lights != 0) m_commands.push(1, 0, SetLightsCommand{static_cast<te::u8>(m_options.lights)});
     if (m_options.throttle != 0) {
         m_commands.push(1, 0, SetReverserCommand{static_cast<te::i8>(m_options.throttle > 0 ? 1 : -1)});
         m_commands.push(1, 0, SetThrottleCommand{static_cast<te::i8>(std::abs(m_options.throttle))});
@@ -221,6 +223,7 @@ void App::initLauncher() {
     std::vector<LauncherStation> stations;
     for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
     m_launcher.setVehicles(&m_sim.vehicles());
+    m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(std::move(stations));
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
@@ -456,6 +459,9 @@ void App::handleInput() {
     }
     if (const bool held = m_actions.isDown(Action::Sand, in); held != ctl.sand) {
         m_commands.push(nextTick, 0, SetSandCommand{held});
+    }
+    if (m_actions.wasPressed(Action::ToggleLights, in)) {
+        m_commands.push(nextTick, 0, SetLightsCommand{static_cast<te::u8>((m_sim.lightMode() + 1) % 3)});
     }
     if (m_actions.wasPressed(Action::ReverserForward, in) && ctl.reverser < 1) {
         m_commands.push(nextTick, 0, SetReverserCommand{static_cast<te::i8>(ctl.reverser + 1)});
@@ -759,6 +765,19 @@ void App::submitScene(double alpha) {
         const float height = static_cast<float>(d.height);
         const float floor = d.gauge > 1.2 ? 1.0f : 0.5f;
         m_bodies.push_back({center + glm::dvec3(0.0, floor + height * 0.55, 0.0), dir, &d});
+        if (const te::render::VehicleModel* model = vehicleModel(d.name)) {
+            te::render::Instance mi;
+            mi.position = center;
+            mi.rotation = glm::quatLookAt(glm::vec3(dir) * (veh.reversed ? 1.f : -1.f), glm::vec3(0, 1, 0));
+            te::u32 mask = 0;
+            if (veh.id == m_sim.cabVehicle() && m_sim.lightMode() > 0) {
+                mask = 0b011u | (0b011u << 9); // white 11, 12 at the cab end, red 21, 22 at the other
+                if (m_sim.lightMode() > 1) mask |= 0b100u;
+            }
+            m_renderer->drawVehicleModel(*model, mi, mask);
+            if (veh.id == m_sim.cabVehicle()) leadCenter = center;
+            continue;
+        }
         te::render::Instance v;
         v.position = center + glm::dvec3(0.0, floor + height * 0.5, 0.0);
         v.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0)); // +Z -> dir
@@ -828,12 +847,30 @@ void App::drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::T
     }
 }
 
+const te::render::VehicleModel* App::vehicleModel(const std::string& vehicleName) {
+    auto it = m_vehicleModels.find(vehicleName);
+    if (it == m_vehicleModels.end()) {
+        std::optional<te::render::VehicleModel> loaded;
+        if (const auto path = m_modelPaths.find(vehicleName); path != m_modelPaths.end()) {
+            auto model = m_renderer->loadVehicleModel(path->second);
+            if (model) {
+                loaded = std::move(model).value();
+            } else {
+                TE_LOG_ERROR("app", "{}", model.error().message);
+            }
+        }
+        it = m_vehicleModels.emplace(vehicleName, std::move(loaded)).first;
+    }
+    return it->second ? &*it->second : nullptr;
+}
+
 void App::loadVehicles() {
     const std::filesystem::path dir = m_assetsDir / "mods" / "vehicles";
     if (m_options.exportVehicles) {
         std::filesystem::create_directories(dir);
         for (const auto& [stem, def] : te::dyn::builtinVehicles()) {
-            if (auto r = te::dyn::saveVehicleDef(dir / (stem + ".veh"), def); !r) {
+            std::filesystem::create_directories(dir / stem);
+            if (auto r = te::dyn::saveVehicleDef(dir / stem / (stem + ".veh"), def); !r) {
                 TE_LOG_ERROR("app", "{}", r.error().message);
             }
         }
@@ -846,6 +883,8 @@ void App::loadVehicles() {
             TE_LOG_ERROR("app", "{}", def.error().message);
             continue;
         }
+        const std::filesystem::path model = file.parent_path() / "model" / "model.785m";
+        if (std::filesystem::is_regular_file(model)) m_modelPaths[def.value().name] = model;
         defs.emplace_back(file.stem().string(), std::move(def).value());
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
@@ -1686,7 +1725,13 @@ int App::run() {
         m_ui->beginFrame();
         if (m_launcherActive) {
             const ImVec2 size = ImGui::GetIO().DisplaySize;
-            if (m_launcher.draw(size.x, size.y)) startFromLauncher();
+            const bool play = m_launcher.draw(size.x, size.y);
+            if (m_launcher.takeVehiclesChanged()) {
+                m_modelPaths.clear();
+                m_vehicleModels.clear();
+                loadVehicles();
+            }
+            if (play) startFromLauncher();
             if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2);
             if (m_launcher.quitRequested()) m_window->requestClose();
             const auto fb = m_window->framebufferSize();

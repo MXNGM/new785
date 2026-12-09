@@ -1,0 +1,53 @@
+#pragma once
+
+#include "te/assets/mesh_data.hpp"
+#include "te/core/result.hpp"
+
+#include <filesystem>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace te::assets {
+
+struct Model785Material {
+    std::string name;
+    std::string texture; // relative to the .785m file; empty = flat colour
+    bool skin = false;   // texture comes from the chosen skin (skins/<name>.dds)
+    bool emissive = false;
+    glm::vec4 color{1.f};
+};
+
+constexpr i8 kNoLight = -1;
+constexpr u8 kAlways = 0, kWhenOn = 1, kWhenOff = 2;
+
+struct Model785Part {
+    std::string name;
+    u32 material = 0;
+    i8 light = kNoLight; // 0..5 headlamp <end><pos>, 6..11 end signal <end><pos>
+    u8 variant = kAlways;
+    MeshData mesh;
+};
+
+struct Model785 {
+    std::vector<Model785Material> materials;
+    std::vector<Model785Part> parts;
+    glm::vec3 boundsMin{0.f};
+    glm::vec3 boundsMax{0.f};
+};
+
+// Paintings of a vehicle: model/skins/<stem>.dds, listed in model/skins.txt ("stem<TAB>number" per line).
+// The first one is the default.
+struct SkinEntry {
+    std::string stem;
+    std::string number; // painted number, typed by the player
+};
+[[nodiscard]] std::vector<SkinEntry> loadSkinList(const std::filesystem::path& modelDir);
+[[nodiscard]] Result<bool> saveSkinList(const std::filesystem::path& modelDir, const std::vector<SkinEntry>& skins);
+
+[[nodiscard]] std::vector<u8> encodeModel785(const Model785& model);
+[[nodiscard]] Result<Model785> decodeModel785(std::span<const u8> bytes);
+[[nodiscard]] Result<Model785> loadModel785(const std::filesystem::path& path);
+[[nodiscard]] Result<bool> saveModel785(const std::filesystem::path& path, const Model785& model);
+
+} // namespace te::assets

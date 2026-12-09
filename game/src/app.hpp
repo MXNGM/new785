@@ -33,6 +33,7 @@ struct LaunchOptions {
     std::string cameraPreset = "origin";
     bool vsync = true;
     int throttle = 0; // initial notch (tests/screenshots)
+    int lights = 0;   // initial headlamp mode 0..2 (tests/screenshots)
     std::string mapPath; // empty = assets/maps/test.785t if present, else the demo track
     bool editor = false; // start in editor mode
     bool exportVehicles = false; // write the built-in vehicles to assets/mods/vehicles and exit
@@ -125,6 +126,10 @@ private:
     te::render::Camera m_camera;
     float m_cameraSpeed = 15.f;
     te::render::MeshHandle m_box;
+    // Vehicle models by vehicle name: path of assets/mods/vehicles/<id>/model/model.785m, loaded on first use.
+    std::map<std::string, std::filesystem::path> m_modelPaths;
+    std::map<std::string, std::optional<te::render::VehicleModel>> m_vehicleModels;
+    [[nodiscard]] const te::render::VehicleModel* vehicleModel(const std::string& vehicleName);
     std::filesystem::path m_assetsDir;
     TrackVisuals m_trackVisuals;
     // Static scenery of the loaded station (not simulation state); connectors refer to its track ids.

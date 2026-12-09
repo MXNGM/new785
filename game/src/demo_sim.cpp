@@ -52,7 +52,7 @@ std::optional<te::rail::NodeId> switchNear(const te::rail::TrackNetwork& track, 
 
 DemoSim::DemoSim() {
     for (auto& [stem, def] : te::dyn::builtinVehicles()) {
-        if (te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
+        if (stem == "sm42" && te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
     }
     placeTrains(buildDemoTrack(m_track));
 }
@@ -108,9 +108,6 @@ void DemoSim::placeTrains(te::rail::TrackPosition front) {
         m_trains.clear();
         return;
     }
-    auto wagon = [&](bool loaded) {
-        return vehicle(std::string("wagon785_") + (loaded ? "loaded" : "empty"));
-    };
     std::vector<VehicleDef> defs;
     std::vector<VehicleDef> cut;
     if (standard) {
@@ -135,10 +132,12 @@ void DemoSim::placeTrains(te::rail::TrackPosition front) {
             m_trains.clear();
             return;
         }
-    } else {
+    } else if (m_vehicles.contains(m_narrowLoco)) {
         defs.push_back(vehicle(m_narrowLoco));
-        for (int i = 0; i < 4; ++i) defs.push_back(wagon(i < 2));
-        for (int i = 0; i < 3; ++i) cut.push_back(wagon(i == 1));
+    }
+    if (defs.empty()) {
+        m_trains.clear();
+        return;
     }
     // A loco with no brake pipe valve (WLs150: independent brake only) hauls wagons with hand brakes
     // only, so their distributors are taken out (an unfed pipe would apply them).
@@ -272,6 +271,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     m_driver.controls.air.releaser = cmd.held;
                 } else if constexpr (std::is_same_v<T, SetSandCommand>) {
                     m_driver.controls.sand = cmd.held;
+                } else if constexpr (std::is_same_v<T, SetLightsCommand>) {
+                    m_lightMode = std::min<te::u8>(cmd.mode, 2);
                 } else if constexpr (std::is_same_v<T, SetRailConditionCommand>) {
                     static constexpr double kFactor[] = {1.0, 0.6, 0.3};
                     m_railCondition = std::min<te::u8>(cmd.condition, 2);

@@ -1,41 +1,41 @@
 # 785 vehicle definition (units in the key names)
-name = Lxd2 (L45H)  # identifier
-label = Lxd2  # series painted on the sides
-mass_t = 32  # incl. load
-length_m = 10.62  # over buffers
-width_m = 2.3
-height_m = 2.6  # body above the floor
-axle_base_m = 5.5  # outer axles / bogie pivots
-gauge_m = 0.785
+name = Eaos 430Wa  # identifier
+label =   # series painted on the sides
+mass_t = 21.2  # incl. load
+length_m = 14.04  # over buffers
+width_m = 3.04
+height_m = 3.29  # body above the floor
+axle_base_m = 9  # outer axles / bogie pivots
+gauge_m = 1.435
 rolling_resistance_n_per_t = 25
-drag_area_m2 = 5  # Cd * frontal area
-max_brake_force_kn = 34.5312  # at max cylinder pressure
-hand_brake_force_kn = 25.1136  # 0 = no hand brake
-notches = 8  # 0 = unpowered
-max_tractive_force_kn = 102.9  # starting
-max_power_kw = 270.5  # at the rail
-max_speed_kmh = 30
-adhesion_mass_t = 32
-adhesion = 0.33  # usable coefficient, dry rail
-sander = 1  # 0 | 1
+drag_area_m2 = 6  # Cd * frontal area
+max_brake_force_kn = 24.9566  # at max cylinder pressure
+hand_brake_force_kn = 20.7972  # 0 = no hand brake
+notches = 0  # 0 = unpowered
+max_tractive_force_kn = 0  # starting
+max_power_kw = 0  # at the rail
+max_speed_kmh = 0
+adhesion_mass_t = 0
+adhesion = 0.25  # usable coefficient, dry rail
+sander = 0  # 0 | 1
 axles = 4
 rigid_frame = 0  # 0 = bogies, 1 = axles in one frame
-air.driver_valve = w  # none | fv4a | w
-air.distributor = triple  # none | est | triple
+air.driver_valve = none  # none | fv4a | w
+air.distributor = est  # none | est | triple
 air.pipe_l_per_m = 0.8
-air.aux_l = 50  # ZP
-air.cylinder_l = 16  # CH incl. piping
+air.aux_l = 100  # ZP
+air.cylinder_l = 15  # CH incl. piping
 air.control_l = 9  # ZS (ESt)
 air.max_cylinder_bar = 3.8
-air.apply_s = 6  # CH to 95 %
-air.release_s = 15  # CH to 0.4 bar
+air.apply_s = 25  # CH to 95 %
+air.release_s = 50  # CH to 0.4 bar
 air.leak = 0.002  # L/s per bar
 air.running_bar = 5
-air.main_l = 300  # ZG
-air.compressor_l_per_s = 25  # free air
-air.governor_on_bar = 6.5
-air.governor_off_bar = 8
-air.independent_brake = 1  # 0 | 1
+air.main_l = 0  # ZG
+air.compressor_l_per_s = 0  # free air
+air.governor_on_bar = 8
+air.governor_off_bar = 10
+air.independent_brake = 0  # 0 | 1
 diesel.present = 0  # 0 = traction at once, 1 = engine start-up sequence
 diesel.idle_rpm = 400
 diesel.max_rpm = 1000
@@ -73,9 +73,9 @@ diesel.motor_reset_c = 130
 diesel.vigilance_interval_s = 60
 diesel.vigilance_warning_s = 6
 diesel.vigilance_speed_ms = 1
-coupler.slack_mm = 20
-coupler.tension_kn_per_mm = 4
-coupler.buffer_kn_per_mm = 2
-coupler.buffer_stroke_mm = 70
-coupler.solid_kn_per_mm = 40
-coupler.damping_kns_per_m = 100
+coupler.slack_mm = 30
+coupler.tension_kn_per_mm = 10
+coupler.buffer_kn_per_mm = 4
+coupler.buffer_stroke_mm = 105
+coupler.solid_kn_per_mm = 100
+coupler.damping_kns_per_m = 300

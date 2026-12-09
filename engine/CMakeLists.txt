@@ -95,6 +95,8 @@ te_add_module(assets
         assets/src/mesh_data.cpp
         assets/src/dds.cpp
         assets/src/gltf.cpp
+        assets/src/model785.cpp
+        assets/src/e3d_import.cpp
     DEPS te::rhi)
 target_link_libraries(te_assets PRIVATE cgltf)
 

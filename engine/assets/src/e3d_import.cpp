@@ -1,0 +1,499 @@
+#include "te/assets/e3d_import.hpp"
+
+#include "te/assets/texture_data.hpp"
+
+#include <glm/gtc/type_ptr.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <set>
+#include <tuple>
+
+namespace te::assets {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+struct Sub {
+    i32 next = -1, child = -1, type = 0, name = -1, anim = 0, matrix = -1, vertexCount = 0, firstVertex = 0,
+        material = 0, indexCount = 0, firstIndex = 0;
+    u32 flags = 0;
+    glm::vec4 diffuse{1.f};
+    float selfIllum = -1.f;
+    i32 parent = -1;
+};
+
+float halfToFloat(u16 h) {
+    const u32 sign = (h >> 15) & 1, exp = (h >> 10) & 31, man = h & 1023;
+    float v;
+    if (exp == 0) v = std::ldexp(static_cast<float>(man), -24);
+    else if (exp == 31) v = man ? std::nanf("") : INFINITY;
+    else v = std::ldexp(static_cast<float>(man | 1024), static_cast<int>(exp) - 25);
+    return sign ? -v : v;
+}
+
+float snorm10(u32 v) {
+    const int s = (v & 512) ? static_cast<int>(v) - 1024 : static_cast<int>(v);
+    return std::max(-1.f, static_cast<float>(s) / 511.f);
+}
+
+std::vector<std::string> splitNames(std::span<const u8> blob) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (u8 c : blob) {
+        if (c == 0) {
+            out.push_back(cur);
+            cur.clear();
+        } else {
+            cur.push_back(c == '\\' ? '/' : static_cast<char>(c));
+        }
+    }
+    return out;
+}
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+template <typename T>
+T rd(std::span<const u8> b, usize off) {
+    T v{};
+    if (off + sizeof(T) <= b.size()) std::memcpy(&v, b.data() + off, sizeof(T));
+    return v;
+}
+
+struct LightInfo {
+    i8 light = kNoLight;
+    u8 variant = kAlways;
+};
+
+LightInfo classify(const std::string& rawName) {
+    const std::string n = lower(rawName);
+    LightInfo info;
+    std::string base = n;
+    if (n.size() > 3 && n.compare(n.size() - 3, 3, "_on") == 0) {
+        info.variant = kWhenOn;
+        base = n.substr(0, n.size() - 3);
+    } else if (n.size() > 4 && n.compare(n.size() - 4, 4, "_off") == 0) {
+        info.variant = kWhenOff;
+        base = n.substr(0, n.size() - 4);
+    }
+    auto code = [&](const char* prefix, int offset) {
+        const usize len = std::strlen(prefix);
+        if (base.size() == len + 2 && base.compare(0, len, prefix) == 0) {
+            const int e = base[len] - '0', p = base[len + 1] - '0';
+            if (e >= 1 && e <= 2 && p >= 1 && p <= 3) info.light = static_cast<i8>(offset + (e - 1) * 3 + (p - 1));
+        }
+    };
+    code("headlamp", 0);
+    code("endsignal", 6);
+    return info;
+}
+
+std::string safeName(std::string s) {
+    for (char& c : s) {
+        if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+    }
+    return s;
+}
+
+} // namespace
+
+Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve) {
+    if (data.size() < 8 || std::memcmp(data.data(), "E3D0", 4) != 0) return Error{"not an E3D file"};
+    const usize end = std::min<usize>(data.size(), rd<u32>(data, 4));
+    std::map<std::string, std::span<const u8>> chunks;
+    for (usize o = 8; o + 8 <= end;) {
+        const std::string id(reinterpret_cast<const char*>(data.data() + o), 4);
+        const u32 n = rd<u32>(data, o + 4);
+        if (n < 8 || o + n > end) return Error{"E3D: bad chunk " + id};
+        chunks.emplace(id, data.subspan(o + 8, n - 8));
+        o += n;
+    }
+    auto find = [&](const char* prefix) -> std::pair<std::string, std::span<const u8>> {
+        for (const auto& [k, v] : chunks) {
+            if (k.compare(0, 3, prefix) == 0) return {k, v};
+        }
+        return {};
+    };
+    const auto [subId, subBlob] = find("SUB");
+    if (subId.empty()) return Error{"E3D: no SUB chunk"};
+    const usize rec = 256 + 64 * static_cast<usize>(subId[3] - '0');
+    const std::vector<std::string> names = chunks.contains("NAM0") ? splitNames(chunks["NAM0"]) : std::vector<std::string>{};
+    const std::vector<std::string> textures = chunks.contains("TEX0") ? splitNames(chunks["TEX0"]) : std::vector<std::string>{};
+
+    std::vector<glm::mat4> matrices;
+    if (chunks.contains("TRA0")) {
+        const auto b = chunks["TRA0"];
+        for (usize i = 0; i + 64 <= b.size(); i += 64) {
+            glm::mat4 m;
+            std::memcpy(glm::value_ptr(m), b.data() + i, 64);
+            matrices.push_back(m);
+        }
+    } else if (chunks.contains("TRA1")) {
+        const auto b = chunks["TRA1"];
+        for (usize i = 0; i + 128 <= b.size(); i += 128) {
+            glm::mat4 m;
+            for (int k = 0; k < 16; ++k) glm::value_ptr(m)[k] = static_cast<float>(rd<double>(b, i + k * 8));
+            matrices.push_back(m);
+        }
+    }
+
+    std::vector<MeshVertex> verts;
+    if (const auto [id, b] = find("VNT"); !id.empty()) {
+        const int kind = id[3] - '0';
+        const int base = kind % 4 == 0 ? 32 : kind % 4 == 1 ? 20 : kind % 4 == 2 ? 48 : 0;
+        if (base == 0 || kind > 6) return Error{"E3D: unsupported vertex chunk " + id};
+        const usize stride = static_cast<usize>(base) + (kind < 4 ? 0 : kind == 5 ? 8 : 16);
+        for (usize i = 0; i + stride <= b.size(); i += stride) {
+            MeshVertex v;
+            if (kind % 4 == 1) {
+                v.position = {halfToFloat(rd<u16>(b, i)), halfToFloat(rd<u16>(b, i + 2)), halfToFloat(rd<u16>(b, i + 4))};
+                const u32 n = rd<u32>(b, i + 8);
+                v.normal = {snorm10(n & 1023), snorm10((n >> 10) & 1023), snorm10((n >> 20) & 1023)};
+                v.uv = {halfToFloat(rd<u16>(b, i + 12)), halfToFloat(rd<u16>(b, i + 14))};
+            } else {
+                v.position = {rd<float>(b, i), rd<float>(b, i + 4), rd<float>(b, i + 8)};
+                v.normal = {rd<float>(b, i + 12), rd<float>(b, i + 16), rd<float>(b, i + 20)};
+                v.uv = {rd<float>(b, i + 24), rd<float>(b, i + 28)};
+            }
+            verts.push_back(v);
+        }
+    }
+    std::vector<u32> indices;
+    bool indexed = false;
+    if (const auto [id, b] = find("IDX"); !id.empty()) {
+        indexed = true;
+        const usize size = static_cast<usize>(id[3] - '0');
+        if (size != 1 && size != 2 && size != 4) return Error{"E3D: unsupported index chunk " + id};
+        for (usize i = 0; i + size <= b.size(); i += size) {
+            indices.push_back(size == 1 ? rd<u8>(b, i) : size == 2 ? rd<u16>(b, i) : rd<u32>(b, i));
+        }
+    }
+
+    std::vector<Sub> subs(subBlob.size() / rec);
+    for (usize i = 0; i < subs.size(); ++i) {
+        const usize o = i * rec;
+        Sub& s = subs[i];
+        s.next = rd<i32>(subBlob, o);
+        s.child = rd<i32>(subBlob, o + 4);
+        s.type = rd<i32>(subBlob, o + 8);
+        s.name = rd<i32>(subBlob, o + 12);
+        s.anim = rd<i32>(subBlob, o + 16);
+        s.flags = rd<u32>(subBlob, o + 20);
+        s.matrix = rd<i32>(subBlob, o + 24);
+        s.vertexCount = rd<i32>(subBlob, o + 28);
+        s.firstVertex = rd<i32>(subBlob, o + 32);
+        s.material = rd<i32>(subBlob, o + 36);
+        s.selfIllum = rd<float>(subBlob, o + 44);
+        for (int c = 0; c < 4; ++c) s.diffuse[c] = rd<float>(subBlob, o + 64 + c * 4);
+        s.indexCount = rd<i32>(subBlob, o + 156);
+        s.firstIndex = rd<i32>(subBlob, o + 160);
+    }
+    if (subs.empty()) return Error{"E3D: no submodels"};
+
+    std::vector<glm::mat4> world(subs.size(), glm::mat4(1.f));
+    std::vector<u8> seen(subs.size(), 0);
+    std::vector<i32> order;
+    auto walk = [&](auto&& self, i32 i, i32 parent) -> void {
+        while (i >= 0 && static_cast<usize>(i) < subs.size() && !seen[static_cast<usize>(i)]) {
+            Sub& s = subs[static_cast<usize>(i)];
+            seen[static_cast<usize>(i)] = 1;
+            s.parent = parent;
+            const glm::mat4 local = s.matrix >= 0 && static_cast<usize>(s.matrix) < matrices.size()
+                                        ? matrices[static_cast<usize>(s.matrix)]
+                                        : glm::mat4(1.f);
+            world[static_cast<usize>(i)] = (parent >= 0 ? world[static_cast<usize>(parent)] : glm::mat4(1.f)) * local;
+            order.push_back(i);
+            self(self, s.child, i);
+            i = s.next;
+        }
+    };
+    walk(walk, 0, -1);
+
+    Model785 model;
+    std::map<std::pair<i32, bool>, u32> materialIds;
+    std::map<std::tuple<u32, i8, u8>, u32> partIds;
+    glm::vec3 bmin(1e9f), bmax(-1e9f);
+
+    auto materialFor = [&](const Sub& s, bool emissive) -> u32 {
+        const auto key = std::make_pair(s.material, emissive);
+        if (const auto it = materialIds.find(key); it != materialIds.end()) return it->second;
+        Model785Material m;
+        m.emissive = emissive;
+        if (s.material < 0) {
+            m.name = "skin";
+            m.skin = true;
+        } else if (s.material > 0 && static_cast<usize>(s.material) < textures.size() && lower(textures[static_cast<usize>(s.material)]) != "colored") {
+            m.name = textures[static_cast<usize>(s.material)];
+            m.texture = resolve ? resolve(m.name) : std::string{};
+        } else {
+            m.name = "colored";
+        }
+        if (m.texture.empty() && !m.skin) m.color = {s.diffuse.r, s.diffuse.g, s.diffuse.b, 1.f};
+        const u32 id = static_cast<u32>(model.materials.size());
+        model.materials.push_back(std::move(m));
+        materialIds[key] = id;
+        return id;
+    };
+
+    for (const i32 si : order) {
+        const Sub& s = subs[static_cast<usize>(si)];
+        if (s.type != 4 || s.vertexCount <= 0 || s.firstVertex < 0 ||
+            static_cast<usize>(s.firstVertex) + static_cast<usize>(s.vertexCount) > verts.size()) {
+            continue;
+        }
+        const std::string name = s.name >= 0 && static_cast<usize>(s.name) < names.size() ? names[static_cast<usize>(s.name)] : "";
+        const LightInfo li = classify(name);
+        const bool emissive = li.light != kNoLight && li.variant == kWhenOn;
+        const glm::mat4& w = world[static_cast<usize>(si)];
+        const glm::mat3 nm = glm::transpose(glm::inverse(glm::mat3(w)));
+        const bool mirrored = glm::determinant(glm::mat3(w)) < 0.f;
+        const u32 mat = materialFor(s, emissive);
+        const auto pk = std::make_tuple(mat, li.light, li.variant);
+        auto it = partIds.find(pk);
+        if (it == partIds.end()) {
+            Model785Part p;
+            p.name = li.light != kNoLight || li.variant != kAlways ? lower(name) : "body";
+            p.material = mat;
+            p.light = li.light;
+            p.variant = li.variant;
+            it = partIds.emplace(pk, static_cast<u32>(model.parts.size())).first;
+            model.parts.push_back(std::move(p));
+        }
+        MeshData& mesh = model.parts[it->second].mesh;
+        const u32 baseIndex = static_cast<u32>(mesh.vertices.size());
+        for (i32 k = 0; k < s.vertexCount; ++k) {
+            MeshVertex v = verts[static_cast<usize>(s.firstVertex + k)];
+            v.position = glm::vec3(w * glm::vec4(v.position, 1.f));
+            v.normal = glm::normalize(nm * v.normal);
+            bmin = glm::min(bmin, v.position);
+            bmax = glm::max(bmax, v.position);
+            mesh.vertices.push_back(v);
+        }
+        auto addTri = [&](u32 a, u32 b, u32 c) {
+            if (a >= static_cast<u32>(s.vertexCount) || b >= static_cast<u32>(s.vertexCount) || c >= static_cast<u32>(s.vertexCount)) return;
+            if (mirrored) std::swap(b, c);
+            mesh.indices.push_back(baseIndex + a);
+            mesh.indices.push_back(baseIndex + b);
+            mesh.indices.push_back(baseIndex + c);
+        };
+        if (indexed && s.indexCount > 0) {
+            if (s.firstIndex < 0 || static_cast<usize>(s.firstIndex) + static_cast<usize>(s.indexCount) > indices.size()) continue;
+            for (i32 k = 0; k + 2 < s.indexCount; k += 3) {
+                addTri(indices[static_cast<usize>(s.firstIndex + k)], indices[static_cast<usize>(s.firstIndex + k + 1)],
+                       indices[static_cast<usize>(s.firstIndex + k + 2)]);
+            }
+        } else {
+            for (i32 k = 0; k + 2 < s.vertexCount; k += 3) addTri(static_cast<u32>(k), static_cast<u32>(k + 1), static_cast<u32>(k + 2));
+        }
+    }
+    std::erase_if(model.parts, [](const Model785Part& p) { return p.mesh.indices.empty(); });
+    if (model.parts.empty()) return Error{"E3D: no triangle geometry"};
+    model.boundsMin = bmin;
+    model.boundsMax = bmax;
+    return model;
+}
+
+E3dSources scanE3dSources(const fs::path& e3dFile) {
+    E3dSources out;
+    auto list = [](const fs::path& dir, std::vector<std::string>& into) {
+        std::error_code ec;
+        for (const auto& e : fs::directory_iterator(dir, ec)) {
+            if (e.is_regular_file() && lower(e.path().extension().string()) == ".dds") into.push_back(e.path().stem().string());
+        }
+        std::sort(into.begin(), into.end());
+    };
+    const fs::path dir = e3dFile.parent_path();
+    list(dir / "skins", out.skins);
+    list(dir / "normals", out.normals);
+    return out;
+}
+
+namespace {
+
+std::string parseMat(const fs::path& path) {
+    std::ifstream in(path);
+    if (!in) return {};
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string spaced;
+    for (char c : text) {
+        if (c == '{' || c == '}') {
+            spaced += ' ';
+            spaced += c;
+            spaced += ' ';
+        } else {
+            spaced += c;
+        }
+    }
+    std::vector<std::string> tokens;
+    std::string cur;
+    for (char c : spaced + " ") {
+        if (std::isspace(static_cast<unsigned char>(c))) {
+            if (!cur.empty()) tokens.push_back(cur);
+            cur.clear();
+        } else {
+            cur += c;
+        }
+    }
+    int depth = 0;
+    for (usize i = 0; i < tokens.size(); ++i) {
+        if (tokens[i] == "{") ++depth;
+        else if (tokens[i] == "}") depth = std::max(0, depth - 1);
+        else if (depth == 0 && i + 1 < tokens.size()) {
+            const std::string k = lower(tokens[i]);
+            if (k == "texture1:" || k == "texture_diffuse:") {
+                std::string v = tokens[i + 1];
+                std::replace(v.begin(), v.end(), '\\', '/');
+                return v;
+            }
+        }
+    }
+    return {};
+}
+
+fs::path tryDds(const fs::path& base) {
+    std::error_code ec;
+    if (lower(base.extension().string()) == ".dds" && fs::is_regular_file(base, ec)) return base;
+    fs::path p = base;
+    p += ".dds";
+    if (fs::is_regular_file(p, ec)) return p;
+    return {};
+}
+
+fs::path findRoot(const fs::path& e3dFile) {
+    std::error_code ec;
+    fs::path d = fs::absolute(e3dFile, ec).parent_path();
+    while (!d.empty()) {
+        if (fs::is_directory(d / "textures", ec) && fs::is_directory(d / "dynamic", ec)) return d;
+        if (d == d.parent_path()) break;
+        d = d.parent_path();
+    }
+    return {};
+}
+
+fs::path resolveSource(const std::string& rawName, const fs::path& modelDir, const fs::path& root) {
+    std::string name = rawName;
+    if (name.empty() || lower(name) == "colored") return {};
+    std::vector<fs::path> bases{modelDir / name};
+    if (!root.empty()) {
+        bases.push_back(root / "textures" / name);
+        bases.push_back(root / name);
+    }
+    for (const fs::path& base : bases) {
+        fs::path mat = base;
+        mat += ".mat";
+        std::error_code ec;
+        if (fs::is_regular_file(mat, ec)) {
+            const std::string ref = parseMat(mat);
+            if (!ref.empty()) {
+                fs::path refStem = ref;
+                if (refStem.has_extension()) refStem.replace_extension();
+                for (const fs::path& cand : {mat.parent_path() / refStem, root.empty() ? fs::path{} : root / refStem,
+                                            root.empty() ? fs::path{} : root / "textures" / refStem, modelDir / refStem}) {
+                    if (cand.empty()) continue;
+                    if (const fs::path f = tryDds(cand); !f.empty()) return f;
+                }
+            }
+        }
+        if (const fs::path f = tryDds(base); !f.empty()) return f;
+    }
+    return {};
+}
+
+bool copyDds(const fs::path& from, const fs::path& to, bool decode) {
+    std::error_code ec;
+    fs::create_directories(to.parent_path(), ec);
+    if (decode) {
+        auto tex = loadDds(from);
+        if (!tex) return false;
+        const std::vector<u8> bytes = writeDds(tex.value());
+        std::ofstream out(to, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        return out.good();
+    }
+    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+    return !ec;
+}
+
+} // namespace
+
+std::vector<std::string> listDds(const fs::path& dir) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (e.is_regular_file() && lower(e.path().extension().string()) == ".dds") out.push_back(e.path().stem().string());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+Result<std::string> addSkins(const fs::path& modelDir, const fs::path& srcDir, const std::vector<SkinEntry>& skins) {
+    std::vector<SkinEntry> list = loadSkinList(modelDir);
+    std::string failed;
+    for (const SkinEntry& s : skins) {
+        if (!copyDds(srcDir / (s.stem + ".dds"), modelDir / "skins" / (s.stem + ".dds"), true)) {
+            failed += (failed.empty() ? "skin " : ", ") + s.stem;
+            continue;
+        }
+        const auto it = std::find_if(list.begin(), list.end(), [&](const SkinEntry& e) { return e.stem == s.stem; });
+        if (it != list.end()) it->number = s.number;
+        else list.push_back(s);
+    }
+    if (auto r = saveSkinList(modelDir, list); !r) return r.error();
+    return failed;
+}
+
+Result<std::string> importE3d(const E3dImportOptions& o) {
+    std::ifstream in(o.e3dFile, std::ios::binary);
+    if (!in) return Error{"Cannot open " + o.e3dFile.string()};
+    const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const fs::path srcDir = o.e3dFile.parent_path();
+    const fs::path root = findRoot(o.e3dFile);
+    std::string report;
+    std::set<std::string> missing;
+    int copied = 0;
+    auto resolver = [&](const std::string& name) -> std::string {
+        const fs::path src = resolveSource(name, srcDir, root);
+        if (src.empty()) {
+            missing.insert(name);
+            return {};
+        }
+        const std::string rel = "tex/" + safeName(name) + ".dds";
+        if (!copyDds(src, o.outDir / rel, true)) {
+            missing.insert(name + " (unsupported DDS)");
+            return {};
+        }
+        ++copied;
+        return rel;
+    };
+    auto model = convertE3d(bytes, resolver);
+    if (!model) return model.error();
+    int skins = 0, normals = 0;
+    {
+        auto added = addSkins(o.outDir, srcDir / "skins", o.skins);
+        if (!added) return added.error();
+        skins = static_cast<int>(o.skins.size());
+        if (!added.value().empty()) missing.insert(added.value());
+    }
+    for (const std::string& s : o.normals) {
+        if (copyDds(srcDir / "normals" / (s + ".dds"), o.outDir / "normals" / (s + ".dds"), false)) ++normals;
+        else missing.insert("normal " + s);
+    }
+    if (auto r = saveModel785(o.outDir / "model.785m", model.value()); !r) return r.error();
+    usize tris = 0;
+    for (const Model785Part& p : model.value().parts) tris += p.mesh.indices.size() / 3;
+    report = std::to_string(model.value().parts.size()) + " parts, " + std::to_string(tris) + " triangles, " +
+             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps";
+    for (const std::string& m : missing) report += "\nmissing: " + m;
+    return report;
+}
+
+} // namespace te::assets
