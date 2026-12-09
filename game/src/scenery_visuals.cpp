@@ -1,6 +1,7 @@
 #include "scenery_visuals.hpp"
 
 #include "scenery_textures.hpp"
+#include "tree_impostor.hpp"
 #include "tree_models.hpp"
 
 #include "te/assets/texture_data.hpp"
@@ -35,6 +36,10 @@ constexpr double kChunkSize = 256.0;
 constexpr double kUvCell = 64.0;     // grass UV restarts every cell (half-float UVs stay precise)
 constexpr double kUvPerMeter = 0.25; // grass texture repeats every 4 m
 constexpr double kTreeDistanceScale = 0.5;
+constexpr double kImpostorDistance = 200.0; // grid cells farther than this draw impostors
+constexpr double kImpostorDistanceScale = 0.8;
+constexpr double kTreeCell = 128.0;
+constexpr std::size_t kImpostorsPerKind = 2;
 constexpr u32 kTreeSeed = 785; // fixed: the same trees on every load
 constexpr double kTwoPi = 6.283185307179586;
 
@@ -608,6 +613,12 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "roofs.dds", 90, 88, 85)});
     loadFenceModels(renderer, assetsDir);
     std::map<std::filesystem::path, te::render::MaterialHandle> atlases;
+    struct Decoded {
+        std::vector<u8> rgba;
+        u32 width = 0, height = 0;
+    };
+    std::map<std::filesystem::path, Decoded> decoded;
+    std::vector<std::pair<TreeModel, std::filesystem::path>> cpuModels;
     for (const char* type : {"tree", "bush"}) {
         for (const std::filesystem::path& dir : assetTypeDirs(assetsDir, type)) {
             std::error_code ec;
@@ -627,13 +638,38 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
                     }
                     it = atlases.emplace(models.value().texture,
                                          renderer.createMaterial({.albedo = renderer.createTexture(atlas.value(), "trees")})).first;
+                    if (auto rgba = te::assets::decodeRgba8(atlas.value())) {
+                        decoded[models.value().texture] = {std::move(rgba).value(), atlas.value().width, atlas.value().height};
+                    }
                 }
                 for (const TreeModel& m : models.value().models) {
                     const auto kind = static_cast<std::size_t>(std::min(m.kind, te::world::kTreeVariants - 1));
                     m_treesByKind[kind].push_back(static_cast<u32>(m_treeMeshes.size()));
                     m_treeMeshes.push_back(renderer.createMesh(m.mesh, m.name, it->second));
+                    cpuModels.emplace_back(m, models.value().texture);
                 }
             }
+        }
+    }
+    std::vector<ImpostorSource> sources;
+    std::vector<std::size_t> sourceKind;
+    for (std::size_t kind = 0; kind < m_treesByKind.size(); ++kind) {
+        std::size_t taken = 0;
+        for (const auto& [model, atlasPath] : cpuModels) {
+            const auto k = static_cast<std::size_t>(std::min(model.kind, te::world::kTreeVariants - 1));
+            const auto d = decoded.find(atlasPath);
+            if (k != kind || d == decoded.end() || taken >= kImpostorsPerKind) continue;
+            sources.push_back({&model, &d->second.rgba, d->second.width, d->second.height});
+            sourceKind.push_back(kind);
+            ++taken;
+        }
+    }
+    if (!sources.empty()) {
+        ImpostorBake bake = bakeImpostors(sources);
+        const te::render::MaterialHandle mat = renderer.createMaterial({.albedo = renderer.createTexture(bake.texture, "tree_impostors")});
+        for (std::size_t i = 0; i < bake.meshes.size(); ++i) {
+            m_impostorsByKind[sourceKind[i]].push_back(static_cast<u32>(m_impostorMeshes.size()));
+            m_impostorMeshes.push_back(renderer.createMesh(bake.meshes[i], "tree_impostor", mat));
         }
     }
     for (std::size_t v = 0; v < m_treesByKind.size(); ++v) {
@@ -750,6 +786,7 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
 u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> list,
                              std::vector<te::render::InstanceSetHandle>& sets) {
     std::vector<std::vector<te::render::Instance>> trees(m_treeMeshes.size());
+    std::vector<std::vector<te::render::Instance>> impostors(m_impostorMeshes.size());
     for (const te::world::Tree& t : list) {
         const u32 h = hashPoint(t.x, t.z) ^ kTreeSeed * 0x9e3779b9u;
         const u32 h2 = hashPoint(t.z + 0.37, t.x - 0.71) ^ kTreeSeed;
@@ -763,12 +800,21 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
         const auto shade = static_cast<u8>(210 + (h2 & 0xffffu) % 46u);
         inst.color = te::render::rgba(shade, shade, shade);
         trees[kind[(h2 >> 5) % kind.size()]].push_back(inst);
+        const auto& far = m_impostorsByKind[std::min<std::size_t>(t.variant, m_impostorsByKind.size() - 1)];
+        if (!far.empty()) impostors[far[(h2 >> 5) % far.size()]].push_back(inst);
     }
     u32 count = 0;
+    const bool lod = !m_impostorMeshes.empty();
     for (std::size_t m = 0; m < trees.size(); ++m) {
         if (trees[m].empty()) continue;
-        sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 8192, 256.0, kTreeDistanceScale));
+        sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 8192, kTreeCell, kTreeDistanceScale));
+        if (lod) renderer.setInstanceSetCellRange(sets.back(), 0.0, kImpostorDistance);
         count += static_cast<u32>(trees[m].size());
+    }
+    for (std::size_t m = 0; m < impostors.size(); ++m) {
+        if (impostors[m].empty()) continue;
+        sets.push_back(renderer.createInstanceSet(m_impostorMeshes[m], impostors[m], 8192, kTreeCell, kImpostorDistanceScale));
+        renderer.setInstanceSetCellRange(sets.back(), kImpostorDistance, 0.0);
     }
     return count;
 }

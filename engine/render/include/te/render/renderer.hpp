@@ -101,6 +101,7 @@ struct LookSettings {
     bool nearestTextures = false;
     float colorLevels = 32.f; // levels per channel after tonemapping (32 = PS1 15-bit), 0 = off
     float dither = 0.861f;    // ordered dither strength in levels (with colorLevels)
+    bool fxaa = true;         // anti-aliasing in the tonemap pass
 
     [[nodiscard]] static LookSettings ps1() {
         return {.lines = 480, .vertexSnap = true, .nearestTextures = true};
@@ -142,6 +143,9 @@ public:
     // backend will queue deletions until the frame fence passes).
     void destroyMesh(MeshHandle mesh);
     void destroyInstanceSet(InstanceSetHandle set);
+    // LOD by grid cell: the set draws only cells whose nearest point (xz) is farther than `from` and not
+    // farther than `to` (0 = no limit). Two sets over the same cell grid split it without gaps or overlap.
+    void setInstanceSetCellRange(InstanceSetHandle set, double from, double to);
 
     // Per-frame submissions (cleared after render()).
     void drawMesh(MeshHandle mesh, const Instance& instance);

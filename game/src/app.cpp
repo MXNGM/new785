@@ -1721,6 +1721,7 @@ void App::drawDebugPanel() {
     lookChanged |= ImGui::SliderFloat("Dither", &look.dither, 0.f, 2.f);
     lookChanged |= ImGui::Checkbox("Vertex snap (PS1)", &look.vertexSnap);
     lookChanged |= ImGui::Checkbox("Unfiltered textures (PS1)", &look.nearestTextures);
+    lookChanged |= ImGui::Checkbox("Anti-aliasing (FXAA)", &look.fxaa);
     int lines = static_cast<int>(look.lines);
     if (ImGui::SliderInt("Render lines (0 = full)", &lines, 0, 1080)) {
         look.lines = static_cast<te::u32>(lines);

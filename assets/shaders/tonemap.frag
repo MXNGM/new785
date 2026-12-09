@@ -3,7 +3,7 @@
 
 layout(TE_BINDING(1, 0)) uniform sampler2D uHdr;
 layout(TE_BINDING(1, 2)) uniform sampler2D uBloom;
-// psx: x levels (0 = off), y dither, z saturation, w exposure; grade: x bloom strength, y warmth
+// psx: x levels (0 = off), y dither, z saturation, w exposure; grade: x bloom strength, y warmth, z FXAA (1 = on)
 layout(std140, TE_BINDING(1, 1)) uniform Present { vec4 psx; vec4 grade; } present;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
@@ -21,15 +21,40 @@ float bayer4(ivec2 p) {
     return m[(p.y & 3) * 4 + (p.x & 3)] / 16.0 - 0.5;
 }
 
-void main() {
-    vec3 hdr = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * present.grade.x;
+vec3 shade(vec2 uv) {
+    vec3 hdr = texture(uHdr, uv).rgb + texture(uBloom, uv).rgb * present.grade.x;
     hdr *= present.psx.w;
     float luma = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
     hdr = mix(vec3(luma), hdr, present.psx.z);
     // Warm highlights, slightly cool shadows (mid-2000s grade).
     float k = present.grade.y * smoothstep(0.0, 1.0, luma);
     hdr *= mix(vec3(1.0 - 0.06 * present.grade.y, 1.0, 1.0 + 0.08 * present.grade.y), vec3(1.0 + 0.12 * k, 1.0 + 0.03 * k, 1.0 - 0.10 * k), clamp(luma * 2.0, 0.0, 1.0));
-    vec3 c = linearToSrgb(aces(hdr));
+    return linearToSrgb(aces(hdr));
+}
+
+float lumaOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+// FXAA (Lottes, console-style): blend along the local edge found from four diagonal neighbours.
+vec3 fxaa(vec2 uv) {
+    vec2 px = 1.0 / vec2(textureSize(uHdr, 0));
+    vec3 rgbM = shade(uv);
+    float lNW = lumaOf(shade(uv + vec2(-1.0, -1.0) * px)), lNE = lumaOf(shade(uv + vec2(1.0, -1.0) * px));
+    float lSW = lumaOf(shade(uv + vec2(-1.0, 1.0) * px)), lSE = lumaOf(shade(uv + vec2(1.0, 1.0) * px));
+    float lM = lumaOf(rgbM);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if (lMax - lMin < max(0.0312, lMax * 0.125)) return rgbM;
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float reduce = max((lNW + lNE + lSW + lSE) * 0.25 * 0.125, 1.0 / 128.0);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), vec2(-8.0), vec2(8.0)) * px;
+    vec3 a = 0.5 * (shade(uv + dir * (1.0 / 3.0 - 0.5)) + shade(uv + dir * (2.0 / 3.0 - 0.5)));
+    vec3 b = a * 0.5 + 0.25 * (shade(uv - dir * 0.5) + shade(uv + dir * 0.5));
+    float lB = lumaOf(b);
+    return (lB < lMin || lB > lMax) ? a : b;
+}
+
+void main() {
+    vec3 c = present.grade.z > 0.5 ? fxaa(vUv) : shade(vUv);
     float levels = present.psx.x;
     if (levels > 1.0) {
         ivec2 px = ivec2(vUv * vec2(textureSize(uHdr, 0)));

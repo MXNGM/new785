@@ -174,6 +174,7 @@ struct Renderer::Impl {
     };
     struct Chunk {
         glm::dvec3 center;
+        glm::dvec2 cellMin{0.0}; // grid cell (x, z) of the chunk
         double radius = 0.0;
         u32 first = 0;
         u32 count = 0;
@@ -183,6 +184,8 @@ struct Renderer::Impl {
         rhi::BufferHandle instances;
         std::vector<Chunk> chunks;
         double distanceScale = 1.0;
+        double cellSize = 128.0;
+        double cellFrom = 0.0, cellTo = 0.0; // draw cells whose nearest point lies in (from, to]; 0 = no limit
     };
     struct PipelineEntry {
         std::string vsFile;
@@ -549,6 +552,7 @@ InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<c
     Impl::InstanceSet set;
     set.mesh = meshHandle;
     set.distanceScale = distanceScale;
+    set.cellSize = cellSize;
     std::vector<GpuInstance> gpu;
     gpu.reserve(instances.size() + instances.size() / 8);
 
@@ -567,6 +571,7 @@ InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<c
         }
         Impl::Chunk chunk;
         chunk.center = (lo + hi) * 0.5;
+        chunk.cellMin = {static_cast<double>(keyed[i].cx) * cellSize, static_cast<double>(keyed[i].cz) * cellSize};
         while (gpu.size() % kChunkAlignInstances != 0) {
             gpu.push_back(GpuInstance{});
         }
@@ -590,6 +595,13 @@ InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<c
         TE_LOG_INFO("render", "Instance set: {} instances in {} chunks", instances.size(), set.chunks.size());
     }
     return m_impl->sets.create(std::move(set));
+}
+
+void Renderer::setInstanceSetCellRange(InstanceSetHandle handle, double from, double to) {
+    if (Impl::InstanceSet* set = m_impl->sets.get(handle)) {
+        set->cellFrom = from;
+        set->cellTo = to;
+    }
 }
 
 void Renderer::destroyMesh(MeshHandle handle) {
@@ -718,6 +730,12 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
             if (glm::length(relD) - chunk.radius > m_quality.drawDistance * set.distanceScale) {
                 continue;
             }
+            if (set.cellFrom > 0.0 || set.cellTo > 0.0) {
+                const glm::dvec2 c(camera.position.x, camera.position.z);
+                const glm::dvec2 d = glm::max(glm::max(chunk.cellMin - c, c - (chunk.cellMin + set.cellSize)), glm::dvec2(0.0));
+                const double cellDist = glm::length(d);
+                if ((set.cellTo > 0.0 && cellDist > set.cellTo) || (set.cellFrom > 0.0 && cellDist <= set.cellFrom)) continue;
+            }
             const glm::vec3 rel(relD);
             if (!sphereVisible(planes, rel, static_cast<float>(chunk.radius))) {
                 continue;
@@ -839,7 +857,7 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     const rhi::TransientAllocation presentAlloc = m_device.allocateTransient(2 * sizeof(glm::vec4));
     if (presentAlloc.data) {
         const std::array<glm::vec4, 2> p{glm::vec4(m_look.colorLevels, m_look.dither, m_look.saturation, m_look.exposure),
-                                         glm::vec4(m_look.bloom, m_look.warmth, 0.f, 0.f)};
+                                         glm::vec4(m_look.bloom, m_look.warmth, m_look.fxaa ? 1.f : 0.f, 0.f)};
         std::memcpy(presentAlloc.data, p.data(), sizeof(p));
         cmd.bindUniformBuffer(1, 1, presentAlloc);
     }

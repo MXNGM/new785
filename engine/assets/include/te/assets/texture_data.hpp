@@ -33,6 +33,9 @@ struct TextureData {
 // Always writes a DX10 header.
 [[nodiscard]] std::vector<u8> writeDds(const TextureData& texture);
 
+// Mip 0 as RGBA8 (BC1, BC3, RGBA8 only), e.g. to bake impostors on the CPU.
+[[nodiscard]] Result<std::vector<u8>> decodeRgba8(const TextureData& texture);
+
 // 1x1 texture of one RGBA8 color (fallbacks).
 [[nodiscard]] TextureData solidColorTexture(u8 r, u8 g, u8 b, u8 a = 255);
 

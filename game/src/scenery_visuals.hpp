@@ -56,6 +56,8 @@ private:
     te::render::MaterialHandle m_fenceMesh;
     std::vector<te::render::MeshHandle> m_treeMeshes;
     std::array<std::vector<te::u32>, te::world::kTreeVariants> m_treesByKind; // indices into m_treeMeshes
+    std::vector<te::render::MeshHandle> m_impostorMeshes; // far LOD (tree_impostor.hpp)
+    std::array<std::vector<te::u32>, te::world::kTreeVariants> m_impostorsByKind;
     struct FenceModel {
         te::render::Model model; // empty: procedural fence
         double x0 = 0.0, x1 = 1.0; // one piece along local +X
