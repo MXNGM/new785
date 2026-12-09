@@ -143,6 +143,11 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   manometry 5/s, lampki od razu); Hasler co 0,25 s + cykanie i dźwięk mechanizmu (`tick`/`tacho` w `sounds.txt`, importer w `writeSoundList`);
   glow w `mesh.frag` normalizuje kolor (czerwone lampy już nie bieleją); `kSunColor {1.08, 0.88, 0.66}`; ambient `game/src/ambient_sound.*`
   (`pack/*/ambient/ambient.txt`, las = ≥40 drzew w 60 m, w kabinie −70%), `AudioEngine::unload/setSpatial`, `LocoSound::clear` nie zwalnia już wszystkiego.
-- Niesprawdzone w grze: czerwone końcówki (wymagają baterii), odsłuch Haslera i ambientu. Właściciel miał przysłać zdjęcie nowych domyślnych ustawień (Look) — nie dotarło.
+- Niesprawdzone w grze: czerwone końcówki (wymagają baterii), odsłuch Haslera i ambientu. Domyślne Look ze zdjęcia właściciela wpisane.
 - `dev` zmergowany do `main` za zgodą właściciela (2026-12-09).
-- Następny krok: wpisać domyślne ustawienia ze zdjęcia; odsłuch i strojenie głośności; potem T0 / TbdAudio.
+- **Import i niebo (2026-12-09, `dev`):** launcher „Importuj E3D” → domyślnie tryb automatyczny (plik `.mmd`/`.fiz`/`.e3d`, wszystkie malowania,
+  `.veh` z `.fiz`: `engine/dyn/src/fiz_import.cpp`), „Ręczny import” jak dawniej; opcja PS1/PS2 uruchamia `tools/ps2_vehicle` (Python).
+  Headless: `785.exe --import-e3d <.mmd|.fiz|.e3d> <vehicles>/<nazwa> all`. Niebo: `game/src/sky.hpp`, `assets/pack/soft_skies/sky/sky.txt`,
+  `sky.frag` (equirect), promienie w `tonemap.frag`; domyślnie `sky_day_cumulus`, `--sky-turn -80`.
+- TbdAudio wstrzymane przez właściciela: nie dobierać dźwięków z innych pojazdów (np. pisk z EN57 do SM42), nic automatycznie.
+- Następny krok: właściciel przeimportuje wagon 430wa (stary import bez malowań = biały); potem T0.
