@@ -356,6 +356,7 @@ TEST_CASE("vehicle files: round trip of the built-ins, errors on typos") {
         CHECK(p.coupler.slack == doctest::Approx(def.coupler.slack));
         CHECK(p.coupler.damping == doctest::Approx(def.coupler.damping));
     }
+    CHECK(parseVehicleDef("mass_t = 32\nbrake_notches = 5\n").value().brakeNotches == 5);
     CHECK_FALSE(parseVehicleDef("mass_t = 32\nmas_t = 3\n").ok());
     CHECK_FALSE(parseVehicleDef("mass_t = abc\n").ok());
     CHECK_FALSE(parseVehicleDef("air.driver_valve = oerlikon\n").ok());

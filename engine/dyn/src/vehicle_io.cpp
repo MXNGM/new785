@@ -44,6 +44,7 @@ const std::vector<Field>& fields() {
         {"max_brake_force_kn", v(&VehicleDef::maxBrakeForce, 1000.0), "at max cylinder pressure"},
         {"hand_brake_force_kn", v(&VehicleDef::handBrakeForce, 1000.0), "0 = no hand brake"},
         {"notches", &VehicleDef::notches, "0 = unpowered"},
+        {"brake_notches", &VehicleDef::brakeNotches, "controller positions -1..-n = independent brake"},
         {"max_tractive_force_kn", v(&VehicleDef::maxTractiveForce, 1000.0), "starting"},
         {"max_power_kw", v(&VehicleDef::maxPower, 1000.0), "at the rail"},
         {"max_speed_kmh", v(&VehicleDef::maxSpeed, 1.0 / 3.6), ""},

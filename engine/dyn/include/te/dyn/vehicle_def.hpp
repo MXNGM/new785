@@ -41,6 +41,7 @@ struct VehicleDef {
 
     // Traction (all zero = unpowered).
     int notches = 0;
+    int brakeNotches = 0;          // controller positions below 0 working the independent brake (SM42: H14E6 on its shaft)
     double maxTractiveForce = 0.0; // starting effort [N]
     double maxPower = 0.0;         // at the rail [W]
     double maxSpeed = 0.0;         // tractive effort fades to 0 at this speed [m/s]

@@ -121,3 +121,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-09: dźwięk lokomotywy (miniaudio 0.11.26 + stb_vorbis, moduł `te::audio`): import pisze `model/sounds.txt` z `.mmd`, `LocoSound` miksuje silnik wg obrotów, turbo, silniki trakcyjne, szum jazdy, piszczenie hamulca, syrena (H / F3), `--mute`.
 - 2026-12-09: kabina: ruchome części z `.mmd` (nastawnik, kran, nawrotnik, przełączniki świateł, wskazówki, hasler), `.785m` v3; bez postaci (`posers/`); lampy przypisane po geometrii (lewa, prawa, górna); kamera w kabinie (C: pociąg → kabina → swobodna, `--camera cab`).
 - 2026-12-09: kamera w kabinie z `driver1sitpos`; czerwone lampy świecą na czerwono; światła gasną bez baterii; podświetlenie przyrządów i kontrolki `i-*` z `.mmd` (F3: PODSW, KABINA); wahanie obrotów (dźwięk, obrotomierz).
+- 2026-12-09: suwak FOV w F1; SM42: pozycje -1..-5 nastawnika = hamulec dodatkowy (`brake_notches` w `.veh`, tylko SM42), 11 pozycji jazdy.

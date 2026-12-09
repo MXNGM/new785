@@ -116,3 +116,4 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Roadmapy od nowa: `NOW.md`, `T0`–`T10`, `Tbd.md`, `CD.md`, `DONE.md` (zamiast M*.md, M+.md, BACKLOG.md); zwięźle | decyzja właściciela |
 | 2026-12-09 | miniaudio (dźwięk pojazdów) zatwierdzone | zgoda właściciela |
 | 2026-12-09 | Usunięte z gry: kępy trawy, krzaki z `psx_models`, sieć trakcyjna, lampy peronowe; gęstość krzaków ×20, drzew ×10 | decyzja właściciela (styl PSX) |
+| 2026-12-09 | SM42: 11 pozycji jazdy, -1..-5 = hamulec dodatkowy na nastawniku (`brake_notches`, tylko w `sm42.veh`) | decyzja właściciela, DSU (H14E6 z wału nastawnika) |

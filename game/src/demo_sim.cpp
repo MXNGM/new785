@@ -264,7 +264,14 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 using T = std::decay_t<decltype(cmd)>;
                 if constexpr (std::is_same_v<T, SetThrottleCommand>) {
                     const te::dyn::TrainVehicle* cab = m_trains.findVehicle(m_driver.vehicle);
-                    m_driver.controls.notch = std::clamp<int>(cmd.notch, 0, cab ? cab->def.notches : 0);
+                    const int lowest = cab ? -cab->def.brakeNotches : 0;
+                    const int before = m_driver.controls.notch;
+                    m_driver.controls.notch = std::clamp<int>(cmd.notch, lowest, cab ? cab->def.notches : 0);
+                    if (m_driver.controls.notch < 0) {
+                        m_driver.controls.air.independent = -m_driver.controls.notch / static_cast<double>(-lowest);
+                    } else if (before < 0) {
+                        m_driver.controls.air.independent = 0.0;
+                    }
                 } else if constexpr (std::is_same_v<T, SetBrakeValveCommand>) {
                     m_driver.controls.air.valve = static_cast<te::dyn::ValvePosition>(
                         std::min<int>(cmd.position, static_cast<int>(te::dyn::ValvePosition::Emergency)));

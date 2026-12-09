@@ -437,7 +437,7 @@ void App::handleInput() {
         m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(ctl.notch + 1)});
     }
     if (m_actions.wasPressed(Action::ThrottleDown, in)) {
-        m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(std::max(ctl.notch - 1, 0))});
+        m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(ctl.notch - 1)});
     }
     // Driver's brake valve: Right = towards braking, Left = towards release (handle notches).
     const auto notches = valveNotches(cabValve(m_sim.train()));
@@ -1214,7 +1214,7 @@ void App::drawCabPanel() {
     }
 
     label("Nast.");
-    if (keyButton("-", false)) m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(std::max(0, c.notch - 1))});
+    if (keyButton("-", false)) m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(c.notch - 1)});
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     ImGui::Text("%2d/%d", c.notch, train.maxNotch());
@@ -1744,6 +1744,10 @@ void App::drawDebugPanel() {
     ImGui::Text("RAM (process): %.0f MB", static_cast<double>(te::platform::processMemoryBytes()) / 1048576.0);
 
     ImGui::SeparatorText("Camera (RMB look, WASD/QE, Shift, wheel = speed)");
+    {
+        float fov = glm::degrees(m_camera.fovY);
+        if (ImGui::SliderFloat("FOV", &fov, 30.f, 110.f, "%.0f deg")) m_camera.fovY = glm::radians(fov);
+    }
     ImGui::Text("pos %.2f  %.2f  %.2f   speed %.0f m/s", m_camera.position.x, m_camera.position.y, m_camera.position.z,
                 m_cameraSpeed);
     if (ImGui::Button("Origin")) {

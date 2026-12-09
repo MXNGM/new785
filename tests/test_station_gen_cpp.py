@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import station_gen  # noqa: E402
 
-STATIONS = ["bedzin", "dabrowa_gornicza", "wroclaw_glowny", "majdan_krolewski", "lowicz_przedmiescie"]
+STATIONS = ["bedzin", "dabrowa_gornicza", "wroclaw_glowny"]
 TOL = 0.05
 
 

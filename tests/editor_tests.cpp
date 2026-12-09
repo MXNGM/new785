@@ -186,3 +186,19 @@ TEST_CASE("editor: a buffer stop goes on the nearest free end, not the first one
     CHECK_FALSE(e.track().segment(0).bufferStop[1]);
     CHECK(e.track().segment(1).bufferStop[1]);
 }
+
+TEST_CASE("controller: negative positions work the independent brake only where the loco has them") {
+    Editor e;
+    if (!e.sim.hasVehicle()) return;
+    const int brakeNotches = e.sim.cabVehicleState()->def.brakeNotches;
+    e.apply(SetThrottleCommand{-3});
+    if (brakeNotches == 0) {
+        CHECK(e.sim.train().controls.notch == 0);
+        CHECK(e.sim.train().controls.air.independent == 0.0);
+    } else {
+        CHECK(e.sim.train().controls.notch == -std::min(3, brakeNotches));
+        CHECK(e.sim.train().controls.air.independent > 0.0);
+    }
+    e.apply(SetThrottleCommand{2});
+    CHECK(e.sim.train().controls.air.independent == 0.0);
+}

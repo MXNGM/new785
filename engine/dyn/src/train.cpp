@@ -143,7 +143,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         const bool sanding = driven && train.controls.sand && d.sander;
         const double mu = d.adhesion * std::min(1.0, railAdhesion * (sanding ? kSandGain : 1.0));
         double notchFrac = 0.0;
-        if (driven && d.notches > 0) notchFrac = std::min(train.controls.notch, d.notches) / static_cast<double>(d.notches);
+        if (driven && d.notches > 0) notchFrac = std::clamp(train.controls.notch, 0, d.notches) / static_cast<double>(d.notches);
         if (d.diesel.present) {
             const double forceShare = d.maxTractiveForce > 0.0 ? std::abs(veh.tractiveForce) / d.maxTractiveForce : 0.0;
             const double powerShare = d.maxPower > 0.0 ? std::abs(veh.tractiveForce * veh.v) / d.maxPower : 0.0;

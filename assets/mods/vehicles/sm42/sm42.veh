@@ -12,6 +12,7 @@ drag_area_m2 = 2.72  # Cd * frontal area
 max_brake_force_kn = 85  # at max cylinder pressure
 hand_brake_force_kn = 58.0752  # 0 = no hand brake
 notches = 11  # 0 = unpowered
+brake_notches = 5  # ASSUMPTION (owner): -1..-5 on the controller wheel = independent brake (DSU: H14E6 driven from its shaft)
 max_tractive_force_kn = 228  # starting
 max_power_kw = 470.4  # at the rail
 max_speed_kmh = 90

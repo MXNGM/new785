@@ -15,7 +15,7 @@ namespace te::dyn {
 inline constexpr double kGravity = 9.81;
 
 struct TrainControls {
-    int notch = 0;   // 0..notches of the driven loco
+    int notch = 0;   // -brakeNotches..notches of the driven loco (below 0 = independent brake)
     i8 reverser = 0; // +1 = forward (the way the driven loco faces), -1 = backward, 0 = neutral
     AirControls air; // driver's brake valve + independent brake
     bool sand = false; // sanding (held), on the driven loco if it has sand boxes
