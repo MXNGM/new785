@@ -43,6 +43,7 @@ public:
     [[nodiscard]] const te::dyn::Train& train() const { return *m_trains.findTrain(m_driver.vehicle); }
     [[nodiscard]] const te::dyn::TrainSystem& trains() const noexcept { return m_trains; }
     [[nodiscard]] te::u32 cabVehicle() const noexcept { return m_driver.vehicle; }
+    [[nodiscard]] const te::dyn::TrainVehicle* cabVehicleState() const { return m_trains.findVehicle(m_driver.vehicle); }
     [[nodiscard]] const te::rail::TrackNetwork& track() const noexcept { return m_track; }
     // Bumped on every structural track change (not switch states): visuals rebuild on change.
     [[nodiscard]] te::u64 trackVersion() const noexcept { return m_trackVersion; }

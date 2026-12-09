@@ -46,6 +46,7 @@ public:
     [[nodiscard]] Train* findTrain(u32 vehicle) noexcept;
     [[nodiscard]] const Train* findTrain(u32 vehicle) const noexcept;
     [[nodiscard]] const TrainVehicle* findVehicle(u32 vehicle) const noexcept;
+    [[nodiscard]] TrainVehicle* findVehicleMut(u32 vehicle) noexcept;
     [[nodiscard]] bool occupies(const rail::TrackNetwork& track, rail::NodeId node) const;
 
     // Track edits: anchor every vehicle before, resolve after (trains may lose vehicles or vanish).

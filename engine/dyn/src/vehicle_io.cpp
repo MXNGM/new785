@@ -14,18 +14,20 @@ struct Num {
     double VehicleDef::*member = nullptr;
     double AirBrakeDef::*air = nullptr;
     double CouplerDef::*coupler = nullptr;
+    double DieselDef::*diesel = nullptr;
     double scale = 1.0; // file unit -> SI
 };
 struct Field {
     std::string_view key;
-    std::variant<Num, int VehicleDef::*, bool AirBrakeDef::*, bool VehicleDef::*, std::string VehicleDef::*, int> target;
+    std::variant<Num, int VehicleDef::*, bool DieselDef::*, bool AirBrakeDef::*, bool VehicleDef::*, std::string VehicleDef::*, int> target;
     std::string_view comment;
 };
 constexpr int kDriverValve = 1, kDistributor = 2;
 
-Num v(double VehicleDef::*m, double scale = 1.0) { return {m, nullptr, nullptr, scale}; }
-Num a(double AirBrakeDef::*m, double scale = 1.0) { return {nullptr, m, nullptr, scale}; }
-Num c(double CouplerDef::*m, double scale = 1.0) { return {nullptr, nullptr, m, scale}; }
+Num v(double VehicleDef::*m, double scale = 1.0) { return {m, nullptr, nullptr, nullptr, scale}; }
+Num a(double AirBrakeDef::*m, double scale = 1.0) { return {nullptr, m, nullptr, nullptr, scale}; }
+Num c(double CouplerDef::*m, double scale = 1.0) { return {nullptr, nullptr, m, nullptr, scale}; }
+Num dd(double DieselDef::*m, double scale = 1.0) { return {nullptr, nullptr, nullptr, m, scale}; }
 
 const std::vector<Field>& fields() {
     static const std::vector<Field> f{
@@ -66,6 +68,37 @@ const std::vector<Field>& fields() {
         {"air.governor_on_bar", a(&AirBrakeDef::governorOn), ""},
         {"air.governor_off_bar", a(&AirBrakeDef::governorOff), ""},
         {"air.independent_brake", &AirBrakeDef::independentBrake, "0 | 1"},
+        {"diesel.present", &DieselDef::present, "0 = traction at once, 1 = engine start-up sequence"},
+        {"diesel.idle_rpm", dd(&DieselDef::idleRpm), ""},
+        {"diesel.max_rpm", dd(&DieselDef::maxRpm), ""},
+        {"diesel.crank_rpm", dd(&DieselDef::crankRpm), ""},
+        {"diesel.crank_s", dd(&DieselDef::crankSeconds), ""},
+        {"diesel.rpm_up_per_s", dd(&DieselDef::rpmUpRate), ""},
+        {"diesel.rpm_down_per_s", dd(&DieselDef::rpmDownRate), ""},
+        {"diesel.min_oil_start_bar", dd(&DieselDef::minOilStart), ""},
+        {"diesel.min_fuel_start_bar", dd(&DieselDef::minFuelStart), ""},
+        {"diesel.min_oil_run_bar", dd(&DieselDef::minOilRun), ""},
+        {"diesel.min_start_charge", dd(&DieselDef::minStartCharge), ""},
+        {"diesel.fuel_tank_l", dd(&DieselDef::fuelTank), ""},
+        {"diesel.idle_fuel_l_per_h", dd(&DieselDef::idleFuelRate), ""},
+        {"diesel.full_fuel_l_per_h", dd(&DieselDef::fullFuelRate), ""},
+        {"diesel.idle_heat_kw", dd(&DieselDef::idleHeat, 1000.0), ""},
+        {"diesel.rpm_heat_kw", dd(&DieselDef::rpmHeat, 1000.0), ""},
+        {"diesel.load_heat_kw", dd(&DieselDef::loadHeat, 1000.0), ""},
+        {"diesel.coolant_mj_per_k", dd(&DieselDef::coolantCapacity, 1000000.0), ""},
+        {"diesel.radiator_w_per_k", dd(&DieselDef::radiator), ""},
+        {"diesel.fan_gain", dd(&DieselDef::fanGain), ""},
+        {"diesel.shutters_open_c", dd(&DieselDef::shuttersOpenAt), ""},
+        {"diesel.shutters_close_c", dd(&DieselDef::shuttersCloseAt), ""},
+        {"diesel.fan_on_c", dd(&DieselDef::fanOnAt), ""},
+        {"diesel.fan_off_c", dd(&DieselDef::fanOffAt), ""},
+        {"diesel.coolant_warn_c", dd(&DieselDef::coolantWarn), ""},
+        {"diesel.coolant_trip_c", dd(&DieselDef::coolantTrip), ""},
+        {"diesel.continuous_current", dd(&DieselDef::continuousCurrent), ""},
+        {"diesel.motor_rise_k", dd(&DieselDef::motorRise), ""},
+        {"diesel.motor_tau_s", dd(&DieselDef::motorTau), ""},
+        {"diesel.motor_trip_c", dd(&DieselDef::motorTrip), ""},
+        {"diesel.motor_reset_c", dd(&DieselDef::motorReset), ""},
         {"coupler.slack_mm", c(&CouplerDef::slack, 0.001), ""},
         {"coupler.tension_kn_per_mm", c(&CouplerDef::tensionStiffness, 1.0e6), ""},
         {"coupler.buffer_kn_per_mm", c(&CouplerDef::bufferStiffness, 1.0e6), ""},
@@ -79,6 +112,7 @@ const std::vector<Field>& fields() {
 double& numRef(VehicleDef& d, const Num& n) {
     if (n.member) return d.*n.member;
     if (n.air) return d.air.*n.air;
+    if (n.diesel) return d.diesel.*n.diesel;
     return d.coupler.*n.coupler;
 }
 
@@ -133,6 +167,9 @@ Result<VehicleDef> parseVehicleDef(std::string_view text) {
         } else if (const auto* b = std::get_if<bool AirBrakeDef::*>(&field->target)) {
             ok = value == "0" || value == "1";
             if (ok) d.air.*(*b) = value == "1";
+        } else if (const auto* db = std::get_if<bool DieselDef::*>(&field->target)) {
+            ok = value == "0" || value == "1";
+            if (ok) d.diesel.*(*db) = value == "1";
         } else if (const auto* vb = std::get_if<bool VehicleDef::*>(&field->target)) {
             ok = value == "0" || value == "1";
             if (ok) d.*(*vb) = value == "1";
@@ -169,6 +206,8 @@ std::string formatVehicleDef(const VehicleDef& def) {
             value = std::to_string(d.*(*i));
         } else if (const auto* b = std::get_if<bool AirBrakeDef::*>(&f.target)) {
             value = d.air.*(*b) ? "1" : "0";
+        } else if (const auto* db = std::get_if<bool DieselDef::*>(&f.target)) {
+            value = d.diesel.*(*db) ? "1" : "0";
         } else if (const auto* vb = std::get_if<bool VehicleDef::*>(&f.target)) {
             value = d.*(*vb) ? "1" : "0";
         } else if (const auto* s = std::get_if<std::string VehicleDef::*>(&f.target)) {

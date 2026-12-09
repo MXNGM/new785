@@ -30,6 +30,7 @@ struct LaunchOptions {
     bool editor = false; // start in editor mode
     bool exportVehicles = false; // write the built-in vehicles to assets/vehicles and exit
     std::string loco;            // narrow-gauge player loco: lxd2 (default) | wls150
+    bool autostart = false; // diesel loco engine running at once
     bool hideUi = false; // start with the debug panel hidden (screenshots)
     std::string station; // load assets/stations/<name>.stn (or the first stem starting with it)
 };
@@ -50,6 +51,7 @@ private:
     void handleEditorInput();
     void setEditorActive(bool active);
     bool loadMap(const std::filesystem::path& path);
+    void drawDieselPanel(const te::dyn::Train& train);
     void saveMap(const std::filesystem::path& path);
     void drawEditorPanel();
     void buildStation(const std::string& name);

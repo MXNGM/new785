@@ -109,7 +109,7 @@ void compressorAndIndependent(const AirBrakeDef& d, AirState& s, const AirContro
     if (d.mainVolume > 0.0 && d.compressorRate > 0.0) {
         if (s.main < d.governorOn) s.compressorOn = true;
         if (s.main >= d.governorOff) s.compressorOn = false;
-        if (s.compressorOn) s.main += d.compressorRate * dt / d.mainVolume; // free air at 1 bar abs
+        if (s.compressorOn) s.main += d.compressorRate * s.compressorFactor * dt / d.mainVolume; // free air at 1 bar abs
     }
     if (d.independentBrake && d.mainVolume > 0.0) {
         const double target = std::clamp(c.independent, 0.0, 1.0) * d.maxCylinder;

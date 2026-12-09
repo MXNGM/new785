@@ -148,6 +148,23 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     } else {
                         m_lastEditError = "zmiana kabiny: tylko lokomotywa i na postoju";
                     }
+                } else if constexpr (std::is_same_v<T, LocoSwitchCommand>) {
+                    te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
+                    if (!v || !v->def.diesel.present) {
+                        m_lastEditError = "przelacznik: brak silnika spalinowego";
+                    } else {
+                        te::dyn::DieselState& d = v->diesel;
+                        switch (cmd.which) {
+                        case LocoSwitch::Battery: d.batteryOn = cmd.on; break;
+                        case LocoSwitch::FuelPump: d.fuelPumpOn = cmd.on; break;
+                        case LocoSwitch::OilPump: d.oilPumpOn = cmd.on; break;
+                        case LocoSwitch::Starter: d.starterHeld = cmd.on; break;
+                        case LocoSwitch::Stop: d.stopHeld = cmd.on; break;
+                        }
+                    }
+                } else if constexpr (std::is_same_v<T, AutostartCommand>) {
+                    te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
+                    if (v && v->def.diesel.present) te::dyn::startDieselInstantly(v->def.diesel, v->diesel);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {

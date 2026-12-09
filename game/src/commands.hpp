@@ -61,6 +61,17 @@ struct HandbrakeCommand {
 struct TakeCabCommand {
     te::u32 vehicle = 0;
 };
+// Diesel loco switches (battery, fuel pump, oil pump, starter held, stop held) of `vehicle`.
+enum class LocoSwitch : te::u8 { Battery, FuelPump, OilPump, Starter, Stop };
+struct LocoSwitchCommand {
+    te::u32 vehicle = 0;
+    LocoSwitch which = LocoSwitch::Battery;
+    bool on = false;
+};
+// Engine running at idle at once (skips the start-up sequence).
+struct AutostartCommand {
+    te::u32 vehicle = 0;
+};
 struct SetPausedCommand {
     bool paused = false;
 };
@@ -90,7 +101,7 @@ struct DeleteSegmentCommand {
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
-using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
+using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
                              AddSwitchCommand, DeleteSegmentCommand, EditUndoCommand, EditRedoCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 

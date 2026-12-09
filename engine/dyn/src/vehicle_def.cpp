@@ -143,6 +143,8 @@ VehicleDef sm42() {
     d.adhesionMass = d.mass;
     d.adhesion = 0.33;
     d.sander = true;
+    // Diesel-electric start-up and thermal data: all ASSUMPTION except the 588 kW (docs/vehicles/sm42.md).
+    d.diesel.present = true;
     d.coupler.slack = 0.03;
     d.coupler.tensionStiffness = 1.0e7;
     d.coupler.bufferStiffness = 4.0e6;

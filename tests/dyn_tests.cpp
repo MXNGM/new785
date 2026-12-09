@@ -157,7 +157,10 @@ struct AirRig {
         std::vector<VehicleDef> defs{standard ? sm42() : lxd2()};
         for (int i = 0; i < wagons; ++i) defs.push_back(standard ? testWagon1435(true) : testWagon785(true));
         train = placeTrain(net, {0, 2500.0, 1}, defs);
-        for (TrainVehicle& v : train.vehicles) v.def.rollingResistance = 1e6; // keep the train standing
+        for (TrainVehicle& v : train.vehicles) {
+            v.def.rollingResistance = 1e6; // keep the train standing
+            if (v.def.diesel.present) startDieselInstantly(v.def.diesel, v.diesel);
+        }
     }
     void run(double seconds) {
         for (int i = 0; i < static_cast<int>(seconds * 60.0); ++i) stepTrain(train, net, kDt, scratch);
@@ -418,6 +421,8 @@ TEST_CASE("slip: wet rail spins the wheels at full notch, easing off regains gri
     TrainScratch scratch;
     {
         Train t = placeTrain(net, {0, 500.0, 1}, std::vector<VehicleDef>{sm});
+        startDieselInstantly(sm.diesel, t.vehicles[0].diesel);
+        t.vehicles[0].diesel.rpm = sm.diesel.maxRpm;
         t.controls.notch = sm.notches;
         t.controls.reverser = 1;
         stepTrain(t, net, kDt, scratch, nullptr, 1.0); // dry: rated effort, no slip
@@ -432,6 +437,8 @@ TEST_CASE("slip: wet rail spins the wheels at full notch, easing off regains gri
     for (const bool sand : {false, true}) {
         CAPTURE(sand);
         Train t = placeTrain(net, {0, 500.0, 1}, std::vector<VehicleDef>{sm});
+        startDieselInstantly(sm.diesel, t.vehicles[0].diesel);
+        t.vehicles[0].diesel.rpm = sm.diesel.maxRpm;
         t.controls.notch = 10;
         t.controls.reverser = 1;
         t.controls.sand = sand;

@@ -28,6 +28,7 @@ struct TrainVehicle {
     rail::TrackPosition pos; // centre; direction points to the train front
     double v = 0.0;          // + = towards the train front [m/s]
     AirState air;            // pressures of this vehicle's brake equipment
+    DieselState diesel;      // powertrain state (used when def.diesel.present)
     double brake = 0.0;      // brake cylinder / max, 0..1 (telemetry; force follows the cylinder)
     // End cocks of the brake pipe, in train order (front = towards the train front). An open cock
     // with no hose joined behind it vents the pipe (= emergency).

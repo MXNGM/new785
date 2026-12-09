@@ -3,6 +3,7 @@
 // Rolling stock parameters (later loaded from data files). SI units: kg, m, N, W, m/s.
 
 #include "te/dyn/air_brake.hpp"
+#include "te/dyn/diesel_electric.hpp"
 
 #include <string>
 
@@ -46,6 +47,7 @@ struct VehicleDef {
     double adhesionMass = 0.0;     // mass on driven axles [kg]
     double adhesion = 0.25;        // usable adhesion coefficient on dry rail (starting effort limit)
     bool sander = false;           // sand boxes: more adhesion while sanding
+    DieselDef diesel;              // diesel-electric powertrain (present = false: traction at once)
 
     // Running gear (drawn now; guided along the track later): bogies, or all axles in one rigid
     // frame (e.g. WLs150, "C"). axleBase = bogie pivots or outer axles.

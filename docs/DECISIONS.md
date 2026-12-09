@@ -52,3 +52,5 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Lista rozstawów w `te/rail/supported_gauges.hpp`; bramki w grze (stacje, mapy, pojazdy, edytor), silnik bez ograniczeń | M4 krok 1 |
 | 2026-12-09 | Rozstaw: na stację/tor wjeżdża tylko tabor tego samego rozstawu, tabor sprzęga się tylko z taborem tego rozstawu, kafle łączą się tylko ze stacjami o tym samym rozstawie | decyzja użytkownika |
 | 2026-12-09 | Po każdym zrobionym kroku Claude podaje komendę do odpalenia 785.exe | decyzja użytkownika |
+| 2026-12-09 | Brakujące dane pojazdów zgadujemy (`ASSUMPTION`) i lecimy dalej; poprawiamy po research skillem | decyzja użytkownika |
+| 2026-12-09 | Silnik spalinowo-elektryczny jako POD + jedna funkcja kroku (`stepDiesel`), część termiczna 10 Hz; lokomotywy bez `diesel.present` bez zmian | pragmatyczny framework zamiast ogólnych domen |

@@ -61,6 +61,9 @@ Train* TrainSystem::findTrain(u32 vehicle) noexcept {
 const Train* TrainSystem::findTrain(u32 vehicle) const noexcept {
     return const_cast<TrainSystem*>(this)->findTrain(vehicle);
 }
+TrainVehicle* TrainSystem::findVehicleMut(u32 vehicle) noexcept {
+    return const_cast<TrainVehicle*>(static_cast<const TrainSystem*>(this)->findVehicle(vehicle));
+}
 const TrainVehicle* TrainSystem::findVehicle(u32 vehicle) const noexcept {
     for (const Train& t : m_trains) {
         for (const TrainVehicle& v : t.vehicles) {

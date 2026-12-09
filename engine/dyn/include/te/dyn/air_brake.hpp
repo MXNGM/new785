@@ -59,6 +59,7 @@ struct AirState {
     double pipe = 0.0, aux = 0.0, control = 0.0, cylinder = 0.0, independent = 0.0, main = 0.0,
            equalizing = 0.0;
     bool compressorOn = false;
+    double compressorFactor = 1.0; // 0..1 drive of the compressor (engine speed), set by the train
     bool applying = false; // distributor in application (for the quick-service one-shot)
 
     [[nodiscard]] double brakeCylinder() const noexcept { return cylinder > independent ? cylinder : independent; }

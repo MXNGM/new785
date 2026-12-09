@@ -181,6 +181,7 @@ bool App::init() {
     setCameraPreset(m_options.cameraPreset);
     setEditorActive(m_options.editor);
     m_showDebugPanel = !m_options.hideUi;
+    if (m_options.autostart) m_commands.push(1, 0, AutostartCommand{m_sim.cabVehicle()});
     if (!m_options.loco.empty() && m_options.loco != "sm42") {
         TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
     }
@@ -712,6 +713,44 @@ void App::rebuildMinimap() {
     }
 }
 
+void App::drawDieselPanel(const te::dyn::Train& train) {
+    const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
+    if (!cab || !cab->def.diesel.present) return;
+    const te::dyn::DieselDef& def = cab->def.diesel;
+    const te::dyn::DieselState& d = cab->diesel;
+    const te::TickIndex next = m_sim.currentTick() + 1;
+    ImGui::SeparatorText("Silnik SM42");
+    auto toggle = [&](const char* label, bool on, LocoSwitch which) {
+        if (ImGui::Checkbox(label, &on)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, on});
+        ImGui::SameLine();
+    };
+    toggle("bateria", d.batteryOn, LocoSwitch::Battery);
+    toggle("pompa paliwa", d.fuelPumpOn, LocoSwitch::FuelPump);
+    toggle("pompa oleju", d.oilPumpOn, LocoSwitch::OilPump);
+    ImGui::Button("ROZRUCH (trzymaj)");
+    const bool starter = ImGui::IsItemActive();
+    if (starter != d.starterHeld) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Starter, starter});
+    ImGui::SameLine();
+    ImGui::Button("STOP (trzymaj)");
+    const bool stop = ImGui::IsItemActive();
+    if (stop != d.stopHeld) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, stop});
+    ImGui::SameLine();
+    if (ImGui::Button("Autostart")) m_commands.push(next, 0, AutostartCommand{cab->id});
+    static constexpr const char* kStop[] = {"", "zgaszony", "BRAK PALIWA", "NISKIE CISNIENIE OLEJU", "PRZEGRZANIE", ""};
+    ImGui::Text("silnik: %s   %.0f obr/min   paliwo %.1f bar   olej %.1f bar   akumulator %.0f %%",
+                d.running ? "PRACUJE" : (d.cranking ? "ROZRUCH" : "stoi"), d.rpm, d.fuelPressure, d.oilPressure,
+                d.charge * 100.0);
+    const bool hot = d.coolant >= def.coolantWarn;
+    ImGui::TextColored(hot ? ImVec4{1.0f, 0.4f, 0.2f, 1.0f} : ImVec4{0.8f, 0.8f, 0.8f, 1.0f},
+                       "woda %.0f C%s%s   olej %.0f C   silniki trakcyjne %.0f C%s   paliwo %.0f l (%.0f l/h)",
+                       d.coolant, d.fan ? " (went.)" : "", d.shutters ? " (zaluz.)" : "", d.oil, d.motorTemp,
+                       d.motorTripped ? " PRZECIAZENIE" : "", d.fuel, d.fuelRate);
+    if (!d.running && !d.cranking && d.lastStop != te::dyn::DieselStop::None) {
+        ImGui::TextColored({1.0f, 0.4f, 0.2f, 1.0f}, "silnik zatrzymany: %s", kStop[static_cast<int>(d.lastStop)]);
+    }
+    (void)train;
+}
+
 void App::drawMinimap() {
     if (!m_showMinimap || m_options.hideUi) return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -1048,6 +1087,7 @@ void App::drawDebugPanel() {
             ImGui::TextColored({1.0f, 0.55f, 0.2f, 1.0f}, "%s%s%s", slip ? "POSLIZG KOL (zmniejsz nastawnik)   " : "",
                                skid ? "POSLIZG PRZY HAMOWANIU   " : "", c.sand ? "PIASEK" : "");
         }
+        drawDieselPanel(train);
         ImGui::Text("%zu vehicles, %.0f t, %.0f m   traction %.1f kN   couplers: pull %.1f kN, push %.1f kN",
                     train.vehicles.size(), train.mass() / 1000.0, train.length(), tractive / 1000.0, maxPull / 1000.0,
                     -maxPush / 1000.0);

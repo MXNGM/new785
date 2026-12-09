@@ -25,6 +25,8 @@ int main(int argc, char** argv) {
             options.loco = argv[++i];
         } else if (arg == "--export-vehicles") {
             options.exportVehicles = true;
+        } else if (arg == "--autostart") {
+            options.autostart = true;
         } else if (arg == "--hide-ui") {
             options.hideUi = true;
         } else if (arg == "--editor") {

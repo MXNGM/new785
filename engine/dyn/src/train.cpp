@@ -14,9 +14,8 @@ constexpr double kSlideShare = 0.7;  // sliding / static adhesion (spinning or l
 constexpr double kSandGain = 1.25;   // sanding raises adhesion (but not above dry rail)
 constexpr double kSkidSpeed = 0.3;   // below this locked wheels stop sliding [m/s]
 
-double tractiveEffort(const VehicleDef& d, int notch, double speed) {
-    if (!d.powered() || notch <= 0) return 0.0;
-    const double n = std::min(notch, d.notches) / static_cast<double>(d.notches);
+double tractiveEffort(const VehicleDef& d, double n, double speed) {
+    if (!d.powered() || n <= 0.0) return 0.0;
     const double v = std::abs(speed);
     double f = std::min(d.maxTractiveForce * n, d.maxPower * n / std::max(v, 0.1));
     if (d.maxSpeed > 0.0) f *= std::clamp((d.maxSpeed - v) / (0.1 * d.maxSpeed), 0.0, 1.0);
@@ -80,6 +79,7 @@ Train placeTrain(const rail::TrackNetwork& track, const rail::TrackPosition& fro
         v.pos = pos;
         v.previous = pos;
         v.air = chargedAir(defs[i].air);
+        v.diesel = initialDieselState(defs[i].diesel);
         train.vehicles.push_back(std::move(v));
     }
     // End cocks closed at both train ends, all hoses joined inside.
@@ -112,6 +112,8 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
     scratch.air.resize(n);
     for (std::size_t i = 0; i < n; ++i) {
         TrainVehicle& veh = train.vehicles[i];
+        veh.air.compressorFactor =
+            veh.def.diesel.present ? (veh.diesel.running ? 0.5 + 0.5 * dieselRpmFraction(veh.def.diesel, veh.diesel) : 0.0) : 1.0;
         const bool hoseBehind = i + 1 < n && train.links[i].hoses;
         const bool hoseAhead = i > 0 && train.links[i - 1].hoses;
         AirVehicle& a = scratch.air[i];
@@ -136,8 +138,15 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         // Adhesion the rail gives this vehicle now; sand helps the driven loco up to dry rail.
         const bool sanding = driven && train.controls.sand && d.sander;
         const double mu = d.adhesion * std::min(1.0, railAdhesion * (sanding ? kSandGain : 1.0));
+        double notchFrac = 0.0;
+        if (driven && d.notches > 0) notchFrac = std::min(train.controls.notch, d.notches) / static_cast<double>(d.notches);
+        if (d.diesel.present) {
+            const double forceShare = d.maxTractiveForce > 0.0 ? std::abs(veh.tractiveForce) / d.maxTractiveForce : 0.0;
+            const double powerShare = d.maxPower > 0.0 ? std::abs(veh.tractiveForce * veh.v) / d.maxPower : 0.0;
+            notchFrac = stepDiesel(d.diesel, veh.diesel, notchFrac, veh.v, forceShare, powerShare, dt);
+        }
         const double demand = driven ? train.controls.reverser * (veh.reversed ? -1.0 : 1.0) *
-                                           tractiveEffort(d, train.controls.notch, veh.v)
+                                           tractiveEffort(d, notchFrac, veh.v)
                                      : 0.0;
         // Wheel slip: past the grip the wheels spin and only sliding adhesion pulls; they grip again
         // once the driver eases the controller below it.

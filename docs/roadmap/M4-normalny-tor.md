@@ -57,7 +57,7 @@ Gra bez modów jest pusta. SM42 i Eaos są pierwszym modem bazowym:
 - Gra skanuje `assets/mods/*` przy starcie, pojazdy do panelu i `--loco` biorą się tylko stąd.
 - Nic w kodzie nie zna SM42 po nazwie. Modele 3D i skrypty dojdą później (`BACKLOG.md`).
 
-## 3. Framework podzespołów i SM42 „naprawdę” ⬜
+## 3. Framework podzespołów i SM42 „naprawdę” 🟨
 - Framework podzespołów (przeniesiony z dawnego planu WLs150): domeny (mechanika, elektryka,
   pneumatyka, chłodzenie), wielotaktowość (podzespół może tykać rzadziej), połączenia jako
   indeksy, zero alokacji w ticku, zmiany stanu tylko przez komendy.
@@ -68,6 +68,15 @@ Gra bez modów jest pusta. SM42 i Eaos są pierwszym modem bazowym:
   - chłodzenie i sprężarka;
   - usterki od złej jazdy: przegrzanie, przeciążenie prądowe.
 - Przełączniki na razie w panelu debug i pod bindami. Kabina 3D dopiero w M7.
+
+Zrobione (dane zgadywane, `ASSUMPTION`, do poprawy po research): `engine/dyn/.../diesel_electric.hpp`:
+bateria, pompa paliwa i oleju, rozruch (ciśnienia, ładowanie akumulatora), regulator obrotów z opóźnieniem,
+paliwo, chłodzenie (żaluzje, wentylator, termostat, wyłączenie od przegrzania), nagrzewanie silników
+trakcyjnych (wyłączenie od przeciążenia), sprężarka zależna od obrotów. Część termiczna tyka 10 Hz.
+Stan i parametry w `VehicleDef::diesel` / `TrainVehicle::diesel` (POD, bez alokacji), parametry w `.veh`
+(`diesel.*`), komendy `LocoSwitchCommand` i `AutostartCommand`, panel w grze, `--autostart`.
+**Nie zrobione:** ogólny framework domen (mechanika, elektryka, pneumatyka, chłodzenie) i osobny model
+prądnicy; czuwak/SHP; osłabianie pola; trakcja wielokrotna.
 
 **Gotowe, gdy:** SM42 uruchamia się po kolei jak prawdziwa, przy złej jazdzie się przegrzewa
 albo wyłącza, a test potwierdza osiągi z danych (siła rozruchowa, prędkość maksymalna).
