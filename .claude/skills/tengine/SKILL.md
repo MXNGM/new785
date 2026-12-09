@@ -137,13 +137,17 @@ Visual Studio 2022 (MSVC), CMake z presetami. CMake i Ninja są w VS:
 `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\`.
 
 ```
-cmake --preset windows-debug
-cmake --build --preset windows-debug
+cmake --preset windows                      # konfiguracja (Debug + RelWithDebInfo)
+cmake --build --preset windows-debug        # albo windows-release
 ctest --preset windows-debug
 ```
 
-Konfiguracje: `debug`, `release` (z symbolami), `profile` (release + Tracy),
-`asan` (`/fsanitize=address`).
+Presety konfiguracji: `windows`, `windows-profile` (Tracy + asercje),
+`windows-asan`. Build/test presety: `windows-debug`, `windows-release`
+(RelWithDebInfo), `windows-profile`, `windows-asan`. Wyniki:
+`build/<preset>/bin/<Config>/785.exe`. Moduł = `engine/<mod>/include/te/<mod>/` +
+`src/`, rejestrowany przez `te_add_module` w `engine/CMakeLists.txt`.
+Backend GL to moduł `rhi_gl` (jedyne miejsce z `gl*`).
 Flagi MSVC: `/W4 /permissive- /utf-8 /Zc:__cplusplus /MP /arch:AVX`, w Release
 `/O2 /Ob2 /GL` + `/LTCG`. Ostrzeżenia traktujemy jak błędy w kodzie silnika
 (nie w zależnościach).

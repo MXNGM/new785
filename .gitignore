@@ -11,6 +11,9 @@
 CMakeUserPresets.json
 CMakeSettings.json
 
+# Runtime-generated
+imgui.ini
+
 # Profiling / crash dumps
 *.tracy
 *.dmp

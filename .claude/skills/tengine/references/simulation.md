@@ -21,8 +21,9 @@
 
 Pociąg porusza się **wzdłuż toru** (1D), nie jako swobodna bryła 3D.
 
-- **Pojazd** ma 2 wózki (albo osie dla pojazdów bez wózków). Każdy wózek ma pozycję
-  `(segment, s)`. Pozycja i orientacja pudła w 3D wynika z pozycji wózków
+- **Pojazd** ma 2 wózki **albo sztywną ramę z osiami** (np. WLs150: układ C,
+  3 osie w ramie, baza 2 m). Oba warianty muszą działać od początku. Każdy wózek
+  lub oś skrajna ma pozycję `(segment, s)`. Pozycja i orientacja pudła w 3D wynika z pozycji wózków
   (wektor przód–tył) plus przechyłka.
 - Stan dynamiki per pojazd: `s` (wzdłuż toru), `v`, masa, masa zredukowana
   (bezwładność wirujących mas), siły.
@@ -77,10 +78,11 @@ jazdę i mogą się zepsuć, ale bez przesady (nie liczymy rezystancji każdego 
 - **Wydajność**: elementy tego samego typu z wszystkich pojazdów w jednej tablicy,
   aktualizowane hurtowo. Połączenia między elementami (kto zasila kogo) to indeksy
   ustalane przy ładowaniu pojazdu, nie wyszukiwanie w trakcie ticku.
-- **Pierwsza lokomotywa: WLs150 (Lyd2), rozstaw 785 mm**, spalinowa. Konkretne dane
-  (moc, masa, przekładnia, prędkości, układ hamulca, wyposażenie kabiny) zbieramy
-  od użytkownika i z dokumentacji. **Nie zgaduj parametrów technicznych.** Jeśli brak
-  danych, oznacz wartość jako `// TODO: placeholder` i zapytaj.
+- **Pierwsza lokomotywa: WLs150 (Lyd2), rozstaw 785 mm**, spalinowa z przekładnią
+  mechaniczną. Karta danych (co wiemy, co wyliczone, czego brak):
+  `docs/vehicles/wls150.md`. Czytaj ją przed pracą nad tym pojazdem.
+  **Nie zgaduj parametrów technicznych.** Jeśli brak danych, oznacz wartość jako
+  `// TODO: placeholder` i zapytaj. Nowe dane dopisuj do karty.
 - **Sterowanie**: kabina ma fizyczne elementy (nastawnik, bocznik, kranik,
   przełączniki). Gracz je przestawia (komendy), a one wpływają na obwody, nie
   bezpośrednio na „siłę pociągową”.

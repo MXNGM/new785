@@ -11,7 +11,7 @@ Status etapu: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 
 ---
 
-## M0: Fundament ⬜
+## M0: Fundament ✅ (2026-12-09)
 Cel: puste okno z pętlą gry, które się buduje jednym poleceniem.
 - CMake + `CMakePresets.json` (debug / release / profile / asan), opcje MSVC (`/arch:AVX`).
 - Zależności przez FetchContent: GLFW, glad2, GLM, Dear ImGui, Tracy, doctest.
@@ -44,7 +44,8 @@ jeździ debugowy „punkt”.
 
 ## M3: Dynamika pociągów, podstawy ⬜
 - Definicja pojazdu (plik danych): masa, długość, wózki/osie, zderzaki, sprzęg, model 3D.
-- Wózki na torze → pozycja i orientacja pudła.
+- Prowadzenie po torze dwóch typów: **wózki** oraz **sztywna rama z osiami**
+  (WLs150 ma układ C, bez wózków) → pozycja i orientacja pudła.
 - Siły: uproszczona trakcja, uproszczony hamulec, opory ruchu, pochylenie, łuk, przyczepność.
 - Skład: sprzęgi i zderzaki sprężysto-tłumiące (test stabilności integratora).
 - Kolizje między składami, pchanie, dobijanie, sprzęganie i rozprzęganie (komendami).
@@ -72,9 +73,11 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 
 ## M6: WLs150 (Lyd2) „naprawdę” ⬜
 - Framework podzespołów (domeny, wielotaktowość, połączenia jako indeksy).
-- Model silnika spalinowego (moment, obroty, temperatura, filtr powietrza…),
-  przekładni i układu chłodzenia wg dokumentacji.
-- Pneumatyka hamulca (sprężarka, zbiorniki, przewód główny, zawory, cylindry).
+- Model silnika spalinowego (moment, obroty, temperatura, filtr powietrza…)
+  i układu chłodzenia wg dokumentacji.
+- Przekładnia mechaniczna: sprzęgło, skrzynia biegów, nawrotnica, przekładnia główna.
+- Pneumatyka: sprężarka, zbiornik główny, **hamulec pomocniczy (bezpośredni)**,
+  cylindry. WLs150 nie ma hamulca zespolonego. Hamulce ręczne lokomotywy i wagonów.
 - Mechanika: resory i zawieszenie, zestawy kołowe.
 - Model cieplny i system usterek.
 - Kabina WLs150 z działającymi elementami.
@@ -125,8 +128,8 @@ jazdą, a hamulec zachowuje się realistycznie.
 ---
 
 ## Pytania otwarte
-1. Dane WLs150 (Lyd2): masz DTR, schematy albo zdjęcia kabiny? Potrzebne
-   najpóźniej w M3 (podstawowe dane) i M6 (szczegóły).
+1. Dane WLs150 (Lyd2): podstawowe dane są (`docs/vehicles/wls150.md`, starczą na M3).
+   Brakuje szczegółów silnika, skrzyni biegów, pneumatyki i zdjęć kabiny (na M6).
 2. Jaki rodzaj blokady liniowej i SRK na pierwszych stacjach (np. ręczne
    zwrotnice + telefoniczne zapowiadanie, czy semafory kształtowe)? Potrzebne w M7.
 3. Wagony na start: jakie typy (węglarki, wagony osobowe…)? Potrzebne w M3.
@@ -152,4 +155,6 @@ jazdą, a hamulec zachowuje się realistycznie.
 | 2026-12-09 | Kabina: myszka na elementy 3D + bindy klawiszowe | decyzja użytkownika |
 | 2026-12-09 | Edytor stacji wbudowany w grę, format kafla binarny i wersjonowany | decyzja użytkownika, szybkie ładowanie |
 | 2026-12-09 | UI: Dear ImGui ze stylem gry (edytor, menu), własny HUD później | prostota, jedno UI do edytora i gry |
+| 2026-12-09 | Wersje: GLFW 3.4, GLM 1.0.3, ImGui v1.93.1-docking, Tracy v0.15.0, doctest 2.4.12; glad2 (GL 4.6 core) wygenerowany do `third_party/glad` | przypięte tagi, build bez Pythona |
+| 2026-12-09 | Generator CMake: Visual Studio 17 2022 (multi-config) | działa bez środowiska vcvars |
 | 2026-12-09 | Repo: `new-785` (nazwa robocza), stare `MXNGM/785mm` nietknięte | decyzja użytkownika |
