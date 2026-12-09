@@ -12,7 +12,7 @@
 
 namespace te::rail {
 
-inline constexpr u32 kTrackFormatVersion = 2; // v2: switch numbers (v1 still readable)
+inline constexpr u32 kTrackFormatVersion = 3; // v2: switch numbers, v3: cant (older versions still readable)
 
 [[nodiscard]] std::vector<u8> serializeTrack(const TrackNetwork& track);
 [[nodiscard]] Result<TrackNetwork> deserializeTrack(std::span<const u8> bytes);

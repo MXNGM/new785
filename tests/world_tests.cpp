@@ -89,3 +89,25 @@ TEST_CASE("station file: round trip with a switch, heights, gauge, start and pla
     CHECK_FALSE(world::parseStationFile("s 0 0 10 0 20 0 30 0\nbogus 1\n"));
     CHECK_FALSE(world::parseStationFile("j 0 1 1 0\n"));
 }
+
+#include "te/world/platform.hpp"
+#include "te/world/tile_file.hpp"
+
+TEST_CASE("platforms: stored in the tile, clearance from the track, picking") {
+    using namespace te::world;
+    TileData tile;
+    tile.track.addSegment(te::rail::CubicCurve::straight({0, 0, 0}, {100, 0, 0}), 1.435);
+    tile.platforms.push_back({10, 5, 60, 5, 4.0, 0.96});
+    tile.platforms.push_back({10, 2, 60, 2, 3.0, 0.76});
+    const auto back = decodeTile(encodeTile(tile));
+    REQUIRE(back.ok());
+    REQUIRE(back.value().platforms.size() == 2);
+    CHECK(back.value().platforms[0].height == doctest::Approx(0.96));
+    CHECK(back.value().platforms[1].width == doctest::Approx(3.0));
+
+    const TileData& t = back.value();
+    CHECK(platformClear(t.track, t.platforms[0]));      // near edge 3 m from the axis
+    CHECK_FALSE(platformClear(t.track, t.platforms[1])); // edge 0.5 m from the axis
+    CHECK(findPlatform(t.platforms, 30.0, 5.5) == 0);
+    CHECK(findPlatform(t.platforms, 30.0, 40.0) == -1);
+}

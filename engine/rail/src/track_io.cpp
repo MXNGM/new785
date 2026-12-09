@@ -28,6 +28,8 @@ std::vector<u8> serializeTrack(const TrackNetwork& track) {
     for (const TrackSegment& seg : track.segments()) {
         for (const glm::dvec3& p : seg.curve.controlPoints()) writeVec(w, p);
         w.write(seg.gauge);
+        w.write(seg.cantStart);
+        w.write(seg.cantEnd);
     }
     w.write(static_cast<u32>(track.nodes().size()));
     for (const TrackNode& n : track.nodes()) {
@@ -55,8 +57,11 @@ Result<TrackNetwork> deserializeTrack(std::span<const u8> bytes) {
     for (u32 i = 0; i < segCount; ++i) {
         const glm::dvec3 p0 = readVec(r), p1 = readVec(r), p2 = readVec(r), p3 = readVec(r);
         const double gauge = r.read<f64>();
+        const double cantStart = version >= 3 ? r.read<f64>() : 0.0;
+        const double cantEnd = version >= 3 ? r.read<f64>() : 0.0;
         if (!r.ok()) return Error{"track: truncated segment data"};
-        track.addSegment(CubicCurve(p0, p1, p2, p3), gauge);
+        const SegmentId id = track.addSegment(CubicCurve(p0, p1, p2, p3), gauge);
+        if (cantStart != 0.0 || cantEnd != 0.0) track.setSegmentCant(id, cantStart, cantEnd);
     }
     const u32 nodeCount = r.read<u32>();
     if (!r.ok() || nodeCount > kMaxCount) return Error{"track: bad node count"};

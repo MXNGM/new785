@@ -18,7 +18,7 @@ glm::dvec3 outwardDirection(const TrackSegment& seg, End e) {
 
 SegmentId TrackNetwork::addSegment(const CubicCurve& curve, double gauge) {
     ++m_revision;
-    m_segments.push_back({curve, gauge, {kInvalidId, kInvalidId}});
+    m_segments.push_back({curve, gauge, 0.0, 0.0, {kInvalidId, kInvalidId}});
     return static_cast<SegmentId>(m_segments.size() - 1);
 }
 
@@ -164,14 +164,33 @@ void TrackNetwork::removeSegment(SegmentId id) {
     m_nodes = std::move(nodes);
 }
 
+void TrackNetwork::setSegmentCurve(SegmentId id, const CubicCurve& curve) {
+    TE_ASSERT(id < m_segments.size());
+    ++m_revision;
+    m_segments[id].curve = curve;
+}
+
+void TrackNetwork::setSegmentCant(SegmentId id, double start, double end) {
+    TE_ASSERT(id < m_segments.size());
+    ++m_revision;
+    m_segments[id].cantStart = start;
+    m_segments[id].cantEnd = end;
+}
+
 TrackNetwork::SplitResult TrackNetwork::splitSegment(SegmentId id, double s) {
     TE_ASSERT(id < m_segments.size());
     ++m_revision;
     const auto halves = m_segments[id].curve.split(s);
+    const double cantStart = m_segments[id].cantStart, cantEnd = m_segments[id].cantEnd;
+    const double length = m_segments[id].curve.length();
+    const double cantMid = length > 0.0 ? cantStart + (cantEnd - cantStart) * (s / length) : cantStart;
     const NodeId finishNode = m_segments[id].nodes[static_cast<usize>(End::Finish)];
     m_segments[id].curve = halves[0];
+    m_segments[id].cantEnd = cantMid;
     m_segments[id].nodes[static_cast<usize>(End::Finish)] = kInvalidId;
     const SegmentId second = addSegment(halves[1], m_segments[id].gauge);
+    m_segments[second].cantStart = cantMid;
+    m_segments[second].cantEnd = cantEnd;
     if (finishNode != kInvalidId) {
         retarget(finishNode, {id, End::Finish}, {second, End::Finish});
         m_segments[second].nodes[static_cast<usize>(End::Finish)] = finishNode;

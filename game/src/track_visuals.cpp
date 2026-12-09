@@ -1,5 +1,7 @@
 #include "track_visuals.hpp"
 
+#include "te/rail/track_profile.hpp"
+
 #include <glm/gtc/quaternion.hpp>
 
 #include <cmath>
@@ -27,10 +29,12 @@ struct ProfilePoint {
 
 // Extrudes an open profile polyline along the curve. Left -> right over the top
 // gives outward normals (-dy, dx).
-void extrude(te::render::MeshData& out, const te::rail::CubicCurve& curve, const glm::dvec3& origin,
+void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const glm::dvec3& origin,
              std::span<const ProfilePoint> profile) {
+    const te::rail::CubicCurve& curve = seg.curve;
+    const bool canted = seg.cantStart != 0.0 || seg.cantEnd != 0.0;
     const double len = curve.length();
-    const int rings = curve.isStraight() ? 1 : std::max(1, static_cast<int>(std::ceil(len / kCurveSampleStep)));
+    const int rings = curve.isStraight() && !canted ? 1 : std::max(1, static_cast<int>(std::ceil(len / kCurveSampleStep)));
     for (std::size_t j = 0; j + 1 < profile.size(); ++j) {
         const glm::vec2 a(profile[j].x, profile[j].y);
         const glm::vec2 b(profile[j + 1].x, profile[j + 1].y);
@@ -38,10 +42,18 @@ void extrude(te::render::MeshData& out, const te::rail::CubicCurve& curve, const
         const auto base = static_cast<u32>(out.vertices.size());
         for (int i = 0; i <= rings; ++i) {
             const double s = len * i / rings;
-            const glm::vec3 p(curve.position(s) - origin);
             const glm::dvec3 t = curve.tangent(s);
-            const glm::vec3 right = glm::normalize(glm::vec3(static_cast<float>(-t.z), 0.f, static_cast<float>(t.x)));
-            const glm::vec3 up(0.f, 1.f, 0.f);
+            glm::vec3 right = glm::normalize(glm::vec3(static_cast<float>(-t.z), 0.f, static_cast<float>(t.x)));
+            glm::vec3 up(0.f, 1.f, 0.f);
+            glm::vec3 p(curve.position(s) - origin);
+            if (canted) {
+                // The inner rail keeps its height, the outer one rises: roll about the track axis.
+                const float roll = static_cast<float>(te::rail::rollAt(seg, s));
+                const glm::vec3 r0 = right, u0 = up;
+                right = r0 * std::cos(roll) + u0 * std::sin(roll);
+                up = u0 * std::cos(roll) - r0 * std::sin(roll);
+                p.y += static_cast<float>(std::abs(te::rail::cantAt(seg, s)) * 0.5);
+            }
             const glm::vec3 n = right * n2.x + up * n2.y;
             const float v = static_cast<float>(s) * 0.5f;
             out.vertices.push_back({p + right * a.x + up * a.y, n, {0.f, v}});
@@ -99,7 +111,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
             const float cx = side * railX;
             const ProfilePoint rail[] = {{cx - h, -kRailHeight - 0.02f}, {cx - h, 0.f}, {cx + h, 0.f},
                                          {cx + h, -kRailHeight - 0.02f}};
-            extrude(rails, seg.curve, origin, rail);
+            extrude(rails, seg, origin, rail);
         }
         te::render::MeshData ballast;
         // Sleeper: 1.5 m narrow gauge, 2.6 m standard gauge; ballast shoulder 0.25 m beyond it.
@@ -108,7 +120,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         const float bottom = top + 0.55f;
         const ProfilePoint bed[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop},
                                     {bottom, kBallastBottom}};
-        extrude(ballast, seg.curve, origin, bed);
+        extrude(ballast, seg, origin, bed);
 
         stats.vertices += static_cast<u32>(rails.vertices.size() + ballast.vertices.size());
         const std::string name = "track" + std::to_string(id);
@@ -130,8 +142,11 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
             const double s = (i + 0.5) * step;
             const glm::dvec3 t = seg.curve.tangent(s);
             te::render::Instance inst;
-            inst.position = seg.curve.position(s) + glm::dvec3(0.0, -kRailHeight - 0.02 - kSleeperThickness * 0.5, 0.0);
+            const double cant = te::rail::cantAt(seg, s);
+            inst.position = seg.curve.position(s) +
+                            glm::dvec3(0.0, -kRailHeight - 0.02 - kSleeperThickness * 0.5 + std::abs(cant) * 0.5, 0.0);
             inst.rotation = glm::angleAxis(static_cast<float>(std::atan2(t.x, t.z)), glm::vec3(0.f, 1.f, 0.f));
+            if (cant != 0.0) inst.rotation = inst.rotation * glm::angleAxis(static_cast<float>(-te::rail::rollAt(seg, s)), glm::vec3(0.f, 0.f, 1.f));
             inst.scale = {sleeperLength, kSleeperThickness, kSleeperWidth};
             inst.color = rgba(80, 58, 40);
             sleepers.push_back(inst);

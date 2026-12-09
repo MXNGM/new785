@@ -75,6 +75,11 @@ Result<StationFile> parseStationFile(std::string_view text) {
             PlatformPiece p;
             ss >> p.x0 >> p.z0 >> p.x1 >> p.z1 >> p.width;
             ok = ss && p.width > 0.0;
+            double h = 0.0;
+            if (ok && (ss >> h)) {
+                ok = h > 0.0 && h < 2.0;
+                p.height = h;
+            }
             if (ok) out.platforms.push_back(p);
         } else if (kind != "t" && kind != "origin") {
             ok = false;
@@ -124,7 +129,7 @@ std::string formatStationFile(const StationFile& st) {
     }
     if (st.start.segment != kInvalidId) out += std::format("start {} {:.3f} {}\n", st.start.segment, st.start.s, static_cast<int>(st.start.direction));
     for (const PlatformPiece& p : st.platforms) {
-        out += std::format("p {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}\n", p.x0, p.z0, p.x1, p.z1, p.width);
+        out += std::format("p {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}\n", p.x0, p.z0, p.x1, p.z1, p.width, p.height);
     }
     return out;
 }

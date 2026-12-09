@@ -5,6 +5,7 @@
 #include "te/dyn/vehicle_io.hpp"
 #include "te/rail/curve_builders.hpp"
 #include "te/rail/supported_gauges.hpp"
+#include "te/rail/track_profile.hpp"
 #include "te/rail/track_io.hpp"
 
 #include <algorithm>
@@ -43,8 +44,11 @@ const te::dyn::VehicleDef& DemoSim::vehicle(const std::string& stem) const {
     return it->second;
 }
 
-void DemoSim::resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::TrackPosition> start) {
+void DemoSim::resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::TrackPosition> start,
+                         std::vector<te::world::PlatformPiece> platforms) {
     m_track = std::move(track);
+    m_platforms = std::move(platforms);
+    ++m_platformVersion;
     m_undo.clear();
     m_redo.clear();
     ++m_trackVersion;
@@ -165,6 +169,9 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 } else if constexpr (std::is_same_v<T, AutostartCommand>) {
                     te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
                     if (v && v->def.diesel.present) te::dyn::startDieselInstantly(v->def.diesel, v->diesel);
+                } else if constexpr (std::is_same_v<T, AddPlatformCommand> || std::is_same_v<T, MovePlatformCommand> ||
+                                     std::is_same_v<T, DeletePlatformCommand>) {
+                    applyPlatform(cmd);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {
@@ -305,9 +312,10 @@ void DemoSim::applyEdit(const AddSwitchCommand& cmd) {
     pushUndo();
     const glm::dvec3 p = seg.curve.position(hit->s);
     const glm::dvec3 dir = seg.curve.tangent(hit->s) * (cmd.reverse ? -1.0 : 1.0);
+    const auto catalog = turnoutCatalog(seg.gauge);
     const te::u16 number = m_track.nextSwitchNumber();
     const NodeId sw =
-        m_track.insertSwitch(hit->segment, hit->s, cmd.reverse, turnoutBranch(p, dir, cmd.left, standardTurnout(seg.gauge)));
+        m_track.insertSwitch(hit->segment, hit->s, cmd.reverse, turnoutBranch(p, dir, cmd.left, catalog[std::min<size_t>(cmd.type, catalog.size() - 1)]));
     m_track.setSwitchNumber(sw, number);
     ++m_trackVersion;
     afterTrackChange(anchors);
@@ -325,6 +333,122 @@ void DemoSim::applyEdit(const DeleteSegmentCommand& cmd) {
     m_track.removeSegment(hit->segment);
     ++m_trackVersion;
     afterTrackChange(anchors);
+}
+
+void DemoSim::applyEdit(const ParallelTrackCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    const auto hit = m_track.nearest(cmd.point, 2.0);
+    if (!hit) {
+        m_lastEditError = "parallel: no track at the point";
+        return;
+    }
+    if (std::abs(cmd.offset) < 2.5 || std::abs(cmd.offset) > 30.0) {
+        m_lastEditError = "parallel: spacing must be 2.5 to 30 m";
+        return;
+    }
+    const TrackSegment seg = m_track.segment(hit->segment);
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    const SegmentId id = m_track.addSegment(offsetCurve(seg.curve, cmd.offset), seg.gauge);
+    m_track.setSegmentCant(id, seg.cantStart, seg.cantEnd);
+    ++m_trackVersion;
+    afterTrackChange(anchors);
+}
+
+void DemoSim::applyEdit(const SetProfileCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    const auto hit = m_track.nearest(cmd.point, 2.0);
+    if (!hit) {
+        m_lastEditError = "profile: no track at the point";
+        return;
+    }
+    const SegmentId id = hit->segment;
+    const TrackSegment seg = m_track.segment(id);
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    if (cmd.setCant) {
+        const double a = std::clamp(cmd.cantStartMm / 1000.0, -kMaxCant, kMaxCant);
+        const double b = std::clamp(cmd.cantEndMm / 1000.0, -kMaxCant, kMaxCant);
+        m_track.setSegmentCant(id, a, b);
+    }
+    if (cmd.setGrade) {
+        const auto& p = seg.curve.controlPoints();
+        const double length = seg.curve.length();
+        const double dy = cmd.gradePermille * 0.001 * length - (p[3].y - p[0].y);
+        auto q = p;
+        q[3].y = p[0].y + cmd.gradePermille * 0.001 * length;
+        q[1].y = p[0].y + (q[3].y - p[0].y) / 3.0;
+        q[2].y = p[0].y + (q[3].y - p[0].y) * 2.0 / 3.0;
+        m_track.setSegmentCurve(id, CubicCurve(q[0], q[1], q[2], q[3]));
+        // Whatever hangs on the finish end follows, so the rails stay joined.
+        const NodeId node = seg.nodes[static_cast<size_t>(End::Finish)];
+        if (node != kInvalidId) {
+            const TrackNode n = m_track.node(node);
+            const int count = n.kind == NodeKind::Joint ? 2 : 3;
+            for (int i = 0; i < count; ++i) {
+                const EndRef e = n.ends[static_cast<size_t>(i)];
+                if (e.segment == id && e.end == End::Finish) continue;
+                auto c = m_track.segment(e.segment).curve.controlPoints();
+                const int a = e.end == End::Start ? 0 : 3;
+                const int b = e.end == End::Start ? 1 : 2;
+                c[static_cast<size_t>(a)].y += dy;
+                c[static_cast<size_t>(b)].y += dy;
+                m_track.setSegmentCurve(e.segment, CubicCurve(c[0], c[1], c[2], c[3]));
+            }
+        }
+    }
+    ++m_trackVersion;
+    afterTrackChange(anchors);
+}
+
+void DemoSim::applyPlatform(const AddPlatformCommand& cmd) {
+    using namespace te::world;
+    m_lastEditError.clear();
+    PlatformPiece p{cmd.x0, cmd.z0, cmd.x1, cmd.z1, std::clamp(cmd.width, 1.0, 12.0), cmd.height};
+    if (p.length() < kMinPlatformLength) {
+        m_lastEditError = "platform: too short";
+        return;
+    }
+    if (!platformClear(m_track, p)) {
+        m_lastEditError = "platform: edge closer than 1.75 m to a track axis";
+        return;
+    }
+    m_platforms.push_back(p);
+    ++m_platformVersion;
+}
+
+void DemoSim::applyPlatform(const MovePlatformCommand& cmd) {
+    using namespace te::world;
+    m_lastEditError.clear();
+    const int i = findPlatform(m_platforms, cmd.x, cmd.z);
+    if (i < 0) {
+        m_lastEditError = "platform: none at the point";
+        return;
+    }
+    PlatformPiece p = m_platforms[static_cast<size_t>(i)];
+    p.x0 += cmd.dx;
+    p.x1 += cmd.dx;
+    p.z0 += cmd.dz;
+    p.z1 += cmd.dz;
+    if (!platformClear(m_track, p)) {
+        m_lastEditError = "platform: edge closer than 1.75 m to a track axis";
+        return;
+    }
+    m_platforms[static_cast<size_t>(i)] = p;
+    ++m_platformVersion;
+}
+
+void DemoSim::applyPlatform(const DeletePlatformCommand& cmd) {
+    m_lastEditError.clear();
+    const int i = te::world::findPlatform(m_platforms, cmd.x, cmd.z);
+    if (i < 0) {
+        m_lastEditError = "platform: none at the point";
+        return;
+    }
+    m_platforms.erase(m_platforms.begin() + i);
+    ++m_platformVersion;
 }
 
 void DemoSim::afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors) {

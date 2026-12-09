@@ -2,6 +2,8 @@
 
 #include "demo_track.hpp"
 
+#include "te/rail/track_profile.hpp"
+
 #include <imgui.h>
 
 #include <cmath>
@@ -61,12 +63,18 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     m_snapPoint.reset();
     m_hover.reset();
     m_branch.reset();
+    m_parallel.reset();
+    m_platHover = -1;
+    m_platPreviewShown = false;
     m_status.clear();
     if (!in.hasCursor) return std::nullopt;
     switch (m_tool) {
     case EditorTool::Lay: return updateLay(in, track);
     case EditorTool::Switch: return updateSwitch(in, track);
     case EditorTool::Delete: return updateDelete(in, track);
+    case EditorTool::Profile: return updateProfile(in, track);
+    case EditorTool::Platform: return updatePlatform(in, track);
+    case EditorTool::Parallel: return updateParallel(in, track);
     }
     return std::nullopt;
 }
@@ -158,6 +166,57 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
     ImGui::Checkbox("Precise (G)", &m_precise);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lengths to 1 m, radii to 5 m, headings to 0.5 deg, points to 1 m grid");
 
+    if (m_tool == EditorTool::Switch) {
+        const auto catalog = turnoutCatalog(kGauge1435);
+        for (int i = 0; i < static_cast<int>(catalog.size()); ++i) {
+            if (i > 0) ImGui::SameLine();
+            ImGui::RadioButton(catalog[static_cast<std::size_t>(i)].name, &m_turnoutType, i);
+        }
+        return out;
+    }
+    if (m_tool == EditorTool::Parallel) {
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputDouble("spacing m", &m_spacing, 0.0, 0.0, "%.2f");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("4.75 station")) m_spacing = kTrackSpacingStation;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("4.50 line")) m_spacing = kTrackSpacingLine;
+        m_spacing = std::clamp(m_spacing, 2.5, 30.0);
+        return out;
+    }
+    if (m_tool == EditorTool::Platform) {
+        ImGui::RadioButton("place", &m_platMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("move", &m_platMode, 1);
+        ImGui::SameLine();
+        ImGui::RadioButton("delete", &m_platMode, 2);
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputDouble("width m", &m_platWidth, 0.0, 0.0, "%.1f");
+        m_platWidth = std::clamp(m_platWidth, 1.0, 12.0);
+        ImGui::TextUnformatted("height above rail head:");
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            ImGui::RadioButton(std::format("{:.2f} m", te::world::kPlatformHeights[i]).c_str(), &m_platHeightIdx, i);
+        }
+        return out;
+    }
+    if (m_tool == EditorTool::Profile) {
+        ImGui::Checkbox("grade", &m_applyGrade);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputDouble("per mille (+ climbs towards the end of the segment)", &m_gradePermille, 0.0, 0.0, "%.1f");
+        ImGui::Checkbox("cant", &m_applyCant);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputDouble("start mm", &m_cantStartMm, 0.0, 0.0, "%.0f");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputDouble("end mm (+ raises the right rail)", &m_cantEndMm, 0.0, 0.0, "%.0f");
+        m_gradePermille = std::clamp(m_gradePermille, -60.0, 60.0);
+        m_cantStartMm = std::clamp(m_cantStartMm, -160.0, 160.0);
+        m_cantEndMm = std::clamp(m_cantEndMm, -160.0, 160.0);
+        return out;
+    }
     if (m_tool != EditorTool::Lay) return out;
     ImGui::TextUnformatted("Next piece by numbers:");
     ImGui::SetNextItemWidth(90);
@@ -211,14 +270,122 @@ std::optional<Command> TrackEditor::updateSwitch(const EditorInput& in, const te
     const glm::dvec3 p = curve.position(m_hover->s);
     const glm::dvec3 d = curve.tangent(m_hover->s) * (m_reverse ? -1.0 : 1.0);
     const bool left = glm::dot(in.cursor - p, glm::dvec3(d.z, 0.0, -d.x)) > 0.0;
-    const TurnoutType type = standardTurnout(track.segment(m_hover->segment).gauge);
+    const auto catalog = turnoutCatalog(track.segment(m_hover->segment).gauge);
+    m_turnoutType = std::clamp(m_turnoutType, 0, static_cast<int>(catalog.size()) - 1);
+    const TurnoutType type = catalog[static_cast<std::size_t>(m_turnoutType)];
     m_branch = turnoutBranch(p, d, left, type);
     m_branchValid = m_hover->s >= 2.0 && m_hover->s <= curve.length() - 2.0;
     m_status = m_branchValid ? std::format("turnout {} ({:.1f} m branch, {}), R = flip direction", type.name,
                                            type.branchLength(), left ? "left" : "right")
                              : "too close to a segment end";
     if (in.click && m_branchValid) {
-        return AddSwitchCommand{p, left, m_reverse};
+        return AddSwitchCommand{p, left, m_reverse, static_cast<te::u8>(m_turnoutType)};
+    }
+    return std::nullopt;
+}
+
+std::optional<Command> TrackEditor::updateProfile(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::rail;
+    m_hover = track.nearest(in.cursor, kHoverRadius);
+    if (!m_hover) {
+        m_status = "hover a track";
+        return std::nullopt;
+    }
+    const TrackSegment& seg = track.segment(m_hover->segment);
+    const double s = m_hover->s;
+    const double radius = curveRadiusAt(seg.curve, s);
+    m_status = std::format("segment {} ({:.0f} m): grade {:.1f} per mille, cant {:.0f} mm{}", m_hover->segment,
+                           seg.curve.length(), gradePermille(seg.curve, s), cantAt(seg, s) * 1000.0,
+                           radius > 0.0 ? std::format(", R {:.0f} m, max {:.0f} km/h", radius,
+                                                      maxCurveSpeed(radius, std::abs(cantAt(seg, s))) * 3.6)
+                                        : "");
+    if (in.click && (m_applyGrade || m_applyCant)) {
+        SetProfileCommand cmd;
+        cmd.point = seg.curve.position(s);
+        cmd.setGrade = m_applyGrade;
+        cmd.gradePermille = m_gradePermille;
+        cmd.setCant = m_applyCant;
+        cmd.cantStartMm = m_cantStartMm;
+        cmd.cantEndMm = m_cantEndMm;
+        return cmd;
+    }
+    return std::nullopt;
+}
+
+std::optional<Command> TrackEditor::updateParallel(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::rail;
+    m_hover = track.nearest(in.cursor, kHoverRadius * 3.0);
+    if (!m_hover) {
+        m_status = "hover a track, the cursor side picks left or right";
+        return std::nullopt;
+    }
+    const CubicCurve& curve = track.segment(m_hover->segment).curve;
+    const glm::dvec3 p = curve.position(m_hover->s);
+    const glm::dvec3 d = curve.tangent(m_hover->s);
+    const bool left = glm::dot(in.cursor - p, glm::dvec3(d.z, 0.0, -d.x)) > 0.0;
+    const double offset = left ? m_spacing : -m_spacing;
+    m_parallel = offsetCurve(curve, offset);
+    m_status = std::format("parallel track {:.2f} m to the {}", m_spacing, left ? "left" : "right");
+    if (in.click) return ParallelTrackCommand{p, offset};
+    return std::nullopt;
+}
+
+std::optional<Command> TrackEditor::updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::world;
+    const glm::dvec3 cur = m_precise ? snapPrecise(in.cursor) : in.cursor;
+    const int hover = m_platforms ? findPlatform(*m_platforms, cur.x, cur.z) : -1;
+    if (m_platMode == 0) {
+        if (!m_platHasA) {
+            m_status = "click the platform start";
+            if (in.click) {
+                m_platA = cur;
+                m_platHasA = true;
+            }
+            return std::nullopt;
+        }
+        PlatformPiece p{m_platA.x, m_platA.z, cur.x, cur.z, m_platWidth, kPlatformHeights[m_platHeightIdx]};
+        m_platPreview = p;
+        m_platPreviewShown = true;
+        m_platPreviewValid = p.length() >= kMinPlatformLength && platformClear(track, p);
+        m_status = std::format("platform {:.0f} m x {:.1f} m: {}", p.length(), p.width,
+                               m_platPreviewValid ? "click to place (Esc cancels)"
+                                                  : (p.length() < kMinPlatformLength ? "too short" : "edge closer than 1.75 m to a track"));
+        if (in.click && m_platPreviewValid) {
+            m_platHasA = false;
+            return AddPlatformCommand{p.x0, p.z0, p.x1, p.z1, p.width, p.height};
+        }
+        return std::nullopt;
+    }
+    m_platHover = hover;
+    if (m_platMode == 2) {
+        m_status = hover >= 0 ? "click to delete the platform" : "hover a platform";
+        if (in.click && hover >= 0) return DeletePlatformCommand{cur.x, cur.z};
+        return std::nullopt;
+    }
+    if (!m_platPicked) {
+        m_status = hover >= 0 ? "click to pick the platform up" : "hover a platform";
+        if (in.click && hover >= 0) {
+            m_platPick = cur;
+            m_platPicked = true;
+        }
+        return std::nullopt;
+    }
+    const glm::dvec3 d = cur - m_platPick;
+    const int i = findPlatform(*m_platforms, m_platPick.x, m_platPick.z);
+    if (i >= 0) {
+        PlatformPiece p = (*m_platforms)[static_cast<std::size_t>(i)];
+        p.x0 += d.x;
+        p.x1 += d.x;
+        p.z0 += d.z;
+        p.z1 += d.z;
+        m_platPreview = p;
+        m_platPreviewShown = true;
+        m_platPreviewValid = platformClear(track, p);
+    }
+    m_status = m_platPreviewValid ? "click to drop (Esc cancels)" : "edge closer than 1.75 m to a track";
+    if (in.click && m_platPreviewValid) {
+        m_platPicked = false;
+        return MovePlatformCommand{m_platPick.x, m_platPick.z, d.x, d.z};
     }
     return std::nullopt;
 }
@@ -243,6 +410,24 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
     }
     if (m_snapPoint) {
         drawCross(r, *m_snapPoint, 1.6, rgba(255, 230, 40));
+    }
+    auto drawPlatform = [&](const te::world::PlatformPiece& p, te::u32 color) {
+        const double len = p.length();
+        if (len < 1e-6) return;
+        const double ux = (p.x1 - p.x0) / len, uz = (p.z1 - p.z0) / len;
+        const double hw = p.width * 0.5;
+        const double y = 0.6;
+        const glm::dvec3 c[4] = {{p.x0 - uz * hw, y, p.z0 + ux * hw}, {p.x1 - uz * hw, y, p.z1 + ux * hw},
+                                 {p.x1 + uz * hw, y, p.z1 - ux * hw}, {p.x0 + uz * hw, y, p.z0 - ux * hw}};
+        for (int i = 0; i < 4; ++i) r.debugLine(c[i], c[(i + 1) % 4], color);
+    };
+    if (m_tool == EditorTool::Parallel && m_parallel) drawCurve(r, *m_parallel, rgba(80, 230, 90));
+    if (m_tool == EditorTool::Platform) {
+        if (m_platPreviewShown) drawPlatform(m_platPreview, m_platPreviewValid ? rgba(80, 230, 90) : rgba(255, 60, 50));
+        if (m_platHover >= 0 && m_platforms) {
+            drawPlatform((*m_platforms)[static_cast<std::size_t>(m_platHover)],
+                         m_platMode == 2 ? rgba(255, 60, 50) : rgba(255, 230, 40));
+        }
     }
     if (m_tool == EditorTool::Lay && m_chain) {
         drawCross(r, m_chainPoint, 1.2, rgba(80, 200, 255));

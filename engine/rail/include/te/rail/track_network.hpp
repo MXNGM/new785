@@ -30,6 +30,8 @@ struct EndRef {
 struct TrackSegment {
     CubicCurve curve;
     double gauge = kGauge785;
+    double cantStart = 0.0; // cant at s = 0 [m]: + raises the right rail (looking towards +s)
+    double cantEnd = 0.0;   // at the end; linear ramp in between
     std::array<NodeId, 2> nodes{kInvalidId, kInvalidId}; // [Start], [Finish]
 };
 
@@ -78,6 +80,9 @@ public:
     NodeId addSwitch(EndRef common, EndRef straight, EndRef diverging);
     void setSwitch(NodeId node, SwitchState state);
     void setSwitchNumber(NodeId node, u16 number);
+    // Replaces the geometry of a segment (same topology). Callers keep the end points joined.
+    void setSegmentCurve(SegmentId id, const CubicCurve& curve);
+    void setSegmentCant(SegmentId id, double start, double end);
     // Smallest number above all used ones (for a newly placed switch).
     [[nodiscard]] u16 nextSwitchNumber() const noexcept;
     void clear();

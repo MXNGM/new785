@@ -94,15 +94,42 @@ struct AddSwitchCommand {
     glm::dvec3 point{0.0}; // on the track
     bool left = false;     // diverging side, relative to the points' facing direction
     bool reverse = false;  // points face decreasing s
+    te::u8 type = 0;       // index in te::rail::turnoutCatalog(gauge)
+};
+// A new track `offset` metres to the left (+) or right (-) of the segment under `point`.
+struct ParallelTrackCommand {
+    glm::dvec3 point{0.0};
+    double offset = 4.75;
 };
 struct DeleteSegmentCommand {
     glm::dvec3 point{0.0};
+};
+// Vertical profile / cant of the segment under `point`: the end of the segment rises by
+// gradePermille over its length (the next tracks are shifted to stay joined); cant [mm] at both ends.
+struct SetProfileCommand {
+    glm::dvec3 point{0.0};
+    bool setGrade = false;
+    double gradePermille = 0.0;
+    bool setCant = false;
+    double cantStartMm = 0.0;
+    double cantEndMm = 0.0;
+};
+// Platforms (not covered by undo yet).
+struct AddPlatformCommand {
+    double x0 = 0, z0 = 0, x1 = 0, z1 = 0, width = 4.0, height = 0.76;
+};
+struct MovePlatformCommand {
+    double x = 0, z = 0;   // a point on the platform
+    double dx = 0, dz = 0; // translation
+};
+struct DeletePlatformCommand {
+    double x = 0, z = 0;
 };
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
 using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, EditUndoCommand, EditRedoCommand>;
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, EditUndoCommand, EditRedoCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 
 // Input actions (bindings live in app.cpp; later loaded from settings).

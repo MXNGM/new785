@@ -51,7 +51,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 46/46 testów zielonych
 - **M0–M3 są gotowe** (szczegóły: `docs/roadmap/DONE.md`).
 - **Teraz tylko normalny tor (1435 mm).** Wąski tor (785) jest zamrożony: kod zostaje, ale gra
   ma go nie wczytywać (krok 1 w M4). Rozstaw nadal jest parametrem.
-- **M4 Normalny tor w trakcie:** krok 1 (tylko 1435) gotowy, krok 2 (dane) w połowie, krok 3 (silnik SM42, `diesel_electric.hpp`) w większości; dane SM42 są zgadywane (`ASSUMPTION`) do czasu research przez skill. Uruchom z `--autostart`, żeby SM42 jechała od razu. Czytaj `docs/roadmap/M4-normalny-tor.md`.
+- **M4 Normalny tor w trakcie:** kroki 1, 4 (profil i przechyłka), 5 (perony w mapie) gotowe; krok 2 (dane) i 3 (silnik SM42) w większości, krok 6 (edytor) w części (katalog rozjazdów, tory równoległe); dane SM42 są zgadywane (`ASSUMPTION`) do czasu research przez skill. Uruchom z `--autostart`, żeby SM42 jechała od razu. Czytaj `docs/roadmap/M4-normalny-tor.md`.
 - Kolejne etapy, każdy w osobnym pliku w `docs/roadmap/`: M5 generator stacji z OSM,
   M6 świat z kafli, menu i zapis gry, M7 gracz i kabina (Jolt), M8 GUI, M9 SCS-1 (test),
   M10 SRK. `BACKLOG.md` to „Później” i „Kiedyś”.

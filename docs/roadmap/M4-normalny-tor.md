@@ -81,7 +81,7 @@ prądnicy; czuwak/SHP; osłabianie pola; trakcja wielokrotna.
 **Gotowe, gdy:** SM42 uruchamia się po kolei jak prawdziwa, przy złej jazdzie się przegrzewa
 albo wyłącza, a test potwierdza osiągi z danych (siła rozruchowa, prędkość maksymalna).
 
-## 4. Profil pionowy i przechyłka ⬜
+## 4. Profil pionowy i przechyłka ✅
 - Pochylenia (‰) i łuki pionowe w torze, przechyłka (mm) na łukach z rampami. Nowa wersja
   formatu toru, stare wersje nadal czytane.
 - Fizyka bierze pochylenie z profilu (siła z pochylenia już jest). Przechyłka idzie do
@@ -91,7 +91,15 @@ albo wyłącza, a test potwierdza osiągi z danych (siła rozruchowa, prędkoś�
 **Gotowe, gdy:** na torze z górką i łukiem z przechyłką skład zwalnia pod górę zgodnie z oporem,
 a łuk jest rysowany pochylony.
 
-## 5. Perony w mapie ⬜
+Zrobione: format toru v3 (przechyłka na segment, rampa liniowa, v1 i v2 nadal czytane), `track_profile.hpp`
+(`cantAt`, `rollAt`, `gradePermille`, `maxCurveSpeed`, `recommendedCant`), rysowanie (szyny, podsypka i
+podkłady przechylone, wewnętrzna szyna zostaje na wysokości), `SetProfileCommand`, narzędzie edytora
+„4 Grade / cant” (pochylenie w ‰ z przesunięciem następnych torów, przechyłka na początku i końcu), tor
+demo ma przechyłkę na łukach. Pochylenie w fizyce brały już z geometrii (siła z pochylenia).
+**Nie zrobione:** siły w łuku z niedoborem przechyłki (jest tylko `maxCurveSpeed` do podglądu),
+pochylenie pojazdów na rysunku, przechyłka w plikach `.stn`, łuki pionowe jako osobny obiekt.
+
+## 5. Perony w mapie ✅
 - Perony z OSM i z edytora zapisują się w `.785t` (dziś mapa ich nie trzyma).
 - Perony to jednokolorowe klocki: wysokość (0,55 / 0,76 / 0,96 m), długość, szerokość,
   krawędź co najmniej 1,75 m od osi toru.
@@ -99,7 +107,13 @@ a łuk jest rysowany pochylony.
 
 **Gotowe, gdy:** peron postawiony lub zaimportowany przeżywa zapis i wczytanie mapy.
 
-## 6. Edytor „profesjonalny” ⬜
+Zrobione: `te/world/platform.hpp` (peron z wysokością, odstęp krawędzi ≥ 1,75 m od osi toru, wybieranie),
+sekcja `PLAT` w `.785t`, opcjonalna wysokość w rekordzie `p` pliku `.stn`, perony w `DemoSim`
+(`AddPlatformCommand`, `MovePlatformCommand`, `DeletePlatformCommand`, walidacja odstępu), narzędzie
+edytora „5 Platform” (stawianie, przesuwanie, usuwanie, wysokość 0,55 / 0,76 / 0,96 m). Perony nie są
+objęte undo.
+
+## 6. Edytor „profesjonalny” 🟨
 Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
 - Rozjazdy jako obiekty z katalogu: Rz 190-1:9, 300-1:9, 500-1:12, angielskie, krzyżownice
   i skrzyżowania torów (model toru dostaje węzeł typu „crossing”).
@@ -113,6 +127,12 @@ Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
 - Nazwy i numery torów i zwrotnic, kozły oporowe, ukresy, długości użyteczne.
 - Obrotnica: tor obrotowy jako obiekt z gwiazdą torów wyjściowych. Import OSM dziś przerywa
   tor w tym miejscu, ma tu zakładać obrotnicę.
+
+Zrobione: katalog rozjazdów (Rz 190-1:9, 300-1:9, 500-1:12; wybór w narzędziu „2 Switch”),
+tory równoległe w zadanym międzytorzu (narzędzie „6 Parallel”, 4,75 / 4,50 m lub dowolne, `ParallelTrackCommand`).
+**Zostaje:** krzyżownice i skrzyżowania (węzeł „crossing”), rozjazdy angielskie, drabinka rozjazdów, uchwyty
+węzłów, klotoida, zaznaczanie wielu elementów i kopiuj/wklej, wymiarowanie, widok 2D, podkład, numeracja
+torów, kozły, obrotnica.
 
 **Gotowe, gdy:** da się w edytorze odtworzyć stację wielkości Będzina: rozjazdy z katalogu,
 tory równoległe, numery, perony i kozły.

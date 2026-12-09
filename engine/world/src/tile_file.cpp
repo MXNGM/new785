@@ -14,18 +14,35 @@ constexpr u32 fourCC(char a, char b, char c, char d) {
 }
 constexpr u32 kMagic = fourCC('7', '8', '5', 'T');
 constexpr u32 kSectionTrack = fourCC('T', 'R', 'C', 'K');
+constexpr u32 kSectionPlatforms = fourCC('P', 'L', 'A', 'T');
+constexpr u32 kPlatformsVersion = 1;
 } // namespace
 
 std::vector<u8> encodeTile(const TileData& tile) {
     ByteWriter w;
     w.write(kMagic);
     w.write(kTileFileVersion);
-    w.write(u32{1}); // section count
+    w.write(u32{2}); // section count
     const std::vector<u8> track = rail::serializeTrack(tile.track);
     w.write(kSectionTrack);
     w.write(rail::kTrackFormatVersion);
     w.write(static_cast<u64>(track.size()));
     w.writeBytes(track);
+    ByteWriter pw;
+    pw.write(static_cast<u32>(tile.platforms.size()));
+    for (const PlatformPiece& p : tile.platforms) {
+        pw.write(p.x0);
+        pw.write(p.z0);
+        pw.write(p.x1);
+        pw.write(p.z1);
+        pw.write(p.width);
+        pw.write(p.height);
+    }
+    const std::vector<u8> plat = pw.take();
+    w.write(kSectionPlatforms);
+    w.write(kPlatformsVersion);
+    w.write(static_cast<u64>(plat.size()));
+    w.writeBytes(plat);
     return w.take();
 }
 
@@ -49,6 +66,22 @@ Result<TileData> decodeTile(std::span<const u8> bytes) {
             if (!track) return track.error();
             tile.track = std::move(track).value();
             hasTrack = true;
+        }
+        if (id == kSectionPlatforms) {
+            ByteReader pr(payload);
+            const u32 count = pr.read<u32>();
+            if (!pr.ok() || count > (1u << 20)) return Error{"tile: bad platform count"};
+            for (u32 k = 0; k < count; ++k) {
+                PlatformPiece p;
+                p.x0 = pr.read<f64>();
+                p.z0 = pr.read<f64>();
+                p.x1 = pr.read<f64>();
+                p.z1 = pr.read<f64>();
+                p.width = pr.read<f64>();
+                p.height = pr.read<f64>();
+                if (!pr.ok()) return Error{"tile: truncated platform data"};
+                tile.platforms.push_back(p);
+            }
         }
         // Unknown sections are skipped.
     }

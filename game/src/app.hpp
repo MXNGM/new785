@@ -87,6 +87,7 @@ private:
     std::filesystem::path m_assetsDir;
     TrackVisuals m_trackVisuals;
     te::u64 m_trackVersionSeen = 0;
+    te::u64 m_platformVersionSeen = 0;
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     bool m_editorActive = false;

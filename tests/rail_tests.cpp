@@ -252,3 +252,73 @@ TEST_CASE("supported gauges: only 1435 is playable, other gauges still work in t
     CHECK(r.position.s == doctest::Approx(40.0));
     CHECK(standardTurnout(1.0).radius > 0.0);
 }
+
+#include "te/core/binary_io.hpp"
+#include "te/rail/track_io.hpp"
+#include "te/rail/track_profile.hpp"
+
+TEST_CASE("cant: ramp, split keeps it, format v3 round trip, v2 files still load") {
+    TrackNetwork net;
+    const SegmentId a = net.addSegment(CubicCurve::arcXZ({0, 0, 0}, 300.0, 0.0, 0.3), kGauge1435);
+    net.setSegmentCant(a, 0.0, 0.12);
+    const double len = net.segment(a).curve.length();
+    CHECK(cantAt(net.segment(a), len * 0.5) == doctest::Approx(0.06));
+    CHECK(rollAt(net.segment(a), len) == doctest::Approx(std::asin(0.12 / kGauge1435)));
+
+    const auto split = net.splitSegment(a, len * 0.25);
+    CHECK(net.segment(split.first).cantEnd == doctest::Approx(0.03));
+    CHECK(net.segment(split.second).cantStart == doctest::Approx(0.03));
+    CHECK(net.segment(split.second).cantEnd == doctest::Approx(0.12));
+
+    const auto bytes = serializeTrack(net);
+    const auto back = deserializeTrack(bytes);
+    REQUIRE(back.ok());
+    CHECK(back.value().segment(split.second).cantEnd == doctest::Approx(0.12));
+
+    te::ByteWriter w;
+    w.write(static_cast<te::u32>(2));
+    w.write(static_cast<te::u32>(1));
+    for (const P& p : {P{0, 0, 0}, P{10, 0, 0}, P{20, 0, 0}, P{30, 0, 0}}) {
+        w.write(p.x);
+        w.write(p.y);
+        w.write(p.z);
+    }
+    w.write(kGauge1435);
+    w.write(static_cast<te::u32>(0));
+    const auto old = deserializeTrack(w.take());
+    REQUIRE(old.ok());
+    CHECK(old.value().segment(0).cantStart == 0.0);
+}
+
+TEST_CASE("profile: grade in per mille and speed limits from cant") {
+    const CubicCurve up = CubicCurve::straight({0, 0, 0}, {1000, 20, 0});
+    CHECK(gradePermille(up, 500.0) == doctest::Approx(20.0).epsilon(0.01));
+    CHECK(maxCurveSpeed(0.0, 0.0) > 1e6);
+    CHECK(maxCurveSpeed(300.0, 0.10) > maxCurveSpeed(300.0, 0.0));
+    CHECK(maxCurveSpeed(300.0, 0.10) * 3.6 == doctest::Approx(3.6 * std::sqrt(9.81 * 300.0 * 0.23 / 1.5)));
+    CHECK(recommendedCant(300.0, 100.0 / 3.6) > 0.0);
+    CHECK(recommendedCant(300.0, 100.0 / 3.6) <= kMaxCant);
+}
+
+#include "te/rail/curve_builders.hpp"
+
+TEST_CASE("editor tools: turnout catalog and parallel tracks") {
+    const auto cat = turnoutCatalog(kGauge1435);
+    REQUIRE(cat.size() >= 3);
+    CHECK(cat[0].radius == doctest::Approx(190.0));
+    CHECK(cat[2].radius == doctest::Approx(500.0));
+    CHECK(cat[2].angle < cat[0].angle); // 1:12 is gentler than 1:9
+    CHECK(standardTurnout(kGauge1435).radius == doctest::Approx(cat[0].radius));
+
+    const CubicCurve line = CubicCurve::straight({0, 0, 0}, {100, 0, 0});
+    const CubicCurve left = offsetCurve(line, kTrackSpacingStation);
+    CHECK(left.position(50.0).z == doctest::Approx(-kTrackSpacingStation)); // left of +x is -z (z south)
+    CHECK(left.length() == doctest::Approx(100.0));
+
+    const CubicCurve arc = CubicCurve::arcXZ({0, 0, 0}, 300.0, 0.0, 0.5);
+    const CubicCurve par = offsetCurve(arc, kTrackSpacingLine);
+    for (const double f : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        const auto q = par.position(par.length() * f); // the arc has radius 300 around the origin
+        CHECK(std::abs(std::hypot(q.x, q.z) - 300.0) == doctest::Approx(kTrackSpacingLine).epsilon(0.02));
+    }
+}

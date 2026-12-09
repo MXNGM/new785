@@ -9,13 +9,15 @@
 #include "te/rail/curve_builders.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/render/renderer.hpp"
+#include "te/world/platform.hpp"
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -41,7 +43,12 @@ public:
     [[nodiscard]] EditorTool tool() const noexcept { return m_tool; }
     void toggleReverse() noexcept { m_reverse = !m_reverse; }
     [[nodiscard]] bool reverse() const noexcept { return m_reverse; }
-    void cancelChain() noexcept { m_chain = false; }
+    void cancelChain() noexcept {
+        m_chain = false;
+        m_platHasA = false;
+        m_platPicked = false;
+    }
+    void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     [[nodiscard]] bool chainActive() const noexcept { return m_chain; }
 
     // Updates hover/preview; returns a command when the user committed an edit.
@@ -58,6 +65,9 @@ private:
     std::optional<Command> updateLay(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateSwitch(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateDelete(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateProfile(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateParallel(const EditorInput& in, const te::rail::TrackNetwork& track);
     [[nodiscard]] std::optional<te::rail::EndRef> freeEndNear(const te::rail::TrackNetwork& track,
                                                             const glm::dvec3& p) const;
 
@@ -68,6 +78,24 @@ private:
     double m_gauge = te::rail::kGauge1435;
     bool m_precise = true; // round lengths to 1 m, radii to 5 m, points to a 1 m grid
     NumericPiece m_numeric;
+    const std::vector<te::world::PlatformPiece>* m_platforms = nullptr;
+    int m_turnoutType = 0;
+    double m_spacing = te::rail::kTrackSpacingStation;
+    std::optional<te::rail::CubicCurve> m_parallel;
+    int m_platMode = 0; // 0 place, 1 move, 2 delete
+    double m_platWidth = 4.0;
+    int m_platHeightIdx = 1;
+    bool m_platHasA = false;
+    glm::dvec3 m_platA{0.0};
+    bool m_platPicked = false;
+    glm::dvec3 m_platPick{0.0};
+    int m_platHover = -1;
+    te::world::PlatformPiece m_platPreview;
+    bool m_platPreviewValid = false;
+    bool m_platPreviewShown = false;
+    double m_gradePermille = 0.0;
+    double m_cantStartMm = 0.0, m_cantEndMm = 0.0;
+    bool m_applyGrade = true, m_applyCant = false;
     bool m_reverse = false;
     // Lay chain: where the next piece starts.
     bool m_chain = false;

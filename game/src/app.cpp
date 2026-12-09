@@ -255,24 +255,11 @@ void App::buildStation(const std::string& name) {
                 st.value().net.segments().size(), st.value().net.nodes().size(), errors.size(),
                 st.value().platforms.size());
     for (std::size_t i = 0; i < errors.size() && i < 10; ++i) TE_LOG_WARN("app", "{}", errors[i]);
-    m_platforms.clear();
-    for (const te::world::PlatformPiece& p : st.value().platforms) {
-        // Placeholder: grey box 0.76 m above the rail head (rail head ~0.2 m above ground).
-        const glm::dvec3 a{p.x0, 0.0, p.z0};
-        const glm::dvec3 b{p.x1, 0.0, p.z1};
-        const glm::dvec3 dir = glm::normalize(b - a);
-        te::render::Instance inst;
-        inst.position = (a + b) * 0.5 + glm::dvec3(0.0, 0.48, 0.0);
-        inst.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0));
-        inst.scale = {static_cast<float>(p.width), 0.96f, static_cast<float>(glm::length(b - a)) + 0.05f};
-        inst.color = rgba(175, 172, 165);
-        m_platforms.push_back(inst);
-    }
     const bool hasStart = st.value().start.segment != te::rail::kInvalidId;
     if (hasStart) {
-        m_sim.resetTrack(std::move(st.value().net), st.value().start);
+        m_sim.resetTrack(std::move(st.value().net), st.value().start, std::move(st.value().platforms));
     } else {
-        m_sim.resetTrack(std::move(st.value().net));
+        m_sim.resetTrack(std::move(st.value().net), {}, std::move(st.value().platforms));
     }
     const std::string mapPath = "maps/" + found->first + ".785t";
     m_mapPathBuf.fill('\0');
@@ -454,6 +441,9 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D1)) m_editor.setTool(EditorTool::Lay);
     if (in.wasPressed(Key::D2)) m_editor.setTool(EditorTool::Switch);
     if (in.wasPressed(Key::D3)) m_editor.setTool(EditorTool::Delete);
+    if (in.wasPressed(Key::D4)) m_editor.setTool(EditorTool::Profile);
+    if (in.wasPressed(Key::D5)) m_editor.setTool(EditorTool::Platform);
+    if (in.wasPressed(Key::D6)) m_editor.setTool(EditorTool::Parallel);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
     if (in.wasPressed(Key::Escape)) m_editor.cancelChain();
@@ -479,15 +469,15 @@ bool App::loadMap(const std::filesystem::path& path) {
         TE_LOG_ERROR("app", "{}", m_mapMessage);
         return false;
     }
-    m_platforms.clear();
-    m_sim.resetTrack(std::move(tile).value().track);
+    te::world::TileData data = std::move(tile).value();
+    m_sim.resetTrack(std::move(data.track), {}, std::move(data.platforms));
     m_mapMessage = "Loaded " + path.string();
     TE_LOG_INFO("app", "{}", m_mapMessage);
     return true;
 }
 
 void App::saveMap(const std::filesystem::path& path) {
-    const auto saved = te::world::saveTile(path, te::world::TileData{m_sim.track()});
+    const auto saved = te::world::saveTile(path, te::world::TileData{m_sim.track(), m_sim.platforms()});
     m_mapMessage = saved ? "Saved " + path.string() : saved.error().message;
     TE_LOG_INFO("app", "{}", m_mapMessage);
 }
@@ -544,6 +534,24 @@ void App::submitScene(double alpha) {
         m_trackErrors = track.validate();
     }
 
+    if (m_sim.platformVersion() != m_platformVersionSeen) {
+        m_platformVersionSeen = m_sim.platformVersion();
+        m_platforms.clear();
+        for (const te::world::PlatformPiece& p : m_sim.platforms()) {
+            // Grey box; the top is `height` above the rail head (rail head ~0.2 m above ground).
+            const glm::dvec3 a{p.x0, 0.0, p.z0};
+            const glm::dvec3 b{p.x1, 0.0, p.z1};
+            const glm::dvec3 dir = glm::normalize(b - a);
+            const double top = 0.2 + p.height;
+            te::render::Instance inst;
+            inst.position = (a + b) * 0.5 + glm::dvec3(0.0, top * 0.5, 0.0);
+            inst.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0));
+            inst.scale = {static_cast<float>(p.width), static_cast<float>(top), static_cast<float>(glm::length(b - a)) + 0.05f};
+            inst.color = rgba(175, 172, 165);
+            m_platforms.push_back(inst);
+        }
+    }
+
     if (m_editorActive) {
         const auto& in = m_window->input();
         EditorInput ei;
@@ -561,6 +569,7 @@ void App::submitScene(double alpha) {
             ei.click = in.wasPressed(MouseButton::Left);
         }
         ei.straight = in.isDown(Key::LeftShift);
+        m_editor.setPlatforms(&m_sim.platforms());
         if (auto cmd = m_editor.update(ei, track)) {
             m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
         }
@@ -905,6 +914,12 @@ void App::drawEditorPanel() {
     ImGui::RadioButton("2 Switch", &tool, 1);
     ImGui::SameLine();
     ImGui::RadioButton("3 Delete", &tool, 2);
+    ImGui::SameLine();
+    ImGui::RadioButton("4 Grade / cant", &tool, 3);
+    ImGui::SameLine();
+    ImGui::RadioButton("5 Platform", &tool, 4);
+    ImGui::SameLine();
+    ImGui::RadioButton("6 Parallel", &tool, 5);
     if (tool != static_cast<int>(m_editor.tool())) {
         m_editor.setTool(static_cast<EditorTool>(tool));
     }
@@ -939,7 +954,6 @@ void App::drawEditorPanel() {
     if (ImGui::Button("Demo loop")) {
         te::rail::TrackNetwork demo;
         const te::rail::TrackPosition start = buildDemoTrack(demo);
-        m_platforms.clear();
         m_sim.resetTrack(std::move(demo), start);
     }
     ImGui::SameLine();

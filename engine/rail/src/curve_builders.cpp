@@ -107,6 +107,31 @@ TurnoutType standardTurnout(double gauge) noexcept {
     return {"R 60 (785 mm)", 60.0, 20.0 / 60.0};
 }
 
+std::span<const TurnoutType> turnoutCatalog(double gauge) noexcept {
+    static const TurnoutType standard[] = {{"Rz 190-1:9", 190.0, std::atan(1.0 / 9.0)},
+                                           {"Rz 300-1:9", 300.0, std::atan(1.0 / 9.0)},
+                                           {"Rz 500-1:12", 500.0, std::atan(1.0 / 12.0)}};
+    static const TurnoutType narrow[] = {{"R 60 (narrow)", 60.0, 20.0 / 60.0}};
+    if (gauge > 1.2) return standard;
+    return narrow;
+}
+
+CubicCurve offsetCurve(const CubicCurve& curve, double offset) {
+    auto side = [&](double s) {
+        const glm::dvec3 d = glm::normalize(flat(curve.tangent(s)));
+        return glm::dvec3(d.z, 0.0, -d.x) * offset;
+    };
+    const double len = curve.length();
+    const glm::dvec3 a = curve.position(0.0) + side(0.0);
+    const glm::dvec3 b = curve.position(len) + side(len);
+    if (curve.isStraight()) return CubicCurve::straight(a, b);
+    // Same handles scaled by the length ratio: exact for circular arcs, close for gentle curves.
+    const auto& c = curve.controlPoints();
+    const double chord = glm::length(c[3] - c[0]);
+    const double k = chord > 1e-9 ? glm::length(b - a) / chord : 1.0;
+    return CubicCurve(a, a + (c[1] - c[0]) * k, b + (c[2] - c[3]) * k, b);
+}
+
 CubicCurve turnoutBranch(const glm::dvec3& p0, const glm::dvec3& dir, bool left, const TurnoutType& type) {
     const glm::dvec3 d = glm::normalize(flat(dir));
     const glm::dvec3 l(d.z, 0.0, -d.x);

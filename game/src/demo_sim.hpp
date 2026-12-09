@@ -8,6 +8,7 @@
 
 #include "te/dyn/train_system.hpp"
 #include "te/rail/track_network.hpp"
+#include "te/world/platform.hpp"
 
 #include <deque>
 #include <map>
@@ -28,7 +29,8 @@ public:
 
     // Replaces the whole track (map load). Clears undo history and places a new train with its
     // front vehicle at `start` (default: middle of segment 0).
-    void resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::TrackPosition> start = {});
+    void resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::TrackPosition> start = {},
+                    std::vector<te::world::PlatformPiece> platforms = {});
 
     // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
     // the trains again. Must be identical on every machine of a multiplayer session.
@@ -45,6 +47,8 @@ public:
     [[nodiscard]] te::u32 cabVehicle() const noexcept { return m_driver.vehicle; }
     [[nodiscard]] const te::dyn::TrainVehicle* cabVehicleState() const { return m_trains.findVehicle(m_driver.vehicle); }
     [[nodiscard]] const te::rail::TrackNetwork& track() const noexcept { return m_track; }
+    [[nodiscard]] const std::vector<te::world::PlatformPiece>& platforms() const noexcept { return m_platforms; }
+    [[nodiscard]] te::u64 platformVersion() const noexcept { return m_platformVersion; }
     // Bumped on every structural track change (not switch states): visuals rebuild on change.
     [[nodiscard]] te::u64 trackVersion() const noexcept { return m_trackVersion; }
     [[nodiscard]] bool canUndo() const noexcept { return !m_undo.empty(); }
@@ -57,6 +61,11 @@ private:
     void applyEdit(const LayTrackCommand& cmd);
     void applyEdit(const AddSwitchCommand& cmd);
     void applyEdit(const DeleteSegmentCommand& cmd);
+    void applyEdit(const SetProfileCommand& cmd);
+    void applyEdit(const ParallelTrackCommand& cmd);
+    void applyPlatform(const AddPlatformCommand& cmd);
+    void applyPlatform(const MovePlatformCommand& cmd);
+    void applyPlatform(const DeletePlatformCommand& cmd);
     [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
     void pushUndo();
     void restore(const std::vector<te::u8>& snapshot);
@@ -68,6 +77,8 @@ private:
     te::TickIndex m_tick = 0;
     te::rail::TrackNetwork m_track;
     te::u64 m_trackVersion = 1;
+    std::vector<te::world::PlatformPiece> m_platforms;
+    te::u64 m_platformVersion = 1;
     std::deque<std::vector<te::u8>> m_undo; // serialized snapshots (a few KB each)
     std::deque<std::vector<te::u8>> m_redo;
     std::string m_lastEditError;

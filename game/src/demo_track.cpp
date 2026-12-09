@@ -32,6 +32,12 @@ te::rail::TrackPosition buildDemoTrack(te::rail::TrackNetwork& net) {
     const auto j = net.addSegment(CubicCurve::arcXZ({0, h, -150}, R, pi, 1.5 * pi), te::rail::kGauge1435);
     const auto k = net.addSegment(CubicCurve::arcXZ({0, h, -150}, R, 1.5 * pi, 2.0 * pi), te::rail::kGauge1435);
 
+    // Cant ramps through the four 90-degree curves (peak 80 mm at the middle of each turn).
+    net.setSegmentCant(g, 0.0, 0.08);
+    net.setSegmentCant(hh, 0.08, 0.0);
+    net.setSegmentCant(j, 0.0, 0.08);
+    net.setSegmentCant(k, 0.08, 0.0);
+
     net.addSwitch({a, End::Finish}, {main, End::Start}, {outS, End::Start});
     net.addSwitch({f, End::Start}, {main, End::Finish}, {outN, End::Finish});
     net.connect({outS, End::Finish}, {loop, End::Start});

@@ -10,22 +10,18 @@
 //   w number seg end seg end seg end    switch: common, straight, diverging
 //   t seg track                         track number (kept for later: names, SRK)
 //   start seg s dir                     start position of the player's train
-//   p x0 z0 x1 z1 width                 platform piece (centre line, width)
+//   p x0 z0 x1 z1 width [height]        platform piece (centre line, width, top above rail head, default 0.76)
 //   origin lat lon                      informational
 
 #include "te/core/result.hpp"
 #include "te/rail/track_network.hpp"
+#include "te/world/platform.hpp"
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
 namespace te::world {
-
-// Platform piece: centre line from (x0, z0) to (x1, z1) on the ground plane, width [m].
-struct PlatformPiece {
-    double x0 = 0, z0 = 0, x1 = 0, z1 = 0, width = 0;
-};
 
 struct StationFile {
     std::string name; // display name ("Czestochowa Osobowa"); empty = file stem
