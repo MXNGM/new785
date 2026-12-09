@@ -7,6 +7,7 @@
 #include "te/rail/track_network.hpp"
 #include "te/render/renderer.hpp"
 
+#include <filesystem>
 #include <vector>
 
 namespace game {
@@ -21,11 +22,15 @@ struct TrackVisualStats {
 // updates come when maps get big).
 class TrackVisuals {
 public:
-    void rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track);
+    void rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track, const std::filesystem::path& assetsDir);
     void clear(te::render::Renderer& renderer);
     [[nodiscard]] const TrackVisualStats& stats() const noexcept { return m_stats; }
 
 private:
+    bool m_shared = false;
+    te::render::MaterialHandle m_rail;
+    te::render::MaterialHandle m_ballast;
+    te::render::MaterialHandle m_sleeper;
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;
     TrackVisualStats m_stats;

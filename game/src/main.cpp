@@ -30,6 +30,8 @@ int main(int argc, char** argv) {
             options.launcher = true;
         } else if (arg == "--autostart") {
             options.autostart = true;
+        } else if (arg == "--no-psx") {
+            options.noPsx = true;
         } else if (arg == "--hide-ui") {
             options.hideUi = true;
         } else if (arg == "--editor") {

@@ -38,9 +38,10 @@ struct FrameConstants {
     glm::vec4 sunColor;
     glm::vec4 ambientColor;
     glm::vec4 skyColor;
-    glm::vec4 fog; // x: density
+    glm::vec4 fog; // x: density, y: linear start, z: linear end (0 = exponential)
+    glm::vec4 psx; // xy: vertex snap grid in pixels (0 = off), z: affine UV amount
 };
-static_assert(sizeof(FrameConstants) == 3 * 64 + 6 * 16);
+static_assert(sizeof(FrameConstants) == 3 * 64 + 7 * 16);
 
 // Must match mesh.vert (std430).
 struct GpuInstance {
@@ -198,6 +199,9 @@ struct Renderer::Impl {
     rhi::TextureHandle whiteTexture;
     MaterialHandle defaultMaterial;
     rhi::SamplerHandle linearRepeat;
+    rhi::SamplerHandle nearestRepeat;
+    rhi::SamplerHandle nearestClamp;
+    rhi::SamplerHandle materialSampler;
 
     // Binds material resources (group 1) if different from the last one.
     void bindMaterial(rhi::CommandList& list, MaterialHandle handle, MaterialHandle& current) {
@@ -205,7 +209,7 @@ struct Renderer::Impl {
         if (handle == current) return;
         const Material* m = materials.get(handle);
         if (!m) return;
-        list.bindTexture(1, 0, m->albedo, linearRepeat);
+        list.bindTexture(1, 0, m->albedo, materialSampler);
         list.bindUniformBuffer(1, 1, m->params, 0, sizeof(glm::vec4));
         current = handle;
     }
@@ -238,6 +242,8 @@ Renderer::~Renderer() {
     m_device.destroyTexture(s.depth);
     m_device.destroySampler(s.linearClamp);
     m_device.destroySampler(s.linearRepeat);
+    m_device.destroySampler(s.nearestRepeat);
+    m_device.destroySampler(s.nearestClamp);
     s.materials.forEach([&](auto, Impl::Material& m) { m_device.destroyBuffer(m.params); });
     for (rhi::TextureHandle t : s.ownedTextures) {
         m_device.destroyTexture(t);
@@ -253,6 +259,16 @@ Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const fs
     s.linearClamp = device.createSampler({.addressU = rhi::AddressMode::ClampToEdge,
                                           .addressV = rhi::AddressMode::ClampToEdge});
     s.linearRepeat = device.createSampler({.maxAnisotropy = 4.f});
+    // PSX: no texture filtering; mips stay (nearest level) so distant ground does not sparkle.
+    s.nearestRepeat = device.createSampler({.minFilter = rhi::Filter::Nearest,
+                                            .magFilter = rhi::Filter::Nearest,
+                                            .mipFilter = rhi::Filter::Nearest});
+    s.nearestClamp = device.createSampler({.minFilter = rhi::Filter::Nearest,
+                                           .magFilter = rhi::Filter::Nearest,
+                                           .mipFilter = rhi::Filter::Nearest,
+                                           .addressU = rhi::AddressMode::ClampToEdge,
+                                           .addressV = rhi::AddressMode::ClampToEdge});
+    s.materialSampler = s.linearRepeat;
     s.whiteTexture = r->createTexture(assets::solidColorTexture(255, 255, 255), "white");
     s.defaultMaterial = r->createMaterial({});
 
@@ -529,9 +545,14 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         return;
     }
 
-    // Internal render targets (scaled by quality).
-    const u32 w = std::max(1u, static_cast<u32>(static_cast<float>(width) * m_quality.renderScale));
-    const u32 h = std::max(1u, static_cast<u32>(static_cast<float>(height) * m_quality.renderScale));
+    // Internal render targets (scaled by quality; PSX mode renders a fixed low line count).
+    u32 w = std::max(1u, static_cast<u32>(static_cast<float>(width) * m_quality.renderScale));
+    u32 h = std::max(1u, static_cast<u32>(static_cast<float>(height) * m_quality.renderScale));
+    if (m_psx.enabled && m_psx.lines > 0 && m_psx.lines < height) {
+        h = m_psx.lines;
+        w = std::max(1u, static_cast<u32>(static_cast<u64>(width) * h / height));
+    }
+    s.materialSampler = m_psx.enabled ? s.nearestRepeat : s.linearRepeat;
     if (w != s.targetWidth || h != s.targetHeight) {
         m_device.destroyTexture(s.hdr);
         m_device.destroyTexture(s.depth);
@@ -567,6 +588,12 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         fc.ambientColor = {0.35f, 0.40f, 0.48f, 0.f};
         fc.skyColor = glm::vec4(kSkyColor, 0.f);
         fc.fog = {0.00015f, 0.f, 0.f, 0.f};
+        fc.psx = glm::vec4(0.f);
+        if (m_psx.enabled) {
+            fc.fog = {0.f, m_psx.fogStart, m_psx.fogEnd, 0.f};
+            const float snap = m_psx.snap ? 1.f : 0.f;
+            fc.psx = {static_cast<float>(w) * snap, static_cast<float>(h) * snap, m_psx.affine, 0.f};
+        }
         std::memcpy(frameAlloc.data, &fc, sizeof(fc));
     }
     const rhi::TransientAllocation zeroOrigin = m_device.allocateTransient(sizeof(glm::vec4));
@@ -689,7 +716,13 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     present.debugName = "tonemap";
     cmd.beginRenderPass(present);
     cmd.bindPipeline(s.pipelines[kTonemap].handle);
-    cmd.bindTexture(1, 0, s.hdr, s.linearClamp);
+    cmd.bindTexture(1, 0, s.hdr, m_psx.enabled ? s.nearestClamp : s.linearClamp);
+    const rhi::TransientAllocation presentAlloc = m_device.allocateTransient(sizeof(glm::vec4));
+    if (presentAlloc.data) {
+        const glm::vec4 p = m_psx.enabled ? glm::vec4(m_psx.colorLevels, m_psx.dither, 0.f, 0.f) : glm::vec4(0.f);
+        std::memcpy(presentAlloc.data, &p, sizeof(p));
+        cmd.bindUniformBuffer(1, 1, presentAlloc);
+    }
     cmd.draw(3);
     ++m_stats.drawCalls;
     cmd.endRenderPass();

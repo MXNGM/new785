@@ -59,6 +59,19 @@ struct QualitySettings {
     [[nodiscard]] static QualitySettings forPreset(QualityPreset preset);
 };
 
+// PlayStation 1 look (owner's art direction): low line count with pixelated upscale, vertex
+// snapping, partly affine UVs, nearest texture sampling, 15-bit colour with ordered dither, linear fog.
+struct PsxSettings {
+    bool enabled = true;
+    u32 lines = 480;          // internal render height (0 = use renderScale)
+    bool snap = true;         // vertices snap to the internal pixel grid
+    float affine = 0.35f;     // 0 = perspective-correct UVs, 1 = full PS1 warping
+    float colorLevels = 32.f; // per channel after tonemapping (32 = 15-bit colour), 0 = off
+    float dither = 1.f;       // ordered dither strength in levels
+    float fogStart = 350.f;   // meters
+    float fogEnd = 2600.f;
+};
+
 struct RenderStats {
     u32 drawCalls = 0;
     u32 chunksTotal = 0;
@@ -107,6 +120,8 @@ public:
     void pollShaderHotReload();
 
     void setQuality(const QualitySettings& q) { m_quality = q; }
+    void setPsx(const PsxSettings& p) { m_psx = p; }
+    [[nodiscard]] const PsxSettings& psx() const noexcept { return m_psx; }
     [[nodiscard]] const QualitySettings& quality() const noexcept { return m_quality; }
     void setSunDirection(const glm::vec3& towardsSun) { m_sunDirection = glm::normalize(towardsSun); }
     void setShowGrid(bool show) { m_showGrid = show; }
@@ -119,6 +134,7 @@ private:
     rhi::Device& m_device;
     std::unique_ptr<Impl> m_impl;
     QualitySettings m_quality;
+    PsxSettings m_psx;
     glm::vec3 m_sunDirection{0.4f, 0.8f, 0.3f};
     bool m_showGrid = true;
     RenderStats m_stats;

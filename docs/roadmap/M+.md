@@ -54,6 +54,9 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Przejazd kolejowy: droga leży na y = 0,01, pod podsypką; asfalt nad torem do zrobienia.
 - Brak LOD/billboardów drzew; brak widoku 60 FPS na GTX 960 (pomiar w Tracy na Windows).
 - Sceneria nie była oglądana na ekranie (chmura bez X11): obejrzeć `--station bedzin`, `dabrowa_gornicza`, `wroclaw_glowny`.
-- PSX: filtrowanie tekstur „nearest” i ewentualne drganie wierzchołków to zmiana renderera, do decyzji przy M8.
+- PSX: shadery zrobione (`PsxSettings`), sprawdzone tylko kompilacją GLSL na Mesa; obejrzeć na Windows i dostroić
+  suwakami (linie, affine, mgła). Mgła 2600 m może być za bliska dla jazdy pociągiem.
+- Licencje paczek `buildings.zip`, URBAN i Metro_PSX: w paczkach nie ma pliku licencji. Przed publikacją gry
+  sprawdzić źródło (itch.io?) i dopisać autorów; tekstury są w `assets/mods/scenery/{buildings,platforms,track}/`.
 - Budynki z multipoligonów OSM i budynki przecinające granicę wielokąta są pomijane (Wrocław: ok. 3 tys.).
 - Złącza nie mają jeszcze etykiety w grze; ręczne stawianie złącza w edytorze do zrobienia (M6).

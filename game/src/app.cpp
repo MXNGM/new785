@@ -138,6 +138,7 @@ bool App::init() {
         return false;
     }
     m_renderer = std::move(renderer).value();
+    if (m_options.noPsx) m_renderer->setPsx({.enabled = false});
     m_assetsDir = assets.value();
     loadVehicles();
     loadTurnouts();
@@ -646,7 +647,7 @@ void App::submitScene(double alpha) {
     const te::rail::TrackNetwork& track = m_sim.track();
     if (m_sim.trackVersion() != m_trackVersionSeen) {
         m_trackVersionSeen = m_sim.trackVersion();
-        m_trackVisuals.rebuild(*m_renderer, track);
+        m_trackVisuals.rebuild(*m_renderer, track, m_assetsDir);
         rebuildMinimap();
         m_trackErrors = track.validate();
         rebuildTrackLabels();
@@ -654,20 +655,7 @@ void App::submitScene(double alpha) {
 
     if (m_sim.platformVersion() != m_platformVersionSeen) {
         m_platformVersionSeen = m_sim.platformVersion();
-        m_platforms.clear();
-        for (const te::world::PlatformPiece& p : m_sim.platforms()) {
-            // Grey box from the ground (y = 0); the top is `height` above the rail head.
-            const glm::dvec3 a{p.x0, 0.0, p.z0};
-            const glm::dvec3 b{p.x1, 0.0, p.z1};
-            const glm::dvec3 dir = glm::normalize(b - a);
-            const double top = kTrackHeight + p.height;
-            te::render::Instance inst;
-            inst.position = (a + b) * 0.5 + glm::dvec3(0.0, top * 0.5, 0.0);
-            inst.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0));
-            inst.scale = {static_cast<float>(p.width), static_cast<float>(top), static_cast<float>(glm::length(b - a)) + 0.05f};
-            inst.color = rgba(175, 172, 165);
-            m_platforms.push_back(inst);
-        }
+        m_platformVisuals.rebuild(*m_renderer, m_sim.platforms(), track, m_assetsDir);
     }
 
     if (m_editorActive) {
@@ -715,7 +703,6 @@ void App::submitScene(double alpha) {
         }
     }
 
-    for (const te::render::Instance& p : m_platforms) m_renderer->drawMesh(m_box, p);
     for (const te::render::Instance& b : m_bufferStops) m_renderer->drawMesh(m_box, b);
     if (m_editorActive && m_showFouling) {
         for (const TrackLabel& l : m_trackLabels) {
@@ -1308,6 +1295,22 @@ void App::drawDebugPanel() {
     if (ImGui::Combo("Quality", &preset, presets, 4)) {
         m_renderer->setQuality(te::render::QualitySettings::forPreset(static_cast<te::render::QualityPreset>(preset)));
     }
+    te::render::PsxSettings psx = m_renderer->psx();
+    bool psxChanged = ImGui::Checkbox("PSX look", &psx.enabled);
+    if (psx.enabled) {
+        int lines = static_cast<int>(psx.lines);
+        if (ImGui::SliderInt("PSX lines", &lines, 0, 1080)) {
+            psx.lines = static_cast<te::u32>(lines);
+            psxChanged = true;
+        }
+        psxChanged |= ImGui::Checkbox("Vertex snap", &psx.snap);
+        psxChanged |= ImGui::SliderFloat("Affine UV", &psx.affine, 0.f, 1.f);
+        psxChanged |= ImGui::SliderFloat("Color levels", &psx.colorLevels, 0.f, 256.f, "%.0f");
+        psxChanged |= ImGui::SliderFloat("Dither", &psx.dither, 0.f, 2.f);
+        psxChanged |= ImGui::SliderFloat("Fog start", &psx.fogStart, 0.f, 3000.f, "%.0f m");
+        psxChanged |= ImGui::SliderFloat("Fog end", &psx.fogEnd, 100.f, 12000.f, "%.0f m");
+    }
+    if (psxChanged) m_renderer->setPsx(psx);
     if (!rs.shaderError.empty()) {
         ImGui::TextColored({1, 0.3f, 0.3f, 1}, "Shader error: %s", rs.shaderError.c_str());
     }

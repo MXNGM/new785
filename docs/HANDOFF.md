@@ -86,3 +86,6 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - `--station bedzin` ładuje teraz wygenerowany Będzin; ręczny Będzin Łagisza to `--station bedzin_lagisza`.
 - Styl graficzny: PSX (decyzja właściciela). Łazy usunięte z planów.
 - Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.
+- PSX: renderer ma `PsxSettings` (480 linii, snap, affine UV, 15-bit kolor + dither, mgła liniowa), suwaki w panelu
+  Render, `--no-psx` do porównania. Tekstury scenerii: `assets/mods/scenery/{buildings,platforms,track}/` z
+  `tools/psx_textures.py`; perony rysuje `game/src/platform_visuals.cpp` (pas dotykowy tylko od strony toru).

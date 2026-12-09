@@ -35,6 +35,8 @@ private:
     bool m_shared = false;
     te::render::MaterialHandle m_grass;
     te::render::MaterialHandle m_palette;
+    te::render::MaterialHandle m_facades;
+    te::render::MaterialHandle m_roofs;
     std::array<te::render::MeshHandle, te::world::kTreeVariants> m_treeMeshes{};
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;

@@ -11,10 +11,21 @@ layout(std140, TE_BINDING(0, 0)) uniform FrameConstants {
     vec4 sunColor;
     vec4 ambientColor;
     vec4 skyColor;
-    vec4 fog;          // x: density
+    vec4 fog;          // x: density, y: linear start, z: linear end (0 = exponential)
+    vec4 psx;          // x, y: vertex snap grid in pixels (0 = off), z: affine UV amount 0..1
 } frame;
 
-vec3 applyFog(vec3 color, float distance) {
-    float f = 1.0 - exp(-distance * frame.fog.x);
-    return mix(color, frame.skyColor.rgb, clamp(f, 0.0, 1.0));
+float fogAmount(float distance) {
+    if (frame.fog.z > 0.0) return clamp((distance - frame.fog.y) / (frame.fog.z - frame.fog.y), 0.0, 1.0);
+    return clamp(1.0 - exp(-distance * frame.fog.x), 0.0, 1.0);
+}
+
+vec3 applyFog(vec3 color, float distance) { return mix(color, frame.skyColor.rgb, fogAmount(distance)); }
+
+// PS1 GTE: screen positions are whole pixels, so vertices wobble as the camera moves.
+vec4 psxSnap(vec4 clip) {
+    if (frame.psx.x <= 0.0 || clip.w <= 0.0) return clip;
+    vec2 grid = frame.psx.xy * 0.5;
+    vec2 ndc = floor(clip.xy / clip.w * grid + 0.5) / grid;
+    return vec4(ndc * clip.w, clip.zw);
 }
