@@ -26,7 +26,7 @@ using te::world::Point2;
 // Heights relative to the ground (y = 0): grass a bit below the editor grid, connector strips and roads above it.
 constexpr double kGroundY = -0.02;
 constexpr double kStripY = -0.01;
-constexpr double kRoadY = 0.01;
+constexpr double kRoadY = 0.03; // + layer: wider roads lie over narrower ones, so crossings never z-fight
 constexpr double kSurroundY = -0.3;         // grass around the station tile
 constexpr double kSurroundMargin = 600.0;   // [m]
 constexpr double kChunkSize = 256.0;
@@ -253,11 +253,15 @@ void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, 
     }
 }
 
-// roads.dds: rows 0..63 a two-lane road, 64..127 a four-lane one; lanes run along u.
+// roads.dds, four 64-row bands with the lanes along u: two-lane road, four-lane road, plain asphalt,
+// paving of footpaths.
 constexpr double kFourLaneWidth = 8.0; // OSM primary and wider
-constexpr double kTwoLaneWidth = 5.0;  // narrower ways get plain asphalt (a strip without markings)
+constexpr double kTwoLaneWidth = 5.0;  // residential and wider
+constexpr double kPathWidth = 2.5;     // footway, path, cycleway: paving; between: plain asphalt
+constexpr double kRoadLayer = 0.008;   // height step between road classes [m]
+constexpr double kRoadJitter = 0.002;  // and between roads of one class
 
-void addRoad(ChunkedMeshes& chunks, const te::world::Road& road) {
+void addRoad(ChunkedMeshes& chunks, const te::world::Road& road, std::size_t index) {
     std::vector<glm::dvec2> pts;
     for (const Point2& p : road.points) {
         if (pts.empty() || glm::length(glm::dvec2(p.x, p.z) - pts.back()) > 1e-3) pts.emplace_back(p.x, p.z);
@@ -284,18 +288,13 @@ void addRoad(ChunkedMeshes& chunks, const te::world::Road& road) {
     }
     const glm::vec3 up(0.f, 1.f, 0.f);
     const float inset = 0.5f / 128.f;
-    float vLeft = 0.5f + inset, vRight = 1.f - inset; // four lanes
-    double metersPerU = road.width;
-    if (road.width < kTwoLaneWidth) {
-        vLeft = 0.06f;
-        vRight = 0.2f;
-        metersPerU = 2.0 * road.width / 0.14;
-    } else if (road.width < kFourLaneWidth) {
-        vLeft = inset;
-        vRight = 0.5f - inset;
-        metersPerU = 2.0 * road.width;
-    }
-    auto at = [&](const glm::dvec2& p) { return relative({p.x, p.y}, kRoadY, origin); };
+    const int band = road.width >= kFourLaneWidth ? 1 : road.width >= kTwoLaneWidth ? 0 : road.width > kPathWidth ? 2 : 3;
+    const int layer = band == 1 ? 3 : band == 0 ? 2 : band == 2 ? 1 : 0;
+    const float vLeft = static_cast<float>(band) * 0.25f + inset;
+    const float vRight = static_cast<float>(band + 1) * 0.25f - inset;
+    const double metersPerU = band == 1 ? road.width : 2.0 * road.width;
+    const double y = kRoadY + layer * kRoadLayer + static_cast<double>(index % 3) * kRoadJitter;
+    auto at = [&](const glm::dvec2& p) { return relative({p.x, p.y}, y, origin); };
     double along = 0.0;
     for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
         const glm::vec3 l0 = at(pts[i] + offsets[i]);
@@ -652,7 +651,7 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     ground.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_grass, "ground"); });
 
     ChunkedMeshes built;
-    for (const te::world::Road& r : scenery.roads) addRoad(built, r);
+    for (std::size_t i = 0; i < scenery.roads.size(); ++i) addRoad(built, scenery.roads[i], i);
     built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roads, "roads"); });
 
     ChunkedMeshes walls;

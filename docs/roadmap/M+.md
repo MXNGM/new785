@@ -56,8 +56,10 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Drzewa z `tree_pack_1.1` i alpha-test nie były oglądane na ekranie (chmura bez nagłówków X11): sprawdzić skalę
   (`SCALE` w `tools/tree_pack.py`), orientację UV i krawędzie atlasu na dalekich mipach.
 - Sceneria nie była oglądana na ekranie (chmura bez X11): obejrzeć `--station bedzin`, `dabrowa_gornicza`, `wroclaw_glowny`.
-- Wygląd (`LookSettings`, bloom, niebo): sprawdzony tylko kompilacją GLSL na Mesa; obejrzeć na Windows i dostroić
-  suwakami, potem wpisać dobre wartości jako domyślne. Ustawienia wyglądu nie zapisują się jeszcze między uruchomieniami.
+- Ustawienia wyglądu (`LookSettings`) zmienione suwakami nie zapisują się między uruchomieniami (domyślne = wartości
+  właściciela z 2026-12-09).
+- Wydajność: Wrocław Gł. ma ok. 6 tys. wywołań rysowania (osobna siatka na każdy odcinek toru i kawałek scenerii).
+  Na GTX 960 trzeba scalić tory w siatki per kafel 256 m, jak scenerię.
 - Licencje paczek `buildings.zip`, URBAN i Metro_PSX: w paczkach nie ma pliku licencji. Przed publikacją gry
   sprawdzić źródło (itch.io?) i dopisać autorów; tekstury są w `assets/mods/scenery/{buildings,platforms,track}/`.
 - Budynki z multipoligonów OSM i budynki przecinające granicę wielokąta są pomijane (Wrocław: ok. 3 tys.).
@@ -74,4 +76,4 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Dachy, płoty, rekwizyty i trawa dookoła stacji nie były oglądane na ekranie (chmura bez X11).
 - M7: `assets/models/humanoid/Humanoid.fbx` (+ `Overlapping.png`, `NonOverlapping.png`): bazowy model człowieka
   od właściciela na postać gracza; trzeba go przekonwertować (FBX nie jest wczytywany przez grę).
-- Paczki szumów (SBS Noise 128/256) od właściciela nie są w repo; do użycia przy teksturach, gdy będą potrzebne.
+- Paczki szumów SBS (CC0): w repo tylko `scenery/noise.dds` (Perlin_02); reszta paczki poza repo.
