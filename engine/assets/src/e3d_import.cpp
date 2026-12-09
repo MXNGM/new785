@@ -29,6 +29,8 @@ struct Sub {
     glm::vec4 diffuse{1.f};
     float selfIllum = -1.f;
     float minDist2 = 0.f;
+    float maxDist2 = 0.f;
+    float lodMin = 0.f, lodMax = 0.f; // effective range with the ancestors, metres (0 = none)
     i32 parent = -1;
     i32 anchor = -1;
     bool skip = false;
@@ -111,7 +113,8 @@ std::string safeName(std::string s) {
 
 } // namespace
 
-Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve, u8 group, const E3dControls* controls) {
+Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve, u8 group, const E3dControls* controlsIn,
+                            const std::string& wheelPrefix) {
     if (data.size() < 8 || std::memcmp(data.data(), "E3D0", 4) != 0) return Error{"not an E3D file"};
     const usize end = std::min<usize>(data.size(), rd<u32>(data, 4));
     std::map<std::string, std::span<const u8>> chunks;
@@ -199,12 +202,20 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
         s.material = rd<i32>(subBlob, o + 36);
         s.selfIllum = rd<float>(subBlob, o + 44);
         s.minDist2 = rd<float>(subBlob, o + 120);
+        s.maxDist2 = rd<float>(subBlob, o + 116);
         for (int c = 0; c < 4; ++c) s.diffuse[c] = rd<float>(subBlob, o + 64 + c * 4);
         s.indexCount = rd<i32>(subBlob, o + 156);
         s.firstIndex = rd<i32>(subBlob, o + 160);
     }
     if (subs.empty()) return Error{"E3D: no submodels"};
 
+    E3dControls localControls = controlsIn ? *controlsIn : E3dControls{};
+    if (!wheelPrefix.empty()) {
+        for (const std::string& n : names) {
+            if (lower(n).starts_with(lower(wheelPrefix))) localControls[lower(n)] = {kCtlWheel, kMotionRotate, 0.f, 0.f, 0};
+        }
+    }
+    const E3dControls* controls = localControls.empty() ? nullptr : &localControls;
     std::vector<glm::mat4> world(subs.size(), glm::mat4(1.f));
     std::vector<u8> seen(subs.size(), 0);
     std::vector<i32> order;
@@ -216,7 +227,12 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
             const std::string nm = s.name >= 0 && static_cast<usize>(s.name) < names.size() ? lower(names[static_cast<usize>(s.name)]) : "";
             const bool figure = s.material > 0 && static_cast<usize>(s.material) < textures.size() &&
                                 lower(textures[static_cast<usize>(s.material)]).find("posers/") != std::string::npos;
-            s.skip = (parent >= 0 && subs[static_cast<usize>(parent)].skip) || s.minDist2 > 0.f || nm == "cien" || figure;
+            s.skip = (parent >= 0 && subs[static_cast<usize>(parent)].skip) || nm == "cien" || figure;
+            const float own = s.maxDist2 > 0.f && s.maxDist2 < 999.f * 999.f ? std::sqrt(s.maxDist2) : 0.f;
+            const float parentMin = parent >= 0 ? subs[static_cast<usize>(parent)].lodMin : 0.f;
+            const float parentMax = parent >= 0 ? subs[static_cast<usize>(parent)].lodMax : 0.f;
+            s.lodMin = std::max(parentMin, s.minDist2 > 0.f ? std::sqrt(s.minDist2) : 0.f);
+            s.lodMax = parentMax == 0.f ? own : (own == 0.f ? parentMax : std::min(parentMax, own));
             s.anchor = controls && controls->contains(nm) ? i : (parent >= 0 ? subs[static_cast<usize>(parent)].anchor : -1);
             const glm::mat4 local = s.matrix >= 0 && static_cast<usize>(s.matrix) < matrices.size()
                                         ? matrices[static_cast<usize>(s.matrix)]
@@ -231,7 +247,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
 
     Model785 model;
     std::map<std::pair<i32, int>, u32> materialIds;
-    std::map<std::tuple<u32, i8, u8, i32>, u32> partIds;
+    std::map<std::tuple<u32, i8, u8, i32, int, int>, u32> partIds;
     glm::vec3 bmin(1e9f), bmax(-1e9f);
 
     auto materialFor = [&](const Sub& s, bool emissive, bool red) -> u32 {
@@ -269,7 +285,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
         const glm::mat3 nm = glm::transpose(glm::inverse(glm::mat3(w)));
         const bool mirrored = glm::determinant(glm::mat3(w)) < 0.f;
         const u32 mat = materialFor(s, emissive, emissive && li.light >= 6);
-        const auto pk = std::make_tuple(mat, li.light, li.variant, s.anchor);
+        const auto pk = std::make_tuple(mat, li.light, li.variant, s.anchor, static_cast<int>(s.lodMin * 10.f), static_cast<int>(s.lodMax * 10.f));
         auto it = partIds.find(pk);
         if (it == partIds.end()) {
             Model785Part p;
@@ -284,7 +300,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
                 p.motion = c.motion;
                 p.scale = c.scale;
                 p.offset = c.offset;
-                const glm::vec3 axis(c.motion == kMotionMove ? aw[2] : aw[1]);
+                const glm::vec3 axis(c.motion == kMotionMove ? aw[2] : aw[std::min<int>(c.axis, 2)]);
                 p.axis = glm::length(axis) > 1e-6f ? glm::normalize(axis) : glm::vec3(0.f, 1.f, 0.f);
                 p.pivot = glm::vec3(aw[3]);
             }
@@ -292,6 +308,8 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
             p.light = li.light;
             p.variant = li.variant;
             p.group = group;
+            p.minDistance = s.lodMin;
+            p.maxDistance = s.lodMax;
             it = partIds.emplace(pk, static_cast<u32>(model.parts.size())).first;
             model.parts.push_back(std::move(p));
         }
@@ -324,6 +342,16 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
     }
     std::erase_if(model.parts, [](const Model785Part& p) { return p.mesh.indices.empty(); });
     if (model.parts.empty()) return Error{"E3D: no triangle geometry"};
+    for (Model785Part& p : model.parts) {
+        if (p.control != kCtlWheel) continue;
+        float lo = 1e9f, hi = -1e9f;
+        for (const MeshVertex& v : p.mesh.vertices) {
+            lo = std::min(lo, v.position.y);
+            hi = std::max(hi, v.position.y);
+        }
+        const float radius = std::max(0.05f, (hi - lo) * 0.5f);
+        p.scale = 1.f / (6.2831853f * radius); // turns per metre rolled
+    }
     // Lamp bits from the geometry: per end and kind, the highest headlamp is the top one, the others left / right
     // as seen looking out of that end (names differ between models).
     std::map<i8, glm::vec3> centre;
@@ -665,7 +693,8 @@ E3dControls cabControls(const fs::path& e3dFile) {
         {"oilpress", kCtlOilPressure}, {"horn_bt", kCtlHorn}, {"releaser_bt", kCtlReleaser}, {"fuelpump_sw", kCtlFuelPump},
         {"oilpump_sw", kCtlOilPump}, {"instrumentlight_sw", kCtlInstrumentLight}, {"cablight_sw", kCtlCabLight},
         {"i-instrumentlight", kCtlInstrumentLight}, {"i-motor_ovld", kCtlMotorOverload}, {"i-security_aware", kCtlVigilanceWarn},
-        {"i-security_cabsignal", kCtlCabSignal},
+        {"i-security_cabsignal", kCtlCabSignal}, {"main_on_bt", kCtlStarter}, {"main_off_bt", kCtlStop},
+        {"security_reset_bt", kCtlVigilanceReset},
         {"leftlight_sw", kCtlLamp + 0}, {"rightlight_sw", kCtlLamp + 1}, {"upperlight_sw", kCtlLamp + 2},
         {"rearleftlight_sw", kCtlLamp + 3}, {"rearrightlight_sw", kCtlLamp + 4}, {"rearupperlight_sw", kCtlLamp + 5},
         {"leftend_sw", kCtlLamp + 6}, {"rightend_sw", kCtlLamp + 7}, {"rearleftend_sw", kCtlLamp + 9}, {"rearrightend_sw", kCtlLamp + 10}};
@@ -775,7 +804,7 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         ++copied;
         return rel;
     };
-    auto model = convertE3d(bytes, resolver);
+    auto model = convertE3d(bytes, resolver, kExterior, nullptr, mmdValue(o.e3dFile, "animwheelprefix"));
     if (!model) return model.error();
     int extras = 0;
     for (const auto& [key, group] : {std::pair<std::string, u8>{"lowpolyinterior", kInterior}, {"cab1model", kCab}}) {

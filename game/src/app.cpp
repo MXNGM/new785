@@ -468,8 +468,11 @@ void App::handleInput() {
     if (m_actions.wasPressed(Action::IndependentLess, in)) {
         m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::max(indep - 25, 0))});
     }
-    if (const bool held = m_actions.isDown(Action::Horn, in) || m_panelHorn; held != m_sim.horn()) m_commands.push(nextTick, 0, SetHornCommand{held});
-    if (const bool held = m_actions.isDown(Action::Releaser, in) || m_panelReleaser; held != ctl.air.releaser) {
+    handleCabMouse(nextTick);
+    if (const bool held = m_actions.isDown(Action::Horn, in) || m_panelHorn || m_cabHold == te::assets::kCtlHorn; held != m_sim.horn()) {
+        m_commands.push(nextTick, 0, SetHornCommand{held});
+    }
+    if (const bool held = m_actions.isDown(Action::Releaser, in) || m_panelReleaser || m_cabHold == te::assets::kCtlReleaser; held != ctl.air.releaser) {
         m_commands.push(nextTick, 0, SetReleaserCommand{held});
     }
     if (const bool held = m_actions.isDown(Action::Sand, in) || m_panelSand; held != ctl.sand) {
@@ -618,6 +621,7 @@ void App::setPlanView(bool on) {
 }
 
 void App::updateCamera(double frameSeconds) {
+    m_frameSeconds = frameSeconds;
     const auto& in = m_window->input();
     if (m_planView) {
         // 2D plan view: WASD pans, wheel zooms, Q/E turn the map.
@@ -653,7 +657,7 @@ void App::updateCamera(double frameSeconds) {
         }
         return; // position is set in submitScene from the interpolated train pose
     }
-    if (!m_ui->wantsMouse() && in.scrollY() != 0.0) {
+    if (!m_ui->wantsMouse() && in.scrollY() != 0.0 && !m_cabCamera) {
         m_cameraSpeed = std::clamp(m_cameraSpeed * std::pow(1.25f, static_cast<float>(in.scrollY())), 1.f, 2000.f);
     }
     if (m_ui->wantsKeyboard()) {
@@ -669,6 +673,95 @@ void App::updateCamera(double frameSeconds) {
     if (glm::dot(move, move) > 0.f) {
         const float speed = m_cameraSpeed * (m_actions.isDown(Action::MoveFast, in) ? 5.f : 1.f);
         m_camera.position += glm::dvec3(glm::normalize(move)) * (static_cast<double>(speed) * frameSeconds);
+    }
+}
+
+// Mouse in the cab view: wheel over a lever moves it a notch, click toggles a switch, holding a button presses it.
+void App::handleCabMouse(te::TickIndex next) {
+    using namespace te::assets;
+    const auto& in = m_window->input();
+    const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
+    auto release = [&] {
+        if (m_cabHold == kCtlStarter && cab) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Starter, false});
+        if (m_cabHold == kCtlStop && cab) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, false});
+        m_cabHold = 0;
+    };
+    if (m_cabHold != 0 && !in.isDown(te::platform::MouseButton::Left)) release();
+    m_cabHover = -1;
+    if (!m_cabCamera || !m_cabModel || !cab || m_ui->wantsMouse() || m_window->cursorCaptured()) return;
+    const auto ws = m_window->windowSize();
+    if (ws.width == 0 || ws.height == 0) return;
+    const glm::dquat inv = glm::inverse(glm::dquat(m_cabRotation));
+    const glm::dvec3 o = inv * (m_camera.screenRayOrigin(in.mouseX(), in.mouseY(), ws.width, ws.height) - m_cabPosition);
+    const glm::dvec3 d = inv * m_camera.screenRay(in.mouseX(), in.mouseY(), ws.width, ws.height);
+    double best = 1e9;
+    for (std::size_t i = 0; i < m_cabModel->parts.size(); ++i) {
+        const te::render::VehicleModel::Part& p = m_cabModel->parts[i];
+        if (p.group != 2 || p.control == 0 || p.motion == kMotionVisible || p.control == kCtlWheel) continue;
+        if (p.control >= kCtlSpeed && p.control <= kCtlOilPressure) continue;
+        double t0 = 0.0, t1 = 1e9;
+        bool hit = true;
+        for (int a = 0; a < 3 && hit; ++a) {
+            const double lo = p.boundsMin[a] - 0.01, hi = p.boundsMax[a] + 0.01;
+            if (std::abs(d[a]) < 1e-12) {
+                hit = o[a] >= lo && o[a] <= hi;
+                continue;
+            }
+            double ta = (lo - o[a]) / d[a], tb = (hi - o[a]) / d[a];
+            if (ta > tb) std::swap(ta, tb);
+            t0 = std::max(t0, ta);
+            t1 = std::min(t1, tb);
+            hit = t0 <= t1;
+        }
+        if (hit && t0 < best && t0 < 3.0) {
+            best = t0;
+            m_cabHover = static_cast<int>(i);
+        }
+    }
+    if (m_cabHover < 0) return;
+    const te::render::VehicleModel::Part& part = m_cabModel->parts[static_cast<std::size_t>(m_cabHover)];
+    const te::dyn::TrainControls& c = m_sim.train().controls;
+    const int wheel = in.scrollY() > 0.0 ? 1 : in.scrollY() < 0.0 ? -1 : 0;
+    const bool click = in.wasPressed(te::platform::MouseButton::Left);
+    const te::u8 ctl = part.control;
+    if (ctl == kCtlThrottle && wheel != 0) {
+        m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(c.notch + wheel)});
+    } else if (ctl == kCtlBrakeValve && wheel != 0) {
+        const auto notches = valveNotches(cabValve(m_sim.train()));
+        if (!notches.empty()) {
+            const int n = std::clamp(currentNotch(notches, c.air) - wheel, 0, static_cast<int>(notches.size()) - 1);
+            m_commands.push(next, 0, SetBrakeValveCommand{static_cast<te::u8>(notches[static_cast<std::size_t>(n)].position),
+                                                          static_cast<te::u8>(std::lround(notches[static_cast<std::size_t>(n)].service * 100.0))});
+        }
+    } else if (ctl == kCtlIndependent && wheel != 0) {
+        const int v = std::clamp(static_cast<int>(std::lround(c.air.independent * 100.0)) - wheel * 20, 0, 100);
+        m_commands.push(next, 0, SetIndependentBrakeCommand{static_cast<te::u8>(v)});
+    } else if (ctl == kCtlReverser && (wheel != 0 || click)) {
+        const int r = wheel != 0 ? std::clamp(c.reverser + wheel, -1, 1) : (c.reverser >= 1 ? -1 : c.reverser + 1);
+        m_commands.push(next, 0, SetReverserCommand{static_cast<te::i8>(r)});
+    } else if (click) {
+        if (ctl >= kCtlLamp && ctl < kCtlLamp + 12) {
+            m_commands.push(next, 0, SetLightsCommand{static_cast<te::u16>(m_sim.lightMask() ^ (1u << (ctl - kCtlLamp)))});
+        } else if (ctl == kCtlFuelPump) {
+            m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::FuelPump, !cab->diesel.fuelPumpOn});
+        } else if (ctl == kCtlOilPump) {
+            m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::OilPump, !cab->diesel.oilPumpOn});
+        } else if (ctl == kCtlInstrumentLight) {
+            m_commands.push(next, 0, SetCabLightsCommand{!m_sim.instrumentLight(), m_sim.cabLight()});
+        } else if (ctl == kCtlCabLight) {
+            m_commands.push(next, 0, SetCabLightsCommand{m_sim.instrumentLight(), !m_sim.cabLight()});
+        } else if (ctl == kCtlStarter) {
+            m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Starter, true});
+            m_cabHold = ctl;
+        } else if (ctl == kCtlStop) {
+            m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, true});
+            m_cabHold = ctl;
+        } else if (ctl == kCtlVigilanceReset) {
+            m_commands.push(next, 0, VigilanceCommand{cab->id});
+            m_cabHold = ctl;
+        } else if (ctl == kCtlHorn || ctl == kCtlReleaser) {
+            m_cabHold = ctl;
+        }
     }
 }
 
@@ -711,6 +804,10 @@ void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, t
     out[kCtlMotorOverload] = battery && veh.diesel.motorTripped ? 1.f : 0.f;
     out[kCtlVigilanceWarn] = battery && (veh.diesel.vigilanceWarn || veh.diesel.vigilanceTripped) ? 1.f : 0.f;
     if (!battery) out[kCtlInstrumentLight] = 0.f;
+    out[kCtlStarter] = veh.diesel.starterHeld ? 1.f : 0.f;
+    out[kCtlStop] = veh.diesel.stopHeld ? 1.f : 0.f;
+    out[kCtlVigilanceReset] = m_cabHold == kCtlVigilanceReset ? 1.f : 0.f;
+    if (m_cabHold == kCtlHorn) out[kCtlHorn] = 1.f;
     for (int b = 0; b < 12; ++b) out[static_cast<std::size_t>(kCtlLamp + b)] = (m_sim.lightMask() >> b & 1u) != 0 ? 1.f : 0.f;
 }
 
@@ -851,8 +948,16 @@ void App::submitScene(double alpha) {
             const bool inside = local.x > model->boundsMin.x && local.x < model->boundsMax.x && local.y > model->boundsMin.y &&
                                 local.y < model->boundsMax.y && local.z > model->boundsMin.z && local.z < model->boundsMax.z;
             std::array<float, te::assets::kCtlCount> controls{};
-            if (veh.id == m_sim.cabVehicle()) cabControlValues(veh, controls);
-            m_renderer->drawVehicleModel(*model, mi, mask, inside, veh.id == m_sim.cabVehicle() ? std::span<const float>(controls) : std::span<const float>{});
+            if (veh.id == m_sim.cabVehicle()) {
+                cabControlValues(veh, controls);
+                m_cabModel = model;
+                m_cabPosition = center;
+                m_cabRotation = mi.rotation;
+            }
+            double& travel = m_wheelTravel[veh.id];
+            travel = std::fmod(travel + veh.v * (veh.reversed ? -1.0 : 1.0) * m_frameSeconds, 1.0e4);
+            controls[te::assets::kCtlWheel] = static_cast<float>(travel);
+            m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)));
             if (veh.id == m_sim.cabVehicle()) {
                 leadCenter = center;
                 if (model->cabMin != model->cabMax) {

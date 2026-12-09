@@ -27,7 +27,8 @@ constexpr u8 kExterior = 0, kInterior = 1, kCab = 2; // kInterior: low-poly, see
 enum CabControl : u8 {
     kCtlNone = 0, kCtlThrottle, kCtlBrakeValve, kCtlIndependent, kCtlReverser, kCtlSpeed, kCtlBrakeCylinder, kCtlBrakePipe,
     kCtlMainReservoir, kCtlEngineRevs, kCtlOilPressure, kCtlHorn, kCtlReleaser, kCtlFuelPump, kCtlOilPump, kCtlInstrumentLight,
-    kCtlCabLight, kCtlMotorOverload, kCtlVigilanceWarn, kCtlCabSignal, kCtlLamp = 32,
+    kCtlCabLight, kCtlMotorOverload, kCtlVigilanceWarn, kCtlCabSignal, kCtlWheel, kCtlStarter, kCtlStop, kCtlVigilanceReset,
+    kCtlLamp = 32,
     kCtlCount = 48
 };
 constexpr u8 kMotionRotate = 0, kMotionMove = 1, kMotionVisible = 2; // visible: shown while value > 0.5
@@ -44,6 +45,8 @@ struct Model785Part {
     float offset = 0.f;
     glm::vec3 axis{0.f, 1.f, 0.f}; // model space: rotation axis or move direction
     glm::vec3 pivot{0.f};          // model space: rotation centre
+    float minDistance = 0.f;       // LOD: drawn from this camera distance [m]
+    float maxDistance = 0.f;       // up to this one, 0 = no limit
     MeshData mesh;
 };
 

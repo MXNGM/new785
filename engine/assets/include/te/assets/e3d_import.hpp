@@ -25,11 +25,13 @@ struct E3dControl {
     u8 motion = kMotionRotate;
     float scale = 0.f;
     float offset = 0.f;
+    u8 axis = 1; // local axis of rotation (0 x, 1 y, 2 z); moves go along z
 };
 using E3dControls = std::map<std::string, E3dControl>;
 // Figures (materials under textures/posers/) are skipped too. Lamp bits follow the geometry (left, right, top).
+// Submodels whose name starts with wheelPrefix (.mmd animwheelprefix) become wheels turning about their x axis.
 [[nodiscard]] Result<Model785> convertE3d(std::span<const u8> e3d, const E3dTextureResolver& resolve, u8 group = kExterior,
-                                          const E3dControls* controls = nullptr);
+                                          const E3dControls* controls = nullptr, const std::string& wheelPrefix = {});
 
 struct E3dSources {
     std::vector<std::string> skins;   // file stems found in <e3d dir>/skins

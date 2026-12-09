@@ -56,6 +56,8 @@ struct VehicleModel {
         float scale = 0.f, offset = 0.f;
         glm::vec3 axis{0.f, 1.f, 0.f};
         glm::vec3 pivot{0.f};
+        float minDistance = 0.f, maxDistance = 0.f; // LOD range, 0 = none
+        glm::vec3 boundsMin{0.f}, boundsMax{0.f};   // model space (at rest), for picking
     };
     std::vector<Part> parts;
     glm::vec3 boundsMin{0.f};
@@ -156,10 +158,12 @@ public:
     // Other on/off pairs (couplers, hoses) show the _off variant.
     // cabView draws the driver's cab (group 2) instead of the low-poly interior (group 1).
     // controls[i] = value of cab control i (moving parts); empty = all at rest.
+    // distance = camera to the vehicle [m], for the parts' LOD ranges.
     void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask, bool cabView = false,
-                          std::span<const float> controls = {}) {
+                          std::span<const float> controls = {}, float distance = 0.f) {
         for (const VehicleModel::Part& p : model.parts) {
             if (p.group == (cabView ? 1 : 2)) continue;
+            if ((p.minDistance > 0.f && distance < p.minDistance) || (p.maxDistance > 0.f && distance > p.maxDistance)) continue;
             if (p.control != 0) {
                 const float v = p.control < controls.size() ? controls[p.control] : 0.f;
                 const float a = p.scale * v + p.offset;

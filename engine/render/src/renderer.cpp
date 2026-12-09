@@ -487,7 +487,13 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
     out.driverEye = data.value().driverEye;
     bool cabEmpty = true;
     for (const assets::Model785Part& p : data.value().parts) {
-        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant, p.group, p.control, p.motion, p.scale, p.offset, p.axis, p.pivot});
+        glm::vec3 lo(0.f), hi(0.f);
+        for (std::size_t k = 0; k < p.mesh.vertices.size(); ++k) {
+            lo = k == 0 ? p.mesh.vertices[k].position : glm::min(lo, p.mesh.vertices[k].position);
+            hi = k == 0 ? p.mesh.vertices[k].position : glm::max(hi, p.mesh.vertices[k].position);
+        }
+        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant, p.group, p.control, p.motion,
+                             p.scale, p.offset, p.axis, p.pivot, p.minDistance, p.maxDistance, lo, hi});
         if (p.group == 2) {
             for (const assets::MeshVertex& v : p.mesh.vertices) {
                 out.cabMin = cabEmpty ? v.position : glm::min(out.cabMin, v.position);

@@ -126,6 +126,14 @@ private:
     std::unique_ptr<te::audio::AudioEngine> m_audio;
     LocoSound m_locoSound;
     void updateSound();
+    void handleCabMouse(te::TickIndex next);
+    const te::render::VehicleModel* m_cabModel = nullptr; // driven loco as drawn last frame (cab picking)
+    glm::dvec3 m_cabPosition{0.0};
+    glm::quat m_cabRotation{1.f, 0.f, 0.f, 0.f};
+    int m_cabHover = -1;  // part under the mouse in the cab view
+    te::u8 m_cabHold = 0; // control held with the mouse (buttons)
+    std::map<te::u32, double> m_wheelTravel; // vehicle id -> metres rolled (wheel animation)
+    double m_frameSeconds = 0.0;
     [[nodiscard]] double shownRpm(const te::dyn::TrainVehicle& veh) const;
     void cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, te::assets::kCtlCount>& out) const;
     std::unique_ptr<te::debugui::DebugUi> m_ui;
