@@ -34,3 +34,14 @@ out skel qt;
 Zawiera też tramwaje (`railway=tram`) i tory nieczynne; generator filtruje sam.
 Serwery: overpass-api.de (Będzin, Dąbrowa), maps.mail.ru (Wrocław); private.coffee i kumi.systems
 zwracały wtedy błędy bazy.
+
+## Płoty i mury (`*_barriers.json.gz`)
+
+Zapytanie: `[out:json][timeout:180];(way["barrier"~"^(fence|wall|retaining_wall)$"](bbox););out body;>;out skel qt;`
+Pobrane 2026-12-09 ~15:19 UTC z overpass-api.de i maps.mail.ru.
+
+| Plik | bbox (S, W, N, E) | Elementy | Drogi |
+|---|---|---|---|
+| `bedzin_barriers.json.gz` | 50.305, 19.095, 50.338, 19.170 | 21 432 | 4 288 |
+| `dabrowa_gornicza_barriers.json.gz` | 50.318, 19.160, 50.343, 19.215 | 19 515 | 4 018 |
+| `wroclaw_glowny_barriers.json.gz` | 51.084, 17.015, 51.108, 17.072 | 14 781 | 2 318 |
