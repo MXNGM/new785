@@ -135,7 +135,7 @@ VehicleDef sm42() {
     d.air.governorOn = 8.0;
     d.air.governorOff = 10.0;
     d.air.independentBrake = true;
-    // Traction: a8C22 588 kW at 1000 rpm, DC generator LSPa-740, 4 x LSf-430 (173 kW).
+    // Traction: a8C22 588 kW (confirmed); rpm, generator LSPa-740 and 4 x LSf-430 (173 kW) are ASSUMPTION, see docs/vehicles/sm42.md.
     d.notches = 15;                // ASSUMPTION: controller positions not stated in the sources
     d.maxTractiveForce = 228000.0; // max tractive effort
     d.maxPower = 588000.0 * 0.82;  // diesel power minus generator/motor/gear losses (assumed 82 %)
@@ -154,16 +154,16 @@ VehicleDef sm42() {
 
 VehicleDef testWagon1435(bool loaded) {
     VehicleDef d = testWagon785(loaded);
-    d.name = loaded ? "test wagon 1435 (loaded)" : "test wagon 1435 (empty)";
+    d.name = loaded ? "Eaos 430Wa (loaded)" : "Eaos 430Wa (empty)";
     d.gauge = 1.435;
-    d.mass = loaded ? 80000.0 : 22000.0;
-    d.length = 13.9;
-    d.width = 2.9;
-    d.height = 2.8;
+    d.mass = loaded ? 79700.0 : 21200.0; // tare 21.2 t, payload 58.5 t (docs/vehicles/eaos.md)
+    d.length = 14.04;
+    d.width = 3.04;
+    d.height = 3.29;
     d.axleBase = 9.0;
     d.dragArea = 6.0;
     d.maxBrakeForce = 0.12 * d.mass * kG;
-    d.handBrakeForce = 0.1 * 22000.0 * kG; // ASSUMPTION: one bogie, sized for the tare
+    d.handBrakeForce = 0.1 * 21200.0 * kG; // ASSUMPTION: one bogie, sized for the tare
     d.air = wagonAir1435();
     d.coupler = sm42().coupler;
     return d;

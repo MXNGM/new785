@@ -26,7 +26,7 @@ Zrobione: `engine/rail/include/te/rail/supported_gauges.hpp` (`kSupportedGauges`
 `firstUnsupportedGauge`). Bramki: skan stacji, `loadMap`, `buildStation`, pojazdy w `DemoSim`, edytor
 (tylko 1435), komenda kładzenia toru. Testy 785 w `tests/` zostają zielone (to testy silnika).
 
-## 2. Dane techniczne SM42 i węglarki Eaos (z internetu) ⬜
+## 2. Dane techniczne SM42 i węglarki Eaos (z internetu) 🟨
 Właściciel nie ma dokumentacji, więc Claude szuka danych sam (WebSearch/WebFetch).
 Wyniki trafiają do `docs/vehicles/sm42.md` i `docs/vehicles/eaos.md`, z linkiem przy każdej
 wartości. Wartości niepotwierdzone oznaczamy w kodzie `ASSUMPTION`.
@@ -45,6 +45,11 @@ wartości. Wartości niepotwierdzone oznaczamy w kodzie `ASSUMPTION`.
   próżny/ładowny).
 
 **Gotowe, gdy:** oba pliki mają źródła, a wartości są w `.veh`.
+
+Stan: `docs/vehicles/sm42.md` i `eaos.md` są, z linkami. Eaos 430Wa wpisana do `.veh` (masy, wymiary).
+SM42: gabaryty, masa, moc 588 kW, siła 228 kN, 90 km/h potwierdzone. **Brakuje** danych do kroku 3
+(obroty, prądnica, silniki trakcyjne, nastawnik, chłodzenie, sprężarka, rozruch). Publiczne strony
+ich nie mają: potrzebna instrukcja obsługi SM42 (DTR) albo forum; jeśli masz, wrzuć do `docs/vehicles/`.
 
 ### Pojazdy jako mody
 Gra bez modów jest pusta. SM42 i Eaos są pierwszym modem bazowym:

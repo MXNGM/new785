@@ -1,16 +1,16 @@
 # 785 vehicle definition (units in the key names)
-name = test wagon 1435 (loaded)  # identifier
+name = Eaos 430Wa (loaded)  # identifier
 label =   # series painted on the sides
-mass_t = 80  # incl. load
-length_m = 13.9  # over buffers
-width_m = 2.9
-height_m = 2.8  # body above the floor
+mass_t = 79.7  # incl. load
+length_m = 14.04  # over buffers
+width_m = 3.04
+height_m = 3.29  # body above the floor
 axle_base_m = 9  # outer axles / bogie pivots
 gauge_m = 1.435
 rolling_resistance_n_per_t = 25
 drag_area_m2 = 6  # Cd * frontal area
-max_brake_force_kn = 94.176  # at max cylinder pressure
-hand_brake_force_kn = 21.582  # 0 = no hand brake
+max_brake_force_kn = 93.8228  # at max cylinder pressure
+hand_brake_force_kn = 20.7972  # 0 = no hand brake
 notches = 0  # 0 = unpowered
 max_tractive_force_kn = 0  # starting
 max_power_kw = 0  # at the rail
