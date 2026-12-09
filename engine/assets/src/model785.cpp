@@ -9,7 +9,7 @@ namespace te::assets {
 
 namespace {
 constexpr u32 kMagic = 0x4d353837; // "785M"
-constexpr u32 kVersion = 3;
+constexpr u32 kVersion = 4;
 } // namespace
 
 std::vector<u8> encodeModel785(const Model785& model) {
@@ -20,6 +20,8 @@ std::vector<u8> encodeModel785(const Model785& model) {
                     model.boundsMax.z}) {
         w.write(f);
     }
+    w.write(static_cast<u8>(model.hasDriverEye));
+    for (int i = 0; i < 3; ++i) w.write(model.driverEye[i]);
     w.write(static_cast<u32>(model.materials.size()));
     for (const Model785Material& m : model.materials) {
         w.writeString(m.name);
@@ -62,6 +64,10 @@ Result<Model785> decodeModel785(std::span<const u8> bytes) {
     Model785 m;
     for (int i = 0; i < 3; ++i) m.boundsMin[i] = r.read<float>();
     for (int i = 0; i < 3; ++i) m.boundsMax[i] = r.read<float>();
+    if (version >= 4) {
+        m.hasDriverEye = r.read<u8>() != 0;
+        for (int i = 0; i < 3; ++i) m.driverEye[i] = r.read<float>();
+    }
     const u32 mats = r.read<u32>();
     if (mats > 4096) return Error{"785M: bad material count"};
     for (u32 i = 0; i < mats && r.ok(); ++i) {

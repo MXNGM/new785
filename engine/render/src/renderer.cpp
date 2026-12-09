@@ -480,6 +480,8 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
     VehicleModel out;
     out.boundsMin = data.value().boundsMin;
     out.boundsMax = data.value().boundsMax;
+    out.hasDriverEye = data.value().hasDriverEye;
+    out.driverEye = data.value().driverEye;
     bool cabEmpty = true;
     for (const assets::Model785Part& p : data.value().parts) {
         out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant, p.group, p.control, p.motion, p.scale, p.offset, p.axis, p.pivot});

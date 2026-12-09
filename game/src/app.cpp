@@ -383,7 +383,7 @@ void App::setCameraPreset(const std::string& name) {
     m_cabCamera = name == "cab";
     if (m_cabCamera) {
         m_cabAim = true;
-        m_camera.pitch = -0.45f;
+        m_camera.pitch = -0.15f;
         return;
     }
     if (m_followTrain) {
@@ -672,6 +672,14 @@ void App::updateCamera(double frameSeconds) {
     }
 }
 
+// Engine speed as heard and shown: the governor never holds it perfectly still (presentation only).
+double App::shownRpm(const te::dyn::TrainVehicle& veh) const {
+    if (!veh.diesel.running) return veh.diesel.rpm;
+    const double t = static_cast<double>(m_sim.currentTick()) / 60.0 + veh.id * 1.7;
+    const double wobble = 0.010 * std::sin(t * 1.9) + 0.006 * std::sin(t * 5.3 + 1.0) + 0.004 * std::sin(t * 11.7 + 2.0);
+    return veh.diesel.rpm * (1.0 + wobble);
+}
+
 void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, te::assets::kCtlCount>& out) const {
     using namespace te::assets;
     const te::dyn::TrainControls& c = m_sim.train().controls;
@@ -691,12 +699,18 @@ void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, t
     out[kCtlBrakeCylinder] = static_cast<float>(veh.air.brakeCylinder() * 0.1);
     out[kCtlBrakePipe] = static_cast<float>(veh.air.pipe * 0.1);
     out[kCtlMainReservoir] = static_cast<float>(veh.air.main * 0.1);
-    out[kCtlEngineRevs] = static_cast<float>(veh.diesel.rpm / 60.0);
+    out[kCtlEngineRevs] = static_cast<float>(shownRpm(veh) / 60.0);
     out[kCtlOilPressure] = static_cast<float>(veh.diesel.oilPressure * 0.1);
     out[kCtlHorn] = m_sim.horn() ? 1.f : 0.f;
     out[kCtlReleaser] = c.air.releaser ? 1.f : 0.f;
     out[kCtlFuelPump] = veh.diesel.fuelPumpOn ? 1.f : 0.f;
     out[kCtlOilPump] = veh.diesel.oilPumpOn ? 1.f : 0.f;
+    const bool battery = !veh.def.diesel.present || veh.diesel.batteryOn;
+    out[kCtlInstrumentLight] = m_sim.instrumentLight() ? 1.f : 0.f;
+    out[kCtlCabLight] = m_sim.cabLight() ? 1.f : 0.f;
+    out[kCtlMotorOverload] = battery && veh.diesel.motorTripped ? 1.f : 0.f;
+    out[kCtlVigilanceWarn] = battery && (veh.diesel.vigilanceWarn || veh.diesel.vigilanceTripped) ? 1.f : 0.f;
+    if (!battery) out[kCtlInstrumentLight] = 0.f;
     for (int b = 0; b < 12; ++b) out[static_cast<std::size_t>(kCtlLamp + b)] = (m_sim.lightMask() >> b & 1u) != 0 ? 1.f : 0.f;
 }
 
@@ -713,7 +727,7 @@ void App::updateSound() {
     m_audio->setListener(m_camera.forward(), {0.f, 1.f, 0.f});
     LocoSoundState s;
     s.engine = cab->def.diesel.present;
-    s.rpm = cab->diesel.rpm;
+    s.rpm = shownRpm(*cab);
     s.idleRpm = cab->def.diesel.idleRpm;
     s.maxRpm = cab->def.diesel.maxRpm;
     s.running = cab->diesel.running;
@@ -831,7 +845,8 @@ void App::submitScene(double alpha) {
             te::render::Instance mi;
             mi.position = center;
             mi.rotation = glm::quatLookAt(glm::vec3(dir) * (veh.reversed ? 1.f : -1.f), glm::vec3(0, 1, 0));
-            const te::u32 mask = veh.id == m_sim.cabVehicle() ? m_sim.lightMask() : 0u;
+            const bool battery = !veh.def.diesel.present || veh.diesel.batteryOn;
+            const te::u32 mask = veh.id == m_sim.cabVehicle() && battery ? m_sim.lightMask() : 0u;
             const glm::dvec3 local = glm::inverse(glm::dquat(mi.rotation)) * (m_camera.position - center);
             const bool inside = local.x > model->boundsMin.x && local.x < model->boundsMax.x && local.y > model->boundsMin.y &&
                                 local.y < model->boundsMax.y && local.z > model->boundsMin.z && local.z < model->boundsMax.z;
@@ -841,11 +856,12 @@ void App::submitScene(double alpha) {
             if (veh.id == m_sim.cabVehicle()) {
                 leadCenter = center;
                 if (model->cabMin != model->cabMax) {
-                    // ASSUMPTION: seated driver behind the throttle lever (else the cab centre), eye 0.55 m above it.
+                    // Seated driver eye from the .mmd (driver1sitpos); else ASSUMPTION: behind the throttle lever, 0.55 m above it.
                     glm::vec3 eye((model->cabMin.x + model->cabMax.x) * 0.5f, model->cabMin.y + 1.6f,
                                   model->cabMin.z + (model->cabMax.z - model->cabMin.z) * 0.45f);
+                    if (model->hasDriverEye) eye = model->driverEye;
                     for (const te::render::VehicleModel::Part& p : model->parts) {
-                        if (p.group != 2 || p.control != te::assets::kCtlThrottle) continue;
+                        if (model->hasDriverEye || p.group != 2 || p.control != te::assets::kCtlThrottle) continue;
                         const float inward = p.pivot.x > eye.x ? -1.f : 1.f;
                         eye = p.pivot + glm::vec3(inward * 0.3f, 0.55f, -0.75f);
                         break;
@@ -1238,6 +1254,10 @@ void App::drawCabPanel() {
     m_panelSand = ImGui::IsItemActive();
     ImGui::SameLine();
     if (keyButton("RECZNY", cab->handbrakeOn, 0.f, cab->handbrakeOn ? 2 : 0)) m_commands.push(next, 0, HandbrakeCommand{cab->id, !cab->handbrakeOn});
+    ImGui::SameLine();
+    if (keyButton("PODSW", m_sim.instrumentLight(), 0.f)) m_commands.push(next, 0, SetCabLightsCommand{!m_sim.instrumentLight(), m_sim.cabLight()});
+    ImGui::SameLine();
+    if (keyButton("KABINA", m_sim.cabLight(), 0.f)) m_commands.push(next, 0, SetCabLightsCommand{m_sim.instrumentLight(), !m_sim.cabLight()});
     ImGui::SameLine();
     keyButton("SYRENA", m_sim.horn(), 0.f);
     m_panelHorn = ImGui::IsItemActive();

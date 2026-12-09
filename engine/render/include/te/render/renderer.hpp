@@ -60,6 +60,8 @@ struct VehicleModel {
     std::vector<Part> parts;
     glm::vec3 boundsMin{0.f};
     glm::vec3 boundsMax{0.f};
+    bool hasDriverEye = false;
+    glm::vec3 driverEye{0.f};
     glm::vec3 cabMin{0.f}; // bounds of the cab parts (group 2), empty when none
     glm::vec3 cabMax{0.f};
 };
@@ -157,6 +159,10 @@ public:
             if (p.control != 0) {
                 const float v = p.control < controls.size() ? controls[p.control] : 0.f;
                 const float a = p.scale * v + p.offset;
+                if (p.motion == 2) {
+                    if (v > 0.5f) drawMesh(p.mesh, instance);
+                    continue;
+                }
                 Instance moved = instance;
                 if (p.motion == 0) {
                     const glm::quat r = glm::angleAxis(a * 6.2831853f, p.axis);

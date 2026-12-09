@@ -126,6 +126,7 @@ private:
     std::unique_ptr<te::audio::AudioEngine> m_audio;
     LocoSound m_locoSound;
     void updateSound();
+    [[nodiscard]] double shownRpm(const te::dyn::TrainVehicle& veh) const;
     void cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, te::assets::kCtlCount>& out) const;
     std::unique_ptr<te::debugui::DebugUi> m_ui;
     te::platform::ActionMap m_actions;

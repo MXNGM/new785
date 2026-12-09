@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <map>
 #include <set>
@@ -229,12 +230,12 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
     walk(walk, 0, -1);
 
     Model785 model;
-    std::map<std::pair<i32, bool>, u32> materialIds;
+    std::map<std::pair<i32, int>, u32> materialIds;
     std::map<std::tuple<u32, i8, u8, i32>, u32> partIds;
     glm::vec3 bmin(1e9f), bmax(-1e9f);
 
-    auto materialFor = [&](const Sub& s, bool emissive) -> u32 {
-        const auto key = std::make_pair(s.material, emissive);
+    auto materialFor = [&](const Sub& s, bool emissive, bool red) -> u32 {
+        const auto key = std::make_pair(s.material, static_cast<int>(emissive) + (red ? 2 : 0));
         if (const auto it = materialIds.find(key); it != materialIds.end()) return it->second;
         Model785Material m;
         m.emissive = emissive;
@@ -248,6 +249,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
             m.name = "colored";
         }
         if (m.texture.empty() && !m.skin) m.color = {s.diffuse.r, s.diffuse.g, s.diffuse.b, 1.f};
+        if (red) m.color = {1.f, 0.12f, 0.08f, 1.f};
         const u32 id = static_cast<u32>(model.materials.size());
         model.materials.push_back(std::move(m));
         materialIds[key] = id;
@@ -266,7 +268,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
         const glm::mat4& w = world[static_cast<usize>(si)];
         const glm::mat3 nm = glm::transpose(glm::inverse(glm::mat3(w)));
         const bool mirrored = glm::determinant(glm::mat3(w)) < 0.f;
-        const u32 mat = materialFor(s, emissive);
+        const u32 mat = materialFor(s, emissive, emissive && li.light >= 6);
         const auto pk = std::make_tuple(mat, li.light, li.variant, s.anchor);
         auto it = partIds.find(pk);
         if (it == partIds.end()) {
@@ -661,7 +663,9 @@ E3dControls cabControls(const fs::path& e3dFile) {
         {"dirkey", kCtlReverser}, {"tachometer", kCtlSpeed}, {"brakepress", kCtlBrakeCylinder}, {"pipepress", kCtlBrakePipe},
         {"compressor", kCtlMainReservoir}, {"compressorb", kCtlMainReservoir}, {"enrot1m", kCtlEngineRevs}, {"enrot2m", kCtlEngineRevs},
         {"oilpress", kCtlOilPressure}, {"horn_bt", kCtlHorn}, {"releaser_bt", kCtlReleaser}, {"fuelpump_sw", kCtlFuelPump},
-        {"oilpump_sw", kCtlOilPump},
+        {"oilpump_sw", kCtlOilPump}, {"instrumentlight_sw", kCtlInstrumentLight}, {"cablight_sw", kCtlCabLight},
+        {"i-instrumentlight", kCtlInstrumentLight}, {"i-motor_ovld", kCtlMotorOverload}, {"i-security_aware", kCtlVigilanceWarn},
+        {"i-security_cabsignal", kCtlCabSignal},
         {"leftlight_sw", kCtlLamp + 0}, {"rightlight_sw", kCtlLamp + 1}, {"upperlight_sw", kCtlLamp + 2},
         {"rearleftlight_sw", kCtlLamp + 3}, {"rearrightlight_sw", kCtlLamp + 4}, {"rearupperlight_sw", kCtlLamp + 5},
         {"leftend_sw", kCtlLamp + 6}, {"rightend_sw", kCtlLamp + 7}, {"rearleftend_sw", kCtlLamp + 9}, {"rearrightend_sw", kCtlLamp + 10}};
@@ -677,6 +681,13 @@ E3dControls cabControls(const fs::path& e3dFile) {
         if (k == kKeys.end()) continue;
         usize j = i + 1;
         if (t[j] == "{") ++j;
+        if (key.starts_with("i-")) {
+            E3dControl c;
+            c.control = k->second;
+            c.motion = kMotionVisible;
+            out.emplace(lower(t[j]), c);
+            continue;
+        }
         if (j + 3 >= t.size()) continue;
         const std::string motion = lower(t[j + 1]);
         if (motion != "rot" && motion != "mov") continue;
@@ -784,6 +795,19 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
             continue;
         }
         appendModel(model.value(), std::move(extra).value());
+        if (group == kCab) {
+            fs::path mmdPath = o.e3dFile;
+            mmdPath.replace_extension(".mmd");
+            std::vector<std::string> t;
+            mmdTokens(mmdPath, t, 0);
+            for (usize i = 0; i + 3 < t.size(); ++i) {
+                if (lower(t[i]) != "driver1sitpos:") continue;
+                const glm::vec3 raw(std::atof(t[i + 1].c_str()), std::atof(t[i + 2].c_str()), std::atof(t[i + 3].c_str()));
+                model.value().hasDriverEye = true;
+                model.value().driverEye = raw;
+                break;
+            }
+        }
         ++extras;
     }
     int skins = 0, normals = 0;
@@ -803,7 +827,7 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
     usize tris = 0;
     for (const Model785Part& p : model.value().parts) tris += p.mesh.indices.size() / 3;
     report = std::to_string(model.value().parts.size()) + " parts, " + std::to_string(tris) + " triangles, " +
-             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds (" + std::to_string(soundLines) + " in sounds.txt), " + std::to_string(extras) + " interior/cab models";
+             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds (" + std::to_string(soundLines) + " in sounds.txt), " + std::to_string(extras) + " interior/cab models" + report;
     int shown = 0;
     for (const std::string& m : missing) {
         if (++shown > 12) {

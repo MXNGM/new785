@@ -26,10 +26,11 @@ constexpr u8 kExterior = 0, kInterior = 1, kCab = 2; // kInterior: low-poly, see
 // (scale * value + offset) turns (rot) or metres (mov). Lamp switches: kCtlLamp + lamp bit.
 enum CabControl : u8 {
     kCtlNone = 0, kCtlThrottle, kCtlBrakeValve, kCtlIndependent, kCtlReverser, kCtlSpeed, kCtlBrakeCylinder, kCtlBrakePipe,
-    kCtlMainReservoir, kCtlEngineRevs, kCtlOilPressure, kCtlHorn, kCtlReleaser, kCtlFuelPump, kCtlOilPump, kCtlLamp = 32,
+    kCtlMainReservoir, kCtlEngineRevs, kCtlOilPressure, kCtlHorn, kCtlReleaser, kCtlFuelPump, kCtlOilPump, kCtlInstrumentLight,
+    kCtlCabLight, kCtlMotorOverload, kCtlVigilanceWarn, kCtlCabSignal, kCtlLamp = 32,
     kCtlCount = 48
 };
-constexpr u8 kMotionRotate = 0, kMotionMove = 1;
+constexpr u8 kMotionRotate = 0, kMotionMove = 1, kMotionVisible = 2; // visible: shown while value > 0.5
 
 struct Model785Part {
     std::string name;
@@ -51,6 +52,8 @@ struct Model785 {
     std::vector<Model785Part> parts;
     glm::vec3 boundsMin{0.f};
     glm::vec3 boundsMax{0.f};
+    bool hasDriverEye = false;
+    glm::vec3 driverEye{0.f}; // seated driver eye in cab 1, model space
 };
 
 // Paintings of a vehicle: model/skins/<stem>.dds, listed in model/skins.txt ("stem<TAB>number" per line).
