@@ -70,11 +70,13 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - W chmurze (Linux) da się zbudować i odpalić grę clangiem pod Xvfb (Mesa GL 4.5): osobny CMakeLists poza repo, opis w `references/build.md`.
 
 ## Stan bieżący
-- **Stan na koniec 2026-12-09 (stop prac):** M4, M4.5 i M5 zrobione. M5.6 (osobny edytor + generator w C++) w PR 13.
-  Wątek scenerii ma gałąź WIP `claude/project-thread-jol7rc` lub nowszą `claude/*` (ciągłe perony, błąd wyboru kozła,
-  sieć trakcyjna/sygnały/lampy, detale podłoża): przejrzeć i dokończyć. Optymalizacja renderu (scalanie siatek torów)
-  porzucona na razie, wpis w `docs/roadmap/M+.md`. Dane OSM pobiera się na PC właściciela (z chmury Overpass nie
-  działa): `stationgen --polygon x.geojson --query` daje zapytanie.
+- **Stan na koniec 2026-12-09:** praca na gałęzi `dev` (do `main` tylko za zgodą właściciela). M4, M4.5, M5, M5.6 (kroki 1-3) zrobione;
+  gałąź `claude/project-thread-jol7rc` zmergowana do `dev`. Dokończone: launcher z przyciskami „Edytor” i „Generator”
+  (`tool_launch.cpp`), panel edytora po lewej (`drawEditorWindow`), sceneria przy torach (druty, maszty, lampy, krzaki,
+  kępy trawy, pas lasu, tłuczeń 128x128), generator C++ zgodny z Pythonem. Semafory wyłączone na prośbę właściciela.
+  Następny krok: sprawdzić scenerię i edytor na Windows (60 FPS, klikanie narzędzi), potem M5.6 krok 4 (edycja scenerii,
+  ręczne złącze), M5.5, M6.5 (generator z mapą i złączami przez klik), M6. Nieśledzone: `tools/blender/`, zmiana
+  `docs/E3D_IMPORT.md` to rzeczy właściciela, nie commitować bez polecenia.
 - M4 zamknięty. Krok 6 (edytor) dokończony: rozjazdy z modów i „custom”, połączenie torów, drabinka, numery torów
   i zwrotnic, kozły, uchwyty węzłów, długość/promień odcinka, ukresy i długości użyteczne, wymiary, widok 2D (F2).
   Narzędzia: 1 Lay, 2 Switch (rozjazd / połączenie / drabinka), 3 Delete, 4 Grade/cant, 5 Platform, 6 Parallel,
