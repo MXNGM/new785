@@ -67,3 +67,11 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Stacje mogą mieć różną liczbę torów szlakowych (np. 4), więc złącza sąsiednich kafli nie zawsze pasują.
   W kreatorze świata trzeba umieć połączyć takie kafle: ustawić je na mapie z odstępem, a tory w luce
   przeciągnąć jak spline, żeby się zeszły (prośba właściciela, 2026-12-09).
+
+## Z M5: poprawki po teście (2026-12-09)
+- Paczka płotów `all_fences.zip` doszła pusta: płoty są proceduralne. Po ponownym przesłaniu podmienić je na modele.
+- Płoty tylko z OSM (barrier=fence/wall); płot wzdłuż torów bez danych OSM nie jest stawiany (ryzyko przecięcia dróg i peronów).
+- Dachy, płoty, rekwizyty i trawa dookoła stacji nie były oglądane na ekranie (chmura bez X11).
+- M7: `assets/models/humanoid/Humanoid.fbx` (+ `Overlapping.png`, `NonOverlapping.png`): bazowy model człowieka
+  od właściciela na postać gracza; trzeba go przekonwertować (FBX nie jest wczytywany przez grę).
+- Paczki szumów (SBS Noise 128/256) od właściciela nie są w repo; do użycia przy teksturach, gdy będą potrzebne.

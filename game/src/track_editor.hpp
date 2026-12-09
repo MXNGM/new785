@@ -19,7 +19,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -53,6 +53,8 @@ public:
         m_handlePicked = false;
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
+    // Prop models found in mods/scenery/props (tool 0).
+    void setPropModels(std::vector<std::string> models) { m_propModels = std::move(models); }
     // Turnout prefabs from mods (and the player's own list).
     void setTurnouts(const std::vector<te::world::TurnoutPrefab>* turnouts) noexcept { m_turnouts = turnouts; }
     // A custom turnout the player asked to keep (the app appends it to the user mod).
@@ -83,6 +85,7 @@ private:
     std::optional<Command> updateSelect(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateNumbers(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateHandles(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateProps(const EditorInput& in);
     // Turnout currently chosen (prefab of the gauge or the custom one) and its name.
     [[nodiscard]] TurnoutGeometry currentTurnout(double gauge, std::string* name = nullptr) const;
     [[nodiscard]] std::vector<const te::world::TurnoutPrefab*> prefabsFor(double gauge) const;
@@ -128,6 +131,12 @@ private:
     double m_spacing = te::rail::kTrackSpacingStation;
     std::optional<te::rail::CubicCurve> m_parallel;
     int m_platMode = 0; // 0 place, 1 move, 2 delete
+    std::vector<std::string> m_propModels;
+    int m_propIndex = 0;
+    int m_propMode = 0; // 0 place, 1 delete
+    float m_propYawDeg = 0.f;
+    bool m_propRandomYaw = true;
+    te::u32 m_propPlaced = 0; // seeds the random yaw (same clicks, same result)
     double m_platWidth = 4.0;
     int m_platHeightIdx = 1;
     bool m_platHasA = false;

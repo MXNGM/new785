@@ -81,6 +81,20 @@ double Launcher::gauge() const {
     return m_trackLoaded && !m_track.segments().empty() ? m_track.segment(0).gauge : 1.435;
 }
 
+namespace {
+// Arrow at the front of a consist: tip `ahead` pixels past the front end, along back -> front.
+void drawFrontArrow(ImDrawList* dl, glm::vec2 front, glm::vec2 back, ImU32 color) {
+    glm::vec2 d = front - back;
+    if (glm::length(d) < 1e-3f) return;
+    d = glm::normalize(d);
+    const glm::vec2 side(-d.y, d.x);
+    const glm::vec2 tip = front + d * 16.f;
+    const glm::vec2 base = front + d * 3.f;
+    dl->AddTriangleFilled({tip.x, tip.y}, {base.x + side.x * 7.f, base.y + side.y * 7.f}, {base.x - side.x * 7.f, base.y - side.y * 7.f},
+                          color);
+}
+} // namespace
+
 Launcher::PlacedView Launcher::layout(const te::world::ScenarioConsist& c) const {
     PlacedView view;
     if (!m_vehicles || c.front.segment >= m_track.segments().size()) {
@@ -369,6 +383,7 @@ void Launcher::drawMap() {
         }
         if (!m_placed[k].vehicles.empty()) {
             const glm::vec2 f = toScreen(m_placed[k].vehicles.front().a);
+            drawFrontArrow(dl, f, toScreen(m_placed[k].vehicles.front().b), kSelectedColor);
             const std::string tag = std::format("{}{}", k + 1, m_scenario.consists[k].player ? " (gracz)" : "");
             dl->AddCircleFilled({f.x, f.y}, 4.f, kSelectedColor);
             dl->AddText({f.x + 6.f, f.y + 2.f}, kSelectedColor, tag.c_str());
@@ -389,6 +404,9 @@ void Launcher::drawMap() {
                 for (const VehicleSpan& v : view.vehicles) {
                     const glm::vec2 a = toScreen(v.a), b = toScreen(v.b);
                     dl->AddLine({a.x, a.y}, {b.x, b.y}, IM_COL32(255, 220, 60, 140), 6.f);
+                }
+                if (!view.vehicles.empty()) {
+                    drawFrontArrow(dl, toScreen(view.vehicles.front().a), toScreen(view.vehicles.front().b), IM_COL32(255, 220, 60, 230));
                 }
             }
             const te::u16 number = m_track.segment(m_hover.segment).number;

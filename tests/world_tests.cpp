@@ -164,6 +164,9 @@ TEST_CASE("station file: scenery and connectors round trip, bad records rejected
     st.scenery.ground.push_back({{{0, 0}, {100, 0}, {100, 80}, {0, 80}}});
     st.scenery.roads.push_back({7.5, {{1, 2}, {30, 40}, {60, 40}}});
     st.scenery.buildings.push_back({12.25, {{10, 10}, {20, 10}, {20, 18}}});
+    st.scenery.buildings.push_back({5.5, {{30, 10}, {40, 10}, {40, 18}, {30, 18}}, 2.75});
+    st.scenery.fences.push_back({1, {{0, 90}, {50, 90}}});
+    st.scenery.props.push_back({"dumpster", 12.5, 20.0, 1.5707963267948966});
     for (int i = 0; i < 40; ++i) st.scenery.trees.push_back({i * 1.5, 70.0, static_cast<u8>(i % 3)});
     st.connectors.push_back({"Dabrowa Gornicza", 2, {rail::EndRef{1, rail::End::Finish}, rail::EndRef{2, rail::End::Finish}}});
     st.connectors.push_back({"Siding", 1, {rail::EndRef{0, rail::End::Start}, rail::EndRef{}}});
@@ -177,9 +180,17 @@ TEST_CASE("station file: scenery and connectors round trip, bad records rejected
     REQUIRE(r.scenery.roads.size() == 1);
     CHECK(r.scenery.roads[0].width == doctest::Approx(7.5));
     CHECK(r.scenery.roads[0].points.size() == 3);
-    REQUIRE(r.scenery.buildings.size() == 1);
+    REQUIRE(r.scenery.buildings.size() == 2);
     CHECK(r.scenery.buildings[0].height == doctest::Approx(12.25));
     CHECK(r.scenery.buildings[0].points.size() == 3);
+    CHECK(r.scenery.buildings[0].roof == 0.0);
+    CHECK(r.scenery.buildings[1].roof == doctest::Approx(2.75));
+    REQUIRE(r.scenery.fences.size() == 1);
+    CHECK(r.scenery.fences[0].kind == 1);
+    CHECK(r.scenery.fences[0].points.size() == 2);
+    REQUIRE(r.scenery.props.size() == 1);
+    CHECK(r.scenery.props[0].model == "dumpster");
+    CHECK(r.scenery.props[0].yaw == doctest::Approx(1.5707963).epsilon(1e-3));
     REQUIRE(r.scenery.trees.size() == 40);
     int variants[3] = {};
     double sumX = 0.0;
@@ -205,7 +216,7 @@ TEST_CASE("station file: scenery and connectors round trip, bad records rejected
     const std::string track = "s 0 0 10 0 20 0 30 0\n";
     for (const char* bad : {"ground 0 0 10 0\n", "ground 0 0 10 0 10\n", "ground 0 0 10 0 10 x\n", "road 0 0 0 10 0\n",
                             "road 6 0 0\n", "bld 0 0 0 10 0 10 10\n", "bld 9 0 0 10 0\n", "tree 3 1 1\n", "tree 0\n",
-                            "tree -1 1 1\n", "c 3 X 0 1 0 0 0 1\n", "c 1 X 1 1\n", "c 2 X 0 1\n", "c 1 X 0 1 0 0\n",
+                            "tree -1 1 1\n", "house 5 0 0 0 10 0 10 10\n", "fence 2 0 0 1 1\n", "fence 0 0 0\n", "prop\n", "prop x 1\n", "c 3 X 0 1 0 0 0 1\n", "c 1 X 1 1\n", "c 2 X 0 1\n", "c 1 X 0 1 0 0\n",
                             "c 1 X 0 2\n"}) {
         CAPTURE(bad);
         CHECK_FALSE(world::parseStationFile(track + bad));

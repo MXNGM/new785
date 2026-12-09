@@ -8,7 +8,8 @@ answer is cached in tools/osm_cache/<name>.json (or --cache); later runs reuse i
 --origin lat lon + --box xmin zmin xmax zmax [m] work instead of --polygon, as in osm_station.py.
 
 Writes tracks (gauge 1435 only), switches, track numbers, buffer stops, platforms, the ground polygon,
-roads, buildings, trees and connectors (te/world/connector.hpp) at every exit of the track through the
+roads, buildings (gable roofs on small house-like ones), trees, fences (OSM barrier=fence/wall; give the
+*_barriers.json.gz file as a second --json), props (dumpsters, bags, boxes by buildings) and connectors (te/world/connector.hpp) at every exit of the track through the
 polygon boundary. Axes: x = east, z = south, metres from the origin (polygon centroid unless --origin).
 Data (c) OpenStreetMap contributors, ODbL.
 """
@@ -55,6 +56,15 @@ ROAD_WIDTH = {
 }
 LOW_BUILDINGS = {"garage", "garages", "shed", "carport", "hut", "kiosk", "cabin", "toilets"}
 TALL_BUILDINGS = {"apartments", "dormitory", "hotel", "office", "hospital"}
+HOUSE_BUILDINGS = {"house", "detached", "semidetached_house", "terrace", "bungalow", "farm", "cabin", "hut", "shed",
+                   "residential", "static_caravan", "chapel"}
+HOUSE_MAX_AREA = 400.0      # m2: bigger footprints keep a flat roof
+HOUSE_MAX_HEIGHT = 12.0
+HOUSE_RECT_FILL = 0.75      # footprint area / oriented bounding box area: only near-rectangular houses
+ROOF_PITCH = 0.7            # ridge height / half width (35 deg)
+FENCE_TRACK_CLEAR = 3.0
+PROP_SPACING = 40.0         # m between dumpsters along building rows
+
 
 
 def warn(msg):
@@ -142,6 +152,31 @@ def ring_area_centroid(ring):
     if abs(a) < 1e-12:
         return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
     return (cx / (3 * a), cz / (3 * a))
+
+
+def polygon_area(ring):
+    """Signed area (x, z), as te::world::polygonArea."""
+    return 0.5 * sum(ring[i][0] * ring[(i + 1) % len(ring)][1] - ring[(i + 1) % len(ring)][0] * ring[i][1]
+                     for i in range(len(ring)))
+
+
+def obb_width(ring, area):
+    """Shorter side of the smallest bounding rectangle aligned with one of the edges, and area / its area."""
+    best = None
+    for i in range(len(ring)):
+        a, b = ring[i], ring[(i + 1) % len(ring)]
+        L = math.dist(a, b)
+        if L < 1e-6:
+            continue
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        su = [p[0] * u[0] + p[1] * u[1] for p in ring]
+        sv = [-p[0] * u[1] + p[1] * u[0] for p in ring]
+        w, h = max(su) - min(su), max(sv) - min(sv)
+        if best is None or w * h < best[0]:
+            best = (w * h, min(w, h))
+    if best is None or best[0] < 1e-6:
+        return 0.0, 0.0
+    return best[1], area / best[0]
 
 
 class SegIndex:
@@ -315,6 +350,7 @@ def overpass_query(s, w, n, e, ws, ww, wn, we):
             f'way["building"]{b};way["highway"]{b};'
             f'way["landuse"="forest"]{b};relation["landuse"="forest"]{b};'
             f'way["natural"="wood"]{b};relation["natural"="wood"]{b};node["natural"="tree"]{b};'
+            f'way["barrier"~"^(fence|wall)$"]{b};'
             ");out body;>;out skel qt;"
             f'node["railway"~"^(station|halt)$"]{wide};out body;')
 
@@ -734,13 +770,73 @@ class Generator:
             if not self.building_ok(ring):
                 skipped += 1
                 continue
-            self.buildings.append((self.building_height(tags), ring))
+            h = self.building_height(tags)
+            self.buildings.append((h, ring, self.house_roof(tags, h, ring)))
         self.buildings_skipped = skipped
         self.bld_cells = {}
-        for bi, (_, ring) in enumerate(self.buildings):
+        for bi, (_, ring, _) in enumerate(self.buildings):
             for ix in range(int(min(p[0] for p in ring) // 25), int(max(p[0] for p in ring) // 25) + 1):
                 for iz in range(int(min(p[1] for p in ring) // 25), int(max(p[1] for p in ring) // 25) + 1):
                     self.bld_cells.setdefault((ix, iz), []).append(bi)
+
+    def house_roof(self, tags, h, ring):
+        """Ridge height of a gable roof for house-like buildings (0 = flat): small, low, near-rectangular."""
+        kind = tags.get("building", "yes")
+        if tags.get("roof:shape") == "flat" or h > HOUSE_MAX_HEIGHT:
+            return 0.0
+        area = abs(polygon_area(ring))
+        if area > HOUSE_MAX_AREA or (kind not in HOUSE_BUILDINGS and not (kind == "yes" and area < 160.0 and h <= 9.0)):
+            return 0.0
+        width, fill = obb_width(ring, area)
+        if fill < HOUSE_RECT_FILL:
+            return 0.0
+        return round(min(5.0, max(1.5, width * 0.5 * ROOF_PITCH)), 2)
+
+    def build_fences(self):
+        """OSM barrier=fence/wall inside the polygon, clear of the tracks: 1 concrete (walls, concrete fences), 0 mesh."""
+        self.fences = []
+        for w in self.ways.values():
+            tags = w.get("tags", {})
+            if tags.get("barrier") not in ("fence", "wall"):
+                continue
+            kind = 1 if tags["barrier"] == "wall" or tags.get("fence_type") in ("concrete", "wall", "panel") else 0
+            pts = self.way_pts(w)
+            if len(pts) < 2:
+                continue
+            keep = lambda q: (self.inside(q) and not self.in_strip(q)  # noqa: E731
+                              and self.track_index.clearance(q, FENCE_TRACK_CLEAR) >= 0.0)
+            for run in clip_polyline(pts, keep):
+                self.fences.append((kind, run))
+
+    def build_props(self):
+        """Dumpsters (and a bag or a box next to some) by residential buildings, picked with the seed."""
+        rnd = random.Random(f"{self.seed}:props")
+        self.props = []
+        last = []
+        for h, ring, roof in self.buildings:
+            if h < 6.0:
+                continue
+            n = len(ring)
+            i = max(range(n), key=lambda k: math.dist(ring[k], ring[(k + 1) % n]))
+            a, b = ring[i], ring[(i + 1) % n]
+            L = math.dist(a, b)
+            if L < 8.0 or rnd.random() > 0.35:
+                continue
+            d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            out = (d[1], -d[0])
+            if polygon_area(ring) < 0:
+                out = (-out[0], -out[1])
+            t = rnd.uniform(0.25, 0.75)
+            p = (a[0] + d[0] * L * t + out[0] * 2.2, a[1] + d[1] * L * t + out[1] * 2.2)
+            if (not self.inside(p) or self.in_strip(p) or self.in_building(p) or any(math.dist(p, q) < PROP_SPACING for q in last)
+                    or self.track_index.clearance(p, 4.0) < 0.0 or self.road_index.clearance(p, 1.5) < 0.0):
+                continue
+            yaw = math.degrees(math.atan2(d[1], d[0]))
+            self.props.append(("dumpster", p, -yaw))
+            last.append(p)
+            if rnd.random() < 0.5:
+                q = (p[0] + d[0] * 1.9 + out[0] * 0.4, p[1] + d[1] * 1.9 + out[1] * 0.4)
+                self.props.append((rnd.choice(("trash-bag", "cardboard-box", "barrel")), q, rnd.uniform(0, 360)))
 
     def in_building(self, p):
         return any(point_in_ring(p, self.buildings[bi][1]) for bi in self.bld_cells.get((int(p[0] // 25), int(p[1] // 25)), ()))
@@ -827,6 +923,33 @@ class Generator:
                     trees.append((random.Random(f"{self.seed}:tree:{el['id']}").randrange(3), p))
         self.trees = trees
 
+    def align_to_track(self, pc, max_angle=35.0):
+        """Turn a platform piece about its middle to run parallel to the nearest track (OSM outlines
+        with ramps or uneven sides give skewed pieces). None: the piece runs across the track."""
+        (x0, z0), (x1, z1), w = pc
+        mid = ((x0 + x1) / 2, (z0 + z1) / 2)
+        best = None
+        for c in self.segs:
+            for i in range(17):
+                t = i / 16
+                q = osm.bezier(*c[:4], t)
+                d = math.dist(q, mid)
+                if best is None or d < best[0]:
+                    best = (d, c, t)
+        if best is None:
+            return pc
+        _, c, t = best
+        a, b = osm.bezier(*c[:4], max(0.0, t - 0.02)), osm.bezier(*c[:4], min(1.0, t + 0.02))
+        f = osm.norm(sub(b, a))
+        u = (x1 - x0, z1 - z0)
+        L = math.hypot(*u)
+        if L < 1e-6 or abs(dot(u, f)) / L < math.cos(math.radians(max_angle)):
+            return None  # across the track: a ramp or a broken outline
+        if dot(u, f) < 0:
+            f = (-f[0], -f[1])
+        h = L / 2
+        return ((mid[0] - f[0] * h, mid[1] - f[1] * h), (mid[0] + f[0] * h, mid[1] + f[1] * h), w)
+
     def build_platforms(self):
         inside_pos = {k: v for k, v in self.pos.items() if k >= 0 and self.inside(v)}
         track_pts = osm.track_samples([s for s in self.segs])
@@ -834,7 +957,8 @@ class Generator:
         for pc in osm.platforms(self.data, inside_pos):
             mid = ((pc[0][0] + pc[1][0]) / 2, (pc[0][1] + pc[1][1]) / 2)
             if osm.near_track(track_pts, mid, pc[2]):
-                c = osm.clear_track(track_pts, pc)
+                a = self.align_to_track(pc)
+                c = osm.clear_track(track_pts, a) if a else None
                 if c:
                     plat.append(c)
         self.platforms = plat
@@ -846,6 +970,8 @@ class Generator:
         self.build_roads()
         self.build_buildings()
         self.build_trees()
+        self.build_fences()
+        self.build_props()
 
     # ---- output
 
@@ -894,12 +1020,16 @@ class Generator:
         out.append("ground " + pts2(self.ring))
         for width, run in self.roads:
             out.append(f"road {width:g} " + pts2(run))
-        for h, ring in self.buildings:
-            out.append(f"bld {h:g} " + pts2(ring))
+        for h, ring, roof in self.buildings:
+            out.append((f"house {h:g} {roof:g} " if roof > 0 else f"bld {h:g} ") + pts2(ring))
         for v in range(3):
             pts = [p for var, p in self.trees if var == v]
             for i in range(0, len(pts), TREES_PER_LINE):
                 out.append(f"tree {v} " + pts2(pts[i:i + TREES_PER_LINE]))
+        for kind, run in self.fences:
+            out.append(f"fence {kind} " + pts2(run))
+        for model, (x, z), yaw in self.props:
+            out.append(f"prop {model} {x:.2f} {z:.2f} {yaw:.1f}")
         return "\n".join(out) + "\n"
 
     def summary(self):
@@ -911,8 +1041,9 @@ class Generator:
             rs = "straight" if r > 1e5 else f"radius >= {r:.0f} m"
             lines.append(f"  connector {ex['name']}: {len(ex['tracks'])} track(s) "
                          f"at ({ex['base'][0]:.0f}, {ex['base'][1]:.0f}), transition {rs}")
-        lines.append(f"{len(self.buildings)} buildings ({self.buildings_skipped} skipped), "
-                     f"{len(self.roads)} roads, {len(self.trees)} trees")
+        lines.append(f"{len(self.buildings)} buildings ({sum(1 for b in self.buildings if b[2] > 0)} with gable roofs, "
+                     f"{self.buildings_skipped} skipped), {len(self.roads)} roads, {len(self.trees)} trees, "
+                     f"{len(self.fences)} fences, {len(self.props)} props")
         return "\n".join(lines)
 
 

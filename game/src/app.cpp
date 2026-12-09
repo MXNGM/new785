@@ -309,6 +309,7 @@ void App::buildStation(const std::string& name) {
     for (const te::world::Connector& c : st.value().connectors) {
         if (const std::string bad = te::world::validateConnector(m_sim.track(), c); !bad.empty()) TE_LOG_WARN("app", "{}", bad);
     }
+    m_sim.resetProps(std::move(st.value().scenery.props));
     setScenery(std::move(st.value().scenery), std::move(st.value().connectors));
     const std::string mapPath = "maps/" + found->first + ".785t";
     m_mapPathBuf.fill('\0');
@@ -456,6 +457,7 @@ void App::handleInput() {
     if (m_actions.wasPressed(Action::ToggleDebugPanel, in)) {
         m_showDebugPanel = !m_showDebugPanel;
     }
+    if (!m_editorActive && in.wasPressed(Key::F2)) m_showDashboard = !m_showDashboard;
     if (m_editorActive) {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
@@ -483,6 +485,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D7)) m_editor.setTool(EditorTool::Select);
     if (in.wasPressed(Key::D8)) m_editor.setTool(EditorTool::Numbers);
     if (in.wasPressed(Key::D9)) m_editor.setTool(EditorTool::Handles);
+    if (in.wasPressed(Key::D0)) m_editor.setTool(EditorTool::Props);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -511,6 +514,7 @@ bool App::loadMap(const std::filesystem::path& path) {
     }
     te::world::TileData data = std::move(tile).value();
     m_sim.resetTrack(std::move(data.track), {}, std::move(data.platforms));
+    m_sim.resetProps({});
     setScenery({}, {});
     m_mapMessage = "Loaded " + path.string();
     TE_LOG_INFO("app", "{}", m_mapMessage);
@@ -615,6 +619,10 @@ void App::submitScene(double alpha) {
     if (m_sim.platformVersion() != m_platformVersionSeen) {
         m_platformVersionSeen = m_sim.platformVersion();
         m_platformVisuals.rebuild(*m_renderer, m_sim.platforms(), track, m_assetsDir);
+    }
+    if (m_sim.propVersion() != m_propVersionSeen) {
+        m_propVersionSeen = m_sim.propVersion();
+        m_propVisuals.rebuild(*m_renderer, m_sim.props(), m_assetsDir);
     }
 
     if (m_editorActive) {
@@ -800,6 +808,7 @@ void App::loadTurnouts() {
     }
     TE_LOG_INFO("app", "{} turnout prefabs loaded", m_turnouts.size());
     m_editor.setTurnouts(&m_turnouts);
+    m_editor.setPropModels(listPropModels(m_assetsDir));
 }
 
 void App::saveUserTurnout(const te::world::TurnoutPrefab& t) {
@@ -886,6 +895,72 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     (void)train;
 }
 
+// Live view of the loco controls (F2 in play mode): throttle, reverser, brake valves and pressures.
+void App::drawCabDashboard() {
+    if (!m_showDashboard || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) return;
+    const te::dyn::Train& train = m_sim.train();
+    const te::dyn::TrainControls& c = train.controls;
+    const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
+    const te::dyn::AirState& air = cab ? cab->air : train.vehicles.front().air;
+    ImGui::SetNextWindowPos({10.f, ImGui::GetIO().DisplaySize.y - 330.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({300.f, 300.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    if (!ImGui::Begin("Pulpit (F2)", &m_showDashboard, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::End();
+        return;
+    }
+    {
+        char speed[32];
+        std::snprintf(speed, sizeof(speed), "%5.1f km/h", std::abs(train.speed()) * 3.6);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), 30.f, at, IM_COL32(255, 255, 255, 255), speed);
+        ImGui::Dummy({10.f, 34.f});
+    }
+
+    auto bar = [](const char* label, double value, double max, const char* text, ImVec4 color) {
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(110.f);
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
+        ImGui::ProgressBar(static_cast<float>(std::clamp(value / max, 0.0, 1.0)), {-1.f, 0.f}, text);
+        ImGui::PopStyleColor();
+    };
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%d / %d", c.notch, train.maxNotch());
+    bar("Nastawnik", c.notch, std::max(1, train.maxNotch()), buf, {0.95f, 0.6f, 0.15f, 1.f});
+
+    ImGui::TextUnformatted("Nawrotnik");
+    static constexpr const char* kRev[] = {"T", "0", "P"};
+    for (int r = -1; r <= 1; ++r) {
+        ImGui::SameLine(r == -1 ? 110.f : 0.f);
+        const bool on = c.reverser == r;
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.2f, 0.65f, 0.3f, 1.f) : ImVec4(0.25f, 0.25f, 0.28f, 1.f));
+        ImGui::Button(kRev[r + 1], {44.f, 0.f});
+        ImGui::PopStyleColor();
+    }
+
+    const auto notches = valveNotches(cabValve(train));
+    const char* valveName = notches.empty() ? "-" : notches[static_cast<std::size_t>(currentNotch(notches, c.air))].name;
+    ImGui::TextUnformatted("Kran zespol.");
+    ImGui::SameLine(110.f);
+    ImGui::TextUnformatted(valveName);
+    std::snprintf(buf, sizeof(buf), "%.0f %%", c.air.independent * 100.0);
+    bar("Kran pomocn.", c.air.independent, 1.0, buf, {0.4f, 0.6f, 0.95f, 1.f});
+
+    ImGui::Separator();
+    std::snprintf(buf, sizeof(buf), "%.2f bar%s", air.main, air.compressorOn ? " (sprez.)" : "");
+    bar("ZG", air.main, 10.0, buf, {0.6f, 0.6f, 0.65f, 1.f});
+    std::snprintf(buf, sizeof(buf), "%.2f bar", air.pipe);
+    bar("PG", air.pipe, 6.0, buf, {0.3f, 0.8f, 0.4f, 1.f});
+    std::snprintf(buf, sizeof(buf), "%.2f bar", air.brakeCylinder());
+    bar("CH", air.brakeCylinder(), 4.0, buf, {0.9f, 0.3f, 0.25f, 1.f});
+    if (cab && cab->def.diesel.present) {
+        std::snprintf(buf, sizeof(buf), "%.0f obr/min%s", cab->diesel.rpm, cab->diesel.running ? "" : " (stoi)");
+        bar("Silnik", cab->diesel.rpm, 1000.0, buf, {0.85f, 0.75f, 0.3f, 1.f});
+    }
+    if (c.air.releaser || c.sand) ImGui::TextColored({1.f, 0.7f, 0.2f, 1.f}, "%s%s", c.air.releaser ? "ODLUZNIACZ  " : "", c.sand ? "PIASEK" : "");
+    ImGui::End();
+}
+
 void App::drawMinimap() {
     if (m_mapMode == 0 || m_options.hideUi) return;
     const bool full = m_mapMode == 2;
@@ -910,6 +985,9 @@ void App::drawMinimap() {
     if (ImGui::SmallButton(" - ")) range = std::min(20000.0, range * 1.5);
     ImGui::SameLine();
     ImGui::Text("%.0f m", range * 2.0);
+    glm::dvec2& pan = full ? m_fullMapPan : m_minimapPan;
+    ImGui::SameLine();
+    if (ImGui::SmallButton(full ? "srodek stacji" : "na pociag")) pan = glm::dvec2(0.0);
 
     const te::rail::TrackNetwork& track = m_sim.track();
     const te::dyn::TrainVehicle* cab = m_sim.trains().findVehicle(m_sim.cabVehicle());
@@ -918,8 +996,23 @@ void App::drawMinimap() {
     const glm::dvec3 c3 = onLoco ? track.worldPosition(cab->pos) : m_camera.position;
     const glm::dvec2 player{c3.x, c3.z};
     // Full map: the whole station, centred on the track.
-    const glm::dvec2 center = full ? m_mapCenter : player;
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    {
+        // Drag with the left mouse button to pan, wheel to zoom; the button above recentres.
+        const ImVec2 availPan = ImGui::GetContentRegionAvail();
+        const float sidePan = std::min(availPan.x, availPan.y);
+        ImGui::InvisibleButton("##mapdrag", {sidePan, sidePan});
+        const double perPixel = range / (sidePan * 0.5);
+        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f)) {
+            const ImVec2 d = ImGui::GetIO().MouseDelta;
+            pan -= glm::dvec2(d.x, d.y) * perPixel;
+        }
+        if (ImGui::IsItemHovered() && ImGui::GetIO().MouseWheel != 0.f) {
+            range = std::clamp(range * (ImGui::GetIO().MouseWheel > 0.f ? 1.0 / 1.25 : 1.25), 50.0, 20000.0);
+        }
+        ImGui::SetCursorScreenPos(p0);
+    }
+    const glm::dvec2 center = (full ? m_mapCenter : player) + pan;
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const float side = std::min(avail.x, avail.y);
     const ImVec2 mid{p0.x + side * 0.5f, p0.y + side * 0.5f};
@@ -983,7 +1076,6 @@ void App::drawMinimap() {
                           {cam.x - d.x * 4.f + d.y * 5.f, cam.y - d.y * 4.f - d.x * 5.f}, IM_COL32(255, 255, 255, 220));
     dl->AddText({p0.x + 4.f, p0.y + 2.f}, IM_COL32(200, 200, 200, 255), "N");
     dl->PopClipRect();
-    ImGui::Dummy({side, side});
     ImGui::End();
 }
 
@@ -1172,6 +1264,8 @@ void App::drawEditorPanel() {
     ImGui::RadioButton("8 Numbers / buffer stops", &tool, 7);
     ImGui::SameLine();
     ImGui::RadioButton("9 Handles", &tool, 8);
+    ImGui::SameLine();
+    ImGui::RadioButton("0 Props", &tool, 9);
     bool plan = m_planView;
     if (ImGui::Checkbox("2D plan view (F2)", &plan)) setPlanView(plan);
     ImGui::SameLine();
@@ -1542,6 +1636,7 @@ int App::run() {
         submitScene(m_clock.alpha());
         drawWorldLabels();
         drawMinimap();
+        drawCabDashboard();
         drawDebugPanel();
         const auto fb = m_window->framebufferSize();
         m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
