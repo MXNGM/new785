@@ -70,6 +70,11 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - W chmurze (Linux) da się zbudować i odpalić grę clangiem pod Xvfb (Mesa GL 4.5): osobny CMakeLists poza repo, opis w `references/build.md`.
 
 ## Stan bieżący
+- **Stan na koniec 2026-12-09 (stop prac):** M4, M4.5 i M5 zrobione. M5.6 (osobny edytor + generator w C++) w PR 13.
+  Wątek scenerii ma gałąź WIP `claude/project-thread-jol7rc` lub nowszą `claude/*` (ciągłe perony, błąd wyboru kozła,
+  sieć trakcyjna/sygnały/lampy, detale podłoża): przejrzeć i dokończyć. Optymalizacja renderu (scalanie siatek torów)
+  porzucona na razie, wpis w `docs/roadmap/M+.md`. Dane OSM pobiera się na PC właściciela (z chmury Overpass nie
+  działa): `stationgen --polygon x.geojson --query` daje zapytanie.
 - M4 zamknięty. Krok 6 (edytor) dokończony: rozjazdy z modów i „custom”, połączenie torów, drabinka, numery torów
   i zwrotnic, kozły, uchwyty węzłów, długość/promień odcinka, ukresy i długości użyteczne, wymiary, widok 2D (F2).
   Narzędzia: 1 Lay, 2 Switch (rozjazd / połączenie / drabinka), 3 Delete, 4 Grade/cant, 5 Platform, 6 Parallel,
