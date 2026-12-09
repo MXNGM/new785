@@ -46,6 +46,8 @@ status i etapy przed nami). Resztę czytaj **na żądanie**, gdy zadanie tego do
 - Typowy (użytkownik): RTX 2070, 16 GB RAM.
 - Klatka 16.6 ms; tick symulacji całego świata ≤ 4 ms na jednym rdzeniu.
 - Grafika lekka: low-poly, BC1, wierzchołek 20 B. Pojazdy na razie to klocki (decyzja użytkownika).
+- **Styl graficzny: PSX** (wygląd gier z PlayStation 1, decyzja właściciela): mało wielokątów, tekstury
+  ≤ 128 px (trawa 64 px), proste kolory, bez bloom/SSAO. Nowe modele i tekstury robimy w tym stylu.
 
 ## Ustalenia o grze
 
@@ -108,6 +110,7 @@ Gra (`game/src`): `app.cpp` (UI, kamera, rysowanie, skan modów), `demo_sim.cpp`
 
 Narzędzia: `tools/texcook` (PNG → DDS), `tools/osm_station.py` (OSM → `.stn`, przycina perony
 ≥ 1.75 m od osi toru; overpass-api.de bywa przeciążony, działa `overpass.private.coffee`).
+Generator stacji M5: `tools/station_generator/index.html` (rysujesz wielokąt na mapie OSM, zapis GeoJSON) i `tools/station_gen.py --polygon x.geojson --out ...stn` (tory, złącza, perony, drogi, budynki, drzewa; cache w `tools/osm_cache/`, test: `python3 -m unittest discover -s tests -p "test_*.py"`).
 
 ## Zależności
 

@@ -3,6 +3,7 @@
 #include "commands.hpp"
 #include "demo_sim.hpp"
 #include "launcher.hpp"
+#include "scenery_visuals.hpp"
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
 
@@ -59,6 +60,7 @@ private:
     void saveMap(const std::filesystem::path& path);
     void drawEditorPanel();
     void buildStation(const std::string& name);
+    void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     void scanStations();
     void initLauncher();
     void startFromLauncher();
@@ -113,6 +115,10 @@ private:
     te::render::MeshHandle m_box;
     std::filesystem::path m_assetsDir;
     TrackVisuals m_trackVisuals;
+    // Static scenery of the loaded station (not simulation state); connectors refer to its track ids.
+    te::world::Scenery m_scenery;
+    std::vector<te::world::Connector> m_connectors;
+    SceneryVisuals m_sceneryVisuals;
     te::u64 m_trackVersionSeen = 0;
     te::u64 m_platformVersionSeen = 0;
     std::vector<std::string> m_trackErrors;

@@ -48,3 +48,12 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Nowe narzędzia edytora (8 Numbers, 9 Handles, połączenie torów, drabinka, custom rozjazd, widok 2D F2,
   wymiary, ukresy) były testowane automatycznie i na screenshotach z Linuksa (clang, Mesa), nie na MSVC
   i nie myszką. Do przeklikania przez właściciela; błędy dopisywać tutaj.
+
+## Z M5: sceneria w grze
+- Edytor zapisuje tylko `.785t` (bez scenerii i złączy); zapis stacji do `.stn` ze scenerią, gdy będzie potrzebny.
+- Przejazd kolejowy: droga leży na y = 0,01, pod podsypką; asfalt nad torem do zrobienia.
+- Brak LOD/billboardów drzew; brak widoku 60 FPS na GTX 960 (pomiar w Tracy na Windows).
+- Sceneria nie była oglądana na ekranie (chmura bez X11): obejrzeć `--station bedzin`, `dabrowa_gornicza`, `wroclaw_glowny`.
+- PSX: filtrowanie tekstur „nearest” i ewentualne drganie wierzchołków to zmiana renderera, do decyzji przy M8.
+- Budynki z multipoligonów OSM i budynki przecinające granicę wielokąta są pomijane (Wrocław: ok. 3 tys.).
+- Złącza nie mają jeszcze etykiety w grze; ręczne stawianie złącza w edytorze do zrobienia (M6).

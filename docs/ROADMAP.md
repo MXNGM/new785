@@ -13,7 +13,9 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 | M0–M3 | Fundament, renderer, tory i edytor, dynamika pociągów | ✅ | `roadmap/DONE.md` |
 | M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | ✅ (resztki w `M+.md`) | `roadmap/M4-normalny-tor.md` |
 | M4.5 | Launcher (tymczasowy): wybór mapy, składanie składów, stawianie na torach, „Graj” | 🟨 kroki 1–5 ✅, do sprawdzenia w grze | `roadmap/M4.5-launcher.md` |
-| M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | ⬜ | `roadmap/M5-generator-stacji.md` |
+| M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | 🟨 generator i sceneria ✅, do sprawdzenia w grze na Windows | `roadmap/M5-generator-stacji.md` |
+| M5.5 | Malowanie podłoża w edytorze: piasek, trawa, kamień, asfalt | ⬜ | `roadmap/M5.5-malowanie-podloza.md` |
+| M5.6 | Edytor jako osobny program, z generatorem stacji z OSM w środku | ⬜ | `roadmap/M5.6-edytor-osobno.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
 | M8 | GUI gry: ładne menu, pauza, ustawienia grafiki | ⬜ | `roadmap/M8-gui.md` |
@@ -41,14 +43,23 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 - Scenariusz w tekstowym `.scn`; ostatnie ustawienie wczytuje się przy następnym starcie.
 - `--station` / `--map` omija launcher, `--launcher` go wymusza.
 
-## M5: Generator stacji ⬜
+## M5: Generator stacji 🟨
 - Na stronie w przeglądarce rysujesz dowolny wielokąt na mapie, a skrypt robi z niego stację.
 - Z OSM: tory, zwrotnice, perony, lasy (drzewa wstawiane same), budynki (klocki), drogi (asfalt).
 - Trawa z teksturą. Teren na razie płaski.
 - Na każdym wyjeździe stawia **złącze** (1 albo 2 tory w stałym rozstawie), żeby stacje dało
   się spinać.
 - Drzewa to na razie prosty model bazowy, który podmienisz na swój.
-- Test: Będzin i Dąbrowa Górnicza.
+- Test: Będzin i Dąbrowa Górnicza (wspólne złącze pasuje co do centymetra). Do tego Wrocław Główny.
+
+## M5.5: Malowanie podłoża ⬜
+- W edytorze malujesz pędzlem materiał podłoża: piasek, trawa, kamień, asfalt.
+- Zapisuje się w stacji, generator z OSM daje tylko punkt startu (trawa, asfalt dróg).
+
+## M5.6: Edytor osobno ⬜
+- Edytor stacji to osobny program (`785editor.exe`), nie tryb w grze.
+- W nim generujesz stację z OSM (mapa, wielokąt, „Generuj”) i od razu ją poprawiasz, potem zapisujesz `.stn`.
+- Gra tylko wczytuje gotowe stacje.
 
 ## M6: Świat z kafli ⬜
 - Kafel to stacja z kawałkiem szlaku. Stacje spinasz złączami, a pociąg przejeżdża przez złącze
@@ -93,7 +104,8 @@ Pomysły bez terminu, zrobimy je, kiedy uznasz, że czas:
 | GPU | GTX 960, 2 GB | RTX 2070 |
 | RAM | proces ≤ 4 GB | 16 GB |
 
-Cel: 60 FPS, grafika lekka i low-poly.
+Cel: 60 FPS, grafika lekka i low-poly. **Styl: PSX** (jak gry z PlayStation 1): mało wielokątów,
+małe tekstury, proste kolory.
 
 ## Inne dokumenty
 - `docs/HANDOFF.md`: stan pracy i pułapki.

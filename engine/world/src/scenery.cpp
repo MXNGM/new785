@@ -1,0 +1,81 @@
+#include "te/world/scenery.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace te::world {
+
+namespace {
+
+double cross(const Point2& a, const Point2& b, const Point2& c) noexcept {
+    return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+}
+
+bool samePoint(const Point2& a, const Point2& b) noexcept { return a.x == b.x && a.z == b.z; }
+
+bool insideOrOn(const Point2& p, const Point2& a, const Point2& b, const Point2& c) noexcept {
+    return cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0;
+}
+
+} // namespace
+
+double polygonArea(std::span<const Point2> polygon) noexcept {
+    double sum = 0.0;
+    for (usize i = 0; i < polygon.size(); ++i) {
+        const Point2& a = polygon[i];
+        const Point2& b = polygon[(i + 1) % polygon.size()];
+        sum += a.x * b.z - b.x * a.z;
+    }
+    return sum * 0.5;
+}
+
+std::vector<u32> triangulatePolygon(std::span<const Point2> polygon) {
+    std::vector<u32> out;
+    if (polygon.size() < 3) return out;
+    std::vector<u32> ring(polygon.size());
+    for (usize i = 0; i < ring.size(); ++i) ring[i] = static_cast<u32>(i);
+    if (polygonArea(polygon) < 0.0) std::reverse(ring.begin(), ring.end());
+    out.reserve((polygon.size() - 2) * 3);
+
+    usize i = 0;
+    usize misses = 0;
+    while (ring.size() > 3 && misses < ring.size()) {
+        const usize m = ring.size();
+        i %= m;
+        const u32 ip = ring[(i + m - 1) % m];
+        const u32 ic = ring[i];
+        const u32 in = ring[(i + 1) % m];
+        const Point2& a = polygon[ip];
+        const Point2& b = polygon[ic];
+        const Point2& c = polygon[in];
+        const double turn = cross(a, b, c);
+        const double scale = std::max(std::abs(b.x - a.x) + std::abs(b.z - a.z), std::abs(c.x - b.x) + std::abs(c.z - b.z));
+        if (std::abs(turn) <= 1e-12 * scale * scale) {
+            ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
+            misses = 0;
+            continue;
+        }
+        bool ear = turn > 0.0;
+        for (usize k = 0; ear && k < m; ++k) {
+            const u32 v = ring[k];
+            if (v == ip || v == ic || v == in) continue;
+            const Point2& p = polygon[v];
+            if (samePoint(p, a) || samePoint(p, b) || samePoint(p, c)) continue;
+            if (insideOrOn(p, a, b, c)) ear = false;
+        }
+        if (ear) {
+            out.insert(out.end(), {ip, ic, in});
+            ring.erase(ring.begin() + static_cast<std::ptrdiff_t>(i));
+            misses = 0;
+        } else {
+            ++i;
+            ++misses;
+        }
+    }
+    if (ring.size() == 3 && cross(polygon[ring[0]], polygon[ring[1]], polygon[ring[2]]) > 0.0) {
+        out.insert(out.end(), {ring[0], ring[1], ring[2]});
+    }
+    return out;
+}
+
+} // namespace te::world

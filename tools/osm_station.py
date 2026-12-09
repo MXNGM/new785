@@ -19,6 +19,7 @@ Data (c) OpenStreetMap contributors, ODbL. Usage:
 """
 
 import argparse
+import gzip
 import json
 import math
 import urllib.parse
@@ -100,35 +101,29 @@ def platforms(data, pos, piece=15.0, line_width=4.0):
     return out
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--json", nargs="+", help="cached Overpass results (merged)")
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--origin", nargs=2, type=float, required=True)
-    ap.add_argument("--box", nargs=4, type=float, required=True, help="xmin zmin xmax zmax [m]")
-    ap.add_argument("--name", default="station")
-    ap.add_argument("--start-track", default="1")
-    a = ap.parse_args()
-    lat0, lon0 = a.origin
-    if a.json:
-        data = {"elements": []}
-        for path in a.json:
-            data["elements"] += json.load(open(path, encoding="utf-8"))["elements"]
-    else:
-        data = fetch(lat0, lon0, a.box)
-
+def project(data, lat0, lon0, keep=None):
+    """Node positions (x east, z south, metres from the origin) and switch refs; keep(x, z) filters."""
     kx = 111320.0 * math.cos(math.radians(lat0))
     pos, switch_ref = {}, {}
     for el in data["elements"]:
         if el["type"] == "node":
             x, z = (el["lon"] - lon0) * kx, -(el["lat"] - lat0) * 110540.0
-            if a.box[0] <= x <= a.box[2] and a.box[1] <= z <= a.box[3]:
+            if keep is None or keep(x, z):
                 pos[el["id"]] = (x, z)
                 tags = el.get("tags", {})
                 if tags.get("railway") == "switch":
                     switch_ref[el["id"]] = tags.get("ref", "")
+    return pos, switch_ref
 
-    # Undirected graph of consecutive way nodes (inside the box); edge -> track ref.
+
+def add_edge(adj, edge_track, u, v, track):
+    adj.setdefault(u, set()).add(v)
+    adj.setdefault(v, set()).add(u)
+    edge_track[frozenset((u, v))] = track
+
+
+def rail_graph(data, pos):
+    """Undirected graph of consecutive way nodes (inside the box); edge -> track ref."""
     adj, edge_track = {}, {}
     for el in data["elements"]:
         if el["type"] != "way" or el.get("tags", {}).get("railway") != "rail":
@@ -139,10 +134,12 @@ def main():
         ids = el["nodes"]
         for u, v in zip(ids, ids[1:]):
             if u in pos and v in pos and u != v:
-                adj.setdefault(u, set()).add(v)
-                adj.setdefault(v, set()).add(u)
-                edge_track[frozenset((u, v))] = track
+                add_edge(adj, edge_track, u, v, track)
+    return adj, edge_track
 
+
+def walk_edges(adj, edge_track, pos):
+    """Polylines [node ids] between topology nodes, each with the track ref of its first edge."""
     def through(node, came_from):
         """At a crossing (degree 4) continue on the straightest neighbour."""
         d_in = norm((pos[node][0] - pos[came_from][0], pos[node][1] - pos[came_from][1]))
@@ -170,7 +167,6 @@ def main():
         deg = len(adj[n])
         return deg in (1, 3) or deg > 4 or n in hairpin
 
-    # Walk edges between topology nodes.
     edges, seen = [], set()
     for start in adj:
         if not is_topo(start):
@@ -189,27 +185,30 @@ def main():
                 prev, cur = cur, nxt
             path.append(cur)
             if len(path) >= 2 and not (path[0] == path[-1] and len(path) < 3):
-                track = edge_track.get(frozenset((path[0], path[1])), "")
-                edges.append((path, track))
+                edges.append((path, edge_track.get(frozenset((path[0], path[1])), "")))
+    return edges
 
-    # Direction leaving a topology node along an edge (averaged over the first ~8 m).
-    def leave_dir(path):
-        p0 = pos[path[0]]
-        acc, l = None, 0.0
-        for n in path[1:]:
-            p = pos[n]
-            l = math.hypot(p[0] - p0[0], p[1] - p0[1])
-            acc = (p[0] - p0[0], p[1] - p0[1])
-            if l >= 8.0:
-                break
-        return norm(acc)
 
-    # Per topology node: incident edge ends and tangents (pointing away from the node).
+def leave_dir(path, pos):
+    """Direction leaving a topology node along an edge (averaged over the first ~8 m)."""
+    p0 = pos[path[0]]
+    acc = None
+    for n in path[1:]:
+        p = pos[n]
+        l = math.hypot(p[0] - p0[0], p[1] - p0[1])
+        acc = (p[0] - p0[0], p[1] - p0[1])
+        if l >= 8.0:
+            break
+    return norm(acc)
+
+
+def switches_and_tangents(edges, pos, switch_ref):
+    """Outward unit tangent per (edge, end) and switches (number, common, straight, diverging)."""
     incident = {}
     for ei, (path, _) in enumerate(edges):
-        incident.setdefault(path[0], []).append((ei, 0, leave_dir(path)))
-        incident.setdefault(path[-1], []).append((ei, 1, leave_dir(path[::-1])))
-    tangent_at = {}  # (edge, end) -> outward unit tangent
+        incident.setdefault(path[0], []).append((ei, 0, leave_dir(path, pos)))
+        incident.setdefault(path[-1], []).append((ei, 1, leave_dir(path[::-1], pos)))
+    tangent_at = {}
     switches = []
     for node, inc in incident.items():
         for ei, end, d in inc:
@@ -232,9 +231,13 @@ def main():
         tangent_at[(inc[dv][0], inc[dv][1])] = line
         ref = switch_ref.get(node, "")
         num = int(ref) if ref.isdigit() else 0
-        switches.append((num, inc[c], inc[s], inc[dv]))
+        switches.append((num, inc[c], inc[s], inc[dv], node))
+    return tangent_at, switches
 
-    # Fit every edge with cubic pieces (Hermite through polyline vertices, <= MAX_PIECE long).
+
+def fit_edges(edges, pos, tangent_at, max_piece=MAX_PIECE):
+    """Every edge as cubic pieces (Hermite through polyline vertices, <= max_piece long).
+    Returns seg_lines [(p0, p1, p2, p3, track)] and edge_segs [[segment ids] per edge]."""
     seg_lines, edge_segs = [], []
     for ei, (path, track) in enumerate(edges):
         pts = [pos[n] for n in path]
@@ -252,11 +255,11 @@ def main():
                 k = max(i - 1, 0)
                 t = norm((pts[j][0] - pts[k][0], pts[j][1] - pts[k][1]))
             tans.append(t)
-        # Break points: keep vertices so that pieces stay <= MAX_PIECE, drop the rest.
+        # Break points: keep vertices so that pieces stay <= max_piece, drop the rest.
         keep, acc = [0], 0.0
         for i in range(1, len(pts)):
             acc += math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
-            if i == len(pts) - 1 or acc + math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) > MAX_PIECE:
+            if i == len(pts) - 1 or acc + math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) > max_piece:
                 keep.append(i)
                 acc = 0.0
         ids = []
@@ -272,6 +275,82 @@ def main():
             ids.append(len(seg_lines))
             seg_lines.append((p0, p1, p2, p3, track))
         edge_segs.append(ids)
+    return seg_lines, edge_segs
+
+
+def bezier(p0, p1, p2, p3, t):
+    u = 1 - t
+    return (u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0],
+            u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
+
+
+def track_samples(seg_lines, steps=40, cell=50):
+    """Points along every segment, bucketed in cell x cell [m] squares."""
+    track_pts = {}
+    for p0, p1, p2, p3, *_ in seg_lines:
+        for i in range(steps + 1):
+            q = bezier(p0, p1, p2, p3, i / steps)
+            track_pts.setdefault((int(q[0] // cell), int(q[1] // cell)), []).append(q)
+    return track_pts
+
+
+def near_track(track_pts, c, w):
+    cx, cz = int(c[0] // 50), int(c[1] // 50)
+    return any(math.dist(c, q) < w / 2 + 15.0 for dx in (-1, 0, 1) for dz in (-1, 0, 1)
+               for q in track_pts.get((cx + dx, cz + dz), []))
+
+
+def clear_track(track_pts, pc, edge=1.75):
+    """Trim a piece so both long edges stay `edge` metres from every track centre line."""
+    (x0, z0), (x1, z1), w = pc
+    dx, dz = x1 - x0, z1 - z0
+    L = math.hypot(dx, dz)
+    nx, nz = -dz / L, dx / L
+    left = right = w / 2
+    cx, cz = int((x0 + x1) / 2 // 50), int((z0 + z1) / 2 // 50)
+    for ox in (-1, 0, 1):
+        for oz in (-1, 0, 1):
+            for q in track_pts.get((cx + ox, cz + oz), []):
+                t = ((q[0] - x0) * dx + (q[1] - z0) * dz) / (L * L)
+                if -0.15 <= t <= 1.15:
+                    lat = (q[0] - x0) * nx + (q[1] - z0) * nz
+                    if lat >= 0:
+                        left = min(left, lat - edge)
+                    else:
+                        right = min(right, -lat - edge)
+    if left + right < 1.5:
+        return None
+    sh = (left - right) / 2
+    return ((x0 + nx * sh, z0 + nz * sh), (x1 + nx * sh, z1 + nz * sh), left + right)
+
+
+def load_json(paths):
+    data = {"elements": []}
+    for path in paths:
+        opener = gzip.open if str(path).endswith(".gz") else open
+        with opener(path, "rt", encoding="utf-8") as f:
+            data["elements"] += json.load(f)["elements"]
+    return data
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", nargs="+", help="cached Overpass results (merged)")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--origin", nargs=2, type=float, required=True)
+    ap.add_argument("--box", nargs=4, type=float, required=True, help="xmin zmin xmax zmax [m]")
+    ap.add_argument("--name", default="station")
+    ap.add_argument("--start-track", default="1")
+    a = ap.parse_args()
+    lat0, lon0 = a.origin
+    data = load_json(a.json) if a.json else fetch(lat0, lon0, a.box)
+
+    pos, switch_ref = project(data, lat0, lon0,
+                              lambda x, z: a.box[0] <= x <= a.box[2] and a.box[1] <= z <= a.box[3])
+    adj, edge_track = rail_graph(data, pos)
+    edges = walk_edges(adj, edge_track, pos)
+    tangent_at, switches = switches_and_tangents(edges, pos, switch_ref)
+    seg_lines, edge_segs = fit_edges(edges, pos, tangent_at)
 
     out = [f"# {a.name}: generated by tools/osm_station.py",
            "# Track data (c) OpenStreetMap contributors, ODbL 1.0 (openstreetmap.org/copyright)",
@@ -281,7 +360,6 @@ def main():
     for i, (*_, track) in enumerate(seg_lines):
         if track:
             out.append(f"t {i} {track.replace(' ', '_')}")
-    # Joints inside an edge.
     for ids in edge_segs:
         for u, v in zip(ids, ids[1:]):
             out.append(f"j {u} 1 {v} 0")
@@ -292,8 +370,7 @@ def main():
             return None
         return (ids[0], 0) if end == 0 else (ids[-1], 1)
 
-    # Degree-2 topology nodes do not exist; switches:
-    for num, c, s, d in switches:
+    for num, c, s, d, _ in switches:
         ends = [edge_end(x[0], x[1]) for x in (c, s, d)]
         if None in ends:
             continue
@@ -304,45 +381,9 @@ def main():
         best = max(cand, key=lambda i: math.dist(seg_lines[i][0], seg_lines[i][3]))
         out.append(f"start {best} {math.dist(seg_lines[best][0], seg_lines[best][3]) * 0.5:.2f} 1")
     # Platforms only along imported track (others belong to lines outside the station).
-    track_pts = {}
-    for p0, p1, p2, p3, _ in seg_lines:
-        for i in range(41):
-            t = i / 40
-            u = 1 - t
-            q = (u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0],
-                 u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
-            track_pts.setdefault((int(q[0] // 50), int(q[1] // 50)), []).append(q)
-
-    def near_track(c, w):
-        cx, cz = int(c[0] // 50), int(c[1] // 50)
-        return any(math.dist(c, q) < w / 2 + 15.0 for dx in (-1, 0, 1) for dz in (-1, 0, 1)
-                   for q in track_pts.get((cx + dx, cz + dz), []))
-
-    def clear_track(pc, edge=1.75):
-        """Trim a piece so both long edges stay `edge` metres from every track centre line."""
-        (x0, z0), (x1, z1), w = pc
-        dx, dz = x1 - x0, z1 - z0
-        L = math.hypot(dx, dz)
-        nx, nz = -dz / L, dx / L
-        left = right = w / 2
-        cx, cz = int((x0 + x1) / 2 // 50), int((z0 + z1) / 2 // 50)
-        for ox in (-1, 0, 1):
-            for oz in (-1, 0, 1):
-                for q in track_pts.get((cx + ox, cz + oz), []):
-                    t = ((q[0] - x0) * dx + (q[1] - z0) * dz) / (L * L)
-                    if -0.15 <= t <= 1.15:
-                        lat = (q[0] - x0) * nx + (q[1] - z0) * nz
-                        if lat >= 0:
-                            left = min(left, lat - edge)
-                        else:
-                            right = min(right, -lat - edge)
-        if left + right < 1.5:
-            return None
-        sh = (left - right) / 2
-        return ((x0 + nx * sh, z0 + nz * sh), (x1 + nx * sh, z1 + nz * sh), left + right)
-
-    plat = [clear_track(pc) for pc in platforms(data, pos)
-            if near_track(((pc[0][0] + pc[1][0]) / 2, (pc[0][1] + pc[1][1]) / 2), pc[2])]
+    track_pts = track_samples(seg_lines)
+    plat = [clear_track(track_pts, pc) for pc in platforms(data, pos)
+            if near_track(track_pts, ((pc[0][0] + pc[1][0]) / 2, (pc[0][1] + pc[1][1]) / 2), pc[2])]
     plat = [pc for pc in plat if pc]
     for (x0, z0), (x1, z1), wdt in plat:
         out.append(f"p {x0:.2f} {z0:.2f} {x1:.2f} {z1:.2f} {wdt:.2f}")

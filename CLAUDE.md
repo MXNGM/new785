@@ -1,6 +1,7 @@
 # TEngine / 785
 
 Realistyczny symulator kolei (C++20, OpenGL 4.5). Rozmowa po polsku, krótko; kod bez komentarzy.
+Styl graficzny: **PSX** (jak gry z PlayStation 1): low-poly, tekstury małej rozdzielczości, proste kolory.
 
 Zasady pracy, architektura i styl są w skillu **`tengine`** (`.claude/skills/tengine/SKILL.md`):
 wywołaj go na początku pracy w tym repo. Potem przeczytaj `docs/HANDOFF.md` i `docs/ROADMAP.md`.

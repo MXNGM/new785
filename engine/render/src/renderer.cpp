@@ -173,6 +173,7 @@ struct Renderer::Impl {
         MeshHandle mesh;
         rhi::BufferHandle instances;
         std::vector<Chunk> chunks;
+        double distanceScale = 1.0;
     };
     struct PipelineEntry {
         std::string vsFile;
@@ -428,7 +429,7 @@ MeshHandle Renderer::createMesh(const MeshData& data, const std::string& name, M
 }
 
 InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<const Instance> instances,
-                                              u32 maxChunkSize, double cellSize) {
+                                              u32 maxChunkSize, double cellSize, double distanceScale) {
     const Impl::Mesh* mesh = m_impl->meshes.get(meshHandle);
     TE_ASSERT(mesh && !instances.empty() && maxChunkSize > 0);
     if (!mesh || instances.empty()) {
@@ -450,6 +451,7 @@ InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<c
 
     Impl::InstanceSet set;
     set.mesh = meshHandle;
+    set.distanceScale = distanceScale;
     std::vector<GpuInstance> gpu;
     gpu.reserve(instances.size() + instances.size() / 8);
 
@@ -597,7 +599,7 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         m_stats.chunksTotal += static_cast<u32>(set.chunks.size());
         for (const Impl::Chunk& chunk : set.chunks) {
             const glm::dvec3 relD = chunk.center - camera.position;
-            if (glm::length(relD) - chunk.radius > m_quality.drawDistance) {
+            if (glm::length(relD) - chunk.radius > m_quality.drawDistance * set.distanceScale) {
                 continue;
             }
             const glm::vec3 rel(relD);

@@ -313,11 +313,21 @@ void App::buildStation(const std::string& name) {
     } else {
         m_sim.resetTrack(std::move(st.value().net), {}, std::move(st.value().platforms));
     }
+    for (const te::world::Connector& c : st.value().connectors) {
+        if (const std::string bad = te::world::validateConnector(m_sim.track(), c); !bad.empty()) TE_LOG_WARN("app", "{}", bad);
+    }
+    setScenery(std::move(st.value().scenery), std::move(st.value().connectors));
     const std::string mapPath = "maps/" + found->first + ".785t";
     m_mapPathBuf.fill('\0');
     std::strncpy(m_mapPathBuf.data(), mapPath.c_str(), m_mapPathBuf.size() - 1);
     m_mapMessage = st.value().name + " loaded. Save to keep it as a map.";
     setCameraPreset("train");
+}
+
+void App::setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors) {
+    m_scenery = std::move(scenery);
+    m_connectors = std::move(connectors);
+    m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
 }
 
 void App::setCameraPreset(const std::string& name) {
@@ -541,6 +551,7 @@ bool App::loadMap(const std::filesystem::path& path) {
     }
     te::world::TileData data = std::move(tile).value();
     m_sim.resetTrack(std::move(data.track), {}, std::move(data.platforms));
+    setScenery({}, {});
     m_mapMessage = "Loaded " + path.string();
     TE_LOG_INFO("app", "{}", m_mapMessage);
     return true;
@@ -645,11 +656,11 @@ void App::submitScene(double alpha) {
         m_platformVersionSeen = m_sim.platformVersion();
         m_platforms.clear();
         for (const te::world::PlatformPiece& p : m_sim.platforms()) {
-            // Grey box; the top is `height` above the rail head (rail head ~0.2 m above ground).
+            // Grey box from the ground (y = 0); the top is `height` above the rail head.
             const glm::dvec3 a{p.x0, 0.0, p.z0};
             const glm::dvec3 b{p.x1, 0.0, p.z1};
             const glm::dvec3 dir = glm::normalize(b - a);
-            const double top = 0.2 + p.height;
+            const double top = kTrackHeight + p.height;
             te::render::Instance inst;
             inst.position = (a + b) * 0.5 + glm::dvec3(0.0, top * 0.5, 0.0);
             inst.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0));
@@ -1239,6 +1250,7 @@ void App::drawEditorPanel() {
         te::rail::TrackNetwork demo;
         const te::rail::TrackPosition start = buildDemoTrack(demo);
         m_sim.resetTrack(std::move(demo), start);
+        setScenery({}, {});
     }
     ImGui::SameLine();
     for (const StationEntry& s : m_stations) {
@@ -1354,6 +1366,10 @@ void App::drawDebugPanel() {
     ImGui::Text("track: %zu segments, %zu nodes, %.0f m   visuals: %u meshes, %u sleepers, %u verts",
                 track.segments().size(), track.nodes().size(), track.totalLength(), ts.meshes, ts.sleepers,
                 ts.vertices);
+    if (const auto& ss = m_sceneryVisuals.stats(); ss.meshes + ss.trees > 0) {
+        ImGui::Text("scenery: %u meshes, %u triangles, %u trees, %zu connectors", ss.meshes, ss.triangles, ss.trees,
+                    m_connectors.size());
+    }
     const te::dyn::Train& train = m_sim.train();
     if (m_sim.hasVehicle()) {
         const te::dyn::TrainControls& c = train.controls;
