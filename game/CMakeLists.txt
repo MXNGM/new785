@@ -6,6 +6,7 @@ add_executable(game785
     src/launcher.cpp
     src/track_visuals.cpp
     src/scenery_visuals.cpp
+    src/platform_visuals.cpp
     src/tree_models.cpp
     src/track_editor.cpp)
 target_include_directories(game785 PRIVATE src)

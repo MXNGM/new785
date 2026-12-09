@@ -3,6 +3,7 @@
 #include "commands.hpp"
 #include "demo_sim.hpp"
 #include "launcher.hpp"
+#include "platform_visuals.hpp"
 #include "scenery_visuals.hpp"
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
@@ -36,6 +37,7 @@ struct LaunchOptions {
     std::string loco;            // narrow-gauge player loco: lxd2 (default) | wls150
     bool autostart = false; // diesel loco engine running at once
     bool hideUi = false; // start with the debug panel hidden (screenshots)
+    bool noPsx = false;  // modern look (filtered textures, full resolution) for comparison
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
     bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
 };
@@ -136,7 +138,7 @@ private:
         const te::dyn::VehicleDef* def;
     };
     std::vector<BodyPose> m_bodies;
-    std::vector<te::render::Instance> m_platforms; // placeholder boxes of the loaded station
+    PlatformVisuals m_platformVisuals;
     // Minimap: track as XZ polylines (rebuilt on track change), north = -Z up.
     int m_mapMode = 1; // M cycles: 0 off, 1 minimap, 2 full map
     double m_fullMapRange = 1000.0; // half width of the full map [m], fitted to the track on rebuild

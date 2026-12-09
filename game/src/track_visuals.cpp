@@ -1,5 +1,7 @@
 #include "track_visuals.hpp"
 
+#include "scenery_textures.hpp"
+
 #include "te/rail/track_profile.hpp"
 
 #include <glm/gtc/quaternion.hpp>
@@ -21,6 +23,7 @@ constexpr float kSleeperWidth = 0.16f;
 constexpr double kSleeperSpacing = 0.7;
 constexpr float kBallastTop = -0.20f;
 constexpr float kBallastBottom = -0.45f;
+constexpr float kUvPerMeter = 0.5f; // track textures repeat every 2 m
 constexpr double kCurveSampleStep = 2.0; // meters between rings on curved segments
 
 struct ProfilePoint {
@@ -35,9 +38,11 @@ void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const
     const bool canted = seg.cantStart != 0.0 || seg.cantEnd != 0.0;
     const double len = curve.length();
     const int rings = curve.isStraight() && !canted ? 1 : std::max(1, static_cast<int>(std::ceil(len / kCurveSampleStep)));
+    float uStart = 0.f;
     for (std::size_t j = 0; j + 1 < profile.size(); ++j) {
         const glm::vec2 a(profile[j].x, profile[j].y);
         const glm::vec2 b(profile[j + 1].x, profile[j + 1].y);
+        const float uEnd = uStart + glm::length(b - a) * kUvPerMeter;
         const glm::vec2 n2 = glm::normalize(glm::vec2(-(b.y - a.y), b.x - a.x));
         const auto base = static_cast<u32>(out.vertices.size());
         for (int i = 0; i <= rings; ++i) {
@@ -55,9 +60,9 @@ void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const
                 p.y += static_cast<float>(std::abs(te::rail::cantAt(seg, s)) * 0.5);
             }
             const glm::vec3 n = right * n2.x + up * n2.y;
-            const float v = static_cast<float>(s) * 0.5f;
-            out.vertices.push_back({p + right * a.x + up * a.y, n, {0.f, v}});
-            out.vertices.push_back({p + right * b.x + up * b.y, n, {1.f, v}});
+            const float v = static_cast<float>(s) * kUvPerMeter;
+            out.vertices.push_back({p + right * a.x + up * a.y, n, {uStart, v}});
+            out.vertices.push_back({p + right * b.x + up * b.y, n, {uEnd, v}});
         }
         // Pick the winding whose geometric normal matches the profile normal (CCW = front).
         const glm::vec3 p0 = out.vertices[base].position;
@@ -72,6 +77,7 @@ void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const
                 out.indices.insert(out.indices.end(), {v0, v1, v2, v1, v3, v2});
             }
         }
+        uStart = uEnd;
     }
 }
 
@@ -92,10 +98,17 @@ void TrackVisuals::clear(te::render::Renderer& renderer) {
     m_stats = {};
 }
 
-void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track) {
+void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track,
+                           const std::filesystem::path& assetsDir) {
     clear(renderer);
+    if (!m_shared) {
+        m_shared = true;
+        m_rail = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/rail.dds", 110, 105, 100)});
+        m_ballast = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/ballast.dds", 125, 118, 105)});
+        m_sleeper = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/sleeper.dds", 150, 148, 145)});
+    }
     TrackVisualStats& stats = m_stats;
-    const te::render::MeshHandle sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper");
+    const te::render::MeshHandle sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper", m_sleeper);
     m_meshes.push_back(sleeperMesh);
     std::vector<te::render::Instance> sleepers;
 
@@ -124,10 +137,10 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
 
         stats.vertices += static_cast<u32>(rails.vertices.size() + ballast.vertices.size());
         const std::string name = "track" + std::to_string(id);
-        const te::render::Instance railInst = at(origin, rgba(105, 95, 90));
-        const te::render::Instance ballastInst = at(origin, rgba(125, 118, 105));
-        const auto railMesh = renderer.createMesh(rails, name + ".rails");
-        const auto ballastMesh = renderer.createMesh(ballast, name + ".ballast");
+        const te::render::Instance railInst = at(origin, rgba(215, 210, 205));
+        const te::render::Instance ballastInst = at(origin, rgba(235, 228, 215));
+        const auto railMesh = renderer.createMesh(rails, name + ".rails", m_rail);
+        const auto ballastMesh = renderer.createMesh(ballast, name + ".ballast", m_ballast);
         m_meshes.push_back(railMesh);
         m_meshes.push_back(ballastMesh);
         m_sets.push_back(renderer.createInstanceSet(railMesh, {&railInst, 1}));
@@ -148,7 +161,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
             inst.rotation = glm::angleAxis(static_cast<float>(std::atan2(t.x, t.z)), glm::vec3(0.f, 1.f, 0.f));
             if (cant != 0.0) inst.rotation = inst.rotation * glm::angleAxis(static_cast<float>(-te::rail::rollAt(seg, s)), glm::vec3(0.f, 0.f, 1.f));
             inst.scale = {sleeperLength, kSleeperThickness, kSleeperWidth};
-            inst.color = rgba(80, 58, 40);
+            inst.color = rgba(235, 235, 235);
             sleepers.push_back(inst);
         }
     }
