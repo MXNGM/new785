@@ -10,6 +10,7 @@ Czytanie w Pythonie: `json.load(gzip.open(path, "rt", encoding="utf-8"))`.
 |---|---|---|---|
 | `bedzin.json.gz` | 50.305, 19.095, 50.338, 19.170 | 217 478 | Będzin Miasto + Będzin Ksawera i szlak; w OSM nie ma węzła `railway=station` „Będzin” |
 | `dabrowa_gornicza.json.gz` | 50.318, 19.160, 50.343, 19.215 | 172 161 | stacja 50.330374, 19.184823 |
+| `katowice.json.gz` | 50.249, 18.995, 50.266, 19.040 | 116 360 | pobrane 2026-12-09 ~22:35 UTC z maps.mail.ru (overpass-api.de blokuje), stacja 50.257607, 19.017146 |
 | `wroclaw_glowny.json.gz` | 51.084, 17.015, 51.108, 17.072 | 224 369 | cała wschodnia głowica (pobrane ponownie ~14:40 UTC), stacja 51.097916, 17.037951 |
 
 Zapytanie (bbox podstawiony z tabeli):
@@ -44,4 +45,5 @@ Pobrane 2026-12-09 ~15:19 UTC z overpass-api.de i maps.mail.ru.
 |---|---|---|---|
 | `bedzin_barriers.json.gz` | 50.305, 19.095, 50.338, 19.170 | 21 432 | 4 288 |
 | `dabrowa_gornicza_barriers.json.gz` | 50.318, 19.160, 50.343, 19.215 | 19 515 | 4 018 |
+| `katowice_barriers.json.gz` | 50.249, 18.995, 50.266, 19.040 | 4 567 | maps.mail.ru |
 | `wroclaw_glowny_barriers.json.gz` | 51.084, 17.015, 51.108, 17.072 | 14 781 | 2 318 |
