@@ -1,0 +1,44 @@
+# 785 vehicle definition (units in the key names)
+name = test wagon 785 (empty)  # identifier
+label =   # series painted on the sides
+mass_t = 6.5  # incl. load
+length_m = 9  # over buffers
+width_m = 2.05
+height_m = 1.8  # body above the floor
+axle_base_m = 5  # outer axles / bogie pivots
+gauge_m = 0.785
+rolling_resistance_n_per_t = 25
+drag_area_m2 = 3  # Cd * frontal area
+max_brake_force_kn = 7.6518  # at max cylinder pressure
+hand_brake_force_kn = 6.3765  # 0 = no hand brake
+notches = 0  # 0 = unpowered
+max_tractive_force_kn = 0  # starting
+max_power_kw = 0  # at the rail
+max_speed_kmh = 0
+adhesion_mass_t = 0
+adhesion = 0.25  # usable coefficient, dry rail
+sander = 0  # 0 | 1
+axles = 4
+rigid_frame = 0  # 0 = bogies, 1 = axles in one frame
+air.driver_valve = none  # none | fv4a | w
+air.distributor = triple  # none | est | triple
+air.pipe_l_per_m = 0.8
+air.aux_l = 40  # ZP
+air.cylinder_l = 12.6  # CH incl. piping
+air.control_l = 9  # ZS (ESt)
+air.max_cylinder_bar = 3.8
+air.apply_s = 6  # CH to 95 %
+air.release_s = 15  # CH to 0.4 bar
+air.leak = 0.002  # L/s per bar
+air.running_bar = 5
+air.main_l = 0  # ZG
+air.compressor_l_per_s = 0  # free air
+air.governor_on_bar = 8
+air.governor_off_bar = 10
+air.independent_brake = 0  # 0 | 1
+coupler.slack_mm = 20
+coupler.tension_kn_per_mm = 4
+coupler.buffer_kn_per_mm = 2
+coupler.buffer_stroke_mm = 70
+coupler.solid_kn_per_mm = 40
+coupler.damping_kns_per_m = 100

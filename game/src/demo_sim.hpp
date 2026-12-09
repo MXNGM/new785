@@ -1,36 +1,82 @@
 #pragma once
 
-// M0 demo simulation: one "vehicle" on a 1 km closed loop, driven by commands.
-// Shows the whole chain: input -> action -> command -> fixed tick -> interpolated render.
+// Game simulation: the track network (edited through commands, with undo/redo) and the
+// player's train (te::dyn: loco + wagons with couplers, brakes and resistances).
 
 #include "commands.hpp"
+#include "demo_track.hpp"
+
+#include "te/dyn/train_system.hpp"
+#include "te/rail/track_network.hpp"
+
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
 
 namespace game {
 
 struct DemoState {
-    double s = 0.0;  // position on the loop [m]
-    double v = 0.0;  // speed [m/s]
-    te::i8 notch = 0;
     bool paused = false;
 };
 
 class DemoSim {
 public:
-    static constexpr double kLoopLength = 1000.0;
+    DemoSim();
 
     void tick(double dt, CommandQueue& commands);
 
+    // Replaces the whole track (map load). Clears undo history and places a new train with its
+    // front vehicle at `start` (default: middle of segment 0).
+    void resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::TrackPosition> start = {});
+
+    // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
+    // the trains again. Must be identical on every machine of a multiplayer session.
+    void setVehicles(const std::vector<std::pair<std::string, te::dyn::VehicleDef>>& defs);
+    [[nodiscard]] const std::string& narrowLoco() const noexcept { return m_narrowLoco; }
+    [[nodiscard]] te::u8 railCondition() const noexcept { return m_railCondition; }
+    [[nodiscard]] const std::map<std::string, te::dyn::VehicleDef>& vehicles() const noexcept { return m_vehicles; }
+
     [[nodiscard]] te::TickIndex currentTick() const noexcept { return m_tick; }
     [[nodiscard]] const DemoState& state() const noexcept { return m_state; }
-    [[nodiscard]] const DemoState& previousState() const noexcept { return m_previous; }
-
-    // Position interpolated between the last two ticks (alpha 0..1), wrap-aware.
-    [[nodiscard]] double interpolatedS(double alpha) const noexcept;
+    // The train the player drives (valid only if hasVehicle()).
+    [[nodiscard]] const te::dyn::Train& train() const { return *m_trains.findTrain(m_driver.vehicle); }
+    [[nodiscard]] const te::dyn::TrainSystem& trains() const noexcept { return m_trains; }
+    [[nodiscard]] te::u32 cabVehicle() const noexcept { return m_driver.vehicle; }
+    [[nodiscard]] const te::rail::TrackNetwork& track() const noexcept { return m_track; }
+    // Bumped on every structural track change (not switch states): visuals rebuild on change.
+    [[nodiscard]] te::u64 trackVersion() const noexcept { return m_trackVersion; }
+    [[nodiscard]] bool canUndo() const noexcept { return !m_undo.empty(); }
+    [[nodiscard]] bool canRedo() const noexcept { return !m_redo.empty(); }
+    // Last rejected edit or switch command (shown in the panel).
+    [[nodiscard]] const std::string& lastEditError() const noexcept { return m_lastEditError; }
+    [[nodiscard]] bool hasVehicle() const noexcept { return m_trains.findTrain(m_driver.vehicle) != nullptr; }
 
 private:
+    void applyEdit(const LayTrackCommand& cmd);
+    void applyEdit(const AddSwitchCommand& cmd);
+    void applyEdit(const DeleteSegmentCommand& cmd);
+    [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
+    void pushUndo();
+    void restore(const std::vector<te::u8>& snapshot);
+    void afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors);
+    void placeTrains(te::rail::TrackPosition front);
+    std::string m_narrowLoco = "lxd2";
+    te::u8 m_railCondition = 0;
+
     te::TickIndex m_tick = 0;
+    te::rail::TrackNetwork m_track;
+    te::u64 m_trackVersion = 1;
+    std::deque<std::vector<te::u8>> m_undo; // serialized snapshots (a few KB each)
+    std::deque<std::vector<te::u8>> m_redo;
+    std::string m_lastEditError;
     DemoState m_state;
-    DemoState m_previous;
+    [[nodiscard]] const te::dyn::VehicleDef& vehicle(const std::string& stem) const;
+    std::map<std::string, te::dyn::VehicleDef> m_vehicles;
+    te::rail::TrackPosition m_start{};
+    te::dyn::TrainSystem m_trains;
+    te::dyn::Driver m_driver;
+    te::dyn::TrainEvents m_events;
 };
 
 } // namespace game

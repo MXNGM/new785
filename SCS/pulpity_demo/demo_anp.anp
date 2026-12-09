@@ -1,0 +1,147 @@
+definiuj A_wjazd_B "A_B_1 L A_N - A_B,A_C,A_A - - Poc"
+definiuj A_wyjazd_B "A_1,A_2,A_3,A_4 P A_K,A_H,A_L,A_G - A_1B - - Poc B_1,B_2,B_C_1,N"
+
+definiuj A_manR "A_1,A_2,A_3 L A_B,A_C,A_A - A_Tm1k - - ManW"
+definiuj A_manO13a "A_1a P A_Tm1 - A_K,A_H,A_G,A_L - - ManW"
+definiuj A_manO13b "A_1,A_2,A_3,A_4 - A_K,A_H,A_L,A_G - A_Tm12k - - ManW"
+definiuj A_manO2a "A_1a P A_Tm1 - A_K,A_H,A_G,A_L - - ManW"
+definiuj A_manO2b "A_1,A_2,A_3,A_4 - A_K,A_H,A_L,A_G - A_Tm11k,A_Tm12k - - ManW"
+definiuj A_manD2 "A_2b,A_ItN L A_Tm11,A_Tm12 - A_C - - Man"
+definiuj A_manD1 "A_N L A_Tm12 - A_B - - Man"
+definiuj A_manD3 "A_N L A_Tm12 - A_A - - Man"
+
+definiuj B_wjazd_A "A_B_1 P B_A - B_E,B_D - - Poc B_C_1"
+definiuj B_wyjazd_A "B_1,B_2 L B_B,B_C - B_1A - - Poc"
+definiuj B_przejazd_A_C "A_B_1 P B_A B_E C_A - - Poc C_1,C_2,C_D_1_it11,N"
+definiuj B_wjazd_C "B_C_1 L B_F - B_B,B_C - - Poc A_B_1"
+definiuj B_wyjazd_C "B_1,B_2 P B_E,B_D - C_A - - Poc C_1,C_2,C_D_1_it11,N"
+definiuj B_przejazd_C_A "B_C_1 L B_F B_B A_N - - Poc"
+
+definiuj C_wjazd_B "B_C_1 P C_A - C_E,C_D - - Poc"
+definiuj C_wyjazd_B "C_2,C_1 L C_C,C_B - B_F - - Poc B_1,B_2,A_B_1,P"
+definiuj C_przejazd_B_D "B_C_1 P C_A C_E C_1D - - Poc"
+definiuj C_wjazd_D "C_D_2_it30|C_D_2_it20 L C_G - C_C - - Poc"
+definiuj C_wyjazd_D "C_1,C_2 P C_E,C_D - C_1D - - Poc"
+definiuj C_przejazd_D_B "C_D_2_it30|C_D_2_it20 L C_G C_C B_F - - Poc B_1,B_2,A_B_1,P"
+
+definiuj D_wjazd_C "C_D_1_it31|C_D_1_it41 P D_B - D_M,D_N,D_L - - Poc"
+definiuj D_wyjazd_C "D_1,D_2,D_3,D_4 L D_D,D_E,D_C,D_F - D_2C - - Poc"
+
+definiuj D_manR "D_1,D_2,D_3 P D_M,D_L,D_N - D_Tm11k - - ManW"
+definiuj D_manOa "D_1a L D_Tm11 - D_D,D_E,D_F,D_C - - ManW"
+definiuj D_manOb "D_1,D_2,D_3,D_4 - D_D,D_E,D_C,D_F - D_Tm1k,D_Tm2k - - ManW"
+definiuj D_manD2 "D_A,D_B P D_Tm1,D_Tm2 - D_L - - Man"
+definiuj D_manD1 "D_A,D_B P D_Tm1,D_Tm2 - D_M - - Man"
+definiuj D_manD3 "D_A,D_B P D_Tm1,D_Tm2 - D_N - - Man"
+
+przebieg P - - - A_wjazd_B
+przebieg LA11,LA21,LA31 - - - A_manR
+przebieg LA12,LA32 - - - A_manO13a
+przebieg LA12,LA32 - - - A_manO13b
+przebieg LA22 - - - A_manO2a
+przebieg LA22 - - - A_manO2b
+przebieg LA12 - - - A_manD1
+przebieg LA22 - - - A_manD2
+przebieg LA32 - - - A_manD3
+przebieg N - - 0.5 A_wyjazd_B
+
+przebieg N - - - B_przejazd_A_C
+przebieg N - - - B_wjazd_A
+przebieg P - - 0.5 B_wyjazd_A
+przebieg P - - - B_przejazd_C_A
+przebieg P - - - B_wjazd_C
+przebieg N - - 0.5 B_wyjazd_C
+
+przebieg N - - - C_przejazd_B_D
+przebieg N - - - C_wjazd_B
+przebieg P - - - C_wyjazd_B
+przebieg P - - - C_przejazd_D_B
+przebieg P - - - C_wjazd_D
+przebieg N - - - C_wyjazd_D
+
+przebieg N - - - D_wjazd_C
+przebieg LD11,LD21,LD31 - - - D_manR
+przebieg LD12,LD22,LD32 - - - D_manOa
+przebieg LD12,LD22,LD32 - - - D_manOb
+przebieg LD12 - - - D_manD1
+przebieg LD22 - - - D_manD2
+przebieg LD32 - - - D_manD3
+przebieg P - - 0.5 D_wyjazd_C
+
+zmiana A_1 - - 1 120 "LA11 W120"
+zmiana A_2 - - 1 120 "LA21 W120"
+zmiana A_3 - - 1 120 "LA31 W120"
+zmiana A_1 - - 1 122 "LA11 W122"
+zmiana A_2 - - 1 122 "LA21 W122"
+zmiana A_3 - - 1 122 "LA31 W122"
+zmiana A_1 - - 1 124 "LA11 W124"
+zmiana A_2 - - 1 124 "LA21 W124"
+zmiana A_3 - - 1 124 "LA31 W124"
+zmiana A_1 - - 1 126 "LA11 W126"
+zmiana A_2 - - 1 126 "LA21 W126"
+zmiana A_3 - - 1 126 "LA31 W126"
+zmiana A_1 - - 1 128 "LA11 W128"
+zmiana A_2 - - 1 128 "LA21 W128"
+zmiana A_3 - - 1 128 "LA31 W128"
+zmiana A_1a - - - LA11 LA12
+zmiana A_1a - - - LA21 LA22
+zmiana A_1a - - - LA31 LA32
+zmiana A_1 - - 1 "W120 LA12" 121
+zmiana A_2 - - 1 "W120 LA22" 121
+zmiana A_3 - - 1 "W120 LA32" 121
+zmiana A_1 - - 1 "W122 LA12" 123
+zmiana A_2 - - 1 "W122 LA22" 123
+zmiana A_3 - - 1 "W122 LA32" 123
+zmiana A_1 - - 1 "W124 LA12" 125
+zmiana A_2 - - 1 "W124 LA22" 125
+zmiana A_3 - - 1 "W124 LA32" 125
+zmiana A_1 - - 1 "W126 LA12" 127
+zmiana A_2 - - 1 "W126 LA22" 127
+zmiana A_3 - - 1 "W126 LA32" 127
+zmiana A_1 - - 1 "W128 LA12" 129
+zmiana A_2 - - 1 "W128 LA22" 129
+zmiana A_3 - - 1 "W128 LA32" 129
+zmiana A_1,A_2,A_3 - - 1 100 101
+zmiana A_1,A_2,A_3 - - 1 102 103
+zmiana A_1,A_2,A_3 - - 1 104 105
+zmiana A_1,A_2,A_3 - - 1 106 107
+zmiana A_1,A_2,A_3 - - 1 108 109
+
+zmiana D_1 - - 1 121 "W121 LD11"
+zmiana D_2 - - 1 121 "W121 LD21"
+zmiana D_3 - - 1 121 "W121 LD31"
+zmiana D_1 - - 1 123 "W123 LD11"
+zmiana D_2 - - 1 123 "W123 LD21"
+zmiana D_3 - - 1 123 "W123 LD31"
+zmiana D_1 - - 1 125 "W125 LD11"
+zmiana D_2 - - 1 125 "W125 LD21"
+zmiana D_3 - - 1 125 "W125 LD31"
+zmiana D_1 - - 1 127 "W127 LD11"
+zmiana D_2 - - 1 127 "W127 LD21"
+zmiana D_3 - - 1 127 "W127 LD31"
+zmiana D_1 - - 1 129 "W129 LD11"
+zmiana D_2 - - 1 129 "W129 LD21"
+zmiana D_3 - - 1 129 "W129 LD31"
+zmiana D_1a - - - LD11 LD12
+zmiana D_1a - - - LD21 LD22
+zmiana D_1a - - - LD31 LD32
+zmiana D_1 - - 1 "LD12 W121" 120
+zmiana D_2 - - 1 "LD22 W121" 120
+zmiana D_3 - - 1 "LD32 W121" 120
+zmiana D_1 - - 1 "LD12 W123" 122
+zmiana D_2 - - 1 "LD22 W123" 122
+zmiana D_3 - - 1 "LD32 W123" 122
+zmiana D_1 - - 1 "LD12 W125" 124
+zmiana D_2 - - 1 "LD22 W125" 124
+zmiana D_3 - - 1 "LD32 W125" 124
+zmiana D_1 - - 1 "LD12 W127" 126
+zmiana D_2 - - 1 "LD22 W127" 126
+zmiana D_3 - - 1 "LD32 W127" 126
+zmiana D_1 - - 1 "LD12 W129" 128
+zmiana D_2 - - 1 "LD22 W129" 128
+zmiana D_3 - - 1 "LD32 W129" 128
+zmiana D_1,D_2,D_3 - - 1 101 100
+zmiana D_1,D_2,D_3 - - 1 103 102
+zmiana D_1,D_2,D_3 - - 1 105 104
+zmiana D_1,D_2,D_3 - - 1 107 106
+zmiana D_1,D_2,D_3 - - 1 109 108

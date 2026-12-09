@@ -1,0 +1,702 @@
+#include "te/render/renderer.hpp"
+
+#include "te/core/clock.hpp"
+#include "te/core/log.hpp"
+#include "te/core/profiler.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <unordered_map>
+
+#include "te/assets/model_data.hpp"
+
+#include <glm/gtc/packing.hpp>
+
+namespace te::render {
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr rhi::Format kHdrFormat = rhi::Format::R11G11B10F;
+constexpr rhi::Format kDepthFormat = rhi::Format::D32F;
+// Chunks start at a multiple of 16 instances (16 * 48 B = 768 B) so storage
+// buffer offsets satisfy any alignment up to 256 B.
+constexpr u32 kChunkAlignInstances = 16;
+constexpr glm::vec3 kSkyColor{0.55f, 0.68f, 0.85f};
+
+// Must match common.glsl (std140).
+struct FrameConstants {
+    glm::mat4 viewProj;
+    glm::mat4 view;
+    glm::mat4 proj;
+    glm::vec4 gridOrigin;   // xz: camera xz modulo 1000 m, y: camera height
+    glm::vec4 sunDirection; // towards the sun
+    glm::vec4 sunColor;
+    glm::vec4 ambientColor;
+    glm::vec4 skyColor;
+    glm::vec4 fog; // x: density
+};
+static_assert(sizeof(FrameConstants) == 3 * 64 + 6 * 16);
+
+// Must match mesh.vert (std430).
+struct GpuInstance {
+    glm::vec4 position; // xyz relative to the chunk origin
+    glm::vec4 rotation; // quaternion xyzw
+    glm::vec3 scale;
+    u32 color;
+};
+static_assert(sizeof(GpuInstance) == 48);
+
+struct DebugVertex {
+    glm::vec3 position; // camera-relative
+    u32 color;
+};
+
+// GPU vertex: 20 B instead of 32 B (matters on 2 GB cards and for bandwidth).
+struct PackedVertex {
+    glm::vec3 position;
+    u32 normal; // snorm 10:10:10:2
+    u32 uv;     // half2
+};
+static_assert(sizeof(PackedVertex) == 20);
+static_assert(sizeof(DebugVertex) == 16);
+
+GpuInstance toGpu(const glm::vec3& rel, const Instance& i) {
+    return {glm::vec4(rel, 0.f), glm::vec4(i.rotation.x, i.rotation.y, i.rotation.z, i.rotation.w), i.scale,
+            i.color};
+}
+
+Result<std::string> loadShaderSource(const fs::path& dir, const std::string& file, int depth = 0) {
+    if (depth > 8) {
+        return Error{"#include nesting too deep: " + file};
+    }
+    std::ifstream in(dir / file);
+    if (!in) {
+        return Error{"Cannot open shader: " + (dir / file).string()};
+    }
+    std::ostringstream out;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.rfind("#include", 0) == 0) {
+            const auto a = line.find('"');
+            const auto b = line.rfind('"');
+            if (a == std::string::npos || b <= a) {
+                return Error{"Bad #include in " + file};
+            }
+            auto inc = loadShaderSource(dir, line.substr(a + 1, b - a - 1), depth + 1);
+            if (!inc) {
+                return inc.error();
+            }
+            out << inc.value() << '\n';
+        } else {
+            out << line << '\n';
+        }
+    }
+    return out.str();
+}
+
+fs::file_time_type newestShaderTime(const fs::path& dir) {
+    fs::file_time_type newest{};
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (e.is_regular_file(ec)) {
+            newest = std::max(newest, e.last_write_time(ec));
+        }
+    }
+    return newest;
+}
+
+struct Plane {
+    glm::vec3 n;
+    float d;
+};
+
+// Side planes + near plane of a camera-relative view-projection (no far plane).
+std::array<Plane, 5> frustumPlanes(const glm::mat4& m) {
+    auto row = [&](int r) { return glm::vec4(m[0][r], m[1][r], m[2][r], m[3][r]); };
+    const glm::vec4 r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
+    const glm::vec4 raw[5] = {r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2};
+    std::array<Plane, 5> planes{};
+    for (int i = 0; i < 5; ++i) {
+        const float len = glm::length(glm::vec3(raw[i]));
+        planes[i] = {glm::vec3(raw[i]) / len, raw[i].w / len};
+    }
+    return planes;
+}
+
+bool sphereVisible(const std::array<Plane, 5>& planes, const glm::vec3& c, float r) {
+    for (const Plane& p : planes) {
+        if (glm::dot(p.n, c) + p.d < -r) {
+            return false;
+        }
+    }
+    return true;
+}
+
+enum PipelineId : u32 { kMesh, kGrid, kDebugLines, kTonemap, kPipelineCount };
+
+} // namespace
+
+QualitySettings QualitySettings::forPreset(QualityPreset p) {
+    switch (p) {
+    case QualityPreset::Low: return {p, 0.75f, 1500.0};
+    case QualityPreset::Medium: return {p, 1.0f, 3000.0};
+    case QualityPreset::High: return {p, 1.0f, 6000.0};
+    case QualityPreset::Ultra: return {p, 1.0f, 12000.0};
+    }
+    return {};
+}
+
+struct Renderer::Impl {
+    struct Mesh {
+        rhi::BufferHandle vertices;
+        rhi::BufferHandle indices;
+        u32 indexCount = 0;
+        float radius = 0.f;
+        MaterialHandle material;
+    };
+    struct Material {
+        rhi::TextureHandle albedo;
+        rhi::BufferHandle params; // vec4 baseColor
+    };
+    struct Chunk {
+        glm::dvec3 center;
+        double radius = 0.0;
+        u32 first = 0;
+        u32 count = 0;
+    };
+    struct InstanceSet {
+        MeshHandle mesh;
+        rhi::BufferHandle instances;
+        std::vector<Chunk> chunks;
+    };
+    struct PipelineEntry {
+        std::string vsFile;
+        std::string fsFile;
+        rhi::PipelineDesc desc;
+        rhi::PipelineHandle handle;
+    };
+    struct DebugVertexD {
+        glm::dvec3 position;
+        u32 color;
+    };
+
+    fs::path shaderDir;
+    fs::file_time_type shaderStamp{};
+    double lastPoll = 0.0;
+    std::array<PipelineEntry, kPipelineCount> pipelines;
+
+    HandlePool<Mesh, MeshTag> meshes{64};
+    HandlePool<Material, MaterialTag> materials{64};
+    std::vector<rhi::TextureHandle> ownedTextures;
+    std::unordered_map<std::string, rhi::TextureHandle> textureCache;
+    rhi::TextureHandle whiteTexture;
+    MaterialHandle defaultMaterial;
+    rhi::SamplerHandle linearRepeat;
+
+    // Binds material resources (group 1) if different from the last one.
+    void bindMaterial(rhi::CommandList& list, MaterialHandle handle, MaterialHandle& current) {
+        if (handle.isNull()) handle = defaultMaterial;
+        if (handle == current) return;
+        const Material* m = materials.get(handle);
+        if (!m) return;
+        list.bindTexture(1, 0, m->albedo, linearRepeat);
+        list.bindUniformBuffer(1, 1, m->params, 0, sizeof(glm::vec4));
+        current = handle;
+    }
+    HandlePool<InstanceSet, InstanceSetTag> sets{64};
+
+    rhi::TextureHandle hdr;
+    rhi::TextureHandle depth;
+    u32 targetWidth = 0;
+    u32 targetHeight = 0;
+    rhi::SamplerHandle linearClamp;
+    rhi::CommandList cmd;
+
+    std::vector<std::pair<MeshHandle, Instance>> dynamicMeshes;
+    std::vector<DebugVertexD> debugVertices;
+};
+
+Renderer::Renderer(rhi::Device& device) : m_device(device), m_impl(std::make_unique<Impl>()) {}
+
+Renderer::~Renderer() {
+    Impl& s = *m_impl;
+    for (auto& p : s.pipelines) {
+        m_device.destroyPipeline(p.handle);
+    }
+    s.meshes.forEach([&](auto, Impl::Mesh& m) {
+        m_device.destroyBuffer(m.vertices);
+        m_device.destroyBuffer(m.indices);
+    });
+    s.sets.forEach([&](auto, Impl::InstanceSet& set) { m_device.destroyBuffer(set.instances); });
+    m_device.destroyTexture(s.hdr);
+    m_device.destroyTexture(s.depth);
+    m_device.destroySampler(s.linearClamp);
+    m_device.destroySampler(s.linearRepeat);
+    s.materials.forEach([&](auto, Impl::Material& m) { m_device.destroyBuffer(m.params); });
+    for (rhi::TextureHandle t : s.ownedTextures) {
+        m_device.destroyTexture(t);
+    }
+}
+
+Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const fs::path& shaderDir) {
+    std::unique_ptr<Renderer> r(new Renderer(device));
+    Impl& s = *r->m_impl;
+    s.shaderDir = shaderDir;
+    s.dynamicMeshes.reserve(1024);
+    s.debugVertices.reserve(16384);
+    s.linearClamp = device.createSampler({.addressU = rhi::AddressMode::ClampToEdge,
+                                          .addressV = rhi::AddressMode::ClampToEdge});
+    s.linearRepeat = device.createSampler({.maxAnisotropy = 4.f});
+    s.whiteTexture = r->createTexture(assets::solidColorTexture(255, 255, 255), "white");
+    s.defaultMaterial = r->createMaterial({});
+
+    using rhi::Format;
+    rhi::PipelineDesc mesh;
+    mesh.debugName = "mesh";
+    mesh.vertexLayout.buffers = {{sizeof(PackedVertex), false}};
+    mesh.vertexLayout.attributes = {
+        {0, 0, Format::RGB32F, 0}, {1, 0, Format::RGB10A2_SNORM, 12}, {2, 0, Format::RG16F, 16}};
+    s.pipelines[kMesh] = {"mesh.vert", "mesh.frag", mesh, {}};
+
+    rhi::PipelineDesc grid;
+    grid.debugName = "grid";
+    grid.topology = rhi::Topology::TriangleStrip;
+    grid.cullMode = rhi::CullMode::None;
+    grid.depthWrite = false;
+    grid.blend = rhi::BlendMode::Alpha;
+    s.pipelines[kGrid] = {"grid.vert", "grid.frag", grid, {}};
+
+    rhi::PipelineDesc lines;
+    lines.debugName = "debug_lines";
+    lines.topology = rhi::Topology::Lines;
+    lines.cullMode = rhi::CullMode::None;
+    lines.depthWrite = false;
+    lines.vertexLayout.buffers = {{sizeof(DebugVertex), false}};
+    lines.vertexLayout.attributes = {{0, 0, Format::RGB32F, 0}, {1, 0, Format::RGBA8_UNORM, 12}};
+    s.pipelines[kDebugLines] = {"debug_line.vert", "debug_line.frag", lines, {}};
+
+    rhi::PipelineDesc tonemap;
+    tonemap.debugName = "tonemap";
+    tonemap.cullMode = rhi::CullMode::None;
+    tonemap.depthTest = false;
+    tonemap.depthWrite = false;
+    tonemap.depthFormat = Format::Unknown;
+    tonemap.colorFormat = Format::RGBA8_UNORM;
+    s.pipelines[kTonemap] = {"fullscreen.vert", "tonemap.frag", tonemap, {}};
+
+    for (auto& p : s.pipelines) {
+        auto vs = loadShaderSource(shaderDir, p.vsFile);
+        auto fs = loadShaderSource(shaderDir, p.fsFile);
+        if (!vs || !fs) {
+            return !vs ? vs.error() : fs.error();
+        }
+        p.desc.vertexSource = std::move(vs).value();
+        p.desc.fragmentSource = std::move(fs).value();
+        auto handle = device.createPipeline(p.desc);
+        if (!handle) {
+            return handle.error();
+        }
+        p.handle = handle.value();
+    }
+    s.shaderStamp = newestShaderTime(shaderDir);
+    return r;
+}
+
+void Renderer::pollShaderHotReload() {
+    Impl& s = *m_impl;
+    const double now = nowSeconds();
+    if (now - s.lastPoll < 0.5) {
+        return;
+    }
+    s.lastPoll = now;
+    const auto stamp = newestShaderTime(s.shaderDir);
+    if (stamp <= s.shaderStamp) {
+        return;
+    }
+    s.shaderStamp = stamp;
+    m_stats.shaderError.clear();
+    for (auto& p : s.pipelines) {
+        auto vs = loadShaderSource(s.shaderDir, p.vsFile);
+        auto fs = loadShaderSource(s.shaderDir, p.fsFile);
+        if (!vs || !fs) {
+            m_stats.shaderError = (!vs ? vs.error() : fs.error()).message;
+            continue;
+        }
+        rhi::PipelineDesc desc = p.desc;
+        desc.vertexSource = std::move(vs).value();
+        desc.fragmentSource = std::move(fs).value();
+        auto handle = m_device.createPipeline(desc);
+        if (!handle) {
+            m_stats.shaderError = handle.error().message;
+            TE_LOG_ERROR("render", "Shader reload failed: {}", m_stats.shaderError);
+            continue;
+        }
+        m_device.destroyPipeline(p.handle);
+        p.handle = handle.value();
+        p.desc = std::move(desc);
+    }
+    if (m_stats.shaderError.empty()) {
+        TE_LOG_INFO("render", "Shaders reloaded");
+    }
+}
+
+rhi::TextureHandle Renderer::createTexture(const assets::TextureData& data, const std::string& name) {
+    TE_ASSERT(!data.mips.empty());
+    const rhi::TextureHandle t = m_device.createTexture(
+        {data.width, data.height, static_cast<u32>(data.mips.size()), data.format, false, name});
+    for (u32 m = 0; m < data.mips.size(); ++m) {
+        m_device.updateTexture(t, m, data.mips[m].data(), data.mips[m].size());
+    }
+    m_impl->ownedTextures.push_back(t);
+    return t;
+}
+
+MaterialHandle Renderer::createMaterial(const MaterialDesc& desc) {
+    Impl::Material m;
+    m.albedo = desc.albedo.isNull() ? m_impl->whiteTexture : desc.albedo;
+    m.params = m_device.createBuffer(
+        {.size = sizeof(glm::vec4), .usage = rhi::BufferUsage::Uniform, .initialData = &desc.baseColor,
+         .debugName = "material"});
+    return m_impl->materials.create(m);
+}
+
+Result<Model> Renderer::loadModel(const fs::path& gltfPath) {
+    auto data = assets::loadGltf(gltfPath);
+    if (!data) {
+        return data.error();
+    }
+    std::vector<MaterialHandle> materials;
+    for (const assets::MaterialData& md : data.value().materials) {
+        MaterialDesc desc;
+        desc.baseColor = md.baseColor;
+        if (!md.albedoTexture.empty()) {
+            const std::string key = md.albedoTexture.lexically_normal().string();
+            auto it = m_impl->textureCache.find(key);
+            if (it == m_impl->textureCache.end()) {
+                auto tex = assets::loadDds(md.albedoTexture);
+                if (tex) {
+                    it = m_impl->textureCache.emplace(key, createTexture(tex.value(), key)).first;
+                } else {
+                    TE_LOG_WARN("render", "{}", tex.error().message);
+                }
+            }
+            if (it != m_impl->textureCache.end()) {
+                desc.albedo = it->second;
+            }
+        }
+        materials.push_back(createMaterial(desc));
+    }
+    Model model;
+    for (const assets::ModelPart& part : data.value().parts) {
+        model.parts.push_back(createMesh(part.mesh, gltfPath.stem().string(), materials[part.material]));
+    }
+    return model;
+}
+
+void Renderer::createInstanceSet(const Model& model, std::span<const Instance> instances) {
+    for (MeshHandle part : model.parts) {
+        createInstanceSet(part, instances);
+    }
+}
+
+MeshHandle Renderer::createMesh(const MeshData& data, const std::string& name, MaterialHandle material) {
+    Impl::Mesh mesh;
+    mesh.material = material;
+    std::vector<PackedVertex> packed;
+    packed.reserve(data.vertices.size());
+    for (const MeshVertex& v : data.vertices) {
+        packed.push_back({v.position, glm::packSnorm3x10_1x2(glm::vec4(v.normal, 0.f)), glm::packHalf2x16(v.uv)});
+    }
+    mesh.vertices = m_device.createBuffer({.size = packed.size() * sizeof(PackedVertex),
+                                           .usage = rhi::BufferUsage::Vertex,
+                                           .initialData = packed.data(),
+                                           .debugName = name + ".vb"});
+    mesh.indices = m_device.createBuffer({.size = data.indices.size() * sizeof(u32),
+                                          .usage = rhi::BufferUsage::Index,
+                                          .initialData = data.indices.data(),
+                                          .debugName = name + ".ib"});
+    mesh.indexCount = static_cast<u32>(data.indices.size());
+    for (const MeshVertex& v : data.vertices) {
+        mesh.radius = std::max(mesh.radius, glm::length(v.position));
+    }
+    return m_impl->meshes.create(mesh);
+}
+
+InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<const Instance> instances,
+                                              u32 maxChunkSize, double cellSize) {
+    const Impl::Mesh* mesh = m_impl->meshes.get(meshHandle);
+    TE_ASSERT(mesh && !instances.empty() && maxChunkSize > 0);
+    if (!mesh || instances.empty()) {
+        return {};
+    }
+
+    // Sort instances into a 2D grid of cells, then split cells into chunks.
+    struct Keyed {
+        i64 cx, cz;
+        u32 index;
+    };
+    std::vector<Keyed> keyed(instances.size());
+    for (u32 i = 0; i < instances.size(); ++i) {
+        keyed[i] = {static_cast<i64>(std::floor(instances[i].position.x / cellSize)),
+                    static_cast<i64>(std::floor(instances[i].position.z / cellSize)), i};
+    }
+    std::sort(keyed.begin(), keyed.end(),
+              [](const Keyed& a, const Keyed& b) { return a.cx != b.cx ? a.cx < b.cx : a.cz < b.cz; });
+
+    Impl::InstanceSet set;
+    set.mesh = meshHandle;
+    std::vector<GpuInstance> gpu;
+    gpu.reserve(instances.size() + instances.size() / 8);
+
+    usize i = 0;
+    while (i < keyed.size()) {
+        usize end = i;
+        while (end < keyed.size() && end - i < maxChunkSize && keyed[end].cx == keyed[i].cx &&
+               keyed[end].cz == keyed[i].cz) {
+            ++end;
+        }
+        glm::dvec3 lo(std::numeric_limits<double>::max());
+        glm::dvec3 hi(std::numeric_limits<double>::lowest());
+        for (usize k = i; k < end; ++k) {
+            lo = glm::min(lo, instances[keyed[k].index].position);
+            hi = glm::max(hi, instances[keyed[k].index].position);
+        }
+        Impl::Chunk chunk;
+        chunk.center = (lo + hi) * 0.5;
+        while (gpu.size() % kChunkAlignInstances != 0) {
+            gpu.push_back(GpuInstance{});
+        }
+        chunk.first = static_cast<u32>(gpu.size());
+        chunk.count = static_cast<u32>(end - i);
+        for (usize k = i; k < end; ++k) {
+            const Instance& inst = instances[keyed[k].index];
+            const glm::dvec3 rel = inst.position - chunk.center;
+            const float s = std::max({inst.scale.x, inst.scale.y, inst.scale.z});
+            chunk.radius = std::max(chunk.radius, glm::length(rel) + static_cast<double>(mesh->radius * s));
+            gpu.push_back(toGpu(glm::vec3(rel), inst));
+        }
+        set.chunks.push_back(chunk);
+        i = end;
+    }
+    set.instances = m_device.createBuffer({.size = gpu.size() * sizeof(GpuInstance),
+                                           .usage = rhi::BufferUsage::Storage,
+                                           .initialData = gpu.data(),
+                                           .debugName = "instance_set"});
+    if (instances.size() >= 1024) { // small sets (track pieces) are rebuilt often: keep the log quiet
+        TE_LOG_INFO("render", "Instance set: {} instances in {} chunks", instances.size(), set.chunks.size());
+    }
+    return m_impl->sets.create(std::move(set));
+}
+
+void Renderer::destroyMesh(MeshHandle handle) {
+    if (const Impl::Mesh* mesh = m_impl->meshes.get(handle)) {
+        m_device.destroyBuffer(mesh->vertices);
+        m_device.destroyBuffer(mesh->indices);
+        m_impl->meshes.destroy(handle);
+    }
+}
+
+void Renderer::destroyInstanceSet(InstanceSetHandle handle) {
+    if (const Impl::InstanceSet* set = m_impl->sets.get(handle)) {
+        m_device.destroyBuffer(set->instances);
+        m_impl->sets.destroy(handle);
+    }
+}
+
+void Renderer::drawMesh(MeshHandle mesh, const Instance& instance) { m_impl->dynamicMeshes.emplace_back(mesh, instance); }
+
+void Renderer::debugLine(const glm::dvec3& a, const glm::dvec3& b, u32 color) {
+    m_impl->debugVertices.push_back({a, color});
+    m_impl->debugVertices.push_back({b, color});
+}
+
+void Renderer::render(const Camera& camera, u32 width, u32 height) {
+    TE_PROFILE_ZONE();
+    Impl& s = *m_impl;
+    const std::string shaderError = std::move(m_stats.shaderError);
+    m_stats = RenderStats{};
+    m_stats.shaderError = shaderError;
+    if (width == 0 || height == 0) {
+        s.dynamicMeshes.clear();
+        s.debugVertices.clear();
+        return;
+    }
+
+    // Internal render targets (scaled by quality).
+    const u32 w = std::max(1u, static_cast<u32>(static_cast<float>(width) * m_quality.renderScale));
+    const u32 h = std::max(1u, static_cast<u32>(static_cast<float>(height) * m_quality.renderScale));
+    if (w != s.targetWidth || h != s.targetHeight) {
+        m_device.destroyTexture(s.hdr);
+        m_device.destroyTexture(s.depth);
+        s.hdr = m_device.createTexture({w, h, 1, kHdrFormat, true, "hdr"});
+        s.depth = m_device.createTexture({w, h, 1, kDepthFormat, true, "depth"});
+        s.targetWidth = w;
+        s.targetHeight = h;
+    }
+
+    m_device.setBackbufferSize(width, height);
+    m_device.beginFrame();
+    rhi::CommandList& cmd = s.cmd;
+    cmd.clear();
+
+    const glm::mat4 view = camera.viewRotation();
+    const glm::mat4 proj = camera.projection(static_cast<float>(w) / static_cast<float>(h));
+    const glm::mat4 viewProj = proj * view;
+    const auto planes = frustumPlanes(viewProj);
+
+    const rhi::TransientAllocation frameAlloc = m_device.allocateTransient(sizeof(FrameConstants));
+    if (!frameAlloc.data) {
+        return;
+    }
+    {
+        auto wrap = [](double v) { return static_cast<float>(v - std::floor(v / 1000.0) * 1000.0); };
+        FrameConstants fc;
+        fc.viewProj = viewProj;
+        fc.view = view;
+        fc.proj = proj;
+        fc.gridOrigin = {wrap(camera.position.x), static_cast<float>(camera.position.y), wrap(camera.position.z), 0.f};
+        fc.sunDirection = glm::vec4(m_sunDirection, 0.f);
+        fc.sunColor = {1.0f, 0.95f, 0.85f, 0.f};
+        fc.ambientColor = {0.35f, 0.40f, 0.48f, 0.f};
+        fc.skyColor = glm::vec4(kSkyColor, 0.f);
+        fc.fog = {0.00015f, 0.f, 0.f, 0.f};
+        std::memcpy(frameAlloc.data, &fc, sizeof(fc));
+    }
+    const rhi::TransientAllocation zeroOrigin = m_device.allocateTransient(sizeof(glm::vec4));
+    if (zeroOrigin.data) {
+        std::memset(zeroOrigin.data, 0, sizeof(glm::vec4));
+    }
+
+    rhi::RenderPassDesc scene;
+    scene.color = s.hdr;
+    scene.depth = s.depth;
+    scene.clearColor[0] = kSkyColor.r;
+    scene.clearColor[1] = kSkyColor.g;
+    scene.clearColor[2] = kSkyColor.b;
+    scene.debugName = "scene";
+    cmd.beginRenderPass(scene);
+    cmd.bindUniformBuffer(0, 0, frameAlloc);
+
+    // --- Static instance sets ---
+    cmd.pushDebugGroup("instance sets");
+    MaterialHandle currentMaterial;
+    cmd.bindPipeline(s.pipelines[kMesh].handle);
+    s.sets.forEach([&](auto, Impl::InstanceSet& set) {
+        const Impl::Mesh* mesh = s.meshes.get(set.mesh);
+        if (!mesh) {
+            return;
+        }
+        cmd.bindVertexBuffer(0, mesh->vertices);
+        s.bindMaterial(cmd, mesh->material, currentMaterial);
+        cmd.bindIndexBuffer(mesh->indices, rhi::IndexType::U32);
+        m_stats.chunksTotal += static_cast<u32>(set.chunks.size());
+        for (const Impl::Chunk& chunk : set.chunks) {
+            const glm::dvec3 relD = chunk.center - camera.position;
+            if (glm::length(relD) - chunk.radius > m_quality.drawDistance) {
+                continue;
+            }
+            const glm::vec3 rel(relD);
+            if (!sphereVisible(planes, rel, static_cast<float>(chunk.radius))) {
+                continue;
+            }
+            const rhi::TransientAllocation origin = m_device.allocateTransient(sizeof(glm::vec4));
+            if (!origin.data) {
+                break;
+            }
+            const glm::vec4 o(rel, 0.f);
+            std::memcpy(origin.data, &o, sizeof(o));
+            cmd.bindUniformBuffer(2, 1, origin);
+            cmd.bindStorageBuffer(2, 0, set.instances, chunk.first * static_cast<u32>(sizeof(GpuInstance)),
+                                  chunk.count * static_cast<u32>(sizeof(GpuInstance)));
+            cmd.drawIndexed(mesh->indexCount, chunk.count);
+            ++m_stats.drawCalls;
+            ++m_stats.chunksVisible;
+            m_stats.instancesDrawn += chunk.count;
+        }
+    });
+    cmd.popDebugGroup();
+
+    // --- Dynamic meshes (grouped by mesh) ---
+    if (!s.dynamicMeshes.empty() && zeroOrigin.data) {
+        cmd.pushDebugGroup("dynamic meshes");
+        std::sort(s.dynamicMeshes.begin(), s.dynamicMeshes.end(),
+                  [](const auto& a, const auto& b) { return a.first.value < b.first.value; });
+        cmd.bindUniformBuffer(2, 1, zeroOrigin);
+        usize i = 0;
+        while (i < s.dynamicMeshes.size()) {
+            usize end = i;
+            while (end < s.dynamicMeshes.size() && s.dynamicMeshes[end].first == s.dynamicMeshes[i].first) {
+                ++end;
+            }
+            const Impl::Mesh* mesh = s.meshes.get(s.dynamicMeshes[i].first);
+            const auto count = static_cast<u32>(end - i);
+            const rhi::TransientAllocation inst = m_device.allocateTransient(count * sizeof(GpuInstance));
+            if (mesh && inst.data) {
+                auto* out = static_cast<GpuInstance*>(inst.data);
+                for (usize k = i; k < end; ++k) {
+                    const Instance& in = s.dynamicMeshes[k].second;
+                    out[k - i] = toGpu(glm::vec3(in.position - camera.position), in);
+                }
+                cmd.bindPipeline(s.pipelines[kMesh].handle);
+                cmd.bindVertexBuffer(0, mesh->vertices);
+                s.bindMaterial(cmd, mesh->material, currentMaterial);
+                cmd.bindIndexBuffer(mesh->indices, rhi::IndexType::U32);
+                cmd.bindStorageBuffer(2, 0, inst);
+                cmd.drawIndexed(mesh->indexCount, count);
+                ++m_stats.drawCalls;
+                m_stats.instancesDrawn += count;
+            }
+            i = end;
+        }
+        cmd.popDebugGroup();
+    }
+
+    // --- Grid ---
+    if (m_showGrid) {
+        cmd.bindPipeline(s.pipelines[kGrid].handle);
+        cmd.draw(4);
+        ++m_stats.drawCalls;
+    }
+
+    // --- Debug lines ---
+    if (!s.debugVertices.empty()) {
+        const auto count = static_cast<u32>(s.debugVertices.size());
+        const rhi::TransientAllocation vb = m_device.allocateTransient(count * sizeof(DebugVertex));
+        if (vb.data) {
+            auto* out = static_cast<DebugVertex*>(vb.data);
+            for (u32 k = 0; k < count; ++k) {
+                out[k] = {glm::vec3(s.debugVertices[k].position - camera.position), s.debugVertices[k].color};
+            }
+            cmd.bindPipeline(s.pipelines[kDebugLines].handle);
+            cmd.bindVertexBuffer(0, vb.buffer, vb.offset);
+            cmd.draw(count);
+            ++m_stats.drawCalls;
+            m_stats.debugLines = count / 2;
+        }
+    }
+    cmd.endRenderPass();
+
+    // --- Tonemap to backbuffer ---
+    rhi::RenderPassDesc present;
+    present.colorLoad = rhi::LoadOp::DontCare;
+    present.debugName = "tonemap";
+    cmd.beginRenderPass(present);
+    cmd.bindPipeline(s.pipelines[kTonemap].handle);
+    cmd.bindTexture(1, 0, s.hdr, s.linearClamp);
+    cmd.draw(3);
+    ++m_stats.drawCalls;
+    cmd.endRenderPass();
+
+    m_device.submit(cmd);
+    m_device.endFrame();
+
+    s.dynamicMeshes.clear();
+    s.debugVertices.clear();
+}
+
+} // namespace te::render

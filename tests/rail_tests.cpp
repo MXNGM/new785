@@ -1,0 +1,234 @@
+#include "te/rail/track_network.hpp"
+
+#include <doctest/doctest.h>
+
+#include <numbers>
+
+using namespace te::rail;
+using P = glm::dvec3;
+
+TEST_CASE("Curve arc length: straight and quarter circle") {
+    const CubicCurve line = CubicCurve::straight({0, 0, 0}, {30, 0, 40});
+    CHECK(line.isStraight());
+    CHECK(line.length() == doctest::Approx(50.0).epsilon(1e-9));
+    CHECK(line.position(25.0).x == doctest::Approx(15.0));
+
+    const CubicCurve arc = CubicCurve::arcXZ({0, 0, 0}, 100.0, 0.0, std::numbers::pi / 2);
+    CHECK_FALSE(arc.isStraight());
+    // Bezier approximation of a circle is within ~0.03% of the true length.
+    CHECK(arc.length() == doctest::Approx(50.0 * std::numbers::pi).epsilon(5e-4));
+    // Arc-length parameterization: equal s steps give equal chord lengths.
+    const double d1 = glm::length(arc.position(10.0) - arc.position(0.0));
+    const double d2 = glm::length(arc.position(80.0) - arc.position(70.0));
+    CHECK(d1 == doctest::Approx(d2).epsilon(1e-3));
+    CHECK(glm::length(arc.tangent(40.0)) == doctest::Approx(1.0));
+}
+
+namespace {
+// A --- switch --- B (straight)
+//             \--- C (diverging)
+struct Fixture {
+    TrackNetwork net;
+    SegmentId a, b, c;
+    NodeId sw;
+    Fixture() {
+        a = net.addSegment(CubicCurve::straight({0, 0, 0}, {0, 0, 100}));
+        b = net.addSegment(CubicCurve::straight({0, 0, 100}, {0, 0, 200}));
+        c = net.addSegment(CubicCurve::hermite({0, 0, 100}, {0, 0, 1}, {4, 0, 130}, {0, 0, 1}));
+        sw = net.addSwitch({a, End::Finish}, {b, End::Start}, {c, End::Start});
+    }
+};
+} // namespace
+
+TEST_CASE("advance follows switch state and keeps direction") {
+    Fixture f;
+    CHECK(f.net.validate().empty());
+    const TrackPosition start{f.a, 90.0, 1};
+
+    auto r = f.net.advance(start, 30.0);
+    CHECK(r.position.segment == f.b);
+    CHECK(r.position.s == doctest::Approx(20.0));
+    CHECK(r.position.direction == 1);
+
+    f.net.setSwitch(f.sw, SwitchState::Diverging);
+    r = f.net.advance(start, 30.0);
+    CHECK(r.position.segment == f.c);
+    CHECK(r.position.s == doctest::Approx(20.0));
+
+    // Trailing move from the diverging branch back onto A, backwards.
+    r = f.net.advance(r.position, -30.0);
+    CHECK(r.position.segment == f.a);
+    CHECK(r.position.s == doctest::Approx(90.0));
+    CHECK(r.position.direction == 1);
+}
+
+TEST_CASE("advance stops at an open track end") {
+    Fixture f;
+    const auto r = f.net.advance({f.b, 50.0, 1}, 80.0);
+    CHECK(r.blocked);
+    CHECK(r.position.segment == f.b);
+    CHECK(r.position.s == doctest::Approx(100.0));
+    CHECK(r.unused == doctest::Approx(30.0));
+}
+
+TEST_CASE("advance through a reversed joint flips segment direction") {
+    TrackNetwork net;
+    const auto a = net.addSegment(CubicCurve::straight({0, 0, 0}, {0, 0, 10}));
+    const auto b = net.addSegment(CubicCurve::straight({0, 0, 20}, {0, 0, 10})); // drawn the other way
+    net.connect({a, End::Finish}, {b, End::Finish});
+    CHECK(net.validate().empty());
+    const auto r = net.advance({a, 5.0, 1}, 8.0);
+    CHECK(r.position.segment == b);
+    CHECK(r.position.s == doctest::Approx(7.0));
+    CHECK(r.position.direction == -1);
+    CHECK(net.facing(r.position).z == doctest::Approx(1.0)); // still moving north
+    // And back again.
+    const auto back = net.advance(r.position, -8.0);
+    CHECK(back.position.segment == a);
+    CHECK(back.position.s == doctest::Approx(5.0));
+}
+
+TEST_CASE("validate reports gaps and kinks") {
+    TrackNetwork net;
+    const auto a = net.addSegment(CubicCurve::straight({0, 0, 0}, {0, 0, 10}));
+    const auto b = net.addSegment(CubicCurve::straight({1, 0, 10}, {11, 0, 10})); // 1 m gap + 90 deg kink
+    net.connect({a, End::Finish}, {b, End::Start});
+    CHECK(net.validate().size() == 2);
+}
+
+#include "te/core/binary_io.hpp"
+#include "te/rail/curve_builders.hpp"
+#include "te/rail/track_io.hpp"
+
+TEST_CASE("split keeps geometry and topology") {
+    Fixture f;
+    const double lenA = f.net.segment(f.a).curve.length();
+    const auto r = f.net.splitSegment(f.a, 40.0);
+    CHECK(f.net.validate().empty());
+    CHECK(f.net.segment(r.first).curve.length() == doctest::Approx(40.0).epsilon(1e-4));
+    CHECK(f.net.segment(r.second).curve.length() == doctest::Approx(lenA - 40.0).epsilon(1e-4));
+    // Driving across the new joint and on through the switch still works.
+    const auto moved = f.net.advance({r.first, 30.0, 1}, 80.0);
+    CHECK(moved.position.segment == f.b);
+    CHECK(moved.position.s == doctest::Approx(10.0).epsilon(1e-3));
+}
+
+TEST_CASE("removing a switch branch turns the switch into a joint") {
+    Fixture f;
+    f.net.removeSegment(f.c); // diverging branch; ids after c are renumbered (none here)
+    CHECK(f.net.validate().empty());
+    REQUIRE(f.net.nodes().size() == 1);
+    CHECK(f.net.node(0).kind == NodeKind::Joint);
+    CHECK(f.net.advance({f.a, 90.0, 1}, 30.0).position.segment == f.b);
+    // Removing the common side drops the node: both branches get free ends.
+    Fixture g;
+    g.net.removeSegment(g.a);
+    CHECK(g.net.nodes().empty());
+    CHECK(g.net.freeEnds().size() == 4);
+}
+
+TEST_CASE("insertSwitch: facing move follows the points, trailing move returns") {
+    TrackNetwork net;
+    const auto s0 = net.addSegment(CubicCurve::straight({0, 0, 0}, {0, 0, 200}));
+    const P p(0, 0, 100);
+    const NodeId sw = net.insertSwitch(s0, 100.0, false, turnoutBranch(p, {0, 0, 1}, true, standardTurnout(kGauge785)));
+    CHECK(net.validate().empty());
+    CHECK(net.node(sw).kind == NodeKind::Switch);
+    net.setSwitch(sw, SwitchState::Diverging);
+    const auto r = net.advance({s0, 90.0, 1}, 15.0);
+    const SegmentId branch = net.node(sw).ends[2].segment;
+    CHECK(r.position.segment == branch);
+    const auto ahead = net.nodeAhead({s0, 90.0, 1}, 50.0, true);
+    REQUIRE(ahead);
+    CHECK(ahead->node == sw);
+    CHECK(ahead->distance == doctest::Approx(10.0).epsilon(1e-3));
+}
+
+TEST_CASE("anchor keeps a vehicle on the diverging track near the points (teleport bug)") {
+    TrackNetwork net;
+    const auto s0 = net.addSegment(CubicCurve::straight({0, 0, 0}, {0, 0, 200}));
+    const NodeId sw = net.insertSwitch(s0, 100.0, false, turnoutBranch({0, 0, 100}, {0, 0, 1}, true, standardTurnout(kGauge785)));
+    const SegmentId branch = net.node(sw).ends[2].segment;
+    // 1.5 m past the points the branch is ~2 cm from the straight track.
+    const TrackPosition onBranch{branch, 1.5, 1};
+    const TrackAnchor anchor = makeAnchor(net, onBranch);
+    // An unrelated edit renumbers nothing here, but forces re-resolution.
+    net.addSegment(CubicCurve::straight({500, 0, 0}, {500, 0, 50}));
+    const auto back = resolveAnchor(net, anchor);
+    REQUIRE(back);
+    CHECK(back->segment == branch);
+    CHECK(back->s == doctest::Approx(1.5));
+    // After a removal that renumbers segments, it still resolves to the branch geometry.
+    net.removeSegment(0);
+    const auto again = resolveAnchor(net, anchor);
+    REQUIRE(again);
+    CHECK(net.segment(again->segment).curve.controlPoints() == anchor.curve);
+}
+
+TEST_CASE("planTrack: tangent arc through the target, limits enforced") {
+    const P p0(0, 5, 0), dir(0, 0, 1), target(30, 0, 60);
+    const CurvePlan plan = planTrack(p0, dir, target);
+    REQUIRE(plan.valid);
+    const CubicCurve& last = plan.pieces.back();
+    const P end = last.position(last.length());
+    CHECK(end.x == doctest::Approx(30.0).epsilon(1e-6));
+    CHECK(end.z == doctest::Approx(60.0).epsilon(1e-6));
+    CHECK(end.y == doctest::Approx(5.0)); // height of the start is kept
+    CHECK(glm::dot(plan.pieces.front().tangent(0.0), dir) == doctest::Approx(1.0));
+    CHECK_FALSE(planTrack(p0, dir, {10, 0, -5}).valid);   // would need > 180 deg
+    CHECK_FALSE(planTrack(p0, dir, {12, 0, 8}).valid);    // radius ~10 m < 25 m
+    CHECK(planTrack(p0, {}, {0, 0, 50}).pieces.front().isStraight());
+}
+
+TEST_CASE("track serialization round trip") {
+    Fixture f;
+    f.net.setSwitch(f.sw, SwitchState::Diverging);
+    f.net.setSwitchNumber(f.sw, 14);
+    CHECK(f.net.nextSwitchNumber() == 15);
+    const auto bytes = serializeTrack(f.net);
+    auto back = deserializeTrack(bytes);
+    REQUIRE(back);
+    const TrackNetwork& t = back.value();
+    REQUIRE(t.segments().size() == 3);
+    REQUIRE(t.nodes().size() == 1);
+    CHECK(t.node(0).state == SwitchState::Diverging);
+    CHECK(t.node(0).number == 14);
+    CHECK(t.segment(f.c).curve.controlPoints() == f.net.segment(f.c).curve.controlPoints());
+    CHECK(t.validate().empty());
+    auto cut = bytes;
+    cut.resize(cut.size() - 3);
+    CHECK_FALSE(deserializeTrack(cut));
+}
+
+TEST_CASE("advance reports crossings; trailing against the set route is a run-through") {
+    Fixture f; // switch set straight
+    std::vector<NodeCrossing> crossings;
+    // From the diverging branch back towards A (trailing move).
+    const auto r = f.net.advance({f.c, 10.0, -1}, 20.0, &crossings);
+    CHECK(r.position.segment == f.a);
+    REQUIRE(crossings.size() == 1);
+    CHECK(crossings[0].node == f.sw);
+    CHECK(f.net.isRunThrough(crossings[0].from));
+    f.net.setSwitch(f.sw, SwitchState::Diverging);
+    CHECK_FALSE(f.net.isRunThrough(crossings[0].from));
+    CHECK_FALSE(f.net.isRunThrough({f.a, End::Finish})); // facing move never is
+}
+
+TEST_CASE("turnout branch: Rz 190-1:9 geometry and endOfTrack") {
+    const TurnoutType rz = standardTurnout(kGauge1435);
+    CHECK(rz.radius == doctest::Approx(190.0));
+    const P p0(10, 2, 20), dir(1, 0, 0);
+    const CubicCurve b = turnoutBranch(p0, dir, false, rz);
+    CHECK(b.length() == doctest::Approx(rz.branchLength()).epsilon(1e-3)); // ~21 m, not a half circle
+    const P t = b.tangent(b.length());
+    CHECK(std::abs(t.z / t.x) == doctest::Approx(1.0 / 9.0).epsilon(1e-3)); // leaves at 1:9
+    CHECK(b.position(0.0).y == doctest::Approx(2.0));
+    // endOfTrack + planTrack reproduce the same arc.
+    const P end = endOfTrack(p0, dir, 50.0, 300.0, true);
+    const CurvePlan plan = planTrack(p0, dir, end);
+    REQUIRE(plan.valid);
+    CHECK(plan.radius == doctest::Approx(300.0).epsilon(1e-6));
+    double len = 0.0;
+    for (const auto& c : plan.pieces) len += c.length();
+    CHECK(len == doctest::Approx(50.0).epsilon(1e-4));
+}

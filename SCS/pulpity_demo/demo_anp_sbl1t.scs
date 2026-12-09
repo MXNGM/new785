@@ -1,0 +1,190 @@
+czas 00:00:00
+ekrany 1 1 0 0 80 34 16 1 1 0 0
+odc B_It1 B_1 33 11 34 11 37 11 38 11 1 0 0 160 160 0 0 0 0
+odc B_It2 B_2 33 9 34 9 37 9 38 9 1 0 0 160 160 0 0 0 0
+odc B_It3 B_3 33 13 34 13 37 13 38 13 1 0 0 160 160 0 0 0 0
+odc B_It4 B_4 33 7 34 7 37 7 38 7 1 0 0 160 160 0 0 0 0
+odc A_It1 A_1 2 11 3 11 6 11 7 11 1 0 0 160 160 0 0 0 0
+odc A_It2 A_2 2 9 3 9 6 9 7 9 1 0 0 160 160 0 0 0 0
+odc A_It3 A_3 2 13 3 13 6 13 7 13 1 0 0 160 160 0 0 0 0
+odc A_It4 A_4 2 7 3 7 6 7 7 7 1 0 0 160 160 0 0 0 0
+odc A_It5 A_5 2 15 3 15 6 15 7 15 1 0 0 160 160 0 0 0 0
+odc A_It6 A_6 2 5 3 5 6 5 7 5 1 0 0 160 160 0 0 0 0
+odc C_It1 C_1 41 26 42 26 45 26 46 26 1 0 0 160 160 0 0 0 0
+odc C_It2 C_2 41 24 42 24 45 24 46 24 1 0 0 160 160 0 0 0 0
+odc C_It3 C_3 41 28 42 28 45 28 46 28 1 0 0 160 160 0 0 0 0
+odc D_It1 D_1 72 26 73 26 76 26 77 26 1 0 0 160 160 0 0 0 0
+odc D_It2 D_2 72 24 73 24 76 24 77 24 1 0 0 160 160 0 0 0 0
+odc D_It3 D_3 72 28 73 28 76 28 77 28 1 0 0 160 160 0 0 0 0
+odc D_It4 D_4 72 22 73 22 76 22 77 22 1 0 0 160 160 0 0 0 0
+odc D_It5 D_5 72 30 73 30 76 30 77 30 1 0 0 160 160 0 0 0 0
+odc D_It6 D_6 72 20 73 20 76 20 77 20 1 0 0 160 160 0 0 0 0
+odc A_ItG none 11 11 12 11 13 11 14 11 0 0 0 160 160 0 0 0 0
+odc A_Iz1 none 7 11 8 11 8 11 9 11 0 0 0 160 160 0 0 0 0
+odc A_Iz1 none 8 9 9 9 9 10 9 11 0 0 0 160 160 0 0 0 0
+odc A_Iz1 none 7 9 8 9 8 9 9 9 0 0 0 160 160 0 0 0 0
+odc A_Iz2 none 7 13 8 13 8 13 9 13 0 0 0 160 160 0 0 0 0
+odc A_Iz2 none 8 15 9 15 9 14 9 13 0 0 0 160 160 0 0 0 0
+odc A_Iz2 none 7 15 8 15 8 15 9 15 0 0 0 160 160 0 0 0 0
+odc A_Iz4 none 9 13 10 13 10 12 10 11 0 0 0 160 160 0 0 0 0
+odc A_Iz5 none 10 9 11 9 11 10 11 11 0 0 0 160 160 0 0 0 0
+odc A_Iz3 none 9 7 10 7 10 9 11 9 0 0 0 160 160 0 0 0 0
+odc A_Iz3 none 7 7 8 7 8 7 9 7 0 0 0 160 160 0 0 0 0
+odc A_Iz3 none 8 5 9 5 9 6 9 7 0 0 0 160 160 0 0 0 0
+odc A_Iz3 none 7 5 8 5 8 5 9 5 0 0 0 160 160 0 0 0 0
+odc D_ItA none 65 26 66 26 67 26 68 26 0 0 0 160 160 0 0 0 0
+odc D_Iz1 none 68 26 68 25 68 24 69 24 0 0 0 160 160 0 0 0 0
+odc D_Iz2 none 69 26 69 27 69 28 70 28 0 0 0 160 160 0 0 0 0
+odc D_Iz3 none 68 24 69 24 69 22 70 22 0 0 0 160 160 0 0 0 0
+odc D_Iz3 none 70 22 71 22 71 22 72 22 0 0 0 160 160 0 0 0 0
+odc D_Iz3 none 70 22 70 21 70 20 71 20 0 0 0 160 160 0 0 0 0
+odc D_Iz3 none 70 20 71 20 71 20 72 20 0 0 0 160 160 0 0 0 0
+odc D_Iz4 none 70 28 70 29 70 30 71 30 0 0 0 160 160 0 0 0 0
+odc D_Iz4 none 70 28 71 28 71 28 72 28 0 0 0 160 160 0 0 0 0
+odc D_Iz4 none 70 30 71 30 71 30 72 30 0 0 0 160 160 0 0 0 0
+odc D_Iz5 none 70 26 70 25 70 24 71 24 0 0 0 160 160 0 0 0 0
+odc D_Iz5 none 70 24 71 24 71 24 72 24 0 0 0 160 160 0 0 0 0
+odc D_Iz5 none 70 26 71 26 71 26 72 26 0 0 0 160 160 0 0 0 0
+odc B_ItA none 27 11 28 11 29 11 30 11 0 0 0 160 160 0 0 0 0
+odc B_ItP none 41 11 42 11 43 11 44 11 0 0 0 160 160 0 0 0 0
+odc B_Iz1 none 30 11 30 10 30 9 31 9 0 0 0 160 160 0 0 0 0
+odc B_Iz2 none 31 11 31 12 31 13 32 13 0 0 0 160 160 0 0 0 0
+odc B_Iz2 none 31 13 32 13 32 13 33 13 0 0 0 160 160 0 0 0 0
+odc B_Iz2 none 31 11 32 11 32 11 33 11 0 0 0 160 160 0 0 0 0
+odc B_Iz3 none 31 9 31 8 31 7 32 7 0 0 0 160 160 0 0 0 0
+odc B_Iz3 none 31 7 32 7 32 7 33 7 0 0 0 160 160 0 0 0 0
+odc B_Iz3 none 31 9 32 9 32 9 33 9 0 0 0 160 160 0 0 0 0
+odc B_Iz11 none 39 7 40 7 40 8 40 9 0 0 0 160 160 0 0 0 0
+odc B_Iz11 none 38 7 39 7 39 7 40 7 0 0 0 160 160 0 0 0 0
+odc B_Iz11 none 38 9 39 9 39 9 40 9 0 0 0 160 160 0 0 0 0
+odc B_Iz12 none 38 11 39 11 39 11 40 11 0 0 0 160 160 0 0 0 0
+odc B_Iz12 none 39 13 40 13 40 12 40 11 0 0 0 160 160 0 0 0 0
+odc B_Iz12 none 38 13 39 13 39 13 40 13 0 0 0 160 160 0 0 0 0
+odc B_Iz13 none 40 9 41 9 41 10 41 11 0 0 0 160 160 0 0 0 0
+odc C_ItA none 35 26 36 26 37 26 38 26 0 0 0 160 160 0 0 0 0
+odc C_ItM none 49 26 50 26 51 26 52 26 0 0 0 160 160 0 0 0 0
+odc C_Iz1 none 38 26 38 27 38 28 39 28 0 0 0 160 160 0 0 0 0
+odc C_Iz1 none 38 28 39 28 40 28 41 28 0 0 0 160 160 0 0 0 0
+odc C_Iz2 none 39 26 39 25 39 24 40 24 0 0 0 160 160 0 0 0 0
+odc C_Iz2 none 39 24 40 24 40 24 41 24 0 0 0 160 160 0 0 0 0
+odc C_Iz2 none 39 26 40 26 40 26 41 26 0 0 0 160 160 0 0 0 0
+odc C_Iz11 none 47 28 48 28 48 27 48 26 0 0 0 160 160 0 0 0 0
+odc C_Iz11 none 46 28 47 28 47 28 48 28 0 0 0 160 160 0 0 0 0
+odc C_Iz11 none 46 26 47 26 47 26 48 26 0 0 0 160 160 0 0 0 0
+odc C_Iz12 none 46 24 47 24 48 24 49 24 0 0 0 160 160 0 0 0 0
+odc C_Iz12 none 48 24 49 24 49 25 49 26 0 0 0 160 160 0 0 0 0
+odc A-B_it11 A-B_it11 14 11 15 11 17 11 18 11 1 0 0 160 160 0 0 0 0
+odc A-B_it21 A-B_it21 19 11 20 11 21 11 22 11 1 0 0 160 160 0 0 0 0
+odc A-B_it31 A-B_it31 23 11 24 11 26 11 27 11 1 0 0 160 160 0 0 0 0
+odc B-C_it51 B-C_it51 44 11 45 11 47 11 48 11 1 0 0 160 160 0 0 0 0
+odc B-C_it71 B-C_it71 31 26 32 26 34 26 35 26 1 0 0 160 160 0 0 0 0
+odc B-C_it61 B-C_it61 49 11 50 11 52 11 53 11 1 0 0 160 160 0 0 0 0
+odc B-C_it61 B-C_it61 26 26 27 26 29 26 30 26 1 0 0 160 160 0 0 0 0
+odc C-D_it91 C-D_it91 52 26 53 26 55 26 56 26 1 0 0 160 160 0 0 0 0
+odc C-D_it101 C-D_it101 57 26 58 26 59 26 60 26 1 0 0 160 160 0 0 0 0
+odc C-D_it111 C-D_it111 61 26 62 26 64 26 65 26 1 0 0 160 160 0 0 0 0
+odc B-C_it61 none 53 13 26 24 26 26 27 26 0 0 0 160 160 0 0 0 0
+odc B-C_it61 none 52 11 53 11 53 13 26 24 0 0 0 160 160 0 0 0 0
+zw A_Iz1 A_1 none none 10 11 9 11 8 11 9 10 160 40 0 2 0 0
+zw A_Iz2 A_2 none none 10 13 9 13 8 13 9 14 160 40 0 2 0 0
+zw A_Iz3 A_3 none none 10 7 9 7 8 7 9 6 160 40 0 2 0 0
+zw A_Iz4 A_4 none none 11 11 10 11 9 11 10 12 160 40 0 2 0 0
+zw A_Iz5 A_5 none none 12 11 11 11 10 11 11 10 160 40 0 2 0 0
+zw D_Iz1 D_1 none none 67 26 68 26 69 26 68 25 160 40 0 2 0 0
+zw D_Iz2 D_2 none none 68 26 69 26 70 26 69 27 160 40 0 2 0 0
+zw D_Iz3 D_3 none none 69 22 70 22 71 22 70 21 160 40 0 2 0 0
+zw D_Iz4 D_4 none none 69 28 70 28 71 28 70 29 160 40 0 2 0 0
+zw D_Iz5 D_5 none none 69 26 70 26 71 26 70 25 160 40 0 2 0 0
+zw B_Iz1 B_1 none none 29 11 30 11 31 11 30 10 160 40 0 2 0 0
+zw B_Iz2 B_2 none none 30 11 31 11 32 11 31 12 160 40 0 2 0 0
+zw B_Iz3 B_3 none none 30 9 31 9 32 9 31 8 160 40 0 2 0 0
+zw B_Iz11 B_11 none none 41 9 40 9 39 9 40 8 160 40 0 2 0 0
+zw B_Iz12 B_12 none none 41 11 40 11 39 11 40 12 160 40 0 2 0 0
+zw B_Iz13 B_13 none none 42 11 41 11 40 11 41 10 160 40 0 2 0 0
+zw C_Iz1 C_1 none none 37 26 38 26 39 26 38 27 160 40 0 2 0 0
+zw C_Iz2 C_2 none none 38 26 39 26 40 26 39 25 160 40 0 2 0 0
+zw C_Iz11 C_11 none none 49 26 48 26 47 26 48 27 160 40 0 2 0 0
+zw C_Iz12 C_12 none none 50 26 49 26 48 26 49 25 160 40 0 2 0 0
+sygn A_A 6 5 7 5 8 5 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_B 6 7 7 7 8 7 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_C 6 9 7 9 8 9 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_D 6 11 7 11 8 11 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_E 6 13 7 13 8 13 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_F 6 15 7 15 8 15 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_G 15 11 14 11 13 11 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_A 26 11 27 11 28 11 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_B 34 13 33 13 32 13 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_C 34 11 33 11 32 11 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_D 34 9 33 9 32 9 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_E 34 7 33 7 32 7 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_H 37 7 38 7 39 7 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_K 37 9 38 9 39 9 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_L 37 11 38 11 39 11 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_M 37 13 38 13 39 13 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn B_P 45 11 44 11 43 11 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_A 64 26 65 26 66 26 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_B 73 30 72 30 71 30 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_C 73 28 72 28 71 28 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_D 73 26 72 26 71 26 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_E 73 24 72 24 71 24 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_F 73 22 72 22 71 22 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn A_Ak 3 5 2 5 1 5 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn A_Bk 3 7 2 7 1 7 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn A_Ck 3 9 2 9 1 9 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn A_Dk 3 11 2 11 1 11 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn A_Ek 3 13 2 13 1 13 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn A_Fk 3 15 2 15 1 15 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn D_Bk 76 30 77 30 78 30 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn D_Ck 76 28 77 28 78 28 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn D_Dk 76 26 77 26 78 26 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn D_Ek 76 24 77 24 78 24 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn D_Fk 76 22 77 22 78 22 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn C_A 34 26 35 26 36 26 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_B 42 28 41 28 40 28 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_C 42 26 41 26 40 26 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_D 42 24 41 24 40 24 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_G 45 24 46 24 47 24 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_H 45 26 46 26 47 26 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_K 45 28 46 28 47 28 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn C_M 53 26 52 26 51 26 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_G 73 20 72 20 71 20 1 0 0 1 0 2 none 0 0 1 0 0 0 0 0 0 0 none 0
+sygn D_Gk 76 20 77 20 78 20 0 0 0 1 0 2 none 0 0 0 0 0 0 0 0 0 0 none 0
+sygn A-B_21 17 11 18 11 19 11 1 0 0 1 0 2 none 0 3 1 0 0 1 0 0 0 0 none 0
+sygn A-B_20 20 11 19 11 18 11 1 0 0 1 0 2 none 0 3 1 0 1 1 0 0 0 0 none 0
+sygn A-B_31 21 11 22 11 23 11 1 0 0 1 0 2 none 0 3 1 0 1 1 0 0 0 0 none 0
+sygn A-B_30 24 11 23 11 22 11 1 0 0 1 0 2 none 0 3 1 0 0 1 0 0 0 0 none 0
+sygn B-C_61 47 11 48 11 49 11 1 0 0 1 0 2 none 0 3 1 0 0 1 0 0 0 0 none 0
+sygn B-C_60 50 11 49 11 48 11 1 0 0 1 0 2 none 0 3 1 0 1 1 0 0 0 0 none 0
+sygn B-C_71 29 26 30 26 31 26 1 0 0 1 0 2 none 0 3 1 0 1 1 0 0 0 0 none 0
+sygn B-C_70 32 26 31 26 30 26 1 0 0 1 0 2 none 0 3 1 0 0 1 0 0 0 0 none 0
+sygn C-D_101 55 26 56 26 57 26 1 0 0 1 0 2 none 0 3 1 0 0 1 0 0 0 0 none 0
+sygn C-D_100 58 26 57 26 56 26 1 0 0 1 0 2 none 0 3 1 0 1 1 0 0 0 0 none 0
+sygn C-D_111 59 26 60 26 61 26 1 0 0 1 0 2 none 0 3 1 0 1 1 0 0 0 0 none 0
+sygn C-D_110 62 26 61 26 60 26 1 0 0 1 0 2 none 0 3 1 0 0 1 0 0 0 0 none 0
+blin A_1B B_1A A-B_21 A-B_20 15 9 0 0 1 0
+blin B_1A A_1B A-B_30 A-B_31 26 9 2 0 0 0
+blin B_1C C_1B B-C_61 B-C_60 45 9 0 0 1 1
+blin C_1B B_1C B-C_70 B-C_71 34 24 2 0 0 1
+blin C_1D D_1C C-D_101 C-D_100 53 24 0 0 1 2
+blin D_1C C_1D C-D_110 C-D_111 64 24 2 0 0 2
+obj 0 5 2 statuspost_STACJA_A_(A)
+obj 0 35 3 statuspost_STACJA_B_(B)
+obj 0 44 20 statuspost_STACJA_C_(C)
+obj 0 74 17 statuspost_STACJA_D_(D)
+obj 0 1 30 ANP_na_jednotorowym_odcinku_z_sbl:[a=l]
+obj 0 1 31 należy_ustawić_ANP_demo_anp_sbl1t.anp[a=l]
+obj 0 1 32 pociągi_nieparzyste_prowadzone_są_do_D,[a=l]
+obj 0 1 33 pociągi_parzyste_prowadzone_są_do_A[a=l]
+obj 30 1 5 none
+obj 30 1 7 none
+obj 30 1 9 none
+obj 30 1 11 none
+obj 30 1 13 none
+obj 30 1 15 none
+obj 31 78 20 none
+obj 31 78 22 none
+obj 31 78 24 none
+obj 31 78 26 none
+obj 31 78 28 none
+obj 31 78 30 none
+obj 0 1 28 pulpit_demonstracyjny[a=l]

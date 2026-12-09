@@ -1,0 +1,1504 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+ <head>
+  <title>Symulacyjne Centrum Sterowania SCS-1 - Dokumentacja użytkownika</title>
+  <meta http-equiv="content-type" content="text/html; charset=UTF-8">
+  <style type="text/css">
+  <!--
+   body { font-family: Verdana; font-size: 10pt; background-color: #FFFFFF; color: #000000 }
+   h1 { font-size: 13pt; margin-top: 0px; margin-bottom: 16px; padding-top: 6px }
+   h2 { font-size: 13pt; margin-top: 16px; margin-bottom: 16px }
+   h3, h4, h5, h6 { font-size: 10pt; margin-top: 16px; margin-bottom: 16px }
+   p { text-align: justify }
+   img { border: 0px }
+   table { border: 1px solid black; border-collapse: collapse; width: 100% }
+   td, th { border: 1px solid black; padding: 3px; font-family: Verdana; font-size: 10pt }
+   th { font-weight:bold }
+   hr { height: 1px; border: 0px; color:#000000; background-color:#000000; margin-top: 32px }
+   ul { list-style: square; padding-left: 15px; margin-left: 0px }
+   .ul2 { list-style: circle }
+   .kod { background-color: #DDFFDD; font-family: Courier New }
+   a:link { color: #800000 }
+   a:visited { color: #800000 }
+   a:hover { color: #FF0000 }
+   .first { font-size: 13pt; margin-top: 0px; margin-bottom: 16px; padding-top: 6px }
+   .nomarg { margin-top: 0px }
+   .marbt { margin-bottom: 10px }
+   .symb { width: 120px; padding: 0px }
+   .symbp { padding: 5px }
+   .nob { border: 0px }
+  -->
+  </style>
+ </head>
+ <body>
+
+<!-- ========================= tytuł i informacje ========================== -->
+
+<h1>Symulacyjne Centrum Sterowania SCS-1
+<br>Dokumentacja użytkownika</h1>
+<br>
+
+<b>Informacje o dokumencie</b>
+<table style="width: 600px">
+<tr><td width="300">autor dokumentu</td>	<td width="300">Paweł Okrzesik</td></tr>
+<tr><td>wersja dokumentu</td>			<td>2021.12.28</td></tr>
+<tr><td>dla wersji oprogramowania</td>		<td>2021.12.28</td></tr>
+</table><br>
+
+<!-- ============================= spis treści ============================= -->
+
+<hr>
+<h2>Spis treści</h2>
+
+1. <a href="#r1">Informacje ogólne</a><br>
+<br>
+1.1. <a href="#r1_1">Informacje o programie</a><br>
+1.2. <a href="#r1_2">Lista zmian</a><br>
+<br>
+2. <a href="#r2">Obsługa programu</a><br>
+<br>
+2.1. <a href="#r2_1">Uruchamianie programu</a><br>
+2.2. <a href="#r2_2">Układ interfejsu użytkownika</a><br>
+2.3. <a href="#r2_3">Obsługa pulpitu</a><br>
+2.3.1. <a href="#r2_3_1">Obsługa przy pomocy myszy</a><br>
+2.3.2. <a href="#r2_3_2">Obsługa przy pomocy klawiatury</a><br>
+2.3.3. <a href="#r2_3_3">Wykaz poleceń</a><br>
+2.4. <a href="#r2_4">Automatyczne nastawianie przebiegów</a><br>
+2.4.1. <a href="#r2_4_1">Obsługa</a><br>
+2.4.2. <a href="#r2_4_2">Tworzenie planu przebiegów</a><br>
+<br>
+3. <a href="#r3">Obsługa edytora</a><br>
+<br>
+3.1. <a href="#r3_1">Ustawienia</a><br>
+3.2. <a href="#r3_2">Sygnalizator</a><br>
+3.3. <a href="#r3_3">Zwrotnica, wykolejnica</a><br>
+3.4. <a href="#r3_4">Odcinek</a><br>
+3.5. <a href="#r3_5">Blokada liniowa</a><br>
+3.6. <a href="#r3_6">Przejazd kat. A</a><br>
+3.7. <a href="#r3_7">Przejazd z ssp</a><br>
+3.8. <a href="#r3_8">Grafika i opisy tekstowe</a><br>
+3.9. <a href="#r3_9">Dodatkowe wpisy</a><br>
+3.10. <a href="#r3_10">Skos dróg zwrotnicowych</a><br>
+3.11. <a href="#r3_11">Obrazy poglądowe</a><br>
+<br>
+4. <a href="#r4">Wytyczne projektowania pulpitu</a><br>
+<br>
+4.1. <a href="#r4_1">Nazwy obiektów</a><br>
+4.2. <a href="#r4_2">Projektowanie pulpitu</a><br>
+<br>
+5. <a href="#r5">Opis protokołu komunikacji SCS-1 - TrainDriver 2</a><br>
+<br>
+5.1. <a href="#r5_1">Założenia i struktura komunikatów</a><br>
+5.2. <a href="#r5_2">Komunikaty ogólne</a><br>
+5.3. <a href="#r5_3">Komunikaty odcinków izolowanych</a><br>
+5.4. <a href="#r5_4">Komunikaty zwrotnic i wykolejnic</a><br>
+5.5. <a href="#r5_5">Komunikaty sygnalizatorów świetlnych</a><br>
+5.6. <a href="#r5_6">Komunikaty przejazdów</a><br>
+5.7. <a href="#r5_7">Komunikaty czujników osi ssp</a><br>
+
+<!-- ============================== zawartość ============================== -->
+
+<hr>
+<h2><a name="r1"></a>1. Informacje ogólne</h2>
+<h3><a name="r1_1"></a>1.1. Informacje o programie</h3>
+
+<p>Program przeznaczony jest do sterowania ruchem w symulatorach pojazdów trakcyjnych <i>MaSzyna EU07-424</i> lub <i>TrainDriver 2</i>, ew. w innych aplikacjach z kompatybilnym protokołem komunikacji, np. dla makiet kolejowych. Interfejs użytkownika ma postać komputerowego pulpitu nastawczego, który nie jest odwzorowaniem konkretnego rzeczywistego typu urządzeń, ale generyczną implementacją pulpitu z symbolami i nazwami poleceń opartymi na wytycznych <i>Ie-104 PKP PLK SA</i>, ze sposobem działania i obsługi zbliżonym do systemów rzeczywistych. Logika sterowania bazuje na geograficznym połączeniu elementów pulpitu oraz ich odpowiednich właściwościach, a także opcjonalnych dodatkowych definicjach pozwalających skonfigurować np. ochronę boczną czy też drogi ochronne. Do poprawnego działania program wymaga wyposażenia stacji w sygnalizację świetlną i odcinki izolowane (przynajmniej w torach głównych, w razie potrzeby bocznych). Możliwe jest częściowe zautomatyzowanie nastawiania przebiegów przy pomocy funkcji automatycznego nastawiania przebiegów (ANP). Do programu dołączony jest edytor pulpitu.</p>
+
+<p>Program sam w sobie nie jest symulatorem i wymaga połączenia z symulatorem pojazdu trakcyjnego, który odpowiada za symulację ruchu i urządzeń wykonawczych. Wyjątkiem jest tryb testowy, w którym program działa bez połączenia, a stany zajętości odcinków zadawane są ręcznie.</p>
+
+<p>Program udostępniony jest bezpłatnie do użytku prywatnego i niekomercyjnego. Dozwolone jest nieodpłatne rozpowszechnianie programu pod warunkiem zachowania niezmienionej postaci archiwum.</p>
+
+Autor programu: Paweł Okrzesik<br>
+Kontakt: <a href="mailto:pokrzesik@gmail.com">pokrzesik@gmail.com</a><br>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r1_2"></a>1.2. Lista zmian</h3>
+
+<p>Zmiany w wersji 2021.12.28:</p>
+
+<ul>
+<li>możliwość definiowania dróg ochronnych, ochrony bocznej, zależności zwrotnic w torze odjazdowym,</li>
+<li>rozszerzone definiowanie sygnalizacji skróconych dróg hamowania i kolejności nastawiania,</li>
+<li>działanie ZCZ zależne od zajętości odcinka przed sygnalizatorem i odcinków w drodze przebiegu,</li>
+<li>automatyczne wyszukiwanie sygnalizatorów pośrednich przy nastawianiu przebiegów złożonych,</li>
+<li>zmieniona i poprawiona logika zwalniania przebiegów,</li>
+<li>poprawki różnych błędów, w tym kolejności nastawiania oraz sterowania wskaźnikami W19,</li>
+</ul>
+<ul>
+<li>rozszerzona funkcjonalność samoczynnych blokad liniowych z możliwością odwzorowania działania blokad typu Eac, SHL-12, CBL2010, w tym z APO,</li>
+<li>działanie samoczynnych blokad liniowych na szlakach stycznych,</li>
+<li>rozszerzona funkcjonalność ssp oraz powiązań ssp w przebiegach,</li>
+<li>dodane nowe tryby działania przejazdów kat. A, w tym obsługa przy pomocy manipulatora spoza <i>SCS-1</i>,</li>
+<li>usprawniony sposób sterowania urządzeniami zewnętrznymi na przejazdach,</li>
+<li>usprawnienia w logice ANP, w tym sterowanie blokadami liniowymi, wjazd na tor dodatkowy na krzyżowanie oraz prowadzenie ruchu po odcinku jednotorowym z samoczynną blokadą liniową,</li>
+</ul>
+<ul>
+<li>zmieniony wygląd menu poleceń z wyróżnieniem poleceń specjalnych,</li>
+<li>zmieniony sposób potwierdzania poleceń specjalnych,</li>
+<li>zmienione (uproszczone) polecenia nastawiania przebiegów, a także zaznaczenie drogi nastawianego przebiegu,</li>
+<li>uporządkowanie nazw różnych poleceń,</li>
+</ul>
+<ul>
+<li>możliwość skalowania obrazu pulpitu, a także wyświetlanie suwaków przewijania przy zbyt małym oknie,</li>
+<li>możliwość rysowania układu torowego ze skosami dróg zwrotnicowych 1:2 i 1:3,</li>
+<li>nowe symbole końców przebiegów oraz sygnalizatorów (stosowane alternatywnie),</li>
+<li>poprawione symbole wykolejnic, przejazdów, sygnalizacja zajętości na zwrotnicach zależna od utwierdzenia,</li>
+<li>grupowe powtarzacze zajętości odcinków dla samoczynnej blokady liniowej,</li>
+<li>możliwość wyświetlania numeru toru w osi toru,</li>
+<li>możliwość sterowania tarczą ostrzegawczą nie zobrazowaną na pulpicie (dotąd tylko Sp),</li>
+<li>możliwość ustawiania koloru, rozmiaru i wyrównania opisów tekstowych,</li>
+<li>przyciski do szybkiego przełączania obrazów pulpitu,</li>
+</ul>
+<ul>
+<li>możliwość włączenia rozróżniania wielkości znaków w nazwach obiektów,</li>
+<li>definicje zamiany treści wysyłanych rozkazów, umożliwiające np. obsługę niestandardowych sygnałów,</li>
+<li>możliwość uruchomienia z opcją <i>"-t"</i>, w trybie automatycznego łączenia z <i>TrainDriver 2</i>,</li>
+<li>implementacja generowania skrótów SHA256 plików pulpitu.</li>
+</ul>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h2><a name="r2"></a>2. Obsługa programu</h2>
+<h3><a name="r2_1"></a>2.1. Uruchamianie programu</h3>
+
+<p>Przy uruchomieniu program wyświetla okno wyboru pliku pulpitu w formacie <i>*.scs</i> lub od razu wczytuje pulpit, jeżeli uruchomiono program z parametrem - nazwą pliku  <i>*.scs</i> (np. gdy otwarto plik <i>*.scs</i> przy skojarzeniu typu pliku z programem). Po wczytaniu pulpitu wyświetlane jest okno wyboru trybu działania:</p>
+
+<ul>
+<li><b>bez połączenia - tryb testowy</b> - program działa bez połączenia z symulatorem pojazdu, tryb przeznaczony do testowania tworzonych pulpitów oraz nauki obsługi,</li>
+<li><b>MaSzyna / komunikacja międzyprocesowa WM_COPYDATA</b> - połączenie z symulatorem <i>MaSzyna EU07-424</i> <i>(uwaga: tryb aktualnie nie w pełni wspierany; wymaga dostosowania plików symulatora)</i>,</li>
+<li><b>TrainDriver 2 / połączenie TCP/IP</b> - połączenie z symulatorem <i>TrainDriver 2</i>; pole <b>line end.</b> pozwala na zmianę znaków końca linii w komunikatach sieciowych dla ułatwienia połączenia z innymi aplikacjami.</li>
+</ul>
+
+<p>Aby uruchomić program w trybie testowym, należy wybrać tryb testowy i kliknąć <b>OK</b>. W trybie tym zajętość odcinków symulowana jest poprzez kliknięcie myszą na odcinek z przytrzymanym klawiszem <b>Ctrl</b>. Uwaga: tryb testowy używa rozkazów i meldunków w formacie przyjętym dla komunikacji z symulatorem <i>MaSzyna</i>, przez co rozkazy i meldunki w oknach rejestratora w tym trybie różnią się od analogicznych przy połączeniu z <i>TrainDriver 2</i>.</p>
+
+<p>Aby uruchomić program z połączeniem z symulatorem <i>TrainDriver 2</i>, należy wybrać tryb <b>TrainDriver 2 / połączenie TCP/IP</b>, uruchomić symulator <i>TrainDriver 2</i> w trybie nastawni, z plikiem stacji odpowiadającym wybranemu pulpitowi, a po jego uruchomieniu dopiero kliknąć <b>OK</b> w <i>SCS-1</i>. Zasadniczo <i>TrainDriver 2</i> uruchamiany jest na tym samym komputerze i wówczas należy podać lokalny adres IP, lub adres localhost <i>127.0.0.1</i>. Programy komunikują się na porcie <i>7424</i>.</p>
+
+<p>Program <i>SCS-1</i> może zostać uruchomiony po uruchomieniu symulatora <i>TrainDriver 2</i>, jednak w momencie uruchomienia wszystkie urządzenia w symulatorze muszą znajdować się w stanie zasadniczym (zwrotnice w położeniu <i>"+"</i>, sygnalizatory z sygnałem <i>"Stój"</i>). Niemożliwe jest uruchomienie najpierw <i>SCS-1</i> (kliknięcie <b>OK</b> po wybraniu trybu), a następnie <i>TrainDriver 2</i>, ponieważ <i>SCS-1</i> przy uruchomieniu nawiązuje połączenie z <i>TrainDriver 2</i> i w przypadku braku jego uruchomienia wyświetli błąd połączenia. Niedopuszczalne jest sterowanie urządzeniami w inny sposób w trakcie sterowania z <i>SCS-1</i>, ponieważ może powodować to niekontrolowane zmiany stanów urządzeń utwierdzonych w przebiegach.</p>
+
+<p>Powyższe zasady uruchomienia i połączenia nie dotyczą uruchomienia programu w trybie automatycznego połączenia z <i>TrainDriver 2</i>, inicjowanego uruchomieniem z parametrem <i>"-t"</i> (np. <i>"SCS.exe pulpit.scs -t"</i>) - w takim przypadku program nie wyświetla okna wyboru trybu, ale rozpoczyna automatycznie próby połączenia z <i>TrainDriver 2</i> na kolejnych portach z zakresu <i>7424-7434</i> na adresie <i>127.0.0.1</i>. W tym trybie program <i>SCS-1</i> może zostać uruchomiony przed uruchomieniem <i>TrainDriver 2</i> - połączenie nastąpi po poprawnym uruchomieniu <i>TrainDriver 2</i>.</p>
+
+<p>Aktualnie nie przewidziana jest możliwość wznowienia połączenia z <i>TrainDriver 2</i> po jego utracie. Ewentualne ponowne uruchomienie <i>SCS-1</i> w trakcie sesji może skutkować niezgodnością stanów urządzeń w <i>TrainDriver 2</i> oraz <i>SCS-1</i>, co spowodować może niewłaściwe działanie zależności i przebiegów.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r2_2"></a>2.2. Układ interfejsu użytkownika</h3>
+
+<p>Po uruchomieniu programu wyświetlany jest wybrany pulpit nastawczy oraz dodatkowe elementy kontrolne i sterujące. W górnej części okna znajdują się następujące elementy:</p>
+
+<ul>
+<li>górne menu z poleceniami:
+<ul style="list-style-type: circle">
+<li><b>System &rarr; Ustaw czas...</b> - możliwość ustawienia zegara <i>SCS-1</i>; w wyświetlonym oknie należy wprowadzić czas w formacie <i>"hh:mm:ss"</i> (bez znaków cudzysłowu),</li>
+<li><b>System &rarr; Odśwież stany</b> - wysłanie żądania odświeżenia stanów odcinków izolowanych, względnie innych urządzeń,</li>
+<li><b>Nap. nast. &rarr; Włącz, Odłącz</b> - włączenie i wyłączenie napięcia nastawczego zwrotnic (przy wyłączeniu przestawianie zwrotnic niemożliwe),</li>
+<li><b>ANP &rarr; Włącz, Wyłącz</b> - włączenie i wyłączenie automatycznego nastawiania przebiegów (wymaga wcześniejszego wczytania pliku z planem przebiegów),</li>
+<li><b>ANP &rarr; Ustaw plan ANP</b> - wczytanie pliku z planem przebiegów dla funkcji automatycznego nastawiania przebiegów,</li>
+<li><b>Widok &rarr; Numery zw./wk., torów, Tm</b> - ustawienia wyświetlanych opisów na pulpicie,</li>
+<li><b>Widok &rarr; Otwórz nowe okno pulpitu</b> - otwarcie nowego okna pulpitu dla pracy wielomonitorowej, o ile dany pulpit posiada więcej niż 1 obraz, lub dla umieszczenia na dwóch monitorach pulpitu i okna rejestratora,</li>
+<li><b>Widok &rarr; Zapisz układ okien</b> - zapisuje położenia okien i ustawienia widoku dla wybranego pulpitu do pliku <i>*.mon</i>; plik ten zostanie automatycznie odczytany przy następnym uruchomieniu programu z danym pulpitem; aby zresetować ustawienia, należy skasować ten plik,</li>
+<li><b>Tabliczki &rarr; Dodaj...</b> - umożliwia dodanie tabliczki ostrzegawczej na pulpit nastawczy - po użyciu polecenia należy wskazać miejsce na pulpicie, a następnie wprowadzić tekst tabliczki; dodane tabliczki można przeciągać lewym klawiszem myszy,</b>
+<li><b>Tabliczki &rarr; Usuń...</b> - umożliwia usunięcie tabliczki ostrzegawczej - po użyciu polecenia należy wskazać tabliczkę do usunięcia.</b>
+</li>
+</ul></li>
+<li>lampki kontrolne na górze pulpitu:
+<ul style="list-style-type: circle">
+<li><b>V</b> - zielone tło: napięcie nastawcze załączone,</li>
+<li><b>A</b> - czerwone tło: przestawianie zwrotnic,</li>
+<li><b>PRZEB</b> - trwa nastawianie przebiegu,</li>
+<li><b>ZCZ</b> - trwa zwalnianie czasowe,</li>
+<li><b>ALARM</b> - niepotwierdzony alarm,</li>
+<li><b>POŁ</b> - połączenie z symulatorem,</li>
+<li><b>TEST</b> - włączony tryb testowy,</li>
+<li><b>ANP</b> - zielony: włączone automatyczne nastawianie przebiegów (miganie - zainicjowano nastawianie przebiegu), żółty: czasowa (60 s) blokada funkcji ANP (po wykonaniu polecenia specjalnego lub wyświetlaniu sygnału zastępczego),</li>
+</ul></li>
+<li>zegar, pasek RGB i logotyp.</li>
+</ul>
+
+<p>W dolnej części okna znajdują się następujące elementy:</p>
+
+<ul>
+<li>pole poleceń z przyciskiem <b>Wykonaj</b> - umożliwia wprowadzanie i wykonywanie poleceń przy pomocy klawiatury,</li>
+<li>przyciski przełączania obrazów (strzałki) - służą do przełączania obrazów dla pulpitów z wieloma obrazami, liczby po lewej stronie przycisków oznaczają współrzędną i liczbę obrazów w poziomie/pionie; obrazy przełączane mogą być również przy pomocy menu kontekstowego otwieranego kliknięciem prawym klawiszem myszy na pulpicie w miejscu bez obiektów, o ile zdefiniowano nazwy obrazów w pliku pulpitu, a także przy pomocy etykiet obrazów, o ile takie zdefiniowano na pulpicie,</li>
+<li>przyciski <b>+</b>, <b>-</b> - umożliwiają zmianę rozmiaru pulpitu; jeżeli pulpit jest większy od rozmiaru okna, wyświetlone zostaną suwaki przewijania,</li>
+<li>przycisk <b>Pulpit</b> - przełącza na widok pulpitu,</li>
+<li>przycisk <b>Rejestrator</b> - przełącza na widok rejestratora,</li>
+<li>przycisk <b>Potwierdź alarm</b> (aktywny w widoku rejestratora) - służy do potwierdzenia alarmu (najstarszego alarmu w przypadku wielu niepotwierdzonych alarmów, lub wszystkich alarmów gdy wciśnięto klawisz <b>Ctrl</b>).</li>
+</ul>
+
+<p>Widok rejestratora dostępny jest tylko w głównym oknie programu. Dodatkowe okna umożliwiają tylko wyświetlenie obrazów pulpitu. W widoku rejestratora wyświetlane są cztery okna: po lewej okno z zapisem poleceń (P), komunikatów (I) oraz alarmów (A), poniżej okno w którym wyświetlane są niepotwierdzone alarmy, po prawej u góry okno z zapisem wysłanych rozkazów do symulatora (R), po prawej na dole okno z zapisem otrzymanych meldunków z symulatora (M). Możliwe jest zapisanie treści wszystkich okien do pliku tekstowego przy pomocy przycisku <b>Zapisz</b>.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r2_3"></a>2.3. Obsługa pulpitu</h3>
+
+<p>Wygląd i stany symboli zobrazowania oraz nazwy poleceń wzorowane są na wytycznych <i>Ie-104 PKP PLK SA</i>. Wytyczne te dostępne są na stronie <a href="http://www.plk-sa.pl">www.plk-sa.pl</a> i należy ich używać pomocniczo przy obsłudze programu, zwłaszcza w zakresie symboli zobrazowania.</p>
+
+<p>Oprócz standardowych stanów symboli przewidziano stany operacyjne:</p>
+
+<ul>
+<li>zaznaczenie obiektu błękitną ramką oznacza jego wybór do sterowania,</li>
+<li>zaznaczenie obiektu błękitną migającą ramką oznacza nastawianie przebiegu od/do obiektu,</li>
+<li>zaznaczenie drogi przebiegu błękitnymi liniami oznacza nastawianie przebiegu,</li>
+<li>zaznaczenie obiektu czerwoną migającą ramką oznacza stan awaryjny obiektu (np. błąd wykonania polecenia).</li>
+</ul>
+
+<p>Możliwa jest obsługa pulpitu przy pomocy myszy lub klawiatury. Przy obsłudze myszą polecenia wydawane są poprzez ich wybór z menu kontekstowego, względnie wybierane są automatycznie przy szybkim wykonywaniu poleceń, natomiast przy obsłudze z klawiatury polecenia wpisywane są ręcznie.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h4><a name="r2_3_1"></a>2.3.1. Obsługa przy pomocy myszy</h4>
+
+<p>Przy obsłudze myszą obowiązują następujące zasady:</p>
+
+<ul>
+<li>kliknięcie na obiekt prawym klawiszem myszy - otwarcie menu poleceń; kliknięcie na polecenie powoduje jego wykonanie,</li>
+<li>kliknięcie na obiekt lewym klawiszem myszy - zaznaczenie obiektu jako element początkowy lub pośredni w przebiegu,</li>
+<li>podwójne kliknięcie na obiekt lewym klawiszem myszy - szybkie wykonywanie niektórych poleceń.</li>
+</ul>
+
+<p>Polecenia specjalne, które wymagają szczególnej uwagi, oznaczone są kolorem czerwonym i wymagane jest dodatkowe potwierdzenie ich wykonania w oknie dialogowym - przycisk <b>Potwierdź</b> uaktywaniany jest 5 s po otwarciu tego okna. Przy wyświetleniu okna potwierdzenia następuje przekolorowanie tła pulpitu dla umożliwienia skontrolowania poprawności jego działania.</p>
+
+<p>Niektóre polecenia, które w danym momencie nie mają zastosowania, wyświetlane są na szaro i ich wybranie jest niemożliwe. Przy najechaniu na polecenie w menu na dole pulpitu wyświetlany jest jego opis. Polecenia opisano ponadto w <a href="#r2_3_3">rozdz. 2.3.3.</a></p>
+
+<p>Przebiegi nastawiane są poprzez wskazanie sygnalizatora początkowego i końcowego, lub sygnalizatora początkowego, jednego lub więcej sygnalizatorów pośrednich i sygnalizatora końcowego. W przypadku wskazania sygnalizatora początkowego i końcowego bez wskazania sygnalizatorów pośrednich, gdy takie istnieją, nastawiony zostanie przebieg przez domyślne sygnalizatory pośrednie. Wszystkie sygnalizatory w przebiegu muszą mieć kierunek zgodny z kierunkiem przebiegu. Zamiast sygnalizatora końcowego używane są w niektórych przypadkach punkty końcowe przebiegów, mające postać pustego prostokąta (dla przebiegów pociągowych), półkola (dla przebiegów manewrowych) lub małego trójkąta (dla obu rodzajów przebiegów), bądź symbole blokady liniowej w przypadku przebiegów na szlak z taką blokadą. Pomiędzy sygnalizatorami wybrana może być dodatkowo zwrotnica, przez który nastawiony ma być przebieg, jeżeli układ torowy umożliwia kilka wariantów przebiegu.</p>
+
+<p>Nastawianie przebiegów przy pomocy myszy przebiega w następujący sposób (rys. 1., 2., 3., 4.):</p>
+
+<ul>
+<li>kliknięcie lewym klawiszem myszy na sygnalizator początkowy,</li>
+<li>opcjonalnie kliknięcie lewym klawiszem myszy na sygnalizatory pośrednie lub zwrotnice określające warianty,</li>
+<li>kliknięcie prawym klawiszem myszy na koniec przebiegu i wybór polecenia <b>Pociag</b> lub <b>Manewr</b>,<br>
+albo:<br>
+dwukrotne kliknięcie lewym klawiszem na koniec przebiegu - wówczas nastąpi automatyczny wybór rodzaju przebiegu, chyba że między wskazanymi sygnalizatorami dostępne są przebiegi pociągowe i manewrowe - wówczas wyświetlone zostanie menu umożliwiające wybór rodzaju przebiegu, podobnie jak przy kliknięciu prawym klawiszem myszy.</li>
+</ul>
+
+<p>W przypadku potrzeby nastawienia przebiegu z innym wariantem drogi ochronnej należy najpierw ręcznie ustawić zwrotnicę wyróżniającą dany wariant drogi ochronnej w odpowiednie położenie i zastopować ją (zamknąć przeciw przestawianiu) poleceniem <b>Stop</b>.</p>
+
+<center><img src="rys1.png" alt=""><br>
+Rys. 1. Nastawienie przebiegu poprzez wybór poleceń z menu</center><br>
+
+<center><img src="rys2.png" alt=""><br>
+Rys. 2. Nastawienie przebiegu złożonego poprzez wybór poleceń z menu</center><br>
+
+<center><img src="rys3.png" alt=""><br>
+Rys. 3. Nastawienie przebiegu wariantowego poprzez wybór poleceń z menu</center><br>
+
+<center><img src="rys4.png" alt=""><br>
+Rys. 4. Szybkie nastawienie przebiegu</center><br>
+
+<p>Dwukrotne kliknięcie, oprócz szybkiego nastawiania przebiegów, ma następujące funkcje:</p>
+
+<ul>
+<li>dla semafora wyświetlającego sygnał zezwalający/sygnał zastępczy - ustawienie sygnału <i>"Stój"</i>,</li>
+<li>dla zwrotnicy - przestawienie do położenia przeciwnego,</li>
+<li>dla blokady liniowej - włączenie kierunku blokady lub danie pozwolenia (zależnie od stanu blokady).</li>
+</ul>
+
+<p>Kliknięcie prawym klawiszem myszy poza układem torowym powoduje odznaczenie obiektów wybranych do nastawienia przebiegu.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h4><a name="r2_3_2"></a>2.3.2. Obsługa przy pomocy klawiatury</h4>
+
+<p>Wszystkie polecenia możliwe do wykonania myszą mogą być wprowadzane przy pomocy klawiatury. Polecenia te wpisywane są do pola poleceń w lewym dolnym rogu pulpitu (w dowolnym oknie) i zatwierdzane klawiszem <b>Enter</b>, ewentualnie myszą, przyciskiem <b>Wykonaj</b>. Polecenia specjalne wymagają dodatkowego potwierdzenia w oknie dialogowym. Wciśnięcie klawisza <b>F12</b> powoduje automatyczne przejście do pola poleceń. Przy wydawaniu poleceń klawiaturą rozmiar znaków jest rozróżniany.</p>
+
+<p>Wprowadzane polecenia mają następujący format:</p>
+
+a) polecenia dla pojedynczego obiektu - <i>"&lt;obiekt&gt; &lt;polecenie&gt;"</i>,<br>
+b) polecenia nastawienia przebiegu - <i>"&lt;początek&gt; &lt;koniec&gt; &lt;polecenie&gt;"</i>, lub <i>"&lt;początek&gt; &lt;pośredni&gt; &lt;koniec&gt; &lt;polecenie&gt;"</i>, lub <i>"&lt;początek&gt; &lt;wariant&gt; &lt;koniec&gt; &lt;polecenie&gt;"</i> itp. (analogicznie jak przy wybieraniu myszą).<br>
+
+<p>Przykładowe polecenia nastawienia przebiegu wprowadzane z klawiatury:</p>
+
+<ul>
+<li>zwykły przebieg pociągowy: <i>"B L Pociag"</i></li>
+<li>przebieg złożony: <i>"B L Rk Pociag"</i></li>
+<li>przebieg wariantowy: <i>"B 3 L Pociag"</i></li>
+</ul>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h4><a name="r2_3_3"></a>2.3.3. Wykaz poleceń</h4>
+
+<p>Poniżej opisano polecenia dla poszczególnych obiektów pulpitu. Dla wybranych poleceń dostępne są aliasy (przy wprowadzaniu z klawiatury). Kolorem czerwonym oznaczono polecenia specjalne.</p>
+
+<p>a) dla przebiegu:</p>
+
+<ul>
+<li><b>Pociag</b> - Nastawienie przebiegu pociągowego (alias: <b>Poc</b>),</li>
+<li><b>Manewr</b> - Nastawienie przebiegu manewrowego (alias: <b>Man</b>).</li>
+</ul>
+
+<p>b) dla sygnalizatora:</p>
+
+<ul>
+<li><b>Anuluj</b> - Przerwanie nastawiania przebiegu od sygnalizatora,</li>
+<li><b>Stoj</b> - Ustawienie sygnału <i>"Stój"</i>,</li>
+<li><b>Stop</b> - Zastopowanie sygnalizatora (ustawienie sygnału zezwalającego niemożliwe),</li>
+<li><b>oStop</b> - Odwołanie zastopowania sygnalizatora,</li>
+<li><b>Sm</b> - Włączenie samoczynności (ponowne wyświetlanie sygnału zezwalającego)*,</li>
+<li><b>oSm</b> - Wyłączenie samoczynności,</li>
+<li><b style="color: red">SZ</b> - Ustawienie sygnału zastępczego,</li>
+<li><b style="color: red">NSZ</b> - Ustawienie sygnału zastępczego ze wskaźnikiem W24,</li>
+<li><b>ZCZ</b> - Zwolnienie czasowe przebiegu od sygnalizatora**,</li>
+<li><b>oZCZ</b> - Odwołanie zwalniania czasowego przebiegu,</li>
+<li><b style="color: red">ZDP</b> - Zwolnienie doraźne przebiegu do/od sygnalizatora (natychmiastowe).</li>
+</ul>
+
+<p>c) dla zwrotnicy/wykolejnicy:</p>
+
+<ul>
+<li><b>Plus</b> - Przestawienie do położenia zasadniczego,</li>
+<li><b>Minus</b> - Przestawienie do położenia przeciwnego do zasadniczego,</li>
+<li><b>Stop</b> - Zastopowanie zwrotnicy (przestawienie niemożliwe),</li>
+<li><b>oStop</b> - Odwołanie zastopowania zwrotnicy,</li>
+<li><b>Zmk</b> - Zamknięcie ruchowe rozjazdu (przebieg przez rozjazdu niemożliwy),</li>
+<li><b>oZmk</b> - Odwołanie zamknięcia ruchowego rozjazdu,</li>
+<li><b style="color: red">PlusBZ</b> - Przestawienie do położenia zasadniczego przy wykazywaniu zajętości,</li>
+<li><b style="color: red">MinusBZ</b> - Przestawienie do położenia przeciwnego do zasadniczego przy wykazywaniu zajętości,</li>
+<li><b style="color: red">KSR</b> - Kasowanie sygnalizacji rozprucia,</li>
+<li><b style="color: red">ZDS</b> - Zwolnienie doraźne utwierdzenia w sekcji przebiegu.</li>
+</ul>
+
+<p>d) dla toru***:</p>
+
+<ul>
+<li><b>Zmk</b> - Zamknięcie ruchowe toru (przebieg przez tor niemożliwy),</li>
+<li><b>oZmk</b> - Odwołanie zamknięcia ruchowego toru,</li>
+<li><b>Numer</b> - Wprowadzenie numeru pociągu na torze****.</li>
+</ul>
+
+<p>e) dla półsamoczynnej blokady liniowej typu Eap:</p>
+
+<ul>
+<li><b>Wbl</b> - Żądanie pozwolenia na włączenie kierunku blokady na odjazd (ze stacji, z której wyprawiony ma być pociąg),</li>
+<li><b>oWbl</b> - Odwołanie włączenia kierunku blokady (odwołanie żądania pozwolenia, lub zwolnienie niewykorzystanego kierunku - wówczas polecenie należy wykonać najpierw ze stacji która ustawiła kierunek na odjazd, a następnie z drugiej stacji),</li>
+<li><b>Poz</b> - Pozwolenie na włączenie kierunku blokady,</li>
+<li><b>Ko</b> - Potwierdzenie przyjazdu pociągu,</li>
+<li><b style="color: red">dPo</b> - Ręczne przejście do stanu wykorzystania kierunku po wyjeździe na Sz lub rozkaz pisemny,</li>
+<li><b style="color: red">dKo</b> - Przygotowanie blokady na wjazd na Sz lub rozkaz pisemny.</li>
+</ul>
+
+<p>f) dla samoczynnej blokady liniowej typu Eac:</p>
+
+<ul>
+<li><b>Wbl</b> - Żądanie pozwolenia na włączenie kierunku blokady na odjazd (ze stacji, z której wyprawiony ma być pociąg), a także odwołanie zastopowania blokady,</li>
+<li><b>oWbl</b> - Odwołanie żądania pozwolenia,</li>
+<li><b>Pzk</b> - Pozwolenie na włączenie kierunku blokady,</li>
+<li><b>Zwbl</b> - Zwolnienie kierunku blokady (ze stacji, która ma ustawiony kierunek przyjazd),</li>
+<li><b>Stop</b> - Zastopowanie blokady (ustawienie przebiegu na szlak niemożliwe; odwołanie zastopowania dokonywane jest poleceniem <b>Wbl</b>),</li>
+<li><b style="color: red">AZK</b> - Awaryjna zmiana kierunku na przyjazd, z pominięciem kontroli niezajętości odstępów (ze stacji, która ma aktualnie ustawiony kierunek odjazd; po awaryjnej zmianie kierunku blokada na drugiej stacji przechodzi w stan zastopowania).</li>
+</ul>
+
+<p>g) dla samoczynnej blokady liniowej typu SHL-12:</p>
+
+<ul>
+<li><b>Wbl</b> - Żądanie pozwolenia na włączenie kierunku blokady na odjazd (ze stacji, z której wyprawiony ma być pociąg),</li>
+<li><b>oWbl</b> - Odwołanie żądania pozwolenia,</li>
+<li><b>Pzk</b> - Pozwolenie na włączenie kierunku blokady,</li>
+<li><b>Zwbl</b> - Zwolnienie kierunku blokady (ze stacji, która ma ustawiony kierunek przyjazd),</li>
+<li><b>ZKB</b> - Żądanie zmiany kierunku blokady na odjazd (ze stacji, która ma ustawiony kierunek przyjazd - umożliwia zmianę kierunku bez przechodzenia przez stan neutralny),</li>
+<li><b>oZKB</b> - Odwołanie żądania zmiany kierunku blokady na odjazd,</li>
+<li><b>Poz</b> - Pozwolenie na zmiany kierunku blokady (po zażądaniu zmiany kierunku blokady poleceniem <b>ZKB</b>),</li>
+<li><b>Stop</b> - Zastopowanie blokady (ustawienie przebiegu na szlak niemożliwe),</li>
+<li><b>oStop</b> - Odwołanie zastopowania blokady,</li>
+<li><b style="color: red">AZK</b> - Awaryjna zmiana kierunku na przyjazd, z pominięciem kontroli niezajętości odstępów (ze stacji, która ma aktualnie ustawiony kierunek odjazd; po awaryjnej zmianie kierunku blokada na drugiej stacji przechodzi w stan zastopowania).</li>
+</ul>
+
+<p>h) dla samoczynnej blokady liniowej typu CBL2010:</p>
+
+<ul>
+<li><b>Wbl</b> - Żądanie pozwolenia na włączenie lub zmianę kierunku blokady na odjazd (ze stacji, z której wyprawiony ma być pociąg; możliwe zarówno ze stanu neutralnego jak również gdy ustawiony jest kierunek przyjazd),</li>
+<li><b>oWbl</b> - Odwołanie żądania pozwolenia,</li>
+<li><b>Poz</b> - Pozwolenie na włączenie lub zmianę kierunku blokady,</li>
+<li><b>Zwbl</b> - Zwolnienie kierunku blokady (ze stacji, która ma ustawiony kierunek przyjazd),</li>
+<li><b>Stop</b> - Zastopowanie blokady (ustawienie przebiegu na szlak niemożliwe),</li>
+<li><b>oStop</b> - Odwołanie zastopowania blokady,</li>
+<li><b style="color: red">PozA</b> - Awaryjne pozwolenie na włączenie lub zmianę kierunku blokady, z pominięciem kontroli niezajętości odstępów,</li>
+<li><b style="color: red">Awbl</b> - Awaryjne żądanie pozwolenia na włączenie lub zmianę kierunku blokady na odjazd, z pominięciem kontroli niezajętości odstępów (ze stacji, z której wyprawiony ma być pociąg; możliwe zarówno ze stanu neutralnego jak również gdy ustawiony jest kierunek przyjazd),</li>
+<li><b style="color: red">Azwbl</b> - Awaryjne zwolnienie kierunku blokady, z pominięciem kontroli niezajętości odstępów (ze stacji, która ma ustawiony kierunek przyjazd).</li>
+</ul>
+
+<p>Dodatkowo, dla blokad liniowych stycznych, współpracujących przez symulator <i>TrainDriver 2</i>*****, stosowane są dodatkowe polecenia związane z symulatorem:</p>
+
+<ul>
+<li><b>TD2Pol</b> - Wybór scenerii i toru szlakowego do połączenia blokady (w menu podrzędnym; po połączeniu nazwa scenerii i toru szlakowego wyświetlana jest obok toru),</li>
+<li><b>TD2Rozl</b> - Rozłączenie blokady.</li>
+</ul>
+
+<p>i) dla przejazdu kolejowo-drogowego kat. A obsługiwanego z poziomu pulpitu nastawczego:</p>
+
+<ul>
+<li><b>Zamk</b> - Zamknięcie przejazdu kolejowo-drogowego,</li>
+<li><b>Otw</b> - Otwarcie przejazdu kolejowo-drogowego.</li>
+</ul>
+
+<p>j) dla samoczynnej sygnalizacji przejazdowej******:</p>
+
+<ul>
+<li><b style="color: red">WlCTx</b> - Włączenie czujników w torze x,</li>
+<li><b style="color: red">WylCTx</b> - Wyłączenie czujników w torze x,</li>
+<li><b style="color: red">AwSSPx</b> - Awaryjne włączenie ssp w kierunku x, gdy jazda na rozkaz pisemny lub sygnał zastępczy (tylko dla ssp powiązanych z przebiegami),</li>
+<li><b style="color: red">Zeruj</b> - Zerowanie przejazdu (przywrócenie do stanu zasadniczego i otwarcie w przypadku usterki).</li>
+</ul>
+
+<p>*Włączenie samoczynności możliwe jest tylko dla semaforów, dla których przewidziano taką funkcję (symbol strzałki), dla przebiegów ustawionych przez położenia zasadnicze zwrotnic. Włączenie samoczynności nastąpić może po utwierdzeniu przebiegu i podaniu sygnału zezwalającego.</p>
+
+<p>**Polecenie <b>ZCZ</b> spowoduje natychmiastowe zwolnienie przebiegu, jeżeli odcinek zbliżania przed sygnalizatorem początkowym oraz odcinki w drodze przebiegu są wolne, w przeciwnym razie zwolnienie nastąpi z opóźnieniem czasowym - 90 s dla przebiegów pociągowych lub 15 s dla przebiegów manewrowych. Trwające zwalnianie czasowe może zostać anulowane poleceniem <b>oZCZ</b>, a także zostanie anulowane automatycznie gdy nastąpi zajęcie odcinka w drodze przebiegu.</p>
+
+<p>***Dla poleceń dla toru jako adres polecenia stosowana jest nazwa odcinka izolowanego.</p>
+
+<p>****W celu wprowadzenia numeru poleceniem wprowadzanym z klawiatury do pola poleceń należy użyć polecenia w formacie <i>"Numer:&lt;numer&gt;"</i>, gdzie <i>&lt;numer&gt</i> - numer pociągu. Jeżeli na torze znajduje się więcej niż jeden pociąg, można wprowadzić więcej numerów, rozdzielonych znakami spacji (dla polecenia wprowadzanego klawiaturą - znakami <i>"|"</i>), w kolejności zgodnej z kolejnością ustawienia pociągów (patrząc od lewej do prawej). Wprowadzenie lub zmiana numeru możliwe są tylko dla toru zajętego (numer na czerwonym tle) - numery wyświetlane w kolorze zielonym lub żółtym stanowią powtórzenie numeru z odcinka przed sygnalizatorem początkowym przebiegu i nie mogą być zmieniane ręcznie.</p>
+
+<p>*****Funkcjonalność samoczynnych blokad liniowych na szlakach stycznych w trybie współpracy przez symulator <i>TrainDriver 2</i> jest ograniczona - niektóre polecenia lub stany mogą nie być poprawnie przekazywane do drugiej stacji. Wykrzyknik wyświetlany obok nazwy blokady liniowej na szlaku stycznym oznacza, że mimo ustawionego kierunku odjazd stan blokady po stronie <i>TrainDriver 2</i> nie pozwala na wyświetlenie sygnału zezwalającego (np. połączono szlak przy ustawionym już kierunku odjazd, ale sąsiednia stacja nie wysłała pozwolenia).</p>
+
+<p>******Dla samoczynnych sygnalizacji przejazdowych z pewnym prawdopodobieństwem generowane są usterki powodujące wyświetlenie sygnału Osp1. Usterki te można również zadać lub usunąć ręcznie, poprzez wysłanie z wiersza poleceń zaadresowanego do przejazdu polecenia <b>awr</b> lub <b>oawr</b>.</p>
+
+<p>Uwaga: w trybie współpracy z <i>TrainDriver 2</i> po zajęciu odcinka dla którego przewidziano wyświetlanie numerów pociągów <i>SCS-1</i> automatycznie pobiera informację o numerze pociągu z <i>TrainDriver 2</i>. <i>SCS-1</i> nie uwzględnia zmiany numeru dokonanej w <i>TrainDriver 2</i> po wprowadzeniu numeru na pulpicie.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r2_4"></a>2.4. Automatyczne nastawianie przebiegów</h3>
+
+<p>Program wyposażony jest w funkcję automatycznego nastawiania przebiegów (ANP), która pozwala częściowo zautomatyzować prowadzenie ruchu pociągów, pozwalając na zmniejszenie obciążenia dyżurnego ruchu i zwiększenie kontrolowanego okręgu sterowania. Działanie ANP opiera się o numery pociągów przypisane do torów oraz plan przebiegów, który wczytywany jest z pliku tekstowego. Plan przebiegów może być modyfikowany na bieżąco (ręcznie, w edytorze tekstowym, lub zewnętrznym programem) - program odczytuje go cyklicznie, co ok. 10 s.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h4><a name="r2_4_1"></a>2.4.1. Obsługa</h4>
+
+<p>Po uruchomieniu programu należy wybrać polecenie <b>Ustaw plan ANP</b> z menu <b>ANP</b> i wskazać plik planu przebiegów (rozszerzenie <i>*.anp</i>). Następnie należy włączyć ANP poleceniem <b>ANP</b> z wiersza poleceń lub poleceniem <b>Włącz</b> z menu <b>ANP</b>. Działanie ANP sygnalizuje zielona lampka kontrolna <b>ANP</b>. Nastawiany automatycznie przebieg sygnalizowany jest tak samo jak nastawiany ręcznie, dodatkowo lampka <b>ANP</b> miga przez kilka sekund po zainicjowaniu nastawienia przebiegu. Wyłączenie ANP odbywa się poleceniem <b>oANP</b> z wiersza poleceń lub poleceniem <b>Wyłącz</b> z menu <b>ANP</b>.</p>
+
+<p>ANP działa według prostych reguł, bez optymalizacji i prognozowania zmian sytuacji ruchowej i jego celem nie jest całkowite zastąpienie dyżurnego ruchu. Dyżurny ruchu powinien nadzorować działanie ANP i interweniować w przypadku przeszkód w jego działaniu (spowodowanych np. wjazdem nieprzewidzianego pociągu, rezygnacją z jazdy, błędnie zdefiniowanymi warunkami w planie przebiegów). Działanie ANP jest ściśle związane z przypisanymi do torów numerami pociągów - błędne wprowadzenie numerów może skutkować błędnym działaniem ANP. Funkcja ANP wyposażona jest w prosty mechanizm unikania zakleszczeń (sytuacji ruchowej w której nie ma możliwości nastawienia żadnego przebiegu dla każdego z pociągów wzajemnie oczekujących na zwolnienie toru) przy wyprawianiu pociągów w kierunku mijanki na odcinku jednotorowym, jednak nie gwarantuje to całkowitego braku ryzyka doprowadzenia do zakleszczenia. Ponadto funkcja ANP może w niektórych przypadkach wstrzymać jazdę pociągu w kierunku mijanki mimo możliwości przejazdu. Aby zapobiec automatycznemu nastawieniu przebiegu, należy wyłączyć ANP lub zastopować semafor początkowy przebiegu (polecenie <b>Stop</b>). Aby zapobiec automatycznemu nastawianiu przebiegów na dany tor, należy zamknąć tor dla ruchu (polecenie <b>Zmk</b>).</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h4><a name="r2_4_2"></a>2.4.2. Tworzenie planu przebiegów</h4>
+
+<p>Plan przebiegów jest plikiem tekstowym z rozszerzeniem <i>*.anp</i>, zawierającym wpisy złożone z parametrów rozdzielonych spacjami. Pierwszy parametr stanowi klucz określający rodzaj wpisu. Parametry zawierające spacje wewnątrz należy otoczyć znakami cudzysłowu. Możliwe jest pozostawienie pustego wiersza lub wiersza komentarza, zaczynającego się znakami // - wiersze takie są ignorowane. Ignorowane są również wszystkie wpisy o niepoprawnej nazwie klucza lub liczbie parametrów. Dla uniknięcia pomyłek zalecane jest stosowanie nazwy plików <i>*.anp</i> w postaci <i>"&lt;nazwascs&gt;_&lt;rozklad&gt;.anp"</i>, gdzie <i>&lt;nazwascs&gt;</i> - nazwa pliku pulpitu (bez rozszerzenia), <i>&lt;rozklad&gt;</i> - opcjonalna nazwa rozkładu jazdy/planu przebiegów.</p>
+
+<p>Plan przebiegów zawiera trzy rodzaje wpisów:</p>
+
+<ul>
+<li><b>przebieg</b> - opis przebiegu dla wybranego pociągu lub grupy pociągów wraz z kryteriami jego nastawienia,</li>
+<li><b>definiuj</b> - definicja parametrów przebiegu do zastosowania w kilku wpisach przebieg,</li>
+<li><b>zmiana</b> - instrukcja automatycznej zmiany numeru, np. przy przejściu składu na stacji końcowej.</li>
+</ul>
+
+<p>Uwaga: parametr wpisu zapisany w postaci <i>&lt;nazwa[]&gt;</i> oznacza parametr który zawiera lub może zawierać kilka wartości rozdzielonych przecinkami.</p>
+
+<p>Format wpisu <b>przebieg</b>:<p>
+
+<span class="kod">przebieg &lt;numer[]&gt; &lt;czasp&gt; &lt;czask&gt; &lt;op&gt; &lt;odcinek[]&gt; &lt;strona&gt; &lt;od[]&gt; &lt;przez[]&gt; &lt;do[]&gt; &lt;rezerwa&gt; &lt;rezerwa&gt; &lt;rodzaj&gt; &lt;warunkim&gt;</span>
+
+<p>gdzie:</p>
+
+<ul>
+<li><i>&lt;numer[]&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>numer pociągu, dla którego nastawiony ma być przebieg, lub</li>
+<li>kilka numerów pociągów rozdzielonych przecinkami, lub</li>
+<li>jeden lub kilka wzorców numerów rozdzielonych przecinkami, wzorce te mogą zawierać znaki: <i>"*"</i> - dowolny znak, <i>"P"</i> - cyfry parzyste, <i>"N"</i> - cyfry nieparzyste, lub dowolne inne litery lub cyfry, np. <i>"43**P"</i>, lub</li>
+<li><i>"P"</i> dla nastawienia przebiegu dla wszystkich pociągów parzystych, lub</li>
+<li><i>"N"</i> dla nastawienia przebiegu dla wszystkich pociągów nieparzystych, lub</li>
+<li><i>"-"</i> dla nastawienia przebiegu dla dowolnego pociągu (jednak nie dla pociągu bez wpisanego numeru),</li>
+</ul>
+
+</li>
+<li><i>&lt;czasp&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>czas początku okienka czasowego w formacie <i>hh:mm</i>, lub</li>
+<li><i>"-"</i> dla nastawienia przebiegu bez ograniczeń czasowych,</li>
+</ul>
+
+</li>
+<li><i>&lt;czask&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>czas końca okienka czasowego w formacie <i>hh:mm</i>, lub</li>
+<li><i>"-"</i> dla braku określenia końca okienka czasowego (przy czym gdy określony zostanie <i>&lt;czasp&gt;</i>, a <i>&lt;czask&gt;</i> nie, okienko czasowe będzie trwało 12h po <i>&lt;czasp&gt;</i>),</li>
+</ul>
+
+</li>
+<li><i>&lt;op&gt;</i> - minimalny czas znajdowania się pociągu na torze przed ustawieniem przebiegu w minutach; liczba rzeczywista z kropką jako separatorem dziesiętnym (np. czas postoju, czas jazdy na długim szlaku przed ustawieniem przebiegu na stację; naliczanie czasu zaczynane jest od zera po zmianie numeru pociągu na torze),</li>
+<li><i>&lt;odcinek[]&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>nazwa odcinka izolowanego, którego zajęcie przez pociąg ma inicjować nastawienie przebiegu, lub</li>
+<li>nazwa toru (dla nazwanych torów), lub</li>
+<li>kilka nazw odcinków izolowanych lub nazw torów rozdzielonych przecinkami dla nastawienia przebiegu z jednego z torów w grupie torów;</li>
+</ul>
+
+Uwaga: w miejsce nazwy odcinka można podać dwie lub więcej nazw odcinków (torów) przed semaforem początkowym przebiegu, rozdzielonych znakami <i>"|"</i>, zapisanych w kolejności zgodnej z kierunkiem jazdy - wówczas przebieg może zostać nastawiony po zajęciu wcześniejszych odcinków, o ile następne są wolne;
+</li>
+<li><i>&lt;strona&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li><i>"P"</i> jeżeli pociąg ma znajdować się po prawej stronie odcinka (w przypadku kilku numerów wprowadzonych dla toru), lub</li>
+<li><i>"L"</i> jeżeli pociąg ma znajdować się po lewej stronie odcinka, lub</li>
+<li><i>"-"</i> jeżeli na odcinku ma znajdować się tylko zdefiniowany pociąg,</li>
+</ul>
+
+</li>
+<li><i>&lt;od[]&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>nazwa sygnalizatora początkowego przebiegu, lub</li>
+<li>kilka nazw sygnalizatorów początkowych rozdzielonych przecinkami, odpowiadających odcinkom zdefiniowanym w <i>&lt;odcinek[]&gt;</i> (liczba i kolejność odcinków musi odpowiadać liczbie i kolejności sygnalizatorów),</li>
+</ul>
+
+</li>
+<li><i>&lt;przez[]&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>nazwa sygnalizatora pośredniego, lub</li>
+<li>kilka nazw kolejnych sygnalizatorów pośrednich rozdzielonych przecinkami,</li>
+<li><i>"-"</i> gdy przebieg nastawiany jest bezpośrednio pomiędzy <i>&lt;od[]&gt;</i> i <i>&lt;do[]&gt;</i>,</li>
+</ul>
+
+</li>
+<li><i>&lt;do[]&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>nazwa sygnalizatora końcowego przebiegu (względnie blokady liniowej), lub</li>
+<li>kilka nazw sygnalizatorów końcowych (względnie blokad liniowych) rozdzielonych przecinkami, jeżeli przebieg może zostać nastawiony na jeden z kilku torów (przy braku możliwości nastawienia przebiegu do pierwszego ze zdefiniowanych sygnalizatorów końcowych nastąpi próba nastawienia dla kolejnego sygnalizatora końcowego itd.),</li>
+</ul>
+
+</li>
+<li><i>&lt;rezerwa&gt;</i> - aktualnie nieużywane, należy użyć znaku <i>"-"</i>,</li>
+<li><i>&lt;rodzaj&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li><i>"Poc"</i> dla przebiegu pociągowego, lub</li>
+<li><i>"Man"</i> dla przebiegu manewrowego, lub</li>
+<li><i>"ManW"</i> dla przebiegu manewrowego, który nastawiony może zostać pod warunkiem niezajętości toru docelowego,</li>
+</ul>
+
+</li>
+<li><i>&lt;warunkim&gt;</i> - opcjonalny parametr (może zostać pominięty) z informacjami o mijance, w kierunku której nastawiany jest przebieg, które wykorzystywane są do określenia ryzyka zakleszczenia; czwórka lub więcej (zależnie od liczby torów mijanki) parametrów rozdzielonych przecinkami w formacie <i>"&lt;itm1&gt;,...,&lt;itmn&gt;,&lt;its&gt;,&lt;kier&gt;"</i> gdzie:
+<ul style="list-style-type: circle">
+<li><i>&lt;itmi&gt;</i> - dwie lub więcej (typowo dwie lub trzy) nazw odcinków lub torów mijanki, a w przypadku wyjazdu w kierunku mijanki na szlak wieloodstępowy - dodatkowo nazwy odcinków odstępów szlaku przed mijanką zapisane z gwiazdką na końcu, nie licząc pierwszego odstępu szlaku,</li>
+<li><i>&lt;its&gt;</i> - nazwa odcinka lub toru szlakowego bezpośrednio za mijanką,</li>
+<li><i>&lt;kier&gt;</i> - kierunek jazdy: <i>"P"</i> dla parzystego lub <i>"N"</i> dla nieparzystego;</li>
+</ul>
+parametr <i>&lt;warunkim&gt;</i> może być również wykorzystany we wpisie przebiegu wjazdowego na mijankę dla wymuszenia nastawienia przebiegu na tor dodatkowy (do drugiego zdefiniowanego końca przebiegu) w celu krzyżowania, gdy z drugiej strony mijanki zbliża się pociąg - w tym celu należy w miejscu tego parametru podać samą nazwę odcinka lub toru szlakowego bezpośrednio za mijanką (jak <i>&lt;its&gt;</i> dla przebiegu wyjazdowego).</li>
+</ul>
+
+<p>Jeżeli zdefiniowane zostaną informacje o mijance, przebieg wyjazdowy na szlak zostanie nastawiony pod warunkiem, że:</p>
+
+<ul>
+<li>co najmniej dwa tory mijanki są dostępne (niezajętość, brak utwierdzenia w przebiegu), lub</li>
+<li>jeden z torów mijanki jest dostępny (niezajętość, brak utwierdzenia w przebiegu), i odcinek szlakowy za mijanką jest wolny, lub jest zajęty przez pociąg oddalający się od mijanki - jadący w kierunku <i>&lt;kier&gt;</i> (sprawdzenie według numeru), lub utwierdzony w przebiegu wyjazdowym z zajętego toru mijanki, lub zajęty przez pociąg dla którego utwierdzono przebieg na tor mijanki (wykazujący niedostępność); warunek ten nie zostanie jednak spełniony gdy jeden z torów mijanki jest dostępny a pozostałe są zajęte przez pociągi tego samego kierunku (aby nie uniemożliwić krzyżowania z pociągiem przeciwnego kierunku, nawet gdy jeszcze nie wyjechał w kierunku mijanki).</li>
+</ul>
+
+<p>W przypadku szlaku wieloodstępowego, przy kontroli warunków od liczby dostępnych torów mijanki odjęta zostanie pomnożona przez 2 liczba odstępów przed mijanką zajętych przez pociągi jadące w jej kierunku.</p>
+
+<p>Warunki dla mijanki muszą być kontrolowane w przebiegach wyjazdowych w kierunku mijanki z obu stron. Opisane warunki zostały ustalone w sposób empiryczny i nie gwarantują w pełni poprawnego prowadzenia ruchu, zwłaszcza na dłuższym odcinku jednotorowym.</p>
+
+<p>Format wpisu <b>definiuj</b>:</p>
+
+<span class="kod">definiuj &lt;nazwaprzeb&gt; "&lt;odcinek[]&gt; &lt;strona&gt; ... &lt;rodzaj&gt; (&lt;warunkim&gt;)</span>
+
+<p>gdzie:</p>
+
+<ul>
+<li><i>&lt;nazwaprzeb&gt;</i> - umowna nazwa przebiegu lub grupy przebiegów; proponuje się przyjąć zasadniczo nazwy w formacie <i>"&lt;posterunek&gt;_&lt;rodzaj&gt;_&lt;kierunek&gt;"</i>, gdzie <i>&lt;posterunek&gt;</i> - skrót posterunku, <i>&lt;rodzaj&gt;</i> - rodzaj przebiegu - <i>"wjazd"</i>, <i>"wyjazd"</i>, <i>"przejazd"</i> itp., <i>&lt;kier&gt;</i> - kierunek wjazdu/wyjazdu (skrót kierunku/posterunku), np. <i>"Lm_wjazd_B"</i>.</li>
+<li><i>pozostałe</i> - otoczona cudzysłowem grupa parametrów od <i>&lt;odcinek[]&gt;</i> do <i>&lt;rodzaj&gt;</i> (<i>&lt;warunkim&gt;</i>), zgodnie z wpisem <b>przebieg</b>.</li>
+</ul>
+
+<p>Zdefiniowany przebieg można użyć w skróconym wpisie <b>przebieg</b> o formacie:</p>
+
+<span class="kod">przebieg &lt;numer[]&gt; &lt;czasp&gt; &lt;czask&gt; &lt;op&gt; &lt;nazwaprzeb&gt;</span>
+
+<p>Uwaga: kolejność wpisów w pliku ma znaczenie - kolejno sprawdzane są warunki nastawienia przebiegów zaczynając od początku pliku. Jeżeli dla pociągu znajdującego się w określonym miejscu zastosowano więcej niż jeden wpis przebiegu, po niepowodzeniu nastawienia pierwszego nastąpi próba nastawienia kolejnego (przykładowo po niepowodzeniu nastawienia przejazdu bez zatrzymania sprawdzany może być wjazd na stację). Warunki nastawienia przebiegów sprawdzane są co 10 s.</p>
+
+<p>Format wpisu <b>zmiana</b>:</p>
+
+<span class="kod">zmiana &lt;odcinek[]&gt; &lt;czasp&gt; &lt;czask&gt; &lt;op&gt; &lt;numer1&gt; &lt;numer2&gt;</span>
+
+<p>gdzie:</p>
+
+<ul>
+<li><i>&lt;odcinek[]&gt;</i>:
+
+<ul style="list-style-type: circle">
+<li>nazwa odcinka izolowanego lub toru, na której zmieniony ma zostać numer, lub</li>
+<li>kilka nazw odcinków izolowanych lub torów, rozdzielonych przecinkami, na których zmieniony może zostać numer,</li>
+</ul>
+
+</li>
+<li><i>&lt;czasp&gt; &lt;czask&gt; &lt;op&gt;</i> - opcjonalne warunki czasowe zmiany definiowane analogicznie jak we wpisie przebieg,</li>
+<li><i>&lt;numer1&gt;</i> - stary numer pociągu,</li>
+<li><i>&lt;numer2&gt;</i> - nowy numer pociągu.</li>
+</ul>
+
+<p>Parametry <i>&lt;numer1&gt;</i> i <i>&lt;numer2&gt;</i> mogą być podane w znakach cudzysłowu i zawierać spacje rozdzielające kilka numerów - w ten sposób uzyskać można podział numeru na dwa, połączenie dwóch numerów w jeden itp. Zmiana dokonana zostanie pod warunkiem, że numer wprowadzony jest tylko dla danego odcinka - nie znajduje się w żadnym innym torze w okręgu.</p>
+
+<p>Dodatkowe wytyczne stosowania funkcji ANP:</p>
+
+<ul>
+<li>Funkcja ANP zasadniczo przeznaczona jest dla przebiegów pociągowych, choć możliwe jest definiowanie przebiegów manewrowych w przypadku powtarzalnych i mało skomplikowanych manewrów (np. odjazd na tor odstawczy, przestawienie lokomotywy).</li>
+<li>Funkcja ANP przeznaczona jest zasadniczo do większych okręgów sterowania obejmujących więcej niż jeden posterunek ruchu.</li>
+<li>Z zasady nie należy stosować funkcji ANP dla przebiegów wyjazdowych w stronę jednotorowego szlaku do sąsiedniego okręgu sterowania, obsługiwanego przez innego dyżurnego ruchu.</li>
+<li>Należy dokładnie sprawdzić warunki nastawiania przebiegów pod kątem wyeliminowania przypadków niechcianego nastawiania przebiegów (np. nastawianie przebiegu według reguły ogólnej, zamiast reguły dla danego pociągu) czy też warunków które nigdy nie zostaną spełnione. Działanie planu przebiegów powinno być dokładnie sprawdzone w trybie testowym.</li>
+</ul>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h2><a name="r3"></a>3. Obsługa edytora</h2>
+
+<p>Edytor pozwala na dodanie obiektów z określeniem ich właściwości oraz wprowadzenie ogólnych ustawień pulpitu. Do wprowadzania/edycji właściwości obiektów, oraz tworzenia obiektów służy okno <b>Obiekty</b> z zakładkami dla poszczególnych typów obiektów. Ogólne ustawienia edytowane są w zakładce <b>Ustawienia</b>.</p>
+
+<p>Aby dodać obiekt, należy wprowadzić jego właściwości, kliknąć przycisk <b>Dodaj</b> i zaznaczyć przy pomocy myszy kolejne pola zobrazowania określające położenie i kształt obiektu. Aby zmienić właściwości obiektu, należy zaznaczyć ten obiekt, wprowadzić właściwości i kliknąć przycisk <b>Zapisz</b>.</p>
+
+<p>Pola mają postać kwadratu o boku 1 jednostki siatki i zaznacza się je kliknięciem w obszar ograniczony liniami siatki. Poszczególne obiekty mają pola wskazujące na obiekty sąsiednie. Pola te muszą pokrywać się z polami sąsiednich obiektów dla umożliwienia właściwego działania pulpitu.</p>
+
+<p>Do zaznaczania obiektów służy lewy klawisz myszy. Kliknięcie na pole obiektu powoduje zaznaczenie obiektu. Kliknięcie z klawiszem <b>Ctrl</b> powoduje dodanie kolejnego obiektu do zaznaczenia, z klawiszem <b>Shift</b> - odznaczenie obiektu. Przytrzymanie klawisza <b>Alt</b> powoduje zaznaczanie/odznaczanie pojedynczych obiektów, gdy więcej niż obiekt znajduje się w danym polu - kilka zaznaczeń/odznaczeń z użyciem tego klawisza pozwala na wybranie jednego z kilku obiektów w jednym polu. Przy zaznaczeniu odcinka toru dodatkowo oznaczany jest przy pomocy kółka pierwszy punkt tego odcinka (kolejność ma znaczenie dla niektórych parametrów). Zaznaczone obiekty można przesunąć przy pomocy myszy, wybierając polecenia z menu <b>Edycja</b> lub z menu otwieranego prawym klawiszem myszy:</p>
+
+<ul>
+<li><b>Przesuń...</b> - przesunięcie zaznaczenia, w tym odcinków w całości (łącznie z punktami wskazującymi na sąsiednie obiekty),</li>
+<li><b>Przesuń z rozłączeniem s. ...</b> - przesunięcie zaznaczenia, przy czym dla odcinków punkty wskazujące na sąsiednie obiekty przesuwane są tylko wtedy, gdy również zostaną zaznaczone (oznaczenie cienką ciągłą ramką) - umożliwia to przesunięcie części podzielonego pulpitu bez wpływu na położenie tych punktów w sąsiednich częściach,</li>
+<li><b>Przesuń wszystkie...</b> - przesunięcie wszystkich obiektów, niezależnie od zaznaczenia.</li>
+</ul>
+
+<p>Przy pomocy poleceń <b>Przesuń o obraz w ...</b> możliwe jest przesunięcie zaznaczenia na sąsiedni obraz dla pulpitów złożonych z wielu obrazów. Aby przesunąć w ten sposób część pulpitu bez przesuwania punktów wskazujących na sąsiednie obiekty na innym obrazie, należy przed przesunięciem o obraz wybrać polecenie <b>Przesuń z rozłączeniem s. ...</b></p>
+
+<p>Polecenie <b>Kopiuj skrót SHA256 do schowka</b> kopiuje do schowka wyliczony dla pliku pulpitu skrót SHA256, używany przez <i>TrainDriver 2</i>.</p>
+
+<p>Przy tworzeniu pulpitu należy przestrzegać wytycznych zawartych w <a href="#r4">rozdz. 4</a>. Po utworzeniu pulpitu zaleca się przetestowanie wszystkich przebiegów dopuszczalnych przez układ torów oraz specyficznych wykluczeń w trybie testowym <i>SCS-1</i> (ustawienie, zwolnienie przebiegu).</p>
+
+<p>Uwaga: wygląd niektórych symboli obiektów w edytorze może nieznacznie różnić się względem <i>SCS-1</i>.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_1"></a>3.1. Ustawienia</h3>
+
+<p>W zakładce tej wprowadzane są ogólne ustawienia pulpitu:</p>
+
+<ul>
+<li><b>czas początkowy</b> - czas, z jakim uruchomione zostanie działanie pulpitu (możliwe jest ustawienie czasu po uruchomieniu; w przypadku symulacji z <i>TrainDriver 2</i> używany jest czas systemowy),</li>
+<li><b>liczba obrazów</b> - liczba obrazów, z jakich składa się pulpit, odpowiednio w poziomie i pionie,</li>
+<li><b>domyślny (l. od 0)</b> - współrzędna domyślnie ustawionego obrazu w oknie pulpitu, jako numer obrazu, licząc od 0 w prawo/dół,</li>
+<li><b>rozmiar bazowy</b> - rozmiar obrazu lub rozmiar największego obrazu w przypadku stosowania różnych rozmiarów - liczba pól składających się na jeden obraz, odpowiednio w poziomie i pionie,</li>
+<li><b>domyślny rozmiar siatki</b> - rozmiar jednego pola siatki w px (uwaga: dotyczy symulacji; w edytorze obraz zawsze wyświetlany jest z polami o rozmiarze 16 px),</li>
+<li><b>rozróżniaj wielkość zn. obj.</b> - włącza rozróżnianie wielkości znaków obiektów, co umożliwia np. zdefiniowanie równocześnie odcinków <i>"It1a"</i> oraz <i>"it1A"</i>,</li>
+<li><b>k.p. Ie-104</b> - włącza wyświetlanie symboli końca przebiegów pociągowych zgodnie z Ie-104 - symbol prostokąta (możliwość odznaczenia dla zachowania wyglądu istniejących pulpitów); niezależnie od tego ustawienia symbol końca przebiegu w kierunku szlaku wyświetlany będzie jako mały trójkąt, jeżeli zostanie umieszczony przy semaforze przeciwnego kierunku,</li>
+<li><b>k.m. Ie-104</b> - włącza wyświetlanie symboli końca przebiegów manewrowych zgodnie z Ie-104 - symbol półkola (możliwość odznaczenia dla zachowania wyglądu istniejących pulpitów),</li>
+<li><b>długie symbole sygn.</b> - włącza symbole sygnalizatorów o wydłużonym kształcie (dla większego upodobnienia do niektórych systemów rzeczywistych),</li>
+<li><b>dodatkowe wpisy</b> - pole tekstowe na wpisy dodatkowych ustawień pulpitu lub zależności - opisane <a href="#r3_9">w rozdz. 3.9.</a></li>
+</ul>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_2"></a>3.2. Sygnalizator</h3>
+
+<p>Sygnalizator lub punkt końca przebiegu definiowany jest trzema polami zobrazowania:</p>
+
+<ul>
+<li>pole przed sygnalizatorem,</li>
+<li>pole sygnalizatora,</li>
+<li>pole za sygnalizatorem.</li>
+</ul>
+
+<p>Wszystkie trzy pola muszą ze sobą sąsiadować. Jeżeli sygnalizator jest początkiem przebiegu, najbliższy odcinek za symbolem sygnalizatora na pulpicie nie może być tym samym odcinkiem izolowanym, co odcinek przed sygnalizatorem (niezależnie od odległości odsunięcia złącza izolowanego od sygnalizatora).</p>
+
+<p>Jeżeli punkt końca przebiegu pociągowego w kierunku szlaku sąsiaduje bezpośrednio z semaforem wjazdowym, a bezpośrednio za tym semaforem wjazdowym znajduje się odcinek izolowany, odcinek ten będzie kontrolowany na niezajętość w przebiegach pociągowych do tego punktu końcowego. W przypadku gdy szlak składa się z więcej niż jednego odcinka izolowanego, dla kontroli ich niezajętości przebieg musi objąć wszystkie te odcinki - punkt końca przebiegu musi się wówczas znajdować za tymi odcinkami (zgodnie z przykładami w <a href="#r4_2">rozdz. 4.2.</a>).</p>
+
+<p>Właściwości sygnalizatora są następujące:</p>
+
+<ul>
+<li><b>nazwa</b> - unikalna nazwa sygnalizatora,</li>
+<li><b>poc.</b> - początkowy dla przebiegów pociągowych (semafory),</li>
+<li><b>man.</b> - początkowy dla przebiegów manewrowych (semafory, Tm),</li>
+<li><b>Sz.</b> - możliwość wyświetlenia sygnału zastępczego,</li>
+<li><b>koniec p.</b> - końcowy dla przebiegów pociągowych (semafory, punkty końca przebiegów pociągowych; uwaga: w przypadku semafora wyświetlającego Sz, nie będącego początkiem przebiegów pociągowych ani manewrowych, o układzie komór czerwona-biała opcja ta musi być zaznaczona niezależnie od tego czy semafor stanowi koniec przebiegów, natomiast w przypadku sygnalizatora Sz z samą komorą światła białego opcja ta musi być odznaczona, a w razie potrzeby należy zastosować osobny punkt końca przebiegów umieszczony obok - jest to istotne dla wysterowania właściwego rozkazu - wyświetlenie światła czerwonego albo wygaszenie sygnalizatora),</li>
+<li><b>koniec m.</b> - końcowy dla przebiegów manewrowych (semafory, Tm, punkty końca przebiegów manewrowych),</li>
+<li><b>dodat. To/Sp</b> - rozdzielone przecinkami nazwy unikalne tarczy ostrzegawczej lub sygnalizatorów powtarzających, które mają zostać powiązane z danym semaforem, ale nie posiadają własnego symbolu na pulpicie (symbol pominięty dla większej czytelności),</li>
+<li><b>typ</b> - określenie funkcji samoczynności dla semafora lub zdefiniowanie semafora sbl:
+<ul style="list-style-type: circle">
+<li><i>półsamoczynny</i> - wszystkie sygnalizatory oprócz semaforów z funkcją samoczynności i semaforów sbl,</li>
+<li><i>półsam. + Sm</i> - semafory półsamoczynne z funkcją samoczynności (możliwe także zastosowanie dla semafora odstępowego na automatycznym posterunku odstępowym),</li>
+<li><i>sbl, kier. wł.</i> - semafor sbl dla kierunku blokady włączonego w stanie zasadniczym,</li>
+<li><i>sbl, kier. wył.</i> - pozostałe semafory sbl (wyłączone).</li>
+</ul></li>
+<li><b>przebiegi bez zatrzymania</b> - oznacza, że dopuszczalne są jednoczesne przebiegi do semafora i od semafora (należy zaznaczyć także dla semaforów wjazdowych, które pełnią funkcję końca przebiegu na szlak, oraz dla semaforów wjazdowych ze szlaku z samoczynną blokadą liniową),</li>
+<li><b>skrócona droga ham.</b> - prędkość na danym semaforze, gdy na następnym wyświetlany jest sygnał <i>"Stój"</i> w km/h, lub 0 dla wyłączenia (domyślnie); bardziej skomplikowane przypadki sygnalizacji skróconych dróg hamowania należy definiować wpisami <b>defSDH</b> - opis w <a href="#r3_9">w rozdz. 3.9.</a>,</li>
+<li><b>To/Sp</b> - oznacza tarczę ostrzegawczą/sygnalizator powtarzający, a także ostatni semafor sbl przed wjazdem na stację (wyświetlający sygnały również przy wyłączonym kierunku ruchu), z wyjątkiem semaforów APO,</li>
+<li><b>kolejność nastawania</b> - włącza kolejność nastawiania przebiegów między danym a następnym semaforem,</li>
+<li><b>4-stawny (sbl)</b> - oznacza czterostawny semafor sbl, a także czterostawny semafor wyjazdowy w kierunku szlaku z czterostawną sbl,</li>
+<li><b>szl. tor lewy</b> - oznacza punkt końcowy (względnie semafor wjazdowy, gdy pełni funkcję końca przebiegów na szlak) przebiegów na tor szlakowy lewy (na potrzeby sterowania wskaźnikiem W24),</li>
+<li><b>wskaźnik W24</b> - oznacza, że semafor wyposażony jest we wskaźnik W24 (semafory wyjazdowe w kierunku szlaku dwutorowego),</li>
+<li><b>koniec p. bez powiązania syg.</b> - punkt końcowy przebiegu pociągowego który nie jest rzeczywistym sygnalizatorem, w związku z czym nie należy ostrzegać o jego prędkości na poprzednim semaforze/tarczy ostrzegawczej (traktowany jest tak, jakby wyświetlał Vmax),</li>
+<li><b>symb. powt.</b> - symbol na pulpicie, który powtarza stan innego semafora, np. sąsiedniego obrazu (należy nadać nazwę identyczną z nazwą właściwego semafora)*,</li>
+<li><b>obr. pogląd.</b> - symbol dla obrazu poglądowego (opis w <a href="#r3_11">rozdz. 3.11.</a>)*.</li>
+</ul>
+
+<p>*symbole powtarzające, w tym symbole na obrazach poglądowych traktowane są przez <i>SCS-1</i> nie jako sygnalizatory, a jako obiekty graficzne, które nie przekazują sygnałów zależnościowych między sąsiadującymi obiektami - umieszczenie takiego symbolu w środku toru po którym realizowane są przebiegi jest możliwe pod warunkiem, że przylegające do niego odcinki wskazywać będą na siebie wzajemnie, a nie na symbol powtarzający</p>
+
+<p>Przyciski <b>sem.</b>, <b>sem. m.</b>, <b>Tm</b>, <b>koniec p.</b>, <b>koniec m.</b>, <b>To/Sp</b> powodują ustawienie w oknie domyślnych parametrów dla wybranych rodzajów sygnalizatorów.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_3"></a>3.3. Zwrotnica, wykolejnica</h3>
+
+<p>Zwrotnica definiowana jest czterema polami:</p>
+
+<ul>
+<li>pole przed zwrotnicą, jadąc na ostrze,</li>
+<li>pole zwrotnicy,</li>
+<li>pole za zwrotnicą w kierunku plus,</li>
+<li>pole za zwrotnicą w kierunku minus.</li>
+</ul>
+
+<p>Wszystkie cztery pola muszą ze sobą sąsiadować. Zdefiniowany w ten sposób obiekt jest symbolem zwrotnicy w jednym polu, a jej odnogi należy odwzorować jako odcinki o wspólnej nazwie odcinka izolowanego. Wykolejnice definiuje się analogicznie, przy czym pole położenia odpowiadającego zamknięciu wykolejnicy (plus gdy Vplus=0, ewentualnie minus gdy Vminus=0, a plus jest położeniem otwartym) nie wskazuje na sąsiedni obiekt, a na puste pole obok obiektu wykolejnicy po stronie, po której umieszczona jest belka wykolejnicy (układ pól jest taki sam jak dla zwrotnicy nie połączonej w kierunku ochronnym z żadnym obiektem, rysowany jest jednak symbol odpowiedni dla wykolejnicy).</p>
+
+<p>Rozjazd krzyżowy podwójny należy odwzorować jako dwa przylegające bezpośrednio do siebie obiekty zwrotnic, odpowiadające poszczególnym parom zwrotnic rozjazdu krzyżowego, umieszczone "na zakładkę". Rozjazd krzyżowy pojedynczy musi zostać wykonany w układzie analogicznym do rzeczywistego układu jego elementów, tzn. tworzony jest przez dwa obiekty zwrotnic połączone odcinkiem odpowiadającym odcinkowi łukowemu rozjazdu, oraz skrzyżowanie torów.</p>
+
+<p>Właściwości zwrotnicy/wykolejnicy są następujące:</p>
+
+<ul>
+<li><b>typ odc.</b> - określa, czy zwrotnica wyposażona jest w odcinek izolowany (wyjątkowo możliwe zdefiniowanie zwrotnicy bez odcinka izolowanego),</li>
+<li><b>nazwa Iz</b> - nazwa odcinka izolowanego (może się powtarzać dla wielu zwrotnic i odcinków torowych), puste dla zwrotnicy bez kontroli niezajętości,</li>
+<li><b>nazwa</b> - unikalna nazwa zwrotnicy,</li>
+<li><b>nazwa zw./Wk. sprzężonej</b> - nazwa zwrotnicy/wykolejnicy sprzężonej z daną (obie zwrotnice/wykolejnice muszą wskazywać na siebie nawzajem, ponadto dla wykluczenia możliwości przestawienia przy znajdującym się między nimi taborze odcinek między nimi musi być kontrolowany wspólnie z jedną ze zwrotnic/wykolejnic),</li>
+<li><b>opis z drugiej strony</b> - powoduje umieszczenie opisu z drugiej strony; należy użyć jeżeli opis w domyślnym położeniu koliduje z innymi symbolami,</li>
+<li><b>Vplus</b> - prędkość w kierunku plus w km/h, przy czym 160 oznacza Vmax, 20 oznacza tylko przebiegi manewrowe, ujemna oznacza tylko przebiegi pociągowe, 0 oznacza położenie zamknięte wykolejnicy; w przypadku zdefiniowania wartości prędkości dla jazdy pociągowej różnej od stopni prędkości 40, 60, 100, sygnał zostanie wyświetlony dla najbliższego niższego stopnia prędkości a dodatkowo wysterowany zostanie wskaźnik W21,</li>
+<li><b>Vminus</b> - prędkość w kierunku minus, analogicznie jak <b>Vplus</b>,</li>
+<li><b>skos symbolu</b> - inny niż domyślny umożliwia uzyskanie pulpitu z innym skosem dróg zwrotnicowych - opis w <a href="#r3_10">rozdz. 3.10.</a>,</li>
+<li><b>przesunięcie symbolu</b> - umożliwia dosunięcie symbolu zwrotnicy do dopasowania do układu przy skosie innym niż domyślny - opis w <a href="#r3_10">rozdz. 3.10.</a></li>
+</ul>
+
+<p>Przyciski <b>zw.</b>, <b>Wk. zmk.</b>, <b>Wk. otw.</b> powodują wprowadzenie domyślnych wartości <b>Vplus</b>, <b>Vminus</b> dla zwrotnicy, wykolejnicy zamkniętej w położeniu zasadniczym, wykolejnicy otwartej w położeniu zasadniczym.</p>
+
+<p>W przypadku rozjazdu krzyżowego podwójnego, jeżeli jazda odbywa się przez dwa obiekty zwrotnic dla których ustalono prędkość 40 km/h - tzn. jazda przez rozjazd krzyżowy w kierunku ukośnym, na wprost - w zależnościach sygnałów przyjęta zostanie prędkość jazdy przez ten rozjazd 100 km/h zamiast 40 km/h.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_4"></a>3.4. Odcinek</h3>
+
+<p>Odcinek definiowany jest czterema polami:</p>
+
+<ul>
+<li>pole przed odcinkiem, wskazujące na sąsiedni obiekt,</li>
+<li>pierwszy koniec odcinka,</li>
+<li>drugi koniec odcinka,</li>
+<li>pole za odcinkiem, wskazujące na sąsiedni obiekt.</li>
+</ul>
+
+<p>Odcinek przeznaczony jest do odwzorowania toru stacyjnego bądź szlakowego lub jego fragmentu, odcinka między rozjazdami w głowicy, odcinka tworzącego symbol rozjazdu przy obiektach zwrotnicy itp.</p>
+
+<p>Jeden odcinek może być linią prostą. Odcinki załamane, a także odcinki podzielone np. symbolem sygnalizatora należy odwzorować przy pomocy więcej niż jednego obiektu odcinka (wyjątkiem są załamane odcinki o skosie innym niż domyślny, które mogą być odwzorowane przez jeden obiekt - opis w <a href="#r3_10">rozdz. 3.10.</a>). Pola wskazujące na sąsiedni obiekt nie muszą sąsiadować z odcinkiem w przypadku nieciągłości linii torów (np. przeniesienie między obrazami lub w różnych poziomach).</p>
+
+<p>Właściwości odcinka są następujące:</p>
+
+<ul>
+<li><b>typ</b> - określa, czy odcinek torowy wyposażony jest w odcinek izolowany (typ niekontrolowany np. dla torów bocznych lub torów szlakowych bez kontroli niezajętości),</li>
+<li><b>nazwa It</b> - nazwa odcinka izolowanego (może się powtarzać dla wielu zwrotnic i odcinków torowych), puste dla odcinka bez kontroli niezajętości,</li>
+<li><b>nazwa</b> - unikalna nazwa toru dla torów stacyjnych i szlakowych, dla których możliwe ma być wydawanie poleceń (zamknięcie ruchowe, opcjonalnie wprowadzanie numerów pociągów), dla pozostałych należy pozostawić puste; dopuszcza się nadanie tej samej nazwy dla dwóch lub więcej odcinków składających się na jeden tor, o wspólnej nazwie odcinka izolowanego (np. fragmenty jednego toru szlakowego na sąsiednich obrazach),</li>
+<li><b>wyświetlaj numery pociągów</b> - oznacza, że należy wyświetlać numery pociągów na torze (w osi toru),</li>
+<li><b>skrzyżowanie dwupoziomowe</b> - oznacza, że przebiegi przez odcinki krzyżujące się z danym odcinkiem nie są wykluczane (skrzyżowanie w dwóch poziomach; należy zaznaczyć tylko dla jednego odcinka),</li>
+<li><b>v 1-&gt;2</b> - prędkość w kierunku 1&rarr;2 (od pierwszego do drugiego końca, zgodnie z kolejnością wskazania) km/h, przy czym 160 oznacza Vmax, 20 oznacza tylko przebiegi manewrowe, ujemna oznacza tylko przebiegi pociągowe; należy zwrócić szczególną uwagę na poprawną wartość parametru powodującą wykluczenie przebiegów pociągowych dla torów bocznych, a także głównych bez semaforów wyjazdowych (przewidzianych dla przebiegów tylko w jednym kierunku),</li>
+<li><b>v 2-&gt;1</b> - prędkość w kierunku 2&rarr;1, analogicznie jak dla 1-&gt;2,</li>
+<li><b>skos symbolu</b> - inny niż domyślny umożliwia uzyskanie pulpitu z innym skosem dróg zwrotnicowych - opis w <a href="#r3_10">rozdz. 3.10.</a>,</li>
+<li><b>obraz poglądowy, id</b> - właściwości używane gdy stosowany jest obraz poglądowy (opis w <a href="#r3_11">rozdz. 3.11.</a>),</li>
+<li><b>numer toru w osi toru</b> - powoduje wyświetlanie numeru toru w osi toru zamiast nad torem (dla większego upodobnienia do niektórych systemów rzeczywistych).</li>
+</ul>
+
+<p>Obiekt odcinka może zostać także wykorzystany jako symbol pokazujący grupowo zajętość wielu odcinków, stosowany na szlakach z samoczynną blokadą liniową - w tym celu należy umieścić odcinek poza układem torowym (bez połączenia z innymi odcinkami) i w polu <b>nazwa It</b> podać rozdzielone przecinkami nazwy kontrolowanych odcinków izolowanych toru szlakowego.</p>
+
+<p>Grupowa sygnalizacja zajętości może być wykorzystana także dla odcinka umieszczonego w układzie torowym - wówczas odcinek ten działa analogicznie jak odcinek kontrolujący zajętość wg pierwszej podanej nazwy odcinka izolowanego, a dodatkowo sygnalizuje zajętość odcinków izolowanych podanych jako kolejne. Taki sposób działania odcinka wykorzystać można do odwzorowania odcinków nakładanych, stosowanych do aktywacji ssp - w tym celu należy podzielić szlak na dwa odcinki, np. dłuższy <i>it1</i> oraz krótszy <i>it1p</i> od strony semafora powiązanego z ssp; dla pierwszego z nich w polu <b>nazwa It</b> podać po przecinku nazwę drugiego i odwrotnie, oraz opcjonalnie umieścić obok niepowiązany z układem torowym powtarzacz odcinka <i>it1p</i> - w efekcie zajętość toru szlakowego będzie sygnalizowana w całości, jednak tylko zajętość odcinka <i>it1p</i> będzie traktowana jako zajętość odcinka zbliżania przed semaforem.</p>
+
+<p>Przycisk <b>Zaj.</b> pozwala na próbne podświetlenie na czerwono wszystkich odcinków i zwrotnic o danej nazwie odcinka izolowanego w celu sprawdzenia poprawności przypisania nazwy odcinka izolowanego, nie pokazuje jednak zajętości odcinków grupowych. Polecenie <b>Pokaż numery pociągów</b> z głównego menu <b>Widok</b> pozwala na próbne wyświetlenie numerów pociągów we wszystkich torach pulpitu, dla których przewidziane jest wyświetlanie numerów pociągów.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_5"></a>3.5. Blokada liniowa</h3>
+
+<p>W programie <i>SCS-1</i> przewidziano samoczynne blokady liniowe (wieloodstępowe) i półsamoczynne blokady liniowe (jednoodstępowe). Samoczynne blokady liniowe, zależnie od konfiguracji, mogą odzwierciedlać w działaniu i obsłudze blokady liniowe typu Eac, SHL-12 lub CBL2010, w tym blokady jednoodstępowe o analogicznym działaniu, a w przypadku CBL2010 także blokady z automatycznymi posterunkami odstępowymi (APO). Półsamoczynne blokady liniowe odzwierciedlają blokady liniowe typu Eap, z opcjonalnym uzależnieniem od niezajętości odcinka izolowanego toru szlakowego.</p>
+
+<p>Oba rodzaje blokad mogą działać na szlakach wewnętrznych, jak również na szlakach stycznych, z połączeniem blokad poprzez symulator <i>TrainDriver 2</i>, przy czym z uwagi na przyjęty protokół komunikacji funkcjonalność samoczynnych blokad liniowych na szlakach stycznych jest ograniczona - niektóre polecenia lub stany mogą nie być poprawnie przekazywane między stacjami (obsługiwane jest włączenie lub zmiana kierunku blokady, także automatyczne włączenie gdy po połączeniu szlaku blokada była już w stanie odjazd, oraz automatyczne pozwolenie gdy po połączeniu szlaku blokada była już w stanie przyjazd, nie jest obsługiwane zwolnienie kierunku do stanu neutralnego od strony drugiej scenerii oraz poprawne sterowanie sygnałami na semaforach sbl pomiędzy sceneriami).</p>
+
+<p>Dla obu rodzajów blokad używany jest w edytorze wspólny rodzaj obiektu, a rozróżnienie następuje poprzez wybór rodzaju <b>SBL</b> (samoczynna blokada liniowa) / <b>PBL</b> (półsamoczynna blokada liniowa) i odmienną konfigurację. Część właściwości jest wspólna dla obu rodzajów blokad:</p>
+
+<ul>
+<li><b>nazwa</b> - nazwa symbolu blokady,</li>
+<li><b>nazwa drugiego symbolu</b> - nazwa symbolu blokady po drugiej stronie szlaku (na pulpicie należy umieścić dwa symbole blokady po obu stronach szlaku - wyjątkiem jest przypadek półsamoczynnych blokad na szlakach stycznych ze współpracą przez <i>TrainDriver 2</i> - wówczas pole to należy pozostawić puste),</li>
+<li><b>orientacja (kier. odjazd)</b> - orientacja symbolu (należy określić, jaka orientacja wskazuje kierunek do drugiej stacji),</li>
+<li><b>opis z drugiej strony</b> - powoduje umieszczenie opisu z drugiej strony; należy użyć jeżeli opis w domyślnym położeniu koliduje z innymi symbolami.</li>
+</ul>
+
+<h3>a) Samoczynna blokada liniowa</h3>
+
+<p>Samoczynna blokada liniowa funkcjonuje w programie <i>SCS-1</i> jako nakładka na semafory odstępowe z odcinkami izolowanymi odstępów, działające w sposób podobny do semaforów półsamoczynnych z funkcją samoczynności. Zależnie od układu urządzeń, samoczynna blokada liniowa może działać jako jednokierunkowa lub dwukierunkowa, oraz zależnie od konfiguracji jako trzystawna lub czterostawna, z logiką działania wg określonego typu blokady liniowej, wybieraną z listy rozwijanej <b>typ</b>. Blokada dwukierunkowa w stanie zasadniczym może znajdować się w określonym kierunku ruchu lub w stanie neutralnym.</p>
+
+<p>Tor szlakowy z samoczynną blokadą liniową składa się z następujących obiektów:<p>
+
+<ul>
+<li>dwóch symboli strzałek blokady, umieszczonych na końcach szlaku (obok toru lub w osi toru - położenie nie ma znaczenia dla działania sbl),</li>
+<li>odcinków odstępów blokowych,</li>
+<li>par semaforów sbl, zwróconych do siebie wierzchołkami trójkątów.</li>
+</ul>
+
+<p>Dla symbolu blokady określany jest jeden punkt oraz orientacja kierunku odjazd. Symbole blokad powiązane są poprzez zdefiniowane nazwy sąsiednich symboli oraz semaforów sbl na przedstacyjnym posterunku odstępowym. Symbole blokady oraz semafory sbl muszą mieć skonfigurowany zgodny kierunek zasadniczy.</p>
+
+<p>Powiązanie semaforów sbl i odcinków torowych wraz z semaforami wjazdowymi następuje na zasadzie geograficznej. Semafory wjazdowe muszą mieć zaznaczone właściwości <b>koniec p.</b> oraz <b>przebiegi bez zatrzymania</b>. Przebiegi wyjazdowe muszą prowadzić w kierunku pierwszego semafora sbl, bez obiektów końca przebiegu (przy czym jako koniec przebiegu wybierana będzie strzałka blokady, powiązana z tym semaforem). Symbole semaforów sbl widoczne są pomocniczo tylko w edytorze, w <i>SCS-1</i> zostają ukryte, zgodnie ze zobrazowaniem na rzeczywistych pulpitach (z wyjątkiem APO). W razie potrzeby możliwe jest dodanie na pulpit symboli powtarzających stan semaforów sbl, podobnie jak dla innych sygnalizatorów.</p>
+
+<p>Dla jednokierunkowej pracy blokady należy pominąć symbole strzałek, stosując jedynie odcinki i semafory sbl. Jako koniec przebiegu w kierunku szlaku należy zastosować obiekt sygnalizatora o nazwie identycznej z pierwszym semaforem sbl, z zaznaczonymi tylko dwiema właściwościami - <b>symb. powt.</b> oraz <b>obr. pogląd.</b> (umieszczony na wysokości semafora wjazdowego, obok linii toru).</p>
+
+<p>Właściwości symbolu blokady, używane dla blokad samoczynnych, są następujące:</p>
+
+<ul>
+<li><b>pierwszy sem. za stacją</b> - unikalna nazwa przedstacyjnego semafora sbl (po stronie danego symbolu sbl); dla blokady jednoodstępowej należy pozostawić puste pole,</li>
+<li><b>ostatni sem. przed stacją</b> - unikalna nazwa pierwszego semafora sbl za stacją (od strony danego symbolu sbl); dla blokady jednoodstępowej należy podać nazwę semafora wjazdowego sąsiedniej stacji,</li>
+<li><b>stan domyślny</b> - stan (ustawiony kierunek) domyślny blokady.</li>
+</ul>
+
+<p>Obiekty blokady liniowej z APO (typ <i>CBL2010/APO</i>) definiowane są analogicznie jak dla innych samoczynnych blokad liniowych, przy czym dla ostatnich semaforów APO przed stacją nie należy zaznaczać pola <b>To/Sp</b>. Na szlaku z APO można umieszczać tarcze ostrzegawcze oraz przejazdy ssp uzależnione od semaforów APO. Tarcze ostrzegawcze mogą być stosowane także dla szlaku z samoczynną blokadą liniową działającą jako jednoodstępowa.</p>
+
+<p>Samoczynne blokady liniowe na szlakach stycznych, powiązane przez <i>TrainDriver 2</i>, tworzone są podobnie jak blokady wewnętrzne, z dwoma symbolami (przy czym symbol od strony zewnętrznej nie będzie wyświetlany na pulpicie) - program <i>SCS-1</i> realizuje logikę sterowania całej swojej części szlaku tak jak dla blokady wewnętrznej, a dodatkowo obsługuje komunikaty zmian stanów przesyłane między sceneriami.</p>
+
+<p>Różnice w konfiguracji obiektów blokady samoczynnej do działania na szlaku stycznym są następujące:</p>
+
+<ul>
+<li>dla symboli blokady od strony obsługiwanej stacji należy stosować ustalone nazwy (opis poniżej - w podpunkcie c),</li>
+<li>dla symboli blokady od strony szlaku należy jako pierwszy/ostatni semafor podać pierwszy/ostatni semafor sbl szlaku,</li>
+<li>nie należy zaznaczać pola <b>To/Sp</b> dla ostatniego odwzorowanego semafora sbl w kierunku szlaku,</li>
+<li>za ostatnim odwzorowanym semaforem sbl w kierunku szlaku i ostatnim odstępem za tym semaforem należy utworzyć punkt końcowy przebiegu, z nazwą np. w formacie <i>"&lt;numer sem. SBL&gt;k"</i>, skonfigurowany identycznie jak semafor sbl danego kierunku, ale z odznaczeniem pola <b>poc.</b> oraz z zaznaczeniem <b>koniec p. bez powiązania syg.</b></li>
+</ul>
+
+<h3>b) Półsamoczynna blokada liniowa</h3>
+
+<p>Dla półsamoczynnej blokady liniowej wewnętrznej należy utworzyć dwa powiązane wzajemnie symbole strzałek blokady i skonfigurować powiązanie ich z przebiegami wyjazdowymi (poprzez obiekt końca przebiegu na tor szlakowy), a także semaforem wjazdowym i odcinkami zwalniającymi. Odcinki zwalniające (<b>It1</b>, <b>It2</b>) są dwoma odcinkami za semaforem wjazdowym, typowo odcinkiem przedzwrotnicowym i odcinkiem pierwszej zwrotnicy. Dodatkowo istnieje możliwość zdefiniowania odcinka lub wielu odcinków obejmujących tor szlakowy - wówczas ich niezajętość kontrolowana jest przy wysyłaniu poleceń blokady.</p>
+
+<p>Właściwości symbolu blokady, używane dla blokad półsamoczynnych, są następujące:</p>
+
+<ul>
+<li><b>koniec przeb. wyj.</b> - unikalna nazwa punktu końcowego przebiegu w stronę toru szlakowego, względnie semafora wjazdowego po drugiej stronie szlaku, gdy przebiegi nastawiane są przez cały szlak wewnętrzny,</li>
+<li><b>sem. wjazd.</b> - unikalna nazwa semafora wjazdowego (tylko dla szlaków wewnętrznych),</li>
+<li><b>It1, It2</b> - unikalne nazwy pierwszego i drugiego odcinka izolowanego za semaforem wjazdowym (tylko dla szlaków wewnętrznych),</li>
+<li><b>it. szl.</b> - opcjonalnie unikalne nazwy odcinków izolowanych w obrębie szlaku, rozdzielone przecinkami (bez spacji).</li>
+</ul>
+
+<p>Półsamoczynne blokady liniowe na szlakach stycznych, powiązane przez <i>TrainDriver 2</i>, tworzone są jako jeden symbol o ustalonej nazwie (opis poniżej - w podpunkcie c), bez podania nazwy drugiego symbolu - inaczej niż w przypadku blokad samoczynnych. Należy powiązać je z przebiegami wyjazdowymi (poprzez obiekt końca przebiegu na tor szlakowy) oraz opcjonalnie odcinkami obejmującymi tor szlakowy. Powiązanie z semaforem wjazdowym i odcinkami zwalniającymi w tym przypadku jest zbędne - funkcje zwalniania realizuje symulator <i>TrainDriver 2</i>.</p>
+
+<h3>c) Nazwy obiektów blokady dla szlaku stycznego</h3>
+
+<p>Dla powiązania blokady samoczynnej lub półsamoczynnej z <i>TrainDriver 2</i>, poza warunkami opisanymi powyżej, wymagane jest zastosowanie nazwy obiektu blokady od strony obsługiwanej stacji w następującym formacie:</p>
+
+<i>"&lt;tor&gt;&lt;szlak&gt;/&lt;torTD2&gt;"</i>
+
+<p>gdzie:</p>
+
+<ul>
+<li>&lt;tor&gt; - numer toru szlakowego, przyjęty dla stacji, ignorowany przez <i>TrainDriver 2</i>,</li>
+<li>&lt;szlak&gt; - skrót nazwy szlaku, zgodna z nazwą szlaku w <i>TrainDriver 2</i>,</li>
+<li>&lt;torTD2&gt; - numer toru szlakowego, przyjęty w <i>TrainDriver 2</i> - 2 dla toru prawego, 1 dla toru lewego (opcjonalnie, dla szlaków dwutorowych; dla jednotorowych można pominąć numer i zastosować nazwę w formacie <i>"&lt;tor&gt;&lt;szlak&gt;"</i>.</li>
+</ul>
+
+<p>Przykłady: <i>"1Oc/2"</i>, <i>"2Oc/1"</i>, <i>"1Ci"</i>. Uwaga: dla blokad stycznych nie należy stosować prefiksu posterunku.</p>
+
+<p>Po połączeniu szlaku opis (w formacie <i>"&lt;sceneria&gt; / &lt;tor&gt;"</i>) zostanie wyświetlony w nawiasie, po prawej stronie nazwy blokady. W przypadku gdy obok nazwy blokady brak miejsca na wyświetlenie opisu, należy w dogodnym miejscu utworzyć obiekt tekstu o treści <i>"statusszl_&lt;nazwa&gt;"</i>, gdzie <i>&lt;nazwa&gt;</i> - nazwa blokady bez części /&lt;torTD2&gt;, np. <i>"statusszl_1Oc"</i>. Obiekt ten nie będzie domyślnie widoczny, a po połączeniu szlaku będzie on zawierał opis szlaku.</p>
+
+<p>W przypadku blokad samoczynnych na szlaku stycznym nazwa symbolu blokady od strony szlaku jest nieistotna, jednak dla ujednolicenia zaleca się stosowanie nazwy jak dla symbolu od strony obsługiwanej stacji z dodaniem <i>"s"</i> na końcu, jednak bez <i>"/1"</i>, <i>"/2"</i>.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_6"></a>3.6. Przejazd kat. A</h3>
+
+<p>Przejazdy kat. A zależnie od konfiguracji mogą być zamykane ręcznie z poziomu pulpitu <i>SCS-1</i>, albo przy pomocy manipulatora poza <i>SCS-1</i> (odwzorowanego w <i>TrainDriver 2</i>) - w drugim przypadku obiekt przejazdu na pulpicie wykorzystywany jest do sygnalizacji jego stanu i uzależnienia w przebiegach. Uzależnienie przejazdu w drodze jazdy przebiegów może zostać wyłączone. Uzależnienie przejazdu w drogach ochronnych jest możliwe, jednak musi zostać wykonane ręcznie, przy pomocy definicji <b>defDo</b> (opis w <a href="#r3_9">rozdz. 3.9.</a>). W przypadku sterowania z poziomu <i>SCS-1</i> możliwe jest ponadto samoczynne sterowanie przejazdem wraz z nastawianiem i zwalnianiem przebiegów. Jeżeli przejazd został zamknięty samoczynnie, zostanie również samoczynnie otwarty po zwolnieniu odcinka izolowanego obejmującego przejazd, o ile nie wydano polecenia zamknięcia ręcznego.</p>
+
+<p>Obiekt przejazdu kat. A definiowany jest dwoma polami, oznaczającymi końce symbolu przejazdu. Przejazd uzależniony zostanie w przebiegach po torach przecinających przejazd (o ile mają kontrolę niezajętości).</p>
+
+<p>Właściwości przejazdu kat. A są następujące:</p>
+
+<ul>
+<li><b>nazwa</b> - nazwa unikalna przejazdu, od której tworzone są nazwy urządzeń przejazdowych,</li>
+<li><b>kilometr</b> - kilometr przejazdu zapisany z kropką jako separatorem dziesiętnym, używany jako nazwa przejazdu na pulpicie (musi być unikalna).</li>
+</ul>
+
+<p>Dla urządzeń na przejeździe w scenerii stosowane muszą być następujące nazwy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;_SD"</i> - sygnalizatory drogowe,</li>
+<li><i>"&lt;nazwa&gt;_RgP"</i> - rogatki prawe,</li>
+<li><i>"&lt;nazwa&gt;_RgL"</i> - rogatki lewe.</li>
+</ul>
+
+<p>gdzie <i>&lt;nazwa&gt;</i> - ustalona nazwa unikalna przejazdu. Sterowanie poszczególnymi rogatkami i sygnalizatorami przebiega w odpowiedniej sekwencji. Możliwe jest pominięcie grupy urządzeń, np. brak rogatek lewych.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_7"></a>3.7. Przejazd z ssp</h3>
+
+<p>Przejazdy z ssp zamykane są pod wpływem sygnałów z czujników torowych. Przejazd z ssp może obsługiwać od 1 do 4 torów (należy mieć przy tym na uwadze, że zgodnie z aktualnymi przepisami ssp nie może obsługiwać więcej niż 3 tory szlakowe), na każdym torze umieszczane są 3 czujniki (dwa włączające, umieszczone przed przejazdem, i wyłączający, umieszczony przy przejeździe) i opcjonalnie tarcze ostrzegawcze przejazdowe. Możliwe jest wyłączenie czujników w torze lub wyzerowanie przejazdu. Logika działania przejazdu opiera się o liczenie osi przejeżdżających przez czujniki i zmiany stanu zajętości stref między tymi czujnikami (dla każdego toru dwie strefy między trzema czujnikami). Założono przy tym, że błędna sekwencja zadziałania czujników nie powoduje sygnalizacji usterki.</p>
+
+<p>Możliwe jest powiązanie przejazdu z przebiegami, na zasadzie uruchamiania zamykania przejazdu po nastawieniu przebiegu w kierunku przejazdu, przy jednoczesnej zajętości odcinka przed semaforem. Przebiegi, których nastawienie ma inicjować zamykanie, należy zdefiniować ręcznie dla każdego toru i kierunku jazdy. Niezależnie od powiązania powinny być zastosowane czujniki włączające umieszczone w skróconej odległości od przejazdu.</p>
+
+<p>Obiekt przejazdu z ssp definiowany jest dwoma polami, oznaczającymi końce symbolu przejazdu. Położenie symbolu względem układu torowego nie ma wpływu na działanie przejazdu z ssp.</p>
+
+<p>Właściwości przejazdu z ssp są następujące:</p>
+
+<ul>
+<li><b>nazwa</b> - nazwa unikalna przejazdu, od której tworzone są nazwy urządzeń przejazdowych,</li>
+<li><b>kilometr</b> - kilometr przejazdu zapisany z kropką jako separatorem dziesiętnym, używany jako nazwa przejazdu na pulpicie (musi być unikalna),</li>
+<li><b>l. torów</b> - liczba obsługiwanych torów - od 1 do 4,</li>
+<li><b>nr-y torów</b> - rozdzielone przecinkami numery torów z czujnikami (1, 2, 3, 4, albo 0 gdy przejazd przecięty torem bocznym bez czujników), przecinające symbol ssp, patrząc od góry na dół (lub od lewej do prawej, gdy linia pozioma) - używane na potrzeby zobrazowania stanu czujników,</li>
+<li><b>TOP 1/2/3/4 P/N</b> - nazwa unikalna tarczy ostrzegawczej przejazdowej na torze 1/2/3/4, dla kierunku P/N (patrz dalszy opis), lub puste pole gdy brak tarczy ostrzegawczej przejazdowej,</li>
+<li><b>synchr.</b> - powoduje, że przy włączeniu ostrzegania wyświetlane są sygnały na wszystkich TOP, niezależnie od toru i kierunku jazdy (dla symulowania starszych wersji ssp),</li>
+<li><b>wł. p/przeb. 1/2/3/4 P/N</b> - gdy przy jeździe po danym torze i kierunku zamykanie ma być uruchamiane przez przebieg: nazwa przebiegu w formacie "&lt;sygnP&gt;-&lt;sygnK&gt;;&lt;op&gt;", gdzie <i>&lt;sygnP&gt;</i> - nazwa unikalna semafora początkowego, <i>&lt;sygnK&gt;</i> - nazwa unikalna semafora lub punktu końcowego, <i>&lt;op&gt;</i> - opóźnienie wyświetlenia sygnału na semaforze od momentu aktywacji ssp w sekundach (opcjonalne, gdy nie podane - brak opóźnienia); możliwe podanie zamiast nazw jednego semafora wielu nazw rozdzielonych przecinkami, gdy przejazd ma być uruchamiany wybranymi kilkoma przebiegami od/do danego punktu, lub symbolu *, gdy początkiem albo końcem przebiegu może być dowolny semafor - np. <i>"B-Ak;10"</i>, <i>"B,C-Ak;10"</i>, <i>"*-Ak;10"</i>, <i>"B,C-*;10"</i>; dla braku powiązania należy pozostawić puste pole.</li>
+</ul>
+
+<p>Zasada nadawania nazw dla przejazdu i urządzeń na przejeździe w scenerii (rogatek, sygnalizatorów przejazdowych) jest identyczna jak dla przejazdów kat. A. Na potrzeby ustalenia nazw czujników i tarcz ostrzegawczych przejazdowych w scenerii należy określić dla przejazdu kierunek P i N. Czujniki muszą otrzymać następujące nazwy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;_&lt;tor&gt;1"</i> - czujnik włączający dla kierunku P,</li>
+<li><i>"&lt;nazwa&gt;_&lt;tor&gt;2"</i> - czujnik przy przejeździe,</li>
+<li><i>"&lt;nazwa&gt;_&lt;tor&gt;3"</i> - czujnik włączający dla kierunku N,</li>
+</ul>
+
+<p>gdzie <i>&lt;nazwa&gt;</i> - ustalona nazwa unikalna przejazdu, <i>&lt;tor&gt;</i> - cyfra od 1 do 4 oznaczająca tor szlakowy.</p>
+
+<p>Nazwy tarcz ostrzegawczych przejazdowych definiowane są indywidualnie dla każdego przejazdu, według wytycznych <i>Ie-4</i>. Zaleca się, aby miały prefiks w postaci <i>"&lt;nazwa&gt;_"</i>.</p>
+
+<p>Wszystkie czujniki powinny być jednakowo zorientowane i wysyłać meldunek <i>":ct1"</i> przy jeździe w kierunku P. Czujniki włączające należy umieścić w odległości zapewniającej wymagany czas ostrzegania przed przejazdem pociągu (min. 30 s, a w przypadku czterech półrogatek min. 46 s). Czujniki wyłączające należy umieścić bezpośrednio za przejazdem, patrząc zgodnie z zasadniczym kierunkiem ruchu, lub zgodnie z kierunkiem nieparzystym na szlaku jednotorowym.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_8"></a>3.8. Grafika i opisy tekstowe</h3>
+
+<p>W zakładce tej możliwe jest dodanie opisu tekstowego lub statycznego elementu graficznego o rozmiarze jednego pola. Wstawiany tekst jest wyśrodkowany we wskazanym polu. Aby wstawić nazwę obsługiwanej stacji, należy wprowadzić treść opisu <i>"statuspost_&lt;nazwa&gt;"</i> - wówczas fragment <i>"statuspost_"</i> zostanie ukryty, a nazwa stacji wyświetlona zostanie kolorem żółtym (uwaga: patrz <a href="#r4_2">rozdz. 4.2.</a>). Nie ma możliwości edycji dodanych opisów i symboli statycznych - w razie potrzeby zmiany należy usunąć i dodać symbol ponownie.</p>
+
+<p>Istnieje możliwość ustawienia opisu tekstowego z niestandardową wielkością czcionki, kolorem lub wyrównaniem - w tym celu należy zastosować tagi na końcu treści opisu, w formacie <i>"tekst[c=x][s=y][a=z]"</i> (lub pojedynczo, np. <i>"tekst[a=z]"</i>), gdzie <i>x</i> - kolor: <i>r</i> - czerwony, <i>g</i> - zielony, <i>b</i> - niebieski, <i>y</i> - żółty, <i>w</i> - biały, <i>m</i> - magenta, <i>o</i> - pomarańczowy; <i>y</i> - rozmiar tekstu; <i>z</i> - wyrównanie: <i>l</i> - do lewej, <i>r</i> - do prawej (domyślnie opis wycentrowany). Nie należy stosować innych kolorów tekstu bez uzasadnionego powodu - z zasady statyczne teksty na pulpicie powinny być wyświetlane w kolorze szarym (domyślnym).</p>
+
+<p>Opisy tekstowe mogą zostać ponadto wykorzystane jako przyciski do wygodnego przełączania obrazów - w tym celu należy w miejscu treści opisu podać łańcuch w formacie <i>"obraz:nazwa"</i>, albo <i>"&lt;obraz:nazwa"</i> lub <i>"obraz&gt;:nazwa"</i> (wyświetlane ze strzałką - dla pól przy brzegu obrazu), gdzie <i>nazwa</i> - nazwa obrazu, zgodnie z definicją w zakładce <b>Ustawienia</b>; np. <i>"&lt;obraz:Łodygowice[a=l]"</i> (z dodatkowo zastosowanym wyrównaniem do lewej). Przycisk do przełączania obrazów wyświetlany jest z białym tekstem na ciemnoniebieskim tle.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_9"></a>3.9. Dodatkowe wpisy</h3>
+
+<p>W zakładce <b>Ustawienia</b> znajduje się pole tekstowe, w którym umieszczać można wpisy tekstowe dodatkowych ustawień pulpitu lub zależności. W dalszej części opisano możliwe wpisy. Objaśnienie formatu wpisów otworzyć można również bezpośrednio w edytorze, przy pomocy przycisku <b>?</b> - otwiera on okno z polem tekstowym z objaśnieniami, które równocześnie może zostać wykorzystane jako brudnopis (uwaga: ewentualne zmiany w oknie z objaśnieniami są resetowane przy każdym otwarciu okna).</p>
+
+<h3>1) Definicja obrazu (widoku) pulpitu</h3>
+
+<p>Umożliwia zdefiniowanie nazw, rozmiarów i skali poszczególnych obrazów dla pulpitu składającego się z wielu obrazów:</p>
+
+<span class="kod">obraz &lt;x&gt; &lt;y&gt; &lt;w&gt; &lt;h&gt; &lt;skala&gt; &lt;nazwa&gt;</span>
+
+<p>lub w wersji skróconej, gdy zastosowany ma być domyślny rozmiar i skala:</p>
+
+<span class="kod">obraz &lt;x&gt; &lt;y&gt; &lt;nazwa&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;x&gt;</i>, <i>&lt;y&gt;</i> - współrzędne obrazu licząc od 0 w prawo/dół,</li>
+<li><i>&lt;w&gt;</i>, <i>&lt;h&gt;</i> - rozmiar obrazu w jednostkach siatki (nie większy niż rozmiar bazowy),</li>
+<li><i>&lt;skala&gt;</i> - rozmiar jednostki siatki w px (z zakresu: 10, 12, 14, 16, 20, 24, 28, 32),</li>
+<li><i>&lt;nazwa&gt;</i> - nazwa obrazu pokazywana w menu podręcznym przełączania obrazów, może zawierać spacje;</li>
+</ul>
+
+<p>np. <i>"obraz 1 0 75 37 24 Żywiec"</i>.</p>
+
+<p>Uwaga 1: przy braku wpisów obrazów dla pulpitu, dla którego ustawiono więcej niz 1 obraz, przełączanie obrazów będzie możliwe tylko przyciskami strzałek, bez menu podręcznego.</p>
+
+<p>Uwaga 2: dla uzyskania różnego rozmiaru poszczególnych obrazów należy zdefiniować ich rozmiary wpisami, a jako rozmiar bazowy w zakładce <b>Ustawienia</b> podać największy używany rozmiar obrazu - rozmiar bazowy stosowany będzie w edytorze dla wszystkich obrazów, a ich przycięcie do zdefiniowanych rozmiarów nastąpi przy wczytaniu pulpitu w <i>SCS-1</i>.</p>
+
+<h3>2) Definicja domyślnego wariantu przebiegu</h3>
+
+<p>Umożliwia zdefiniowanie jaki wariant przebiegu ma być ustawiany jako domyślny, jeżeli przy braku definicji nastawiany jest wariant inny niż pożądany:</p>
+
+<span class="kod">wariant &lt;sygnp&gt; &lt;sygnk&gt; &lt;zwrotnicaWar&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;sygnp&gt;</i>, <i>&lt;sygnk&gt;</i> - nazwa sygnalizatora początkowego i końcowego,</li>
+<li><i>&lt;zwrotnicaWar&gt;</i> - nazwa zwrotnicy wyróżniającej wariant zasadniczy przebiegu;</li>
+</ul>
+
+<p>np. <i>"wariant Db_A Db_H Db_3"</i>.</p>
+
+<h3>3) Definicja zabronionego przebiegu</h3>
+
+<p>Umożliwia zdefiniowanie przebiegów lub wariantów które nie mogą być nastawiane, mimo że układ obiektów pulpitu umożliwia ich nastawienie:</p>
+
+<span class="kod">zakaz &lt;sygnp&gt; &lt;sygnk&gt; &lt;zwrotnicaWar&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;sygnp&gt;</i>, <i>&lt;sygnk&gt;</i> - nazwa sygnalizatora początkowego i końcowego,</li>
+<li><i>&lt;zwrotnicaWar&gt;</i> - nazwa zwrotnicy wyróżniającej zabroniony wariant lub <i>"none"</i> gdy przebieg nie jest wariantowy;</li>
+</ul>
+
+<p>np. <i>"zakaz Db_M Db_Zk Db_101"</i>.</p>
+
+<h3>4) Definicja ochrony bocznej dla zwrotnicy</h3>
+
+<p>Umożliwia zdefiniowanie zależności ochrony bocznej, powiązanej z daną zwrotnicą i jej przejeżdżanym położeniem (domyślnie program sam nie wyszukuje i nie uzależnia ochrony bocznej, z wyjątkiem przypadków zwrotnic sprzężonych):</p>
+
+<span class="kod">defOB &lt;zwrotnica&gt;&lt;poł&gt; &lt;zależności&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;zwrotnica&gt;</i> - nazwa zwrotnicy lub pary zwrotnic rozdzielonych "/",</li>
+<li><i>&lt;poł&gt;</i> - <i>"+"</i>, <i>"-"</i>, <i>"+P"</i>, <i>"-P"</i>, <i>"+M"</i> lub <i>"-M"</i> (ochrona boczna dla zwrotnicy przejeżdżanej w +, -, we wszystkich przebiegach lub tylko pociągowych, manewrowych),</li>
+<li><i>&lt;zależności&gt;</i> = <i>"elem1,elem2,..."</i>, <i>elemi</i> = nazwa zw. + <i>"+"</i>/<i>"-"</i>, nazwa odcinka izolowanego lub nazwa sygnalizatora kontrolowanego w ochronie bocznej, np. <i>"1+,2-,It1,E"</i>;</li>
+</ul>
+
+<p>np. <i>"defOB Db_1/Db_3- Db_Tm2,Db_Tm5,Db_B"</i>.</p>
+
+<p>Uwaga: zdefiniowanie kilku wpisów ochrony bocznej dla tej samej zwrotnicy i położenia traktowane jest jako kilka wariantów ochrony bocznej, przy czym pierwszy zdefiniowany jest domyślnym.</p>
+
+<h3>5) Definicja drogi ochronnej za semaforem</h3>
+
+<p>Umożliwia zdefiniowanie zależności drogi ochronnej, powiązanej z danym semaforem i długością drogi ochronnej 50/100 m (domyślnie program sam nie wyszukuje i nie uzależnia dróg ochronnych):</p>
+      
+<span class="kod">defDo &lt;semafor&gt; &lt;długość&gt; &lt;zależności&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;semafor&gt;</i> - nazwa semafora za którym znajduje się droga ochronna,</li>
+<li><i>&lt;długość&gt;</i> - <i>"50"</i> lub <i>"100"</i> (różne drogi ochronne zależnie czy wjazd &lt;=60, &gt;60), lub <i>"*"</i> (niezależnie od prędkości),</li>
+<li><i>&lt;zależności&gt;</i> - jak w <b>defOB</b>; możliwe także podanie nazwy przejazdu kat. A uzależnionego w drodze ochronnej;</li>
+</ul>
+
+<p>np. <i>"defDo Db_H7 50 Db_Iz28/30,Db_30+,Db_28+,Db_km12567"</i>.</p>
+
+<p>Uwaga: zdefiniowanie kilku wpisów drogi ochronnej dla tego samego semafora i długości drogi ochronnej traktowane jest jako kilka wariantów drogi ochronnej, przy czym pierwszy zdefiniowany jest domyślnym.</p>
+
+<h3>6) Definicja zwrotnic (ew. innych zależności) uzależnianych w torze odjazdowym przy przebiegu pociągowym z tego toru</h3>
+
+<p>Umożliwia zdefiniowanie zależności zwrotnic w torze odjazdowym dla przebiegu od danego semafora (domyślnie program sam nie wyszukuje i nie uzależnia takich zwrotnic):</p>
+      
+<span class="kod">defZwTO &lt;semafor&gt; &lt;zależności&gt;</span>
+
+<p>lub, dla przebiegów manewrowych:</p>
+
+<span class="kod">defZwTOm &lt;semafor&gt; &lt;zależności&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;semafor&gt;</i> - nazwa semafora początkowego przebiegu,</li>
+<li><i>&lt;zależności&gt;</i> - jak w <b>defOB</b>;</li>
+</ul>
+
+<p>np. <i>"defZwTO Db_G4 Db_22+,Db_29+"</i>.</p>
+
+<p>Uwaga: zdefiniowanie kilku wpisów zależności zwrotnic w torze odjazdowym dla tego samego semafora traktowane jest jako kilka wariantów tych zależności, przy czym pierwszy zdefiniowany jest domyślnym.</p>
+
+<h3>7) Definicja skróconej drogi hamowania lub kolejności nastawiania między dwoma semaforami lub grupami semaforów</h3>
+
+<p>Umożliwia zdefiniowanie bardziej skomplikowanych przypadków sygnalizacji skróconych dróg hamowania lub kolejności nastawiania, których nie można prosto zdefiniować przy pomocy pól <b>skrócona droga ham.</b> lub <b>kolejność nastawiania</b> w zakładce <b>Sygnalizator</b>:</p>
+
+<span class="kod">defSDH &lt;sygnp&gt; &lt;sygnk&gt; &lt;vsygnp&gt; &lt;vsygnk&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;sygnp&gt;</i>, <i>&lt;sygnk&gt;</i> - nazwa lub nazwy semaforów początkowego i końcowego, możliwe również podanie wielu semaforów rozdzielonych przecinkami, możliwe również podanie <i>"*"</i> - dowolny semafor (<i>"*"</i> tylko dla <i>&lt;sygnp&gt;</i> albo tylko dla <i>&lt;sygnk&gt;</i>, nie dla obu jednocześnie),</li>
+<li><i>&lt;vsygnp&gt;</i>, <i>&lt;vsygnk&gt;</i> - na semaforze <i>&lt;sygnp&gt;</i> sygnalizowana prędkość nie większa niż <i>&lt;vsygnp&gt;</i>, gdy <i>&lt;sygnk&gt;</i> zezwala na jazdę z prędkością &lt;= <i>&lt;vsygnk&gt;</i> (0 = "Stój"), albo obowiązuje kolejność nastawiania gdy podano <i>&lt;vsygnp&gt;</i> = <i>&lt;vsygnk&gt;</i> = 0;</li>
+</ul>
+
+<p>np. <i>"defSDH Db_X Db_K2,Db_K5 100 40"</i> ("X wskazuje V &lt;= 100 gdy K2,K5 wskazuje V &lt;= 40").</p>
+
+<p>Uwaga: dla skróconej drogi hamowania wskaźnik W20 zostanie wysterowany, jeżeli dopasowana zostanie para semaforów, a semafor początkowy sygnalizować będzie prędkość wyższą niż końcowy, lub gdy zdefiniowano <i>&lt;vsygnp&gt;</i> = <i>&lt;vsygnk&gt;</i> = 160.</p>
+
+<h3>8) Definicja domyślnego przebiegu bez zatrzymania</h3>
+
+<p>Umożliwia zdefiniowanie domyślnego przebiegu bez zatrzymania, jeżeli przy wyborze przebiegu z sygnalizatorami pośrednimi, bez wskazania tych sygnalizatorów, znajdowany jest automatycznie inny niż pożądany przebieg bez zatrzymania:</p>
+
+<span class="kod">przebBZ &lt;sygnPocz&gt; &lt;elemPosr1&gt; &lt;elemPosr2&gt; ... &lt;sygnKonc&gt;</span>
+
+<p>lub, dla przebiegów manewrowych:</p>
+
+<span class="kod">przebBZm &lt;sygnPocz&gt; &lt;elemPosr1&gt; &lt;elemPosr2&gt; ... &lt;sygnKonc&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;sygnPocz&gt;</i> - nazwa sygnalizatora początkowego (np. semafora wjazdowego),</li>
+<li><i>&lt;elemPosri&gt;</i> - jeden lub więcej kolejnych sygnalizatorów pośrednich, możliwe także wpisanie zwrotnicy wyróżniającej wariant między dwoma sygnalizatorami,</li>
+<li><i>&lt;sygnKonc&gt;</i> - nazwa sygnalizatora końcowego, punktu końca przebiegu lub blokady liniowej;</li>
+</ul>
+
+<p>np. <i>"przebBZ Gr_D Gr_M1 Gr_P3 Gr_1Z"</i>.</p>
+
+<h3>9) Definicja zamiany wysyłanych rozkazów</h3>
+
+<p>Umożliwia wymuszenie zamiany wysyłanych do symulatora rozkazów na inne rozkazy, a także wysyłanie kilku niezależnych rozkazów dla umożliwienia sterowania niestandardowymi sygnałami lub obiektami, które nie zostały przewidziane w programie:</p>
+
+<span class="kod">zamien &lt;rozkazZ&gt; &lt;rozkazNA&gt;</span>
+
+<p>gdzie:</p>
+<ul>
+<li><i>&lt;rozkazZ&gt;</i> - treść rozkazu który ma zostać zamieniony, lub kilku rozkazów rozdzielonych przecinkami (wówczas zamiana dowolnego z podanych); zamiast pełnej treści rozkazu możliwe także użycie gwiazdki na początku lub końcu - wówczas podmiana dowolnego rozkazu zaczynającego się danym łańcuchem tekstowym (gdy gwiazdka na końcu) lub kończącego się danym łańcuchem tekstowym (gdy gwiazdka na początku),</li>
+<li><i>&lt;rozkazNA&gt;</i> - treść rozkazu na który ma nastąpić zamiana, lub kilku rozkazów rozdzielonych przecinkami (wówczas wysłana zostanie grupa rozkazów); zamiast pełnej treści rozkazu możliwe także użycie gwiazdki na początku lub końcu - wówczas gdy <i>&lt;rozkazZ&gt;</i> również podany jest z gwiadką odpowiednio na początku lub końcu, podmieniona zostanie część za/przed gwiazdką, a pozostała część rozkazu, zastąpiona gwiazdką, pozostanie bez zmiany;</li>
+</ul>
+
+<p>np. <i>"zamien Tz1:S1 Tz1:Zs1"</i>.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_10"></a>3.10. Skos dróg zwrotnicowych</h3>
+
+<p>Domyślnie dla pulpitu w <i>SCS-1</i> stosowany jest skos ukośnych odcinków torów i dróg zwrotnicowych 1:1, tzn. odcinek ukośny na szerokości 1 pola wznosi się (opada) o 1 pole w pionie. Przy większych układach torowych drogi zwrotnicowe z takim skosem mogą zajmować zbyt dużo miejsca - aby zmniejszyć rozmiar pulpitu, można zastosować odcinki pionowe między zwrotnicami - co jednak pogarsza czytelność obrazu układu torowego - lub zastosować większy skos dróg zwrotnicowych. W programie obsługiwane jest rysowanie dróg zwrotnicowych ze skosem 1:2 oraz 1:3. Skos 1:2 najwygodniej stosować jest przy rozstawie osi torów równym 2 jednostkom siatki, a 1:3 - 3 jednostkom siatki, ale możliwe jest dostosowanie obu tych skosów do dowolnego rozstawu (jednak większego niż 1 jednostka siatki). Jeden pulpit może zawierać fragmenty układu torowego o różnych skosach.</p>
+
+<p>Elementy pulpitów ze skosami 1:2 i 1:3 rozmieszczane są w siatce jak samo jak dla domyślnego skosu 1:1, jednak poprzez konfigurację zwrotnic i odcinków ich linie rysowane są z przesuniętymi punktami końcowymi dla uzyskania zadanego skosu linii. Przewidziane są trzy sposoby konfiguracji elementów:</p>
+
+<p>a) ustawienie skosu 1:2 lub 1:3 dla zwrotnicy (pole <b>skos symbolu</b>; możliwe tylko dla zwrotnicy z jednym odgałęzieniem poziomym) - wówczas punkt jej ukośnego odgałęzienia przesuwany jest tak, aby uzyskać odpowiedni skos; odpowiednio przesuwane są także końcówki sąsiadujących z nimi odcinków (uwaga: ale nie innych zwrotnic - zwrotnice z przesuniętymi końcami nie mogą sąsiadować bezpośrednio),</p>
+
+<p>b) przesunięcie całego symbolu zwrotnicy (pole <b>przesunięcie symbolu</b>) - np. dla dopasowania zwrotnicy do przejścia o skosie 1:2 lub 1:3, gdy umieszczona jest w rozstawie innym niż odpowiednio 2 lub 3 jednostki siatki; odpowiednio przesuwane są także końcówki sąsiadujących ze zwrotnicą odcinków (uwaga: ale nie innych zwrotnic - zwrotnice z przesuniętymi końcami nie mogą sąsiadować bezpośrednio),</p>
+
+<p>c) ustawienie skosu 1:2 lub 1:3 dla odcinka (pole <b>skos symbolu</b>) - wówczas, jeżeli skos wynikający z położenia punktów końcowych odcinka (po uwzględnieniu przesunięć zwrotnic) nie zgadza się z zadanym skosem, odcinek rysowany są w postaci łamanej z dwóch części - poziomą/pionową oraz ukośną z zadanym skosem, przy czym:</p>
+
+<ul>
+<li>jeżeli w wyniku załamania występuje część pionowa (pierwotny skos punktów odcinka jest za stromy):
+<ul style="list-style-type: circle">
+<li>jeżeli odcinek ma sąsiedztwo z innymi elementami poziome i pionowe, część pionowa rysowana jest od strony sąsiedztwa pionowego,</li>
+<li>w innym przypadku, gdy odcinek sąsiaduje ze zwrotnicą, część skośna rysowana jest od strony zwrotnicy,</li>
+<li>w innym przypadku, część pionowa rysowana jest od strony drugiego punktu odcinka,</li>
+</ul></li>
+<li>jeżeli w wyniku załamania występuje część pozioma (pierwotny skos punktów odcinka jest za płaski):</li>
+<ul style="list-style-type: circle">
+<li>jeżeli odcinek ma sąsiedztwo z innymi elementami poziome i pionowe, część pozioma rysowana jest od strony sąsiedztwa poziomego,</li>
+<li>w innym przypadku część pozioma rysowana jest od strony drugiego punktu odcinka.</li>
+</ul></li>
+</ul>
+
+<p>Możliwe jest łączenie ze sobą konfiguracji a), b) i c), np. zadanie skosu 1:2 albo 1:3 oraz przesunięcie całego symbolu zwrotnicy.</p>
+
+<p>W edytorze domyślnie układ torowy rysowany jest z przesunięciami wynikającymi z konfiguracji skosów. Dla kontroli faktycznego rozmieszczenia obiektów w siatce możliwe jest chwilowe wyłączenie przesunięć poleceniem <b>Wyłącz skosy</b> z menu <b>Widok</b> - wówczas elementy z zadanymi przesunięciami lub skosami oznaczone są dla odróżnienia kolorem jasnozielonym.</p>
+
+<center><img src="rys5.png" alt=""><br>
+Rys. 5. Układ torowy z różnymi skosami dróg zwrotnicowych: a) skos 1:1 (domyślny), b) skos 1:1 z odcinkami pionowymi, c) skos 1:2 - układ obiektów, d) skos 1:2 - wygląd pulpitu, e) skos 1:3 - układ obiektów, f) skos 1:3 - wygląd pulpitu (uwaga: przesunięcie 0.3125 jednostki siatki odpowiada przesunięciu 0.3333 zaokrąglonemu do pełnych 5 px)</center><br>
+
+<p>Na rys. 5. przedstawiono przykłady układu torowego zbudowanego ze skosami 1:2 i 1:3, w tym przykładowym odwzorowaniem rozjazdu krzyżowego przy różnych skosach.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r3_11"></a>3.11. Obrazy poglądowe</h3>
+
+<p>Przy pulpicie składającym się z dwóch lub więcej obrazów zastosować można obraz lub obrazy poglądowe, przedstawiające kontrolowany odcinek w uproszczeniu i bardziej zwartym układzie (w przybliżeniu krótszym i węższym o połowę), umożliwiającym umieszczenie na jednym obrazie większej liczby posterunków. Założenia budowy i działania obrazów poglądowych w <i>SCS-1</i> są następujące:</p>
+
+<ul>
+<li>obraz poglądowy umożliwia nadzorowanie ruchu pociągów i wydawanie poleceń dla sygnalizatorów/przebiegów i wybranych odcinków torowych,</li>
+<li>obraz poglądowy złożony jest z obiektów odcinków oraz sygnalizatorów, a w miarę potrzeb także obiektów graficznych (np. nazwy stacji, nastawnie, kozły oporowe),</li>
+<li>w bieżącej wersji nie jest przewidziane wyświetlanie na obrazie poglądowym stanu blokad liniowych (strzałek) oraz przejazdów kolejowo-drogowych,</li>
+<li>obiekty na obrazie poglądowym powtarzają stany obiektów z obrazu szczegółowego i nie są wykorzystywane w funkcjach logiki geograficznej (pulpit nie może funkcjonować bez obrazu szczegółowego; rozmieszczenie obiektów obrazu poglądowego nie ma wpływu na działanie pulpitu),</li>
+<li>na obrazie poglądowym przedstawione są semafory i punkty końcowe przebiegów pociągowych; tarcze manewrowe i punkty końcowe tylko dla przebiegów manewrowych mogą zostać pominięte; nie ma potrzezby zobrazowania tarcz ostrzegawczych i sygnalizatorów powtarzających,</li>
+<li>na obrazie poglądowym przedstawiane są odcinki i drogi zwrotnicowe biorące udział w przebiegach pociągowych, inne odcinki (tory boczne) mogą zostać pominięte,</li>
+<li>zwrotnice zobrazowane są w sposób uproszczony przy pomocy obiektów odcinków, z wyświetleniem kierunku utwierdzenia przebiegu, jednak bez zaznaczenia położeń i szczegółowych stanów poszczególnych zwrotnic,</li>
+<li>dopuszczalne jest umieszczanie symboli sygnalizatorów i odcinków sąsiednich torów w odstępie 1 jednostki siatki (bez oddzielenia pustym rzędem) - oznaczenia sygnalizatorów i odcinków obrazu poglądowego wyświetlane są w zmieniony sposób.</li>
+</ul>
+
+<p>Dla obiektów sygnalizatorów umieszczanych na obrazie poglądowym należy wprowadzić nazwę identyczną z nazwą na obrazie szczegółowym oraz zaznaczyć właściwości <b>symb. powt.</b> oraz <b>obr. pogląd.</b> Pozostałe właściwości należy pozostawić odznaczone/z wartościami domyślnymi - nie będą one wykorzystywane, a kształt symbolu ustalony zostanie według kształtu powtarzanego sygnalizatora z obrazu szczegółowego.</p>
+
+<p>Przy wyjazdach w kierunku szlaków z sbl należy zastosować skonfigurowane tak samo obiekty sygnalizatorów o nazwie pierwszego semafora sbl na szlaku, które nie będą powtarzać jego stanu, ale będą służyć jako punkty końcowe dla przebiegów pociągowych w kierunku szlaku. W odróżnieniu od obrazu szczegółowego z sbl jednokierunkową mogą one być umieszczone w linii toru.</p>
+
+<p>Dla obiektów odcinków umieszczanych na obrazie poglądowym, powtarzających stany odcinków obrazu szczegółowego, należy:</p>
+
+<ul>
+<li>wybrać <b>typ</b> <i>kontrolowany</i> i wprowadzić nazwę odcinka izolowanego identyczną ze stosowaną na obrazie szczegółowym,</li>
+<li>opcjonalnie wprowadzić nazwę toru identyczną ze stosowaną na obrazie szczegółowym - jeżeli ma być wyświetlana jego nazwa z możliwością wydawania poleceń dla toru (nazwę należy zawsze wyświetlać torów stacyjnych, dla innych w miarę potrzeb),</li>
+<li>opcjonalnie włączyć wyświetlanie numerów pociągów (dla torów stacyjnych i szlakowych, dla innych w miarę potrzeb),</li>
+<li>zaznaczyć właściwość <b>obraz poglądowy</b> oraz zasadniczo pozostawić wartość <b>id</b> równą 0 (inne wartości stosowane są przy zobrazowaniu zwrotnic - opis poniżej).</li>
+</ul>
+
+<p>Długość odcinków na obrazie poglądowym z nadaną nazwą toru lub wyświetlających numery pociągów musi wynosić nie mniej niż 3 jednostki siatki. Dla odcinków torów stacyjnych zaleca się stosować długość przynajmniej 4 jednostek siatki. Dla pozostałych odcinków, np. odcinków przedzwrotnicowych czy wewnątrz głowicy stosować można długość 1 jednostki siatki. Odcinki odstępów sbl należy umieszczać bezpośrednio przy sobie, bez stosowania obiektów sygnalizatorów sbl - po uruchomieniu pulpitu poszczególne odstępy zostaną automatycznie rozdzielone przerwami.</p>
+
+<p>Symbole zwrotnic na obrazach poglądowych należy utworzyć poprzez złożenie krótkich, skonfigurowanych podobnie jak podano wyżej obiektów odcinków, zbiegających się w jednym punkcie, reprezentujących odnogi zwrotnicy. Jeżeli założono brak zobrazowania torów bocznych na obrazie poglądowym, należy zobrazować jedynie krótkie odnogi zwrotnic prowadzące w ich kierunku. Aby odcinki zwrotnic powtarzały stan określonych części symbolu z obrazu szczegółowego, tym samym pokazując kierunek utwierdzenia przebiegu przez zwrotnicę, należy zastosować identyczną wartość właściwości <b>id</b> dla odcinka na obrazie szczegółowym i reprezentującego go odcinka na obrazie poglądowym - przykładowo <i>"0"</i> dla części wspólnej, <i>"1"</i> dla części stanowiących odnogi w kierunku "+", <i>"2"</i> - w kierunku "-"; dla odcinków wspólnych dla różnych zwrotnic stosowane będzie więcej różnych wartości.</p>
+
+<p>Może zdarzyć się sytuacja, gdy na obrazie szczegółowym brak jest odcinka toru, powtarzającego stan odcinka zwrotnicowego, za zwrotnicą w kierunku "+" lub "-", np. istnieje tylko odcinek przed zwrotnicą i odcinek za zwrotnicą w kierunku "-" - w takim przypadku można zmodyfikować obraz szczegółowy lub dopuścić niedokładność zobrazowania przebiegów po danej zwrotnicy na obrazie poglądowym, np. odnogą kierunku "+" powtarzając stan odcinka przed zwrotnicą - wówczas przebiegi w kierunku "+" zobrazowane będą prawidłowo, a przy przebiegach w kierunku "-" podświetlane będą obie odnogi zwrotnicy (dla pojedynczych zwrotnic nie pogarsza to w istotny sposób czytelności obrazu poglądowego).</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h2><a name="r4"></a>4. Wytyczne projektowania pulpitu</h2>
+
+<p>Uwaga: w opisie jako stacja należy rozumieć stację lub inny posterunek ruchu, np. posterunek odgałęźny.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r4_1"></a>4.1. Nazwy obiektów</h3>
+
+<p>Dla ujednolicenia zaleca się przyjąć następujące zasady nazewnictwa obiektów:</p>
+
+<ul>
+<li>semafory, Tm, To, Sp - zgodnie z wytycznymi <i>Ie-4 PKP PLK SA</i>, np. <i>"A"</i>, <i>"Tm1"</i>, <i>"ToA"</i>, <i>"ISpA"</i>, bez indeksów ani znaku <i>"m"</i> dla semaforów z sygnalizacją manewrów,</li>
+<li>punkty końcowe przebiegów - zgodnie z wytycznymi <i>Ie-4 PKP PLK SA</i>, tzn.:
+<ul style="list-style-type: circle">
+<li><i>"&lt;nazwasem&gt;k"</i> dla przebiegów wyjazdowych w kierunku semafora wjazdowego, np. <i>"Ak"</i>,</li>
+<li><i>"&lt;numertm&gt;k"</i> dla przebiegów w kierunku tarczy manewrowej z przeciwnego kierunku, np. <i>"1k"</i>,</li>
+</ul>
+dla punktów końcowych przebiegów na tory bez sygnalizatora zaleca się przyjąć nazwy <i>"Tor&lt;numertoru&gt;k"</i>, np. <i>"Tor4k"</i>,</li>
+<li>zwrotnice - zgodnie z wytycznymi <i>Ie-4 PKP PLK SA</i>, np. <i>"1"</i>, <i>"2ab"</i>,</li>
+<li>odcinki izolowane - zgodnie z wytycznymi <i>Ie-4 PKP PLK SA</i>, np. stacyjne <i>"ItA"</i>, <i>"Iz1"</i>, <i>"It2"</i>, <i>"It4a"</i> (duża litera <i>"I"</i>, mała litera <i>"z"</i>/<i>"t"</i>), szlakowe obejmujący cały tor szlakowy <i>"it110"</i>, szlakowe obejmujące odcinek zbliżania <i>"it1D"</i> (mała litera <i>"i"</i> i <i>"t"</i>); dla odcinków izolowanych wspólnych dla dwóch rozjazdów zaleca się przyjąć nazwy <i>"Iz&lt;nazwazwr1&gt;_&lt;nazwazwr2&gt;"</i>, np. <i>"Iz2_3"</i>,</li>
+<li>nazwy torów - zgodnie z wytycznymi <i>Ie-4 PKP PLK SA</i>, np. stacyjne <i>"1"</i>, <i>"2a"</i>, <i>"2b"</i>, szlakowe <i>"1D"</i> (odcinek przed semaforem wjazdowym, z kierunku D), dla odcinków zwrotnicowych i innych krótkich odcinków w głowicach (z wyjątkiem torów między Tm) nie należy stosować nazw (pole nazwy puste, używana jedynie nazwa odcinka izolowanego).</li>
+</ul>
+
+<p>Jeżeli pulpit obejmuje jedną stację, należy stosować nazwy zgodnie z powyższymi zasadami. Jeżeli pulpit obejmuje więcej niż jedną stację, należy dodatkowo stosować dla wszystkich stacji prefiksy umożliwiające rozróżnienie nieunikalnych nazw obiektów na poszczególnych stacjach:</p>
+
+<ul>
+<li>obiekty w obrębie stacji oraz tarcze ostrzegawcze semaforów wjazdowych - <i>"&lt;pref&gt;_&lt;nazwa&gt;"</i>, gdzie <i>&lt;pref&gt;</i> - skrót nazwy stacji, np. <i>"Db_A"</i>, <i>"Db_It1"</i>,</li>
+<li>obiekty na szlakach (np. odcinki torowe szlakowe) - <i>"&lt;pref1&gt;_&lt;pref2&gt;_&lt;tor&gt;_&lt;nazwa&gt;"</i>, gdzie <i>&lt;pref1/2&gt;</i> - skróty nazw stacji w kolejności zgodnej z przyjętym kierunkiem wzrostu kilometrażu, <i>&lt;tor&gt;</i> - numer toru szlakowego, np. <i>"Db_Cs_1_it110"</i>; dla nazw torów można pominąć <i>&lt;tor&gt;</i>, np. <i>"Db_Cs_1"</i>.</li>
+</ul>
+
+<p>Dla strzałek blokad wewnętrznych należy stosować nazwy w formacie <i>"&lt;pref&gt;_&lt;tor&gt;&lt;szlak&gt;"</i>, gdzie <i>&lt;pref&gt;</i> - skrót nazwy stacji przy końcu szlaku, przy którym umieszczona jest strzałka, <i>&lt;tor&gt;&lt;szlak&gt;</i> - oznaczenie szlaku złożone z numeru toru i litery lub skrótu kierunku; np. <i>"Db_1C"</i>. Dla strzałek blokad stycznych, powiązanych przez <i>TrainDriver 2</i>, należy stosować nazwy zgodnie z opisem w <a href="#r3_5">rozdz. 3.5.</a></p>
+
+<p>Dla przejazdów zaleca się stosować nazwy unikalne w formacie <i>"km&lt;km&gt;"</i>, gdzie <i>&lt;km&gt;</i> - kilometr zapisany bez kropki, z trzema miejscami dziesiętnymi, np. <i>"km1234"</i> - przejazd w kilometrze 1.234.</p>
+
+<p>Nie zaleca się stosowania polskich znaków diakrytycznych w nazwach sterowanych/kontrolowanych obiektów, a także stosowania dla różnych obiektów nazw różniących się jedynie wielkością znaków.</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h3><a name="r4_2"></a>4.2. Projektowanie pulpitu</h3>
+
+<p>Ogólne zasady tworzenia obrazów pulpitu komputerowego zawierają wytyczne <i>Ie-104 PKP PLK SA</i>. Dodatkowo należy przestrzegać następujących reguł (odstępstwa są dopuszczalne w uzasadnionych przypadkach):</p>
+
+<ol>
+
+<li class="marbt">Rozmiar obrazów pulpitu należy dobrać tak, aby możliwe było jego wyświetlenie bez suwaków przewijania w jednej z przewidzianych skal (10, 12, 14, 16, 20, 24, 28, 32 px/jedn.) na monitorze o standardowej rozdzielczości 1920x1080 px (z uwzględnieniem zajęcia w sumie do ok. 250 px w pionie przez pasek tytułowy aplikacji, systemowy pasek zadań, górne menu, lampki, przyciski nawigacji pod pulpitem, wyświetlane objaśnienia poleceń itp.) w taki sposób, aby nie pozostawała zbyt duża ilość pustego miejsca po bokach obrazu (np. rozmiar 80x34 dla skali 24 px/jedn.). W miarę możliwości skala poszczególnych obrazów pulpitu powinna być taka sama. Dla pulpitów dla niewielkich posterunków preferowane jest stosowanie większej skali zamiast sztucznego przedłużania odcinków torów. Należy unikać stosowania skali obrazu mniejszej niż 16 px/jedn.</li>
+
+<li class="marbt">W przypadku konieczności podziału układu torowego na dwa lub więcej obrazów lub umieszczenia układu na dwóch poziomach na jednym obrazie (np. dwie sąsiednie stacje, które nie mieszczą się obok siebie, a ich bezpośrednie połączenie jest utrudnione lub nieczytelne) należy układ podzielić w miejscu toru (zaleca się w miejscu toru szlakowego; podział nie powinien przebiegać przez drogę zwrotnicową; podział nie może przebiegać przez opis tekstowy), zaznaczając odpowiednio obiekty sąsiednie dla tego toru (oznaczane przy zaznaczeniu w edytorze kwadratem z linią przerywaną).</li>
+
+<li class="marbt">Przy podziale i przeniesieniu układu torowego należy wyraźnie opisać kierunek toru (nazwa sąsiedniego posterunku) oraz - w przypadku przeniesienia między obrazami - zastosować symbol powtarzający najbliższego semafora (który pełni funkcję informacyjną, ale także może być zaznaczony jako koniec przebiegu zamiast właściwego symbolu semafora, bez konieczności zmiany obrazu). Przy przeniesieniu układu torów między różnymi poziomami na jednym obrazie zaleca się stosować linie torów załamane na końcach (rozmiar załamanego fragmentu 1x1 jednostek, lub 1x2 albo 1x3 jednostki; przykład na rys. 6.) zamiast prostych końcówek (np. załamanie przerwanego toru górnej części w dół, załamanie przerwanego toru dolnej części w górę). Dodatkowo zaleca się opisywać przeniesienia numerami w nawiasach (oddzielny numer dla każdego toru), przez co jednoznacznie identyfikowany jest dalszy ciąg układu torowego.<br><br>
+
+<center><img src="rys6.png" alt=""><br>
+Rys. 6. Przykład przeniesienia układu torów między dwoma poziomami</center>
+</li>
+
+<li class="marbt">Pulpit powinien przedstawiać stację w taki sposób, w jaki widzi ją dyżurny ruchu z nastawni - symbol nastawni powinien znajdować się poniżej układu torowego, zwrócony w kierunku stacji. Zasada ta nie obowiązuje przy zdalnym sterowaniu posterunkami z różnym umiejscowieniem nastawni miejscowych, które wówczas należy w miarę możliwości przedstawić w takiej samej orientacji.</li>
+
+<li class="marbt">Pulpit należy zaprojektować tak, aby był czytelny i estetyczny, bez zbędnych załamań linii torów (kształt układu torowego może być uproszczony, bez odzwierciedlenia każdego łuku i dokładnego kształtu dróg zwrotnicowych, a także odległości między obiektami - zachowana musi być jedynie topologia obiektów; przykład na rys. 7.). Pulpit nie może zawierać zbyt dużej ilości dodatkowych opisów i symboli infrastruktury nie związanej bezpośrednio z prowadzeniem ruchu. Nie należy stosować bez uzasadnionej potrzeby opisów tekstowych o kolorze innym niż szary. Symbole na pulpicie ani opisy obiektów nie mogą nachodzić na siebie ani na inne elementy pulpitu. Położenie nazw zwrotnic i innych obiektów musi je opisywać w sposób jednoznaczny.</li>
+
+<li class="marbt">Odległość pomiędzy osiami torów poziomych/pionowych nie powinna być mniejsza niż 2 jednostki siatki (jeden rząd pusty pomiędzy rzędami zawierającymi tor); odległość pomiędzy odcinkami ukośnymi nie powinna być mniejsza niż przekątna jednego kwadratu siatki. Mniejsze odległości dopuszczalne są dla torów bez kontroli niezajętości, w grupach torów bocznych, w których nie ma sygnalizatorów zobrazowanych na pulpicie, a także na obrazach poglądowych.</li>
+
+<li class="marbt">Należy unikać tworzenia sygnalizatorów i torów stacyjnych w układzie innym niż poziomy. Sygnalizatory w układzie poziomym nie powinny sąsiadować z odcinkami ukośnymi - powinny sąsiadować przynajmniej z krótkim odcinkiem poziomym (1 jednostka). Odcinki ukośne prostopadłe do siebie nie powinny bezpośrednio ze sobą sąsiadować - należy je rozdzielić odcinkiem poziomym/pionowym (dotyczy to także odnóg zwrotnic).</li>
+
+<li class="marbt">Obiekty zwrotnic i wykolejnic nie powinny sąsiadować bezpośrednio z innymi obiektami zwrotnic lub obiektami sygnalizatorów (z wyjątkiem dwóch obiektów zwrotnic tworzących rozjazd krzyżowy). Przy obiekcie zwrotnicy należy umieścić krótkie fragmenty toru z nazwą odcinka izolowanego identyczną jak zwrotnicy (przynajmniej od strony iglic albo z obu stron odgałęzienia) - w przeciwnym razie nieprawidłowo działać będzie zamknięcie ruchowe zwrotnicy.<br><br>
+
+<center><img src="rys7.png" alt=""><br>
+Rys. 7. Przykład pulpitu: a) zawierającego błędy opisane w pkt. 5.-9., b) poprawionego</center>
+</li>
+
+<li class="marbt">Zalecana długość torów stacyjnych wynosi przynajmniej 6 jednostek (dla obrazu poglądowego - przynajmniej 4 jednostki). Odcinki, na których wyświetlane mają być numery pociągów, nie mogą mieć mniej niż 3 jednostki długości, aby numer nie zasłaniał całej linii toru. Nazwy torów nie mogą być używane do wyświetlania dodatkowych opisów, informacji o torze, nazw bocznic itp. - użycie znaków spacji w nazwach spowoduje błąd.</li>
+
+<li class="marbt">Punkty końcowe przebiegów należy umieszczać według następujących zasad:<br><br>
+<ul>
+<li>przebiegi w kierunku toru szlakowego wewnętrznego lub stycznego, z półsamoczynną blokadą liniową, niezależnie od układu odcinków izolowanych szlakowych, albo w kierunku toru szlakowego wewnętrznego lub stycznego bez blokady liniowej i bez odcinka izolowanego szlakowego lub z jednym odcinkiem izolowanym obejmującym cały szlak - wspólny punkt końcowy dla przebiegów pociągowych i manewrowych (jeżeli są przewidziane) przed semaforem wjazdowym (od strony stacji) (przy takim układzie dla przebiegu wyjazdowego automatycznie kontrolowana będzie niezajętość pierwszego odcinka izolowanego na szlaku - bezpośrednio za semaforem wjazdowym; zajętość więcej niż jednego odcinka kontrolowana może być według definicji dla obiektu półsamoczynnej blokady liniowej) (rys. 8. a),</li>
+<li>przebiegi w kierunku toru szlakowego stycznego z półsamoczynną blokadą liniową lub bez blokady liniowej, z odcinkiem lub z kilkoma odcinkami izolowanymi szlaku - punkt końcowy dla przebiegów manewrowych przed semaforem wjazdowym (jeżeli są przewidziane; od strony stacji), punkt końcowy dla przebiegów pociągowych za odcinkami izolowanymi szlaku (dla poprawnego uzależnienia od niezajętości) (rys. 8. b),</li>
+<li>przebiegi w kierunku toru szlakowego wewnętrznego z półsamoczynną blokadą liniową lub bez blokady liniowej - tylko punkt końcowy dla przebiegów manewrowych przed semaforem wjazdowym (jeżeli są przewidziane; od strony danej stacji), a dla przebiegów pociągowych funkcję końca przebiegu spełniać będzie semafor wjazdowy następnej stacji (rys. 8. c),</li>
+<li>przebiegi w kierunku szlaku z samoczynną blokadą liniową - tylko punkt końcowy dla przebiegów manewrowych przed semaforem wjazdowym (jeżeli są przewidziane; od strony danej stacji), a dla przebiegów pociągowych funkcję końca przebiegu spełnia strzałka sbl, lub - gdy przewidziana jest tylko jednokierunkowa praca blokady - symbol powtarzający pierwszego semafora sbl (rys. 8. d),</li>
+<li>przebiegi na tory żeberkowe lub inne, które nie są zakończone sygnalizatorami - punkt końcowy dla przebiegów pociągowych/manewrowych za ostatnim odcinkiem izolowanym - jeżeli tor nie ma kontroli niezajętości: przed lub za sygnalizatorem wyjazdowym (semaforem/Tm) z danego toru (rys. 8. e) lub za ostatnim odcinkiem izolowanym, jeżeli brak sygnalizatora przy tym torze; jeżeli tor ma kontrolę niezajętości: na końcu toru, przed symbolem kozła oporowego (rys. 8. f).</li>
+</ul>
+<br>
+Uwaga: w pewnych przypadkach można zamiennie stosować rozwiązania a) z b), lub a) z c) (z rys. 8.).
+<br><br>
+
+<center><img src="rys8.png" alt=""><br>
+Rys. 8. Przykład umieszczenia punktów końcowych przebiegów</center>
+</li>
+
+<li class="marbt">Dla każdej stacji sterowanej należy umieścić opis w formacie <i>"statuspost_&lt;nazwa&gt;_(&lt;skrót&gt;)"</i>, gdzie <i>&lt;nazwa&gt;</i> - nazwa stacji zapisana dużymi literami, <i>&lt;skrót&gt;</i> - skrót nazwy (zgodny ze skrótem używanym jako prefiks w nazwach; jeżeli pulpit obejmuje tylko jedną stację, a nazwy nie mają prefiksów, skrót należy pominąć) np. <i>"statuspost_LIMBA"</i>, <i>"statuspost_LIMBA_(Lb)"</i> (opis taki zostanie wyświetlony w kolorze żółtym, przy czym fragment <i>"statuspost_"</i> nie będzie widoczny na pulpicie). Nie należy stosować opisów <i>"statuspost_"</i> do celów innych niż oznaczenie nazwy stacji - w przyszłości przewiduje się ich wykorzystanie do wydawania poleceń ogólnych dla stacji, wówczas opisy inne niż nazwa stacji powodować będą błędy. Pod opisem z nazwą stacji zaleca się pozostawić min. 2 wolne rzędy pól na ewentualność wyświetlania w przyszłości w tym miejscu dodatkowych opisów statusu stacji.</li>
+
+<li class="marbt">Na pulpicie należy zaznaczyć ponadto symbol nastawni oraz nazwy szlaków (nazwa sąsiedniej stacji lub inne oznaczenie używane w symulacji), a w miarę potrzeb inne obiekty, np. perony, dworzec. Możliwe jest wykorzystanie obiektów odcinków bez kontroli niezajętości jako linii. Nie należy umieszczać na pulpicie długich opisów tekstowych, zawierających np. szczegółowe informacje o przeznaczeniu torów, prędkościach szlakowych, ograniczeniach eksploatacyjnych itp. - informacje takie, jeżeli są potrzebne, powinny zostać dołączone w dodatkowym pliku tekstowym z opisem stacji.</li>
+
+<li class="marbt">Wyświetlanie numerów pociągów zaleca się stosować w przypadku sterowania więcej niż jednym posterunkiem ruchu. Numery pociągów powinny być wyświetlane na torach stacyjnych i szlakowych, w tym na odcinkach zbliżania torów szlakowych prowadzących do posterunków stycznych (nie objętych sterowaniem z danego pulpitu). Tory, które mają wyświetlać numery pociągów, muszą posiadać nazwy (przynajmniej jeden z grupy odcinków torów o wspólnej nazwie odcinka izolowanego). Numerów pociągów nie należy wyświetlać na odcinkach izolowanych zwrotnic/wykolejnic.</li>
+
+</ol>
+
+<p>Zaleca się dodatkowe uwagi i informacje istotne przy prowadzeniu ruchu na danym posterunku/odcinku (np. długości i przeznaczenie torów, ograniczenia przy przyjmowaniu i przepuszczaniu pociągów, informacje o szlakach i sposobie prowadzenia ruchu na nich, sposób obsługi bocznic, dodatkowe czynności dla zabezpieczenia jazd) umieścić w oddzielnym dokumencie tekstowym załączonym do pliku pulpitu (spełniającym rolę podobną do regulaminu technicznego posterunku).</p>
+
+<!-- ----------------------------------------------------------------------- -->
+
+<hr>
+<h2><a name="r5"></a>5. Opis protokołu komunikacji SCS-1 - TrainDriver 2</h2>
+
+<p>Poniższy opis przedstawiony został w celu ułatwienia dostosowania ewentualnych innych aplikacji do współpracy z <i>SCS-1</i> przy użyciu trybu połączenia z <i>TrainDriver 2</i>, np. aplikacji obsługujących makietę kolejową. Opis nie zawiera niektórych funkcji specyficznych dla <i>TrainDriver 2</i>, zwłaszcza komunikatów stanu blokad liniowych na szlakach stycznych, symulowanych na poziomie <i>TrainDriver 2</i>. Aplikacja z którą łączy się <i>SCS-1</i> w tym trybie nazywana jest dalej serwerem.</p>
+
+<p>Dla zainicjalizowania poprawnej komunikacji w pierwszej kolejności uruchamiany jest serwer, a następnie <i>SCS-1</i> z wyborem trybu <b>TrainDriver2 / połączenie TCP/IP</b> oraz parametrem <b>line end.</b> ustawionym na wartość <i>"#13#10"</i> (ewentualnie z domyślną wartością <i>"#10#13#0"</i>, o ile serwer zostanie dostosowany do takich znaków końca linii).</p>
+
+<hr>
+<h3><a name="r5_1"></a>5.1. Założenia i struktura komunikatów</h3>
+
+<p>Serwer jest standardowym serwerem TCP/IP wysyłającym i odbierającym komunikaty tekstowe i może zostać uruchomiony na tym samym komputerze (IP 127.0.0.1) lub na innym. Do komunikacji użyty może być domyślny numer portu 7424 lub inny. Komunikaty tekstowe, zależnie od ustawienia przy uruchomieniu <i>SCS-1</i>, zakończone mogą być znakami końca linii <i>"#10#13#0"</i> (domyślnie dla <i>TrainDriver 2</i>) lub <i>"#13#10"</i> (typowo stosowane znaki końca linii).</p>
+
+<p>Komunikaty przesyłane z <i>SCS-1</i> do serwera nazywane są dalej rozkazami, a komunikaty od serwera dla <i>SCS-1</i> - meldunkami. Oprócz komunikatów ogólnych, typowo komunikaty mają składnię <i>"&lt;nazwa&gt;:&lt;roz&gt;"</i>, gdzie <i>&lt;nazwa&gt;</i> - nazwa obiektu, <i>&lt;roz&gt;</i> - nazwa rozkazu/meldunku. Wielkość znaków zasadniczo jest rozróżniana, jednak jeżeli dla pliku pulpitu nie włączono rozróżniania wielkości znaków w nazwach obiektów, meldunki dla obiektów o nazwach różniących się tylko wielkością znaków będą traktowane identycznie.</p>
+
+<p>Uwaga: zwrotnice, sygnalizatory, przejazdy sterowane przez <i>SCS-1</i> nie mogą być sterowane w inny sposób z poziomu serwera, jak również wykonanie rozkazów ich sterowania nie może być uzależnione od dodatkowych warunków po stronie serwera - w przeciwnym razie <i>SCS-1</i> może wyświetlać nieprawidłowe stany obiektów lub stwierdzić błąd.</p>
+
+<hr>
+<h3><a name="r5_2"></a>5.2. Komunikaty ogólne</h3>
+
+<p>Po uruchomieniu i połączeniu <i>SCS-1</i> oczekuje na przesłanie komunikatu powitalnego o dowolnej treści, a po jego odebraniu stwierdza poprawność połączenia i wysyła rozkaz <i>"GetState"</i>.</p>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"Ready: &lt;nazwa&gt;"</i> - standardowy komunikat powitalny serwera; <i>&lt;nazwa&gt;</i> - nazwa stacji/okręgu sterowania (zasadniczo nieistotna dla <i>SCS-1</i>).</li>
+</ul>
+
+<p>Rozkazy:</p>
+
+<ul>
+<li><i>"GetState"</i> - żądanie odświeżenia meldunków wszystkich odcinków izolowanych (wysyłane z uwagi na możliwość uruchomienia serwera z zajętością niektórych odcinków w stanie początkowym).</li>
+</ul>
+
+<hr>
+<h3><a name="r5_3"></a>5.3. Komunikaty odcinków izolowanych</h3>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:w"</i> - odcinek wolny,</li>
+<li><i>"&lt;nazwa&gt;:z"</i> - odcinek zajęty,</li>
+<li><i>"&lt;nazwa&gt;:numer=&lt;numer&gt;"</i> - przesłanie informacji o numerze pociągu znajdującego się na zajętym odcinku.</li>
+</ul>
+
+<p>Rozkazy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:numer"</i> - zapytanie o numeru pociągu znajdującego się na zajętym odcinku (wysyłane po pojawieniu się nowej zajętości, gdy w pulpicie włączone jest wyświetlanie numerów pociągów - np. przy zbliżaniu się pociągu od strony szlaku stycznego; zapytanie to może zostać zignorowane przez serwer).</li>
+</ul>
+
+<hr>
+<h3><a name="r5_4"></a>5.4. Komunikaty zwrotnic i wykolejnic</h3>
+
+<p>Rozkazy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:+"</i> - przestawienie zwrotnicy do położenia "+",</li>
+<li><i>"&lt;nazwa&gt;:-"</i> - przestawienie zwrotnicy do położenia "-",</li>
+<li><i>"&lt;nazwa&gt;:Zmk"</i> - zamknięcie wykolejnicy,</li>
+<li><i>"&lt;nazwa&gt;:Otw"</i> - otwarcie wykolejnicy.</li>
+</ul>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:+"</i> - kontrola położenia zwrotnicy w położeniu "+",</li>
+<li><i>"&lt;nazwa&gt;:-"</i> - kontrola położenia zwrotnicy w położeniu "-",</li>
+<li><i>"&lt;nazwa&gt;:Zmk"</i> - kontrola zamknięcia wykolejnicy,</li>
+<li><i>"&lt;nazwa&gt;:Otw"</i> - kontrola otwarcia wykolejnicy.</li>
+</ul>
+
+<p>Uwaga 1: po wysłaniu rozkazu przestawienia zwrotnicy/wykolejnicy <i>SCS-1</i> oczekuje na analogiczny meldunek zwrotny i w tym czasie dla danej zwrotnicy/wykolejnicy sygnalizowany jest brak kontroli położenia, a w razie braku meldunku po upływie określonego czasu wyświetlany jest błąd.</p>
+
+<p>Uwaga 2: odebranie nieoczekiwanego (nie spowodowanego przestawianiem przez <i>SCS-1</i>) meldunku zmiany położenia zwrotnicy/wykolejnicy w czasie zajętości jej odcinka interpretowane jest jako rozprucie.</p>
+
+<hr>
+<h3><a name="r5_5"></a>5.5. Komunikaty sygnalizatorów świetlnych</h3>
+
+<p>Rozkazy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:&lt;syg&gt;"</i> - żądanie ustawienia danego sygnału (wskaźnika), gdzie <i>&lt;syg&gt;</i> - nazwa sygnału (wskaźnika):<br>
+<br>
+a) sygnał "Stój", sygnały zezwalające na jazdę pociągową i manewrową, sygnały tarcz ostrzegawczych/Sp: <i>"S1"</i>, <i>"S2"</i>, <i>"S3"</i>, ..., <i>"Ms1"</i>, <i>"Ms2"</i>, <i>"Os1"</i>, <i>"Sp1"</i>, <i>"Os2"</i>, <i>"Sp2"</i>, ...,<br>
+b) sygnał zastępczy: <i>"Sz"</i>; uwaga: zakłada się że wyświetlenie sygnału zastępczego powoduje wygaszenie zezwalającego i na odwrót - nie przewidziano oddzielnego rozkazu wygaszenia sygnału zastępczego,<br>
+c) wskaźnik W24: <i>"W24"</i> - wysyłany po wyświetleniu sygnału zezwalającego/zastępczego; uwaga: zakłada się że wskaźnik W24 wyłączany jest samoczynnie przy wyświetleniu sygnału <i>"S1"</i> - nie przewidziano oddzielnego rozkazu wyłączenia wskaźnika,<br>
+d) wskaźniki W19, W20: <i>"W19"</i>, <i>"W20"</i> - wysyłane po wyświetleniu sygnału zezwalającego, <i>"W19W20Off"</i> - wyłączenie,<br>
+e) wskaźniki W21: <i>"W21_&lt;v&gt;"</i>, gdzie <i>&lt;v&gt;</i> - cyfra prędkości, np. <i>"W21_5"</i> - wysyłane po wyświetleniu sygnału zezwalającego, <i>"W21Off"</i> - wyłączenie,<br>
+f) sygnały na TOP (sterowane obiektem przejazdu z ssp): <i>"Osp1"</i>, <i>"Osp2"</i>, <i>"Off"</i> (wygaszenie),<br>
+g) wygaszenie semafora sbl lub sygnalizatora Sz bez komory światła czerwonego: <i>"Off"</i>.</li>
+</ul>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:&lt;syg&gt;"</i> - ustawienie danego sygnału, analogicznie do rozkazu.</li>
+</ul>
+
+<p>Uwaga: po wysłaniu rozkazu wyświetlenia określonego sygnału <i>SCS-1</i> oczekuje na analogiczny meldunek zwrotny, a w razie jego braku po upływie określonego czasu wyświetlany jest błąd; nie dotyczy to jednak wskaźników - meldunki analogiczne do rozkazów wyświetlenia/wygaszenia wskaźników nie są kontrolowane (przykładowo po wysłaniu rozkazu <i>"A:S10"</i> i <i>"A:W21_5"</i> oczekiwany będzie tylko meldunek zwrotny <i>"A:S10"</i> - w związku z tym zastosowanie wskaźnika jest opcjonalne, a jego brak nie spowoduje błędu).</p>
+
+<hr>
+<h3><a name="r5_6"></a>5.6. Komunikaty przejazdów</h3>
+
+<h4>a) Przejazdy kat. A sterowane z poziomu SCS-1 oraz przejazdy z ssp</h4>
+
+<p>Dla przejazdów kat. A sterowanych z poziomu <i>SCS-1</i> oraz przejazdów z ssp program <i>SCS-1</i> wysyła pełną sekwencję sterowania rogatkami prawymi, lewymi oraz sygnalizatorami drogowymi przy zamykaniu i otwieraniu przejazdu.</p>
+
+<p>Rozkazy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;_RgL:otwieraj"</i> - rozkaz otwarcia rogatek lewych,</li>
+<li><i>"&lt;nazwa&gt;_RgP:otwieraj"</i> - rozkaz otwarcia rogatek prawych,</li>
+<li><i>"&lt;nazwa&gt;_SD:otwieraj"</i> - rozkaz wyłączenia sygnalizatorów drogowych,</li>
+<li><i>"&lt;nazwa&gt;_RgL:zamykaj"</i> - rozkaz zamknięcia rogatek lewych,</li>
+<li><i>"&lt;nazwa&gt;_RgP:zamykaj"</i> - rozkaz zamknięcia rogatek prawych,</li>
+<li><i>"&lt;nazwa&gt;_SD:zamykaj"</i> - rozkaz włączenia sygnalizatorów drogowych.</li>
+</ul>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;_RgL:otwarte"</i> - otwarcie rogatek lewych,</li>
+<li><i>"&lt;nazwa&gt;_RgP:otwarte"</i> - otwarcie rogatek prawych,</li>
+<li><i>"&lt;nazwa&gt;_SD:otwarte"</i> - wyłączenie sygnalizatorów drogowych,</li>
+<li><i>"&lt;nazwa&gt;_RgL:zamkniete"</i> - zamknięcie rogatek lewych,</li>
+<li><i>"&lt;nazwa&gt;_RgP:zamkniete"</i> - zamknięcie rogatek prawych,</li>
+<li><i>"&lt;nazwa&gt;_SD:zamkniete"</i> - włączenie sygnalizatorów drogowych.</li>
+</ul>
+
+<p>Uwaga: po uruchomieniu <i>SCS-1</i> wysyła dla wszystkich przejazdów rozkazy otwarcia rogatek lewych i prawych, a następnie oczekuje na meldunek otwarcia, albo na meldunek o treści <i>"Unrecognized command &lt;rozkaz&gt;"</i> (np. <i>"Unrecognized command km1234_RgL:otwieraj"</i>, gdy przejazd ma tylko prawe półrogatki) - w drugim przypadku rejestruje brak określonego urządzenia danego przejazdu i nie uwzględnia go już później przy sterowaniu przejazdem. Po otrzymaniu meldunku otwarcia, względnie komunikatu o błędnym rozkazie, analogicznie wysyła rozkaz wyłączenia sygnalizatorów drogowych, oczekując na meldunek wyłączenia lub komunikat o błędnym rozkazie. W ten sposób <i>SCS-1</i> identyfikuje układ urządzeń na przejeździe i pomija brakujące urządzenia w sekwencji sterowania przy późniejszym zamykaniu i otwieraniu.</p>
+
+<h4>b) Przejazdy kat. A sterowane spoza SCS-1, uzależnione w przebiegach</h4>
+
+<p>Przewidziana jest także możliwość sterowania przejazdem spoza <i>SCS-1</i>, tzn. z oddzielnego manipulatora zaimplementowanego po stronie serwera, z opcjonalną kontrolą stanu i utwierdzaniem przejazdu w przebiegach realizowanych w <i>SCS-1</i>. W tym przypadku używane są ogólne meldunki stanu przejazdu jako całości, bez rozróżnienia poszczególnych urządzeń na przejeździe, a dodatkowo rozkazy utwierdzenia i zwolnienia utwierdzenia wysyłane z <i>SCS-1</i> na potrzeby ustawienia stanu utwierdzenia na poziomie manipulatora przejazdu.</p>
+
+<p>Rozkazy:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:utw"</i> - przejazd utwierdzony w przebiegu,</li>
+<li><i>"&lt;nazwa&gt;:zwl"</i> - utwierdzenie przejazdu zwolnione.</li>
+</ul>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;:otwarte"</i> - przejazd otwarty,</li>
+<li><i>"&lt;nazwa&gt;:posredni"</i> - przejazd w stanie zamykania lub otwierania,</li>
+<li><i>"&lt;nazwa&gt;:zamkniete"</i> - przejazd zamknięty.</li>
+</ul>
+
+<hr>
+<h3><a name="r5_7"></a>5.7. Komunikaty czujników osi ssp</h3>
+
+<p>Czujniki osi używane są do sterowania przejazdem z ssp. Rozkazy i meldunki takiego przejazdu opisano w <a href="#r5_6">rozdz. 5.6.</a></p>
+
+<p>Meldunki:</p>
+
+<ul>
+<li><i>"&lt;nazwa&gt;_&lt;ct&gt;:ct1"</i> - wjazd na czujnik w kierunku 1 (generowany dla każdej osi),</li>
+<li><i>"&lt;nazwa&gt;_&lt;ct&gt;:ct2"</i> - wjazd na czujnik w kierunku 2 (generowany dla każdej osi),</li>
+</ul>
+
+<p>gdzie <i>&lt;nazwa&gt;</i> - nazwa przejazdu, <i>&lt;ct&gt;</i> - nazwa czujnika, zgodnie z <a href="#r3_7">rozdz. 3.7.</a>, np. <i>"km1234_11:ct1/ct2"</i>, <i>"km1234_21:ct1/ct2"</i> <i>"km1234_31:ct1/ct2"</i>.</p>
+
+<br><br>
+
+<!-- ========================== koniec zawartości ========================== -->
+
+ </body>
+</html>

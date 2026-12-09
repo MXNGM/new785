@@ -2,38 +2,109 @@
 
 #include "commands.hpp"
 #include "demo_sim.hpp"
+#include "track_editor.hpp"
+#include "track_visuals.hpp"
 
 #include "te/core/clock.hpp"
 #include "te/debugui/debug_ui.hpp"
 #include "te/platform/action_map.hpp"
 #include "te/platform/window.hpp"
-#include "te/rhi_gl/gl_device.hpp"
+#include "te/render/renderer.hpp"
+#include "te/rhi/device.hpp"
 
 #include <array>
+#include <filesystem>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace game {
 
+struct LaunchOptions {
+    std::string screenshotPath;
+    int screenshotFrame = 60;
+    std::string cameraPreset = "origin";
+    bool vsync = true;
+    int throttle = 0; // initial notch (tests/screenshots)
+    std::string mapPath; // empty = assets/maps/test.785t if present, else the demo track
+    bool editor = false; // start in editor mode
+    bool exportVehicles = false; // write the built-in vehicles to assets/vehicles and exit
+    std::string loco;            // narrow-gauge player loco: lxd2 (default) | wls150
+    bool hideUi = false; // start with the debug panel hidden (screenshots)
+    std::string station; // load assets/stations/<name>.stn (or the first stem starting with it)
+};
+
 class App {
 public:
+    explicit App(LaunchOptions options) : m_options(std::move(options)) {}
     // Returns process exit code.
     int run();
 
 private:
     bool init();
+    void setCameraPreset(const std::string& name);
+    void saveScreenshot(te::u32 width, te::u32 height);
+    void buildTestScene();
     void handleInput();
-    void drawDebugPanel(double alpha);
+    void toggleSwitch(te::rail::NodeId node);
+    void handleEditorInput();
+    void setEditorActive(bool active);
+    bool loadMap(const std::filesystem::path& path);
+    void saveMap(const std::filesystem::path& path);
+    void drawEditorPanel();
+    void buildStation(const std::string& name);
+    void scanStations();
+    using StationEntry = std::pair<std::string, std::string>; // file stem, display name
+    std::vector<StationEntry> m_stations;
+    void loadVehicles();
+    void drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::TrackPosition& pos,
+                         const glm::dvec3& center, const glm::dvec3& dir, const te::dyn::VehicleDef& d, float floor);
+    [[nodiscard]] std::filesystem::path resolveMapPath(const std::string& path) const;
+    void updateCamera(double frameSeconds);
+    void submitScene(double alpha);
+    void drawWorldLabels();
+    void rebuildMinimap();
+    void drawMinimap();
+    void drawDebugPanel();
     void updateStats(double frameSeconds, double tickMs, te::u32 ticks);
 
+    LaunchOptions m_options;
     std::unique_ptr<te::platform::Window> m_window;
-    std::unique_ptr<te::rhi::gl::Device> m_device;
+    std::unique_ptr<te::rhi::Device> m_device;
+    std::unique_ptr<te::render::Renderer> m_renderer;
     std::unique_ptr<te::debugui::DebugUi> m_ui;
     te::platform::ActionMap m_actions;
 
     te::FixedStepClock m_clock{60};
     CommandQueue m_commands;
     DemoSim m_sim;
+
+    te::render::Camera m_camera;
+    float m_cameraSpeed = 15.f;
+    te::render::MeshHandle m_box;
+    std::filesystem::path m_assetsDir;
+    TrackVisuals m_trackVisuals;
+    te::u64 m_trackVersionSeen = 0;
+    std::vector<std::string> m_trackErrors;
+    TrackEditor m_editor;
+    bool m_editorActive = false;
+    std::array<char, 260> m_mapPathBuf{};
+    std::string m_mapMessage;
+    bool m_followTrain = false;
+    double m_followDistance = 18.0;
     bool m_showDebugPanel = true;
+    // Vehicle bodies of the current frame (for side labels).
+    struct BodyPose {
+        glm::dvec3 center;
+        glm::dvec3 dir;
+        const te::dyn::VehicleDef* def;
+    };
+    std::vector<BodyPose> m_bodies;
+    std::vector<te::render::Instance> m_platforms; // placeholder boxes of the loaded station
+    // Minimap: track as XZ polylines (rebuilt on track change), north = -Z up.
+    bool m_showMinimap = true;
+    double m_minimapRange = 400.0; // half width shown [m]
+    std::vector<std::vector<glm::dvec2>> m_minimapLines;
 
     // Stats
     std::array<float, 240> m_frameTimes{};
@@ -45,6 +116,8 @@ private:
     double m_fps = 0.0;
     double m_tps = 0.0;
     double m_avgTickMs = 0.0;
+    double m_renderCpuMs = 0.0;
+    int m_frameCounter = 0;
 };
 
 } // namespace game

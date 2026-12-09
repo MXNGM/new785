@@ -1,0 +1,112 @@
+# Zrobione etapy (M0–M3): archiwum
+
+Szczegóły ukończonych etapów. **Nie czytaj tego na starcie**, tylko gdy potrzebujesz historii
+konkretnej funkcji. Aktualny plan: `docs/ROADMAP.md`. Otwarte pozycje z M2: `docs/roadmap/BACKLOG.md`.
+
+## M0: Fundament ✅ (2026-12-09)
+Cel: puste okno z pętlą gry, które się buduje jednym poleceniem.
+- CMake + `CMakePresets.json` (debug / release / profile / asan), opcje MSVC (`/arch:AVX`).
+- Zależności przez FetchContent: GLFW, glad2, GLM, Dear ImGui, Tracy, doctest.
+- `core/`: log, asercje, `Handle<T>`, arena per klatka, zegar.
+- `platform/`: okno, input (klawiatura, mysz), mapowanie inputu na akcje (bindy).
+- Pętla gry: **stały krok 60 Hz** + render z interpolacją, licznik FPS/TPS w ImGui.
+- Kolejka komend (szkielet) i pierwszy test jednostkowy.
+**Gotowe, gdy:** okno z nakładką ImGui pokazuje stabilne 60 TPS, a Tracy widzi tick i klatkę.
+
+## M1: RHI i renderer podstawowy ✅ (2026-12-09)
+- ✅ Interfejs `te::rhi` + backend GL 4.5 (DSA, debug output, fence'y, ring transient, liczenie VRAM).
+- ✅ Reversed-Z, depth 0..1, render względem kamery (test: markery 9 km).
+- ✅ Kamera swobodna (fly), siatka podłogi, debug draw (linie), HDR + tonemap.
+- ✅ Instancing z cullingiem chunków, presety jakości (szkielet), hot reload shaderów.
+- ✅ `--screenshot/--camera/--frames/--no-vsync` do testów wizualnych.
+- ✅ glTF (cgltf, transformacje wpieczone, 1 część = 1 materiał), wierzchołki 20 B, tekstury DDS (BC1/3/4/5) z mipami, materiały (albedo × kolor).
+- ✅ `texcook` (PNG → DDS offline), licznik RAM procesu.
+- Pomiar: cała gra ~130 MB RAM.
+- Pomiar (RTX 2060, 1600×900, bez vsync): 170k instancji, 202 draw calle, ~667 FPS, render CPU ~1.2 ms.
+**Gotowe, gdy:** scena z kilkuset tysiącami instancji (np. podkładów) trzyma 60 FPS
+i mieści się w 1.5 GB VRAM.
+
+## M2: Tory + edytor torów ✅ (2026-12-09, bez przechyłki)
+- ✅ Moduł `rail`: krzywa Béziera z LUT długości łuku (API po `s`, wymienialne na klotoidy),
+  graf (złącza, zwrotnice), `advance(pos, ds)` przez zwrotnice i odwrócone odcinki, `validate()`.
+- ✅ Geometria: szyny i podsypka wyciągane po krzywej (wierzchołki względem początku odcinka),
+  podkłady instancjonowane co 0,7 m. Pętla demo 1409 m z mijanką: 22 siatki, 2008 podkładów.
+- ✅ Klocek testowy jeździ po grafie (oś sztywna: korpus wzdłuż cięciwy między osiami),
+  zwrotnice przez komendę `SetSwitchCommand` (klawisze 1/2), kamera śledząca (C).
+- ✅ Edytor w grze (Tab): kładzenie (łuk styczny / prosto / łączenie końców, limity R 25/40 m),
+  zwrotnice (R 60 m, 20 m), usuwanie, undo/redo przez komendy (migawki zserializowanego toru).
+- ✅ Plik kafla `.785t` v1 (moduł `world`): sekcje z fourcc, nieznane pomijane, zapis atomowy.
+- ✅ Pojazd zakotwiczony geometrycznie (`TrackAnchor`), przeżywa edycje. Zwrotnica zajęta
+  przez pojazd jest zablokowana, a najazd od strony gałęzi na źle ustawioną zwrotnicę ją rozpruwa
+  (przestawia).
+- ✅ Rozjazdy wg rozstawu: Rz 190-1:9 (1435 mm), R 60 (785 mm). Edytor: wybór rozstawu, tryb
+  „Precise” (G: długość 1 m, R co 5 m, kierunek co 0,5°), dodawanie odcinka z liczb (długość/R).
+- ✅ Stacje jako dane: `assets/stations/*.stn` (`te::world::StationFile`: odczyt + zapis, wysokości, rozstaw,
+  perony), gra sama je listuje (przyciski w panelu, `--station <nazwa>`). Będzin Łagisza wyeksportowany
+  z dawnego kodu do `bedzin_lagisza.stn`, kod stacji usunięty.
+- ✅ Częstochowa Osobowa (1435 mm) z OpenStreetMap: `tools/osm_station.py` → `assets/stations/czestochowa_osobowa.stn`
+  (541 odcinków, 97 zwrotnic z numerami, ~29,5 km toru, 0 błędów walidacji), `--station czestochowa`.
+  Dane © OpenStreetMap contributors, ODbL. Braki OSM: część zwrotnic bez numeru/geometrii (np. 14–19, 29, 32, 56, 57).
+- ✅ Perony z OSM (`railway=platform`) jako linie `p` w `.stn`: oś + szerokość, przycięte do 1,75 m od osi toru,
+  w grze szare bryły 0,96 m (placeholder; nie zapisują się jeszcze do mapy `.785t`).
+
+- ⬜ Zaznaczanie wielu elementów, kopiuj/wklej, przesuwanie/obrót całych fragmentów.
+- Splajn z parametryzacją po długości, profil pionowy, przechyłka, rozstaw (785 mm).
+- Graf torów, zwrotnice (stan zmieniany komendą), `advance(pos, ds)`.
+- Generowanie geometrii: szyny jako siatka wzdłuż splajnu, podkłady instancjonowane.
+- **Tryb edytora w grze (v1)**: kładzenie i edycja torów, wstawianie zwrotnic,
+  undo/redo przez komendy edytora.
+- Zapis i odczyt (pierwsza wersja binarnego formatu kafla, tylko sekcja torów).
+- Testy jednostkowe geometrii i przechodzenia przez zwrotnice.
+**Gotowe, gdy:** da się w grze ułożyć pętlę z mijanką, zapisać, wczytać, a po torach
+jeździ debugowy „punkt”.
+
+## M3: Dynamika pociągów, podstawy ✅ (2026-12-09)
+- ✅ Moduł `dyn`: skład jako łańcuch 1D, sprzęgi z luzem, zderzaki ze skokiem, tłumienie;
+  całkowanie liniowo-niejawne (stabilne przy 60 Hz bez podkroków, O(n)). 20×31 pojazdów: 0,24 ms/tick (Release).
+- ✅ Siły: trakcja (stopnie nastawnika, moc, limit przyczepności), hamulec z opóźnieniem wzdłuż składu,
+  opory toczenia/powietrza/łuku (Röckl), pochylenie; hamulce trzymają skład na spadku.
+- ✅ Gra: lokomotywa testowa + 4 wagony (785 lub 1435 wg toru), nastawnik/hamulec/nawrotnik
+  komendami, telemetria w panelu. Zwrotnice zajęte przez cały skład, rozprucie przez każdy pojazd.
+- ✅ Hamulec zespolony jako pneumatyka (`dyn/air_brake`): ZG + sprężarka, ZW, PG (komórka na pojazd,
+  rozwiązywana niejawnie), ZP, ZS, CH, kran pomocniczy. Sprzęt wybierany per pojazd: kran Oerlikon FV4a
+  (przekaźnik, stopnie hamowania) lub Westinghouse W (niesamoodcinający), zawór ESt (stopniowe luzowanie,
+  przyspieszacz) lub trójdrożny Westinghouse (luzowanie bezpośrednie, wyczerpywalny), albo brak.
+  **Do potwierdzenia:** wyposażenie testowych pojazdów 785 (W + trójdrożne) i parametry (objętości, czasy G/P).
+- ✅ Lokomotywy (nadal klocki): **Lxd2** (dane z DSU-L45H: 32 t, 270,5 kW na obwodzie kół, 102,9 kN, 30 km/h,
+  czopy 5,5 m, sprężarka 90 m³/h) i **SM42** (6D: 70 t, a8C22 588 kW, 228 kN, 90 km/h, Oerlikon).
+  Założenia oznaczone `ASSUMPTION` w `vehicle_def.cpp` (typ kranu Lxd2, liczba pozycji nastawnika, ZG).
+- ✅ Numery zwrotnic w torze (format toru v2, v1 nadal czytany), stacja ponumerowana wg schematu,
+  napisy: seria na bokach lokomotyw, numery nad rozjazdami (żółte = na zwrotny).
+- ✅ Wiele składów (`TrainSystem`): najechanie = styk zderzaków, oba składy łączą się w jeden łańcuch
+  z niesprzęgniętym ogniwem (ten sam solver, brak osobnej „kolizji”); sprzęganie przy styku,
+  rozprzęganie → składy rozjeżdżają się. Kabina = konkretna lokomotywa (`Driver`), zmiana kabiny
+  na postoju, lok może stać odwrotnie (`reversed`). Przewód hamulcowy łączony razem ze sprzęgiem.
+- ✅ Dane pojazdów w plikach `assets/vehicles/*.veh` (tekst `klucz = wartość`, jednostki w nazwach,
+  literówka = błąd); wbudowane definicje jako zapas, `--export-vehicles` je zapisuje.
+- ✅ Węże hamulcowe osobno od sprzęgu, kurki końcowe (otwarty bez węża = upust PG → nagłe),
+  rozprzęgnięcie z połączonymi wężami = zerwanie. Hamulec ręczny (nakręcanie ~8 s), odstaw
+  stoi na ręcznym. Siły ręcznego = `ASSUMPTION`.
+- ✅ Kran: kolejność Odcięcie, Napełnianie (FV4a do ~6 bar w PG), Jazda, Hamowanie 1–5, Nagłe.
+  Odluźniacz lokomotywy (ESt: upust ZS do PG; trójdrożny: upust ZP do PG).
+- ✅ Bindy numpad: 9/3 kran, 6 jazda, 7/1 pomocniczy, 4 odluźniacz, +/- nastawnik.
+- ✅ Minimapa (M): tory (785 brązowe, 1435 szare), zwrotnice (żółte = zwrotny) z numerami,
+  wszystkie składy, kamera; zoom +/-; środek na prowadzonej lokomotywie.
+- ✅ WLs150 (Lyd2) jako pojazd: 18 t, układ C w sztywnej ramie, 40,7 kN, tylko hamulec pomocniczy
+  (bez kranu zespolonego, więc jej wagony mają tylko ręczne). Skrzynia biegów dopiero w M6: na razie
+  5 pozycji nastawnika. Wybór w panelu („lok 785”) albo `--loco wls150`. Niepewne wartości = `ASSUMPTION`.
+- ✅ Poślizg kół: siła ponad przyczepność szyny → koła buksują, ciągnie tylko 0,7 przyczepności, aż
+  maszynista zmniejszy nastawnik. Hamowanie ponad przyczepność → poślizg zablokowanych kół (dłuższa droga).
+  Stan szyny dla wszystkich (sucha 1,0 / mokra 0,6 / liście 0,3), piasecznica (X lub Num0, trzymać: +25 %,
+  najwyżej do suchej) na lokach z piasecznicą (`sander` w `.veh`).
+- ✅ Wózki vs sztywna rama w rysowaniu: wózki skręcają z torem (rama + osie), sztywna rama trzyma osie
+  w linii pudła (`axles`, `rigid_frame` w `.veh`). Prowadzenie fizyczne nadal po osi pudła.
+- Definicja pojazdu (plik danych): masa, długość, wózki/osie, zderzaki, sprzęg, model 3D.
+- Prowadzenie po torze dwóch typów: **wózki** oraz **sztywna rama z osiami**
+  (WLs150 ma układ C, bez wózków) → pozycja i orientacja pudła.
+- Siły: uproszczona trakcja, uproszczony hamulec, opory ruchu, pochylenie, łuk, przyczepność.
+- Skład: sprzęgi i zderzaki sprężysto-tłumiące (test stabilności integratora).
+- Kolizje między składami, pchanie, dobijanie, sprzęganie i rozprzęganie (komendami).
+- Komendy: nastawnik, hamulec, kierunek, sprzęgnij/rozprzęgnij, zwrotnica.
+**Gotowe, gdy:** WLs150 (na razie bryła i uproszczony model) wozi kilka wagonów,
+pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.

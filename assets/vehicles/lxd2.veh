@@ -1,0 +1,44 @@
+# 785 vehicle definition (units in the key names)
+name = Lxd2 (L45H)  # identifier
+label = Lxd2  # series painted on the sides
+mass_t = 32  # incl. load
+length_m = 10.62  # over buffers
+width_m = 2.3
+height_m = 2.6  # body above the floor
+axle_base_m = 5.5  # outer axles / bogie pivots
+gauge_m = 0.785
+rolling_resistance_n_per_t = 25
+drag_area_m2 = 5  # Cd * frontal area
+max_brake_force_kn = 34.5312  # at max cylinder pressure
+hand_brake_force_kn = 25.1136  # 0 = no hand brake
+notches = 8  # 0 = unpowered
+max_tractive_force_kn = 102.9  # starting
+max_power_kw = 270.5  # at the rail
+max_speed_kmh = 30
+adhesion_mass_t = 32
+adhesion = 0.33  # usable coefficient, dry rail
+sander = 1  # 0 | 1
+axles = 4
+rigid_frame = 0  # 0 = bogies, 1 = axles in one frame
+air.driver_valve = w  # none | fv4a | w
+air.distributor = triple  # none | est | triple
+air.pipe_l_per_m = 0.8
+air.aux_l = 50  # ZP
+air.cylinder_l = 16  # CH incl. piping
+air.control_l = 9  # ZS (ESt)
+air.max_cylinder_bar = 3.8
+air.apply_s = 6  # CH to 95 %
+air.release_s = 15  # CH to 0.4 bar
+air.leak = 0.002  # L/s per bar
+air.running_bar = 5
+air.main_l = 300  # ZG
+air.compressor_l_per_s = 25  # free air
+air.governor_on_bar = 6.5
+air.governor_off_bar = 8
+air.independent_brake = 1  # 0 | 1
+coupler.slack_mm = 20
+coupler.tension_kn_per_mm = 4
+coupler.buffer_kn_per_mm = 2
+coupler.buffer_stroke_mm = 70
+coupler.solid_kn_per_mm = 40
+coupler.damping_kns_per_m = 100

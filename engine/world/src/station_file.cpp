@@ -1,0 +1,139 @@
+#include "te/world/station_file.hpp"
+
+#include "te/rail/curve_builders.hpp"
+
+#include <format>
+#include <fstream>
+#include <sstream>
+
+namespace te::world {
+
+Result<StationFile> parseStationFile(std::string_view text) {
+    using namespace te::rail;
+    std::istringstream in{std::string(text)};
+    StationFile out;
+    std::string line;
+    int lineNo = 0;
+    std::size_t segments = 0;
+    double gauge = kGauge1435;
+    auto endRef = [&](std::istringstream& ss, EndRef& e) {
+        long long seg = -1;
+        int end = -1;
+        ss >> seg >> end;
+        if (!ss || seg < 0 || static_cast<std::size_t>(seg) >= segments || (end != 0 && end != 1)) return false;
+        e = {static_cast<SegmentId>(seg), end == 0 ? End::Start : End::Finish};
+        return true;
+    };
+    while (std::getline(in, line)) {
+        ++lineNo;
+        std::istringstream ss(line);
+        std::string kind;
+        if (!(ss >> kind) || kind[0] == '#') continue;
+        bool ok = true;
+        if (kind == "s") {
+            std::vector<double> v;
+            for (double x; ss >> x;) v.push_back(x);
+            ok = v.size() == 8 || v.size() == 12;
+            if (ok) {
+                glm::dvec3 p[4];
+                for (int i = 0; i < 4; ++i) {
+                    p[i] = v.size() == 8 ? glm::dvec3(v[i * 2], 0.0, v[i * 2 + 1])
+                                         : glm::dvec3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
+                }
+                out.net.addSegment(CubicCurve(p[0], p[1], p[2], p[3]), gauge);
+                ++segments;
+            }
+        } else if (kind == "gauge") {
+            ss >> gauge;
+            ok = ss && gauge > 0.3 && gauge < 2.0;
+        } else if (kind == "station") {
+            ss >> out.name;
+            for (char& c : out.name) c = c == '_' ? ' ' : c;
+        } else if (kind == "j") {
+            EndRef a, b;
+            ok = endRef(ss, a) && endRef(ss, b);
+            if (ok) out.net.connect(a, b);
+        } else if (kind == "w") {
+            int number = 0;
+            ss >> number;
+            EndRef c, s, d;
+            ok = ss && endRef(ss, c) && endRef(ss, s) && endRef(ss, d);
+            if (ok) {
+                const NodeId id = out.net.addSwitch(c, s, d);
+                out.net.setSwitchNumber(id, static_cast<u16>(number));
+            }
+        } else if (kind == "start") {
+            long long seg = -1;
+            int dir = 1;
+            ss >> seg >> out.start.s >> dir;
+            ok = ss && seg >= 0 && static_cast<std::size_t>(seg) < segments;
+            if (ok) {
+                out.start.segment = static_cast<SegmentId>(seg);
+                out.start.direction = static_cast<i8>(dir < 0 ? -1 : 1);
+            }
+        } else if (kind == "p") {
+            PlatformPiece p;
+            ss >> p.x0 >> p.z0 >> p.x1 >> p.z1 >> p.width;
+            ok = ss && p.width > 0.0;
+            if (ok) out.platforms.push_back(p);
+        } else if (kind != "t" && kind != "origin") {
+            ok = false;
+        }
+        if (!ok) return Error{std::format("line {}: bad '{}' record", lineNo, kind)};
+    }
+    if (segments == 0) return Error{"no track"};
+    return out;
+}
+
+Result<StationFile> loadStationFile(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return Error{"cannot open " + path.string()};
+    std::stringstream ss;
+    ss << in.rdbuf();
+    auto r = parseStationFile(ss.str());
+    if (!r) return Error{path.filename().string() + ": " + r.error().message};
+    if (r.value().name.empty()) r.value().name = path.stem().string();
+    return r;
+}
+
+std::string formatStationFile(const StationFile& st) {
+    using namespace te::rail;
+    std::string name = st.name;
+    for (char& c : name) c = c == ' ' ? '_' : c;
+    std::string out = "# 785 station file (te::world::saveStationFile)\n";
+    if (!name.empty()) out += std::format("station {}\n", name);
+    double gauge = -1.0;
+    for (const TrackSegment& seg : st.net.segments()) {
+        if (seg.gauge != gauge) {
+            gauge = seg.gauge;
+            out += std::format("gauge {:.4g}\n", gauge);
+        }
+        out += "s";
+        for (const glm::dvec3& p : seg.curve.controlPoints()) out += std::format(" {:.4f} {:.4f} {:.4f}", p.x, p.y, p.z);
+        out += '\n';
+    }
+    auto end = [](const EndRef& e) { return std::format("{} {}", e.segment, e.end == End::Start ? 0 : 1); };
+    for (const TrackNode& n : st.net.nodes()) {
+        if (n.kind == NodeKind::Joint) {
+            if (n.ends[0].segment != kInvalidId && n.ends[1].segment != kInvalidId) {
+                out += std::format("j {} {}\n", end(n.ends[0]), end(n.ends[1]));
+            }
+        } else {
+            out += std::format("w {} {} {} {}\n", n.number, end(n.ends[0]), end(n.ends[1]), end(n.ends[2]));
+        }
+    }
+    if (st.start.segment != kInvalidId) out += std::format("start {} {:.3f} {}\n", st.start.segment, st.start.s, static_cast<int>(st.start.direction));
+    for (const PlatformPiece& p : st.platforms) {
+        out += std::format("p {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}\n", p.x0, p.z0, p.x1, p.z1, p.width);
+    }
+    return out;
+}
+
+Result<bool> saveStationFile(const std::filesystem::path& path, const StationFile& station) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out) return Error{"cannot write " + path.string()};
+    out << formatStationFile(station);
+    return true;
+}
+
+} // namespace te::world

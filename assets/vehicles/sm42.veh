@@ -1,0 +1,44 @@
+# 785 vehicle definition (units in the key names)
+name = SM42 (Fablok 6D)  # identifier
+label = SM42  # series painted on the sides
+mass_t = 70  # incl. load
+length_m = 14.24  # over buffers
+width_m = 3.173
+height_m = 3.4  # body above the floor
+axle_base_m = 7.5  # outer axles / bogie pivots
+gauge_m = 1.435
+rolling_resistance_n_per_t = 25
+drag_area_m2 = 8  # Cd * frontal area
+max_brake_force_kn = 89.271  # at max cylinder pressure
+hand_brake_force_kn = 54.936  # 0 = no hand brake
+notches = 15  # 0 = unpowered
+max_tractive_force_kn = 228  # starting
+max_power_kw = 482.16  # at the rail
+max_speed_kmh = 90
+adhesion_mass_t = 70
+adhesion = 0.33  # usable coefficient, dry rail
+sander = 1  # 0 | 1
+axles = 4
+rigid_frame = 0  # 0 = bogies, 1 = axles in one frame
+air.driver_valve = fv4a  # none | fv4a | w
+air.distributor = est  # none | est | triple
+air.pipe_l_per_m = 0.8
+air.aux_l = 100  # ZP
+air.cylinder_l = 15  # CH incl. piping
+air.control_l = 9  # ZS (ESt)
+air.max_cylinder_bar = 3.8
+air.apply_s = 4  # CH to 95 %
+air.release_s = 17  # CH to 0.4 bar
+air.leak = 0.002  # L/s per bar
+air.running_bar = 5
+air.main_l = 500  # ZG
+air.compressor_l_per_s = 25  # free air
+air.governor_on_bar = 8
+air.governor_off_bar = 10
+air.independent_brake = 1  # 0 | 1
+coupler.slack_mm = 30
+coupler.tension_kn_per_mm = 10
+coupler.buffer_kn_per_mm = 4
+coupler.buffer_stroke_mm = 105
+coupler.solid_kn_per_mm = 100
+coupler.damping_kns_per_m = 300

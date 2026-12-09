@@ -1,17 +1,99 @@
 #include "app.hpp"
 
-#include "te/core/log.hpp"
-#include "te/core/profiler.hpp"
+#include <algorithm>
+#include <vector>
 
+#include "te/dyn/vehicle_io.hpp"
+
+#include "te/world/station_file.hpp"
+
+#include <fstream>
+
+#include "te/platform/sysinfo.hpp"
+
+#include "te/core/log.hpp"
+#include "te/core/paths.hpp"
+#include "te/core/profiler.hpp"
+#include "te/rhi_gl/gl_device.hpp"
+#include "te/world/tile_file.hpp"
+
+#include <glm/gtc/quaternion.hpp>
 #include <imgui.h>
 
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#pragma warning(push, 0)
+#include <stb_image_write.h>
+#pragma warning(pop)
+
+#include <cmath>
+#include <span>
+#include <cstring>
+#include <numbers>
+
 using te::platform::Key;
+using te::platform::MouseButton;
+using te::render::rgba;
 
 namespace game {
+namespace {
+// Driver's brake valve handle notches: (position, service depth) in handle order.
+struct ValveNotch {
+    te::dyn::ValvePosition position;
+    double service;
+    const char* name;
+};
+std::span<const ValveNotch> valveNotches(te::dyn::DriverValve type) {
+    using enum te::dyn::ValvePosition;
+    static constexpr ValveNotch kFV4a[] = {
+        {Lap, 0.0, "Odciecie"},        {Fill, 0.0, "Napelnianie"},    {Running, 0.0, "Jazda"},
+        {Service, 0.0, "Hamowanie 1"}, {Service, 0.25, "Hamowanie 2"}, {Service, 0.5, "Hamowanie 3"},
+        {Service, 0.75, "Hamowanie 4"}, {Service, 1.0, "Hamowanie 5 (pelne)"}, {Emergency, 0.0, "Nagle"}};
+    static constexpr ValveNotch kW[] = {{Lap, 0.0, "Odciecie"},
+                                        {Fill, 0.0, "Napelnianie"},
+                                        {Running, 0.0, "Jazda"},
+                                        {Service, 0.0, "Hamowanie (trzymaj, potem Odciecie)"},
+                                        {Emergency, 0.0, "Nagle"}};
+    switch (type) {
+    case te::dyn::DriverValve::OerlikonFV4a: return kFV4a;
+    case te::dyn::DriverValve::WestinghouseW: return kW;
+    default: return {};
+    }
+}
+te::dyn::DriverValve cabValve(const te::dyn::Train& train) {
+    for (const auto& v : train.vehicles) {
+        if (v.id == train.cab) return v.def.air.driverValve;
+    }
+    return te::dyn::DriverValve::None;
+}
+int currentNotch(std::span<const ValveNotch> notches, const te::dyn::AirControls& c) {
+    int best = 0;
+    double bestErr = 1e9;
+    for (int i = 0; i < static_cast<int>(notches.size()); ++i) {
+        if (notches[i].position != c.valve) continue;
+        const double err = std::abs(notches[i].service - c.service);
+        if (err < bestErr) {
+            bestErr = err;
+            best = i;
+        }
+    }
+    return best;
+}
+
+// Cheap deterministic hash -> [0,1).
+float hash01(te::u32 x) {
+    x ^= x >> 16;
+    x *= 0x7feb352dU;
+    x ^= x >> 15;
+    x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return static_cast<float>(x & 0xffffffu) / 16777216.f;
+}
+} // namespace
 
 bool App::init() {
     te::platform::WindowDesc wd;
     wd.title = "785";
+    wd.vsync = m_options.vsync;
 #if defined(TE_ENABLE_ASSERTS)
     wd.debugContext = true;
 #endif
@@ -22,23 +104,227 @@ bool App::init() {
     }
     m_window = std::move(window).value();
 
-    auto device = te::rhi::gl::Device::create({.loader = m_window->glProcLoader(), .debug = wd.debugContext});
+    auto device = te::rhi::gl::createDevice({.loader = m_window->glProcLoader(), .debug = wd.debugContext});
     if (!device) {
         TE_LOG_ERROR("app", "{}", device.error().message);
         return false;
     }
     m_device = std::move(device).value();
+
+    auto assets = te::findAssetsDirectory();
+    if (!assets) {
+        TE_LOG_ERROR("app", "{}", assets.error().message);
+        return false;
+    }
+    auto renderer = te::render::Renderer::create(*m_device, assets.value() / "shaders");
+    if (!renderer) {
+        TE_LOG_ERROR("app", "Renderer: {}", renderer.error().message);
+        return false;
+    }
+    m_renderer = std::move(renderer).value();
+    m_assetsDir = assets.value();
+    loadVehicles();
+    scanStations();
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
 
-    m_actions.bind(Action::ThrottleUp, Key::W);
+    m_actions.bind(Action::ThrottleUp, Key::Up);
+    m_actions.bind(Action::ThrottleDown, Key::Down);
+    m_actions.bind(Action::BrakeMore, Key::Right);
+    m_actions.bind(Action::BrakeLess, Key::Left);
+    m_actions.bind(Action::EmergencyBrake, Key::Backspace);
+    m_actions.bind(Action::IndependentMore, Key::RightBracket);
+    m_actions.bind(Action::IndependentLess, Key::LeftBracket);
+    m_actions.bind(Action::Releaser, Key::O);
+    m_actions.bind(Action::Sand, Key::X);
+    m_actions.bind(Action::Sand, Key::Kp0);
+    // Numpad (NumLock on): 9/3 main brake valve towards release / braking, 6 back to Jazda,
+    // 7/1 independent brake off / on, 4 releaser (held), +/- controller.
+    m_actions.bind(Action::BrakeLess, Key::Kp9);
+    m_actions.bind(Action::BrakeMore, Key::Kp3);
+    m_actions.bind(Action::BrakeRunning, Key::Kp6);
+    m_actions.bind(Action::IndependentLess, Key::Kp7);
+    m_actions.bind(Action::IndependentMore, Key::Kp1);
+    m_actions.bind(Action::Releaser, Key::Kp4);
     m_actions.bind(Action::ThrottleUp, Key::KpAdd);
-    m_actions.bind(Action::ThrottleDown, Key::S);
     m_actions.bind(Action::ThrottleDown, Key::KpSubtract);
+    m_actions.bind(Action::ReverserForward, Key::PageUp);
+    m_actions.bind(Action::ReverserBackward, Key::PageDown);
     m_actions.bind(Action::TogglePause, Key::P);
     m_actions.bind(Action::ToggleVsync, Key::V);
     m_actions.bind(Action::ToggleDebugPanel, Key::F1);
     m_actions.bind(Action::Quit, Key::Escape);
+    m_actions.bind(Action::MoveForward, Key::W);
+    m_actions.bind(Action::MoveBack, Key::S);
+    m_actions.bind(Action::MoveLeft, Key::A);
+    m_actions.bind(Action::MoveRight, Key::D);
+    m_actions.bind(Action::MoveUp, Key::E);
+    m_actions.bind(Action::MoveDown, Key::Q);
+    m_actions.bind(Action::MoveFast, Key::LeftShift);
+    m_actions.bind(Action::ToggleSwitchAhead, Key::T);
+    m_actions.bind(Action::ToggleFollowCamera, Key::C);
+    m_actions.bind(Action::ToggleMinimap, Key::M);
+    m_actions.bind(Action::ToggleEditor, Key::Tab);
+
+    buildTestScene();
+    const std::string defaultMap = "maps/test.785t";
+    std::strncpy(m_mapPathBuf.data(), m_options.mapPath.empty() ? defaultMap.c_str() : m_options.mapPath.c_str(),
+                 m_mapPathBuf.size() - 1);
+    const auto mapPath = resolveMapPath(m_mapPathBuf.data());
+    if (!m_options.station.empty()) {
+        buildStation(m_options.station);
+    } else if (!m_options.mapPath.empty() || std::filesystem::exists(mapPath)) {
+        loadMap(mapPath);
+    }
+    setCameraPreset(m_options.cameraPreset);
+    setEditorActive(m_options.editor);
+    m_showDebugPanel = !m_options.hideUi;
+    if (m_options.loco == "wls150") m_commands.push(1, 0, SetNarrowLocoCommand{1});
+    if (m_options.throttle != 0) {
+        m_commands.push(1, 0, SetReverserCommand{static_cast<te::i8>(m_options.throttle > 0 ? 1 : -1)});
+        m_commands.push(1, 0, SetThrottleCommand{static_cast<te::i8>(std::abs(m_options.throttle))});
+    }
     return true;
+}
+
+void App::scanStations() {
+    m_stations.clear();
+    const std::filesystem::path dir = m_assetsDir / "stations";
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (entry.path().extension() != ".stn") continue;
+        // Display name from the "station" record near the top, else the file stem.
+        std::string name = entry.path().stem().string();
+        std::ifstream in(entry.path());
+        std::string line;
+        for (int n = 0; n < 10 && std::getline(in, line); ++n) {
+            if (line.rfind("station ", 0) == 0) {
+                name = line.substr(8);
+                while (!name.empty() && (name.back() == '\r' || name.back() == ' ')) name.pop_back();
+                for (char& c : name) c = c == '_' ? ' ' : c;
+                break;
+            }
+        }
+        m_stations.push_back({entry.path().stem().string(), name});
+    }
+    std::sort(m_stations.begin(), m_stations.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+}
+
+// A station from assets/stations: `name` = file stem, or its start ("czestochowa").
+void App::buildStation(const std::string& name) {
+    const StationEntry* found = nullptr;
+    for (const StationEntry& s : m_stations) {
+        if (s.first == name) found = &s;
+    }
+    for (const StationEntry& s : m_stations) {
+        if (!found && s.first.rfind(name, 0) == 0) found = &s;
+    }
+    if (!found) {
+        m_mapMessage = "unknown station: " + name + " (assets/stations/*.stn)";
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return;
+    }
+    auto st = te::world::loadStationFile(m_assetsDir / "stations" / (found->first + ".stn"));
+    if (!st) {
+        m_mapMessage = st.error().message;
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return;
+    }
+    const auto errors = st.value().net.validate();
+    TE_LOG_INFO("app", "{}: {} segments, {} nodes, {} validation messages, {} platform pieces", st.value().name,
+                st.value().net.segments().size(), st.value().net.nodes().size(), errors.size(),
+                st.value().platforms.size());
+    for (std::size_t i = 0; i < errors.size() && i < 10; ++i) TE_LOG_WARN("app", "{}", errors[i]);
+    m_platforms.clear();
+    for (const te::world::PlatformPiece& p : st.value().platforms) {
+        // Placeholder: grey box 0.76 m above the rail head (rail head ~0.2 m above ground).
+        const glm::dvec3 a{p.x0, 0.0, p.z0};
+        const glm::dvec3 b{p.x1, 0.0, p.z1};
+        const glm::dvec3 dir = glm::normalize(b - a);
+        te::render::Instance inst;
+        inst.position = (a + b) * 0.5 + glm::dvec3(0.0, 0.48, 0.0);
+        inst.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0));
+        inst.scale = {static_cast<float>(p.width), 0.96f, static_cast<float>(glm::length(b - a)) + 0.05f};
+        inst.color = rgba(175, 172, 165);
+        m_platforms.push_back(inst);
+    }
+    const bool hasStart = st.value().start.segment != te::rail::kInvalidId;
+    if (hasStart) {
+        m_sim.resetTrack(std::move(st.value().net), st.value().start);
+    } else {
+        m_sim.resetTrack(std::move(st.value().net));
+    }
+    const std::string mapPath = "maps/" + found->first + ".785t";
+    m_mapPathBuf.fill('\0');
+    std::strncpy(m_mapPathBuf.data(), mapPath.c_str(), m_mapPathBuf.size() - 1);
+    m_mapMessage = st.value().name + " loaded. Save to keep it as a map.";
+    setCameraPreset("train");
+}
+
+void App::setCameraPreset(const std::string& name) {
+    m_followTrain = name == "train";
+    if (m_followTrain) {
+        m_camera.yaw = 2.4f;
+        m_camera.pitch = -0.25f;
+        return;
+    }
+    if (name == "boxes") {
+        m_camera.position = {200.0, 40.0, 0.0};
+        m_camera.yaw = -1.3f;
+        m_camera.pitch = -0.3f;
+    } else if (name == "ladder") {
+        m_camera.position = {150.0, 70.0, 1010.0};
+        m_camera.yaw = 0.f;
+        m_camera.pitch = -1.55f;
+    } else if (name == "station") {
+        m_camera.position = {250.0, 750.0, 1010.0}; // above Będzin Łagisza, looking down
+        m_camera.yaw = 0.f;
+        m_camera.pitch = -1.55f;
+    } else if (name == "far") {
+        m_camera.position = {9006.0, 4.0, 9020.0};
+        m_camera.yaw = 0.f;
+        m_camera.pitch = -0.2f;
+    } else {
+        m_camera.position = {300.0, 90.0, 300.0};
+        m_camera.yaw = 0.785f;
+        m_camera.pitch = -0.21f;
+    }
+}
+
+void App::saveScreenshot(te::u32 width, te::u32 height) {
+    const std::vector<te::u8> pixels = m_device->readBackbuffer(width, height);
+    const int ok = stbi_write_png(m_options.screenshotPath.c_str(), static_cast<int>(width), static_cast<int>(height),
+                                  4, pixels.data(), static_cast<int>(width * 4));
+    TE_LOG_INFO("app", "Screenshot {} -> {}", ok ? "saved" : "FAILED", m_options.screenshotPath);
+}
+
+void App::buildTestScene() {
+    m_box = m_renderer->createMesh(te::render::makeBox(), "box");
+
+    // Stress test: 450 x 450 = 202 500 static boxes east of the demo loop.
+    std::vector<te::render::Instance> instances;
+    constexpr int kSide = 450;
+    instances.reserve(kSide * kSide + 64);
+    for (int z = 0; z < kSide; ++z) {
+        for (int x = 0; x < kSide; ++x) {
+            const auto id = static_cast<te::u32>(z * kSide + x);
+            const float h = 0.3f + 2.5f * hash01(id);
+            te::render::Instance inst;
+            inst.position = {250.0 + x * 2.5, h * 0.5, -560.0 + z * 2.5};
+            inst.scale = {1.2f, h, 1.2f};
+            inst.rotation = glm::angleAxis(hash01(id * 7u) * 3.14159f, glm::vec3(0, 1, 0));
+            const auto g = static_cast<te::u8>(90 + 120 * hash01(id * 13u));
+            inst.color = rgba(static_cast<te::u8>(g / 2), g, static_cast<te::u8>(g / 3));
+            instances.push_back(inst);
+        }
+    }
+    // Precision markers 9 km away: should look exactly as stable as near the origin.
+    for (int i = 0; i < 16; ++i) {
+        te::render::Instance inst;
+        inst.position = {9000.0 + (i % 4) * 4.0, 0.5, 9000.0 + (i / 4) * 4.0};
+        inst.color = rgba(220, 60, 60);
+        instances.push_back(inst);
+    }
+    m_renderer->createInstanceSet(m_box, instances);
 }
 
 void App::handleInput() {
@@ -46,35 +332,570 @@ void App::handleInput() {
     if (m_ui->wantsKeyboard()) {
         return;
     }
-    // Commands apply at the next simulated tick.
+    // Simulation actions become commands applied at the next tick.
     const te::TickIndex nextTick = m_sim.currentTick() + 1;
     const DemoState& st = m_sim.state();
-
+    const te::dyn::TrainControls& ctl = m_sim.train().controls;
     if (m_actions.wasPressed(Action::ThrottleUp, in)) {
-        m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(st.notch + 1)});
+        m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(ctl.notch + 1)});
     }
     if (m_actions.wasPressed(Action::ThrottleDown, in)) {
-        m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(st.notch - 1)});
+        m_commands.push(nextTick, 0, SetThrottleCommand{static_cast<te::i8>(std::max(ctl.notch - 1, 0))});
+    }
+    // Driver's brake valve: Right = towards braking, Left = towards release (handle notches).
+    const auto notches = valveNotches(cabValve(m_sim.train()));
+    if (!notches.empty()) {
+        const int cur = currentNotch(notches, ctl.air);
+        int next = cur;
+        if (m_actions.wasPressed(Action::BrakeMore, in)) next = std::min(cur + 1, static_cast<int>(notches.size()) - 1);
+        if (m_actions.wasPressed(Action::BrakeLess, in)) next = std::max(cur - 1, 0);
+        if (m_actions.wasPressed(Action::BrakeRunning, in)) {
+            for (int i = 0; i < static_cast<int>(notches.size()); ++i) {
+                if (notches[i].position == te::dyn::ValvePosition::Running) next = i;
+            }
+        }
+        if (m_actions.wasPressed(Action::EmergencyBrake, in)) {
+            next = static_cast<int>(notches.size()) - 1;
+            m_commands.push(nextTick, 0, SetThrottleCommand{0});
+        }
+        if (next != cur || m_actions.wasPressed(Action::EmergencyBrake, in)) {
+            m_commands.push(nextTick, 0,
+                            SetBrakeValveCommand{static_cast<te::u8>(notches[next].position),
+                                                 static_cast<te::u8>(std::lround(notches[next].service * 100.0))});
+        }
+    }
+    const int indep = static_cast<int>(std::lround(ctl.air.independent * 100.0));
+    if (m_actions.wasPressed(Action::IndependentMore, in)) {
+        m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::min(indep + 25, 100))});
+    }
+    if (m_actions.wasPressed(Action::IndependentLess, in)) {
+        m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::max(indep - 25, 0))});
+    }
+    if (const bool held = m_actions.isDown(Action::Releaser, in); held != ctl.air.releaser) {
+        m_commands.push(nextTick, 0, SetReleaserCommand{held});
+    }
+    if (const bool held = m_actions.isDown(Action::Sand, in); held != ctl.sand) {
+        m_commands.push(nextTick, 0, SetSandCommand{held});
+    }
+    if (m_actions.wasPressed(Action::ReverserForward, in) && ctl.reverser < 1) {
+        m_commands.push(nextTick, 0, SetReverserCommand{static_cast<te::i8>(ctl.reverser + 1)});
+    }
+    if (m_actions.wasPressed(Action::ReverserBackward, in) && ctl.reverser > -1) {
+        m_commands.push(nextTick, 0, SetReverserCommand{static_cast<te::i8>(ctl.reverser - 1)});
     }
     if (m_actions.wasPressed(Action::TogglePause, in)) {
         m_commands.push(nextTick, 0, SetPausedCommand{!st.paused});
     }
-    // Local (non-simulation) actions: not commands.
+    if (m_actions.wasPressed(Action::ToggleSwitchAhead, in) && m_sim.hasVehicle()) {
+        // Switch ahead in the direction of travel (reverser), from the front or rear vehicle.
+        // Travel direction relative to the train front: reverser as seen from the driven loco.
+        const auto& veh = m_sim.train().vehicles;
+        const te::dyn::TrainVehicle* cab = m_sim.trains().findVehicle(m_sim.cabVehicle());
+        const bool backwards = (ctl.reverser < 0) != (cab && cab->reversed);
+        te::rail::TrackPosition from = backwards ? veh.back().pos : veh.front().pos;
+        if (backwards) from.direction = static_cast<te::i8>(-from.direction);
+        if (const auto ahead = m_sim.track().nodeAhead(from, 200.0, true)) {
+            toggleSwitch(ahead->node);
+        }
+    }
+    if (m_actions.wasPressed(Action::ToggleEditor, in)) {
+        setEditorActive(!m_editorActive);
+    }
+    if (m_actions.wasPressed(Action::ToggleFollowCamera, in)) {
+        setCameraPreset(m_followTrain ? "origin" : "train");
+    }
+    if (m_actions.wasPressed(Action::ToggleMinimap, in)) m_showMinimap = !m_showMinimap;
+    // Local actions.
     if (m_actions.wasPressed(Action::ToggleVsync, in)) {
         m_window->setVsync(!m_window->vsync());
     }
     if (m_actions.wasPressed(Action::ToggleDebugPanel, in)) {
         m_showDebugPanel = !m_showDebugPanel;
     }
-    if (m_actions.wasPressed(Action::Quit, in)) {
+    if (m_editorActive) {
+        handleEditorInput();
+    } else if (m_actions.wasPressed(Action::Quit, in)) {
         m_window->requestClose();
+    }
+}
+
+void App::setEditorActive(bool active) {
+    m_editorActive = active;
+    m_editor.cancelChain();
+    if (active && m_followTrain) {
+        setCameraPreset("origin");
+    }
+}
+
+void App::handleEditorInput() {
+    const auto& in = m_window->input();
+    const te::TickIndex nextTick = m_sim.currentTick() + 1;
+    if (in.wasPressed(Key::D1)) m_editor.setTool(EditorTool::Lay);
+    if (in.wasPressed(Key::D2)) m_editor.setTool(EditorTool::Switch);
+    if (in.wasPressed(Key::D3)) m_editor.setTool(EditorTool::Delete);
+    if (in.wasPressed(Key::R)) m_editor.toggleReverse();
+    if (in.wasPressed(Key::G)) m_editor.togglePrecise();
+    if (in.wasPressed(Key::Escape)) m_editor.cancelChain();
+    const bool ctrl = in.isDown(Key::LeftControl) || in.isDown(Key::RightControl);
+    if (ctrl && in.wasPressed(Key::Z)) m_commands.push(nextTick, 0, EditUndoCommand{});
+    if (ctrl && in.wasPressed(Key::Y)) m_commands.push(nextTick, 0, EditRedoCommand{});
+}
+
+std::filesystem::path App::resolveMapPath(const std::string& path) const {
+    const std::filesystem::path p(path);
+    return p.is_absolute() ? p : m_assetsDir / p;
+}
+
+bool App::loadMap(const std::filesystem::path& path) {
+    auto tile = te::world::loadTile(path);
+    if (!tile) {
+        m_mapMessage = tile.error().message;
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return false;
+    }
+    m_platforms.clear();
+    m_sim.resetTrack(std::move(tile).value().track);
+    m_mapMessage = "Loaded " + path.string();
+    TE_LOG_INFO("app", "{}", m_mapMessage);
+    return true;
+}
+
+void App::saveMap(const std::filesystem::path& path) {
+    const auto saved = te::world::saveTile(path, te::world::TileData{m_sim.track()});
+    m_mapMessage = saved ? "Saved " + path.string() : saved.error().message;
+    TE_LOG_INFO("app", "{}", m_mapMessage);
+}
+
+void App::toggleSwitch(te::rail::NodeId node) {
+    const auto current = m_sim.track().node(node).state;
+    const auto next = current == te::rail::SwitchState::Straight ? te::rail::SwitchState::Diverging
+                                                                  : te::rail::SwitchState::Straight;
+    m_commands.push(m_sim.currentTick() + 1, 0, SetSwitchCommand{node, static_cast<te::u8>(next)});
+}
+
+void App::updateCamera(double frameSeconds) {
+    const auto& in = m_window->input();
+    const bool look = in.isDown(MouseButton::Right) && !m_ui->wantsMouse();
+    m_window->setCursorCaptured(look || (m_window->cursorCaptured() && in.isDown(MouseButton::Right)));
+    if (m_window->cursorCaptured()) {
+        constexpr float kSensitivity = 0.0025f;
+        m_camera.yaw -= static_cast<float>(in.mouseDeltaX()) * kSensitivity;
+        m_camera.pitch -= static_cast<float>(in.mouseDeltaY()) * kSensitivity;
+        m_camera.pitch = std::clamp(m_camera.pitch, -1.55f, 1.55f);
+    }
+    if (m_followTrain) {
+        if (!m_ui->wantsMouse() && in.scrollY() != 0.0) {
+            m_followDistance = std::clamp(m_followDistance * std::pow(0.85, in.scrollY()), 4.0, 300.0);
+        }
+        return; // position is set in submitScene from the interpolated train pose
+    }
+    if (!m_ui->wantsMouse() && in.scrollY() != 0.0) {
+        m_cameraSpeed = std::clamp(m_cameraSpeed * std::pow(1.25f, static_cast<float>(in.scrollY())), 1.f, 2000.f);
+    }
+    if (m_ui->wantsKeyboard()) {
+        return;
+    }
+    glm::vec3 move(0.f);
+    if (m_actions.isDown(Action::MoveForward, in)) move += m_camera.forward();
+    if (m_actions.isDown(Action::MoveBack, in)) move -= m_camera.forward();
+    if (m_actions.isDown(Action::MoveRight, in)) move += m_camera.right();
+    if (m_actions.isDown(Action::MoveLeft, in)) move -= m_camera.right();
+    if (m_actions.isDown(Action::MoveUp, in)) move.y += 1.f;
+    if (m_actions.isDown(Action::MoveDown, in)) move.y -= 1.f;
+    if (glm::dot(move, move) > 0.f) {
+        const float speed = m_cameraSpeed * (m_actions.isDown(Action::MoveFast, in) ? 5.f : 1.f);
+        m_camera.position += glm::dvec3(glm::normalize(move)) * (static_cast<double>(speed) * frameSeconds);
+    }
+}
+
+void App::submitScene(double alpha) {
+    TE_PROFILE_ZONE();
+    const te::rail::TrackNetwork& track = m_sim.track();
+    if (m_sim.trackVersion() != m_trackVersionSeen) {
+        m_trackVersionSeen = m_sim.trackVersion();
+        m_trackVisuals.rebuild(*m_renderer, track);
+        rebuildMinimap();
+        m_trackErrors = track.validate();
+    }
+
+    if (m_editorActive) {
+        const auto& in = m_window->input();
+        EditorInput ei;
+        const auto ws = m_window->windowSize();
+        if (!m_ui->wantsMouse() && !m_window->cursorCaptured() && ws.width > 0 && ws.height > 0) {
+            const glm::dvec3 dir = m_camera.screenRay(in.mouseX(), in.mouseY(), ws.width, ws.height);
+            // Intersect with the top-of-rail plane.
+            if (dir.y < -1e-6) {
+                const double t = (kTrackHeight - m_camera.position.y) / dir.y;
+                if (t > 0.0 && t < 20000.0) {
+                    ei.hasCursor = true;
+                    ei.cursor = m_camera.position + dir * t;
+                }
+            }
+            ei.click = in.wasPressed(MouseButton::Left);
+        }
+        ei.straight = in.isDown(Key::LeftShift);
+        if (auto cmd = m_editor.update(ei, track)) {
+            m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
+        }
+        m_editor.drawOverlay(*m_renderer, track);
+    }
+    // World axes at the origin.
+    m_renderer->debugLine({0, 0, 0}, {5, 0, 0}, rgba(255, 0, 0));
+    m_renderer->debugLine({0, 0, 0}, {0, 5, 0}, rgba(0, 255, 0));
+    m_renderer->debugLine({0, 0, 0}, {0, 0, 5}, rgba(0, 0, 255));
+
+    // Switch indicators: 12 m of the route that is set, drawn above the rails.
+    for (const te::rail::TrackNode& n : track.nodes()) {
+        if (n.kind != te::rail::NodeKind::Switch) continue;
+        const te::rail::EndRef route = n.ends[n.state == te::rail::SwitchState::Straight ? 1 : 2];
+        te::rail::TrackPosition p{route.segment, route.end == te::rail::End::Start ? 0.0
+                                                     : track.segment(route.segment).curve.length(),
+                                  static_cast<te::i8>(route.end == te::rail::End::Start ? 1 : -1)};
+        glm::dvec3 prev = track.worldPosition(p);
+        for (int i = 1; i <= 12; ++i) {
+            const glm::dvec3 cur = track.worldPosition(track.advance(p, i).position);
+            m_renderer->debugLine(prev + glm::dvec3(0, 0.3, 0), cur + glm::dvec3(0, 0.3, 0), rgba(255, 220, 40));
+            prev = cur;
+        }
+    }
+
+    for (const te::render::Instance& p : m_platforms) m_renderer->drawMesh(m_box, p);
+
+    // Vehicles are boxes for now. Each body follows the chord between its outer axles / bogies.
+    glm::dvec3 leadCenter{0.0};
+    m_bodies.clear();
+    for (const te::dyn::Train& train : m_sim.trains().trains()) {
+    for (const te::dyn::TrainVehicle& veh : train.vehicles) {
+        const te::dyn::VehicleDef& d = veh.def;
+        const te::rail::TrackPosition pos = te::dyn::interpolatedPosition(track, veh, alpha);
+        const glm::dvec3 front = track.worldPosition(track.advance(pos, d.axleBase * 0.5).position);
+        const glm::dvec3 rear = track.worldPosition(track.advance(pos, -d.axleBase * 0.5).position);
+        glm::dvec3 dir = front - rear;
+        dir = glm::length(dir) > 1e-6 ? glm::normalize(dir) : track.facing(pos);
+        const glm::dvec3 center = (front + rear) * 0.5;
+        const bool powered = d.powered();
+        const float height = static_cast<float>(d.height);
+        const float floor = d.gauge > 1.2 ? 1.0f : 0.5f;
+        m_bodies.push_back({center + glm::dvec3(0.0, floor + height * 0.55, 0.0), dir, &d});
+        te::render::Instance v;
+        v.position = center + glm::dvec3(0.0, floor + height * 0.5, 0.0);
+        v.rotation = glm::quatLookAt(-glm::vec3(dir), glm::vec3(0, 1, 0)); // +Z -> dir
+        v.scale = {static_cast<float>(d.width), height, static_cast<float>(d.length) - 0.4f};
+        const bool loaded = d.name.find("loaded") != std::string::npos;
+        v.color = powered ? rgba(200, 120, 40) : loaded ? rgba(95, 70, 55) : rgba(120, 130, 140);
+        m_renderer->drawMesh(m_box, v);
+        drawRunningGear(track, pos, center, dir, d, floor);
+        if (veh.id == m_sim.cabVehicle()) leadCenter = center;
+        if (powered) {
+            // Headlight on the loco's own front (cab 1), white when it is the driven one.
+            const glm::dvec3 ahead = dir * (veh.reversed ? -1.0 : 1.0);
+            te::render::Instance nose = v;
+            nose.position = center + ahead * (d.length * 0.5 - 0.15) + glm::dvec3(0.0, floor + height * 0.75, 0.0);
+            nose.scale = {0.6f, 0.4f, 0.2f};
+            nose.color = veh.id == m_sim.cabVehicle() ? rgba(250, 250, 220) : rgba(90, 90, 90);
+            m_renderer->drawMesh(m_box, nose);
+        }
+    }
+    }
+
+    if (m_followTrain) {
+        const glm::dvec3 target = leadCenter + glm::dvec3(0.0, 2.0, 0.0);
+        m_camera.position = target - glm::dvec3(m_camera.forward()) * m_followDistance;
+    }
+}
+
+// Wheels as dark blocks under the body: bogies swivel with the track (frame + their axles),
+// a rigid frame keeps all axles in line with the body (WLs150 "C").
+void App::drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::TrackPosition& pos,
+                          const glm::dvec3& center, const glm::dvec3& dir, const te::dyn::VehicleDef& d, float floor) {
+    const bool narrow = d.gauge < 1.2;
+    const float wheel = narrow ? 0.6f : 0.9f;   // ASSUMPTION: drawing only
+    const float span = static_cast<float>(d.gauge) + 0.25f;
+    const glm::vec3 up{0, 1, 0};
+    auto block = [&](const glm::dvec3& at, const glm::dvec3& along, glm::vec3 scale, te::u32 color) {
+        te::render::Instance i;
+        i.position = at;
+        i.rotation = glm::quatLookAt(-glm::vec3(along), up);
+        i.scale = scale;
+        i.color = color;
+        m_renderer->drawMesh(m_box, i);
+    };
+    const int axles = std::max(d.axles, 2);
+    if (d.rigidFrame) {
+        for (int a = 0; a < axles; ++a) {
+            const double off = d.axleBase * (static_cast<double>(a) / (axles - 1) - 0.5);
+            block(center + dir * off + glm::dvec3(0.0, wheel * 0.5, 0.0), dir, {span, wheel, wheel * 0.9f}, rgba(40, 40, 42));
+        }
+        block(center + glm::dvec3(0.0, floor - 0.1, 0.0), dir,
+              {span - 0.1f, 0.2f, static_cast<float>(d.axleBase) + wheel}, rgba(55, 55, 58));
+        return;
+    }
+    const double wheelbase = narrow ? 1.7 : 2.5; // ASSUMPTION: bogie wheelbase for drawing
+    const int perBogie = std::max(axles / 2, 1);
+    for (const double side : {-0.5, 0.5}) {
+        const te::rail::TrackPosition bp = track.advance(pos, d.axleBase * side).position;
+        const glm::dvec3 bc = track.worldPosition(bp);
+        const glm::dvec3 bd = track.facing(bp);
+        const glm::dvec3 flat = glm::length(glm::dvec2(bd.x, bd.z)) > 1e-6 ? bd : dir;
+        block(bc + glm::dvec3(0.0, wheel * 0.65, 0.0), flat,
+              {span - 0.1f, wheel * 0.45f, static_cast<float>(wheelbase) + wheel * 0.6f}, rgba(55, 55, 58));
+        for (int a = 0; a < perBogie; ++a) {
+            const double off = perBogie == 1 ? 0.0 : wheelbase * (static_cast<double>(a) / (perBogie - 1) - 0.5);
+            block(bc + flat * off + glm::dvec3(0.0, wheel * 0.5, 0.0), flat, {span, wheel, wheel * 0.9f}, rgba(40, 40, 42));
+        }
+    }
+}
+
+void App::loadVehicles() {
+    const std::filesystem::path dir = m_assetsDir / "vehicles";
+    if (m_options.exportVehicles) {
+        std::filesystem::create_directories(dir);
+        for (const auto& [stem, def] : te::dyn::builtinVehicles()) {
+            if (auto r = te::dyn::saveVehicleDef(dir / (stem + ".veh"), def); !r) {
+                TE_LOG_ERROR("app", "{}", r.error().message);
+            }
+        }
+        TE_LOG_INFO("app", "vehicles exported to {}", dir.string());
+    }
+    std::vector<std::pair<std::string, te::dyn::VehicleDef>> defs;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (entry.path().extension() != ".veh") continue;
+        auto def = te::dyn::loadVehicleDef(entry.path());
+        if (!def) {
+            TE_LOG_ERROR("app", "{}", def.error().message);
+            continue;
+        }
+        defs.emplace_back(entry.path().stem().string(), std::move(def).value());
+    }
+    TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
+    m_sim.setVehicles(defs);
+}
+
+void App::rebuildMinimap() {
+    const te::rail::TrackNetwork& track = m_sim.track();
+    m_minimapLines.clear();
+    for (const te::rail::TrackSegment& seg : track.segments()) {
+        auto& line = m_minimapLines.emplace_back();
+        const double len = seg.curve.length();
+        const int n = seg.curve.isStraight() ? 1 : std::max(2, static_cast<int>(len / 4.0));
+        for (int i = 0; i <= n; ++i) {
+            const glm::dvec3 p = seg.curve.position(len * i / n);
+            line.emplace_back(p.x, p.z);
+        }
+    }
+}
+
+void App::drawMinimap() {
+    if (!m_showMinimap || m_options.hideUi) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    constexpr float kSize = 280.f;
+    ImGui::SetNextWindowPos({display.x - kSize - 10.f, display.y - kSize - 40.f}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({kSize, kSize + 28.f}, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.75f);
+    if (!ImGui::Begin("Mapa (M)", nullptr,
+                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::End();
+        return;
+    }
+    if (ImGui::SmallButton(" + ")) m_minimapRange = std::max(50.0, m_minimapRange / 1.5);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(" - ")) m_minimapRange = std::min(5000.0, m_minimapRange * 1.5);
+    ImGui::SameLine();
+    ImGui::Text("%.0f m", m_minimapRange * 2.0);
+
+    const te::rail::TrackNetwork& track = m_sim.track();
+    const te::dyn::TrainVehicle* cab = m_sim.trains().findVehicle(m_sim.cabVehicle());
+    // Free camera: map follows the camera. Following the train: map follows the driven loco.
+    const bool onLoco = m_followTrain && cab;
+    const glm::dvec3 c3 = onLoco ? track.worldPosition(cab->pos) : m_camera.position;
+    const glm::dvec2 center{c3.x, c3.z};
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float side = std::min(avail.x, avail.y);
+    const ImVec2 mid{p0.x + side * 0.5f, p0.y + side * 0.5f};
+    const double scale = side * 0.5 / m_minimapRange;
+    auto toScreen = [&](glm::dvec2 w) {
+        return ImVec2{mid.x + static_cast<float>((w.x - center.x) * scale), mid.y + static_cast<float>((w.y - center.y) * scale)};
+    };
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(p0, {p0.x + side, p0.y + side}, true);
+    dl->AddRectFilled(p0, {p0.x + side, p0.y + side}, IM_COL32(30, 34, 30, 255));
+
+    // Track: segments whose bounds touch the view.
+    const double reach = m_minimapRange * 1.5;
+    for (std::size_t sIdx = 0; sIdx < m_minimapLines.size(); ++sIdx) {
+        const auto& line = m_minimapLines[sIdx];
+        if (line.empty()) continue;
+        bool near = false;
+        for (const glm::dvec2& p : line) {
+            if (std::abs(p.x - center.x) < reach && std::abs(p.y - center.y) < reach) {
+                near = true;
+                break;
+            }
+        }
+        if (!near) continue;
+        const bool standard = sIdx < track.segments().size() && track.segment(static_cast<te::rail::SegmentId>(sIdx)).gauge > 1.2;
+        const ImU32 col = standard ? IM_COL32(170, 170, 170, 255) : IM_COL32(200, 170, 110, 255);
+        for (std::size_t i = 0; i + 1 < line.size(); ++i) dl->AddLine(toScreen(line[i]), toScreen(line[i + 1]), col, 2.f);
+    }
+    // Switches: dot at the points (yellow = diverging), number when zoomed in.
+    char buf[16];
+    for (const te::rail::TrackNode& n : track.nodes()) {
+        if (n.kind != te::rail::NodeKind::Switch) continue;
+        const glm::dvec3 w = track.endPosition(n.ends[0]);
+        const ImVec2 s = toScreen({w.x, w.z});
+        const bool diverging = n.state == te::rail::SwitchState::Diverging;
+        dl->AddCircleFilled(s, 3.f, diverging ? IM_COL32(255, 210, 50, 255) : IM_COL32(120, 220, 120, 255));
+        if (n.number != 0 && m_minimapRange <= 300.0) {
+            std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(n.number));
+            dl->AddText({s.x + 4.f, s.y - 14.f}, IM_COL32(230, 230, 230, 255), buf);
+        }
+    }
+    // Trains: each vehicle as a thick bar along its length.
+    const te::dyn::Train* mine = cab ? m_sim.trains().findTrain(cab->id) : nullptr;
+    for (const te::dyn::Train& t : m_sim.trains().trains()) {
+        for (const te::dyn::TrainVehicle& v : t.vehicles) {
+            const double half = v.def.length * 0.5 - 0.3;
+            const glm::dvec3 a = track.worldPosition(track.advance(v.pos, half).position);
+            const glm::dvec3 b = track.worldPosition(track.advance(v.pos, -half).position);
+            const ImU32 col = v.def.powered()   ? IM_COL32(240, 140, 40, 255)
+                              : &t == mine      ? IM_COL32(90, 160, 255, 255)
+                                                : IM_COL32(150, 150, 200, 255);
+            dl->AddLine(toScreen({a.x, a.z}), toScreen({b.x, b.z}), col, std::max(3.f, static_cast<float>(2.5 * scale)));
+        }
+    }
+    // Player marker: the camera (free) or the driven loco, pointing where it faces.
+    glm::vec3 f = m_camera.forward();
+    if (onLoco) f = glm::vec3(track.facing(cab->pos) * (cab->reversed ? -1.0 : 1.0));
+    const ImVec2 cam = toScreen(center);
+    const glm::vec2 d = glm::length(glm::vec2(f.x, f.z)) > 1e-3f ? glm::normalize(glm::vec2(f.x, f.z)) : glm::vec2(0, -1);
+    dl->AddTriangleFilled({cam.x + d.x * 10.f, cam.y + d.y * 10.f}, {cam.x - d.x * 4.f - d.y * 5.f, cam.y - d.y * 4.f + d.x * 5.f},
+                          {cam.x - d.x * 4.f + d.y * 5.f, cam.y - d.y * 4.f - d.x * 5.f}, IM_COL32(255, 255, 255, 220));
+    dl->AddText({p0.x + 4.f, p0.y + 2.f}, IM_COL32(200, 200, 200, 255), "N");
+    dl->PopClipRect();
+    ImGui::Dummy({side, side});
+    ImGui::End();
+}
+
+void App::drawWorldLabels() {
+    // Screen-space text anchored to world points (series on loco sides, switch numbers).
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    if (screen.x <= 0.f || screen.y <= 0.f) return;
+    const glm::mat4 viewProj = m_camera.projection(screen.x / screen.y) * m_camera.viewRotation();
+    const double pixelsPerMeterAt1 = screen.y / (2.0 * std::tan(m_camera.fovY * 0.5));
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    auto project = [&](const glm::dvec3& p, ImVec2& out, double& dist) {
+        const glm::dvec3 rel = p - m_camera.position;
+        dist = glm::length(rel);
+        const glm::vec4 clip = viewProj * glm::vec4(glm::vec3(rel), 1.f);
+        if (clip.w <= 0.01f) return false;
+        out = {(clip.x / clip.w * 0.5f + 0.5f) * screen.x, (0.5f - clip.y / clip.w * 0.5f) * screen.y};
+        return out.x > -100.f && out.y > -50.f && out.x < screen.x + 100.f && out.y < screen.y + 50.f;
+    };
+    auto text = [&](ImVec2 at, float size, const char* s, ImU32 color, ImU32 back) {
+        const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.f, s);
+        const ImVec2 p0{at.x - ts.x * 0.5f, at.y - ts.y * 0.5f};
+        if (back) dl->AddRectFilled({p0.x - 3, p0.y - 1}, {p0.x + ts.x + 3, p0.y + ts.y + 1}, back, 3.f);
+        dl->AddText(font, size, p0, color, s);
+    };
+    // Loco series on both sides of the body, when that side faces the camera.
+    for (const BodyPose& b : m_bodies) {
+        if (b.def->label.empty()) continue;
+        const glm::dvec3 side = glm::normalize(glm::cross(b.dir, glm::dvec3(0, 1, 0)));
+        for (const double s : {1.0, -1.0}) {
+            const glm::dvec3 p = b.center + side * (s * (b.def->width * 0.5 + 0.02));
+            if (glm::dot(side * s, m_camera.position - p) <= 0.0) continue;
+            ImVec2 at;
+            double dist;
+            if (!project(p, at, dist) || dist > 400.0) continue;
+            const float size = static_cast<float>(std::min(72.0, 0.7 * pixelsPerMeterAt1 / dist));
+            if (size < 7.f) continue;
+            text(at, size, b.def->label.c_str(), IM_COL32(255, 255, 240, 255), 0);
+        }
+    }
+    // Switch numbers above the points.
+    const te::rail::TrackNetwork& track = m_sim.track();
+    char buf[16];
+    for (const te::rail::TrackNode& n : track.nodes()) {
+        if (n.kind != te::rail::NodeKind::Switch || n.number == 0) continue;
+        ImVec2 at;
+        double dist;
+        if (!project(track.endPosition(n.ends[0]) + glm::dvec3(0.0, 2.5, 0.0), at, dist) || dist > 1500.0) continue;
+        const float size = static_cast<float>(std::clamp(1.5 * pixelsPerMeterAt1 / dist, 12.0, 40.0));
+        std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(n.number));
+        const bool diverging = n.state == te::rail::SwitchState::Diverging;
+        text(at, size, buf, diverging ? IM_COL32(255, 220, 60, 255) : IM_COL32(255, 255, 255, 255),
+             IM_COL32(20, 20, 30, 170));
+    }
+}
+
+void App::drawEditorPanel() {
+    ImGui::SeparatorText("Editor (Tab exits)");
+    int tool = static_cast<int>(m_editor.tool());
+    ImGui::RadioButton("1 Lay track", &tool, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("2 Switch", &tool, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("3 Delete", &tool, 2);
+    if (tool != static_cast<int>(m_editor.tool())) {
+        m_editor.setTool(static_cast<EditorTool>(tool));
+    }
+    if (m_editor.tool() == EditorTool::Switch) {
+        bool reverse = m_editor.reverse();
+        if (ImGui::Checkbox("Reverse (R)", &reverse)) m_editor.toggleReverse();
+    }
+    ImGui::TextUnformatted(m_editor.tool() == EditorTool::Lay
+                               ? "LMB: start / place, Shift: straight, Esc: stop chain, end cross = connect"
+                               : "LMB on a track");
+    if (auto cmd = m_editor.drawPanel(m_sim.track())) {
+        m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
+    }
+    if (!m_editor.status().empty()) ImGui::TextUnformatted(m_editor.status().c_str());
+    if (!m_sim.lastEditError().empty()) ImGui::TextColored({1, 0.4f, 0.3f, 1}, "%s", m_sim.lastEditError().c_str());
+    const te::TickIndex nextTick = m_sim.currentTick() + 1;
+    ImGui::BeginDisabled(!m_sim.canUndo());
+    if (ImGui::Button("Undo (Ctrl+Z)")) m_commands.push(nextTick, 0, EditUndoCommand{});
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!m_sim.canRedo());
+    if (ImGui::Button("Redo (Ctrl+Y)")) m_commands.push(nextTick, 0, EditRedoCommand{});
+    ImGui::EndDisabled();
+
+    ImGui::SetNextItemWidth(260);
+    ImGui::InputText("##map", m_mapPathBuf.data(), m_mapPathBuf.size());
+    ImGui::SameLine();
+    if (ImGui::Button("Save")) saveMap(resolveMapPath(m_mapPathBuf.data()));
+    ImGui::SameLine();
+    if (ImGui::Button("Load")) loadMap(resolveMapPath(m_mapPathBuf.data()));
+    ImGui::SameLine();
+    if (ImGui::Button("Demo loop")) {
+        te::rail::TrackNetwork demo;
+        const te::rail::TrackPosition start = buildDemoTrack(demo);
+        m_platforms.clear();
+        m_sim.resetTrack(std::move(demo), start);
+    }
+    ImGui::SameLine();
+    for (const StationEntry& s : m_stations) {
+        ImGui::SameLine();
+        ImGui::PushID(s.first.c_str());
+        if (ImGui::Button(s.second.c_str())) buildStation(s.first);
+        ImGui::PopID();
+    }
+    if (!m_mapMessage.empty()) ImGui::TextWrapped("%s", m_mapMessage.c_str());
+    if (m_trackErrors.empty()) {
+        ImGui::TextColored({0.4f, 1, 0.4f, 1}, "Track valid");
+    } else {
+        for (const std::string& e : m_trackErrors) ImGui::TextColored({1, 0.6f, 0.2f, 1}, "%s", e.c_str());
     }
 }
 
 void App::updateStats(double frameSeconds, double tickMs, te::u32 ticks) {
     m_frameTimes[m_frameTimeIndex] = static_cast<float>(frameSeconds * 1000.0);
     m_frameTimeIndex = (m_frameTimeIndex + 1) % m_frameTimes.size();
-
     m_statAccum += frameSeconds;
     ++m_statFrames;
     m_statTicks += static_cast<int>(ticks);
@@ -89,43 +910,235 @@ void App::updateStats(double frameSeconds, double tickMs, te::u32 ticks) {
     }
 }
 
-void App::drawDebugPanel(double alpha) {
-    // Demo visualization: the loop drawn as a horizontal line, vehicle as a dot.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    const float y = vp->Pos.y + vp->Size.y * 0.75f;
-    const float x0 = vp->Pos.x + 40.f;
-    const float x1 = vp->Pos.x + vp->Size.x - 40.f;
-    dl->AddLine({x0, y}, {x1, y}, IM_COL32(150, 150, 150, 255), 3.f);
-    const auto frac = static_cast<float>(m_sim.interpolatedS(alpha) / DemoSim::kLoopLength);
-    dl->AddCircleFilled({x0 + (x1 - x0) * frac, y}, 10.f, IM_COL32(230, 80, 60, 255));
-
+void App::drawDebugPanel() {
     if (!m_showDebugPanel) {
         return;
     }
     ImGui::SetNextWindowPos({10, 10}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Debug (F1)");
-    ImGui::Text("FPS: %.1f   TPS: %.1f   tick: %.3f ms", m_fps, m_tps, m_avgTickMs);
+    ImGui::Text("FPS: %.1f   TPS: %.1f   tick: %.3f ms   render CPU: %.2f ms", m_fps, m_tps, m_avgTickMs,
+                m_renderCpuMs);
     ImGui::PlotLines("frame ms", m_frameTimes.data(), static_cast<int>(m_frameTimes.size()),
                      static_cast<int>(m_frameTimeIndex), nullptr, 0.f, 40.f, {0, 60});
     bool vsync = m_window->vsync();
     if (ImGui::Checkbox("VSync (V)", &vsync)) {
         m_window->setVsync(vsync);
     }
-    ImGui::Text("Dropped sim time: %.3f s", m_clock.droppedSeconds());
 
-    const auto& info = m_device->info();
+    ImGui::SeparatorText("Render");
+    const auto& rs = m_renderer->stats();
+    ImGui::Text("draw calls %u   chunks %u / %u   instances %u   lines %u", rs.drawCalls, rs.chunksVisible,
+                rs.chunksTotal, rs.instancesDrawn, rs.debugLines);
+    const char* presets[] = {"Low", "Medium", "High", "Ultra"};
+    int preset = static_cast<int>(m_renderer->quality().preset);
+    if (ImGui::Combo("Quality", &preset, presets, 4)) {
+        m_renderer->setQuality(te::render::QualitySettings::forPreset(static_cast<te::render::QualityPreset>(preset)));
+    }
+    if (!rs.shaderError.empty()) {
+        ImGui::TextColored({1, 0.3f, 0.3f, 1}, "Shader error: %s", rs.shaderError.c_str());
+    }
+
     ImGui::SeparatorText("GPU");
+    const auto& info = m_device->info();
     ImGui::TextUnformatted(info.renderer.c_str());
-    ImGui::Text("GL %d.%d", info.major, info.minor);
-    if (const auto free = m_device->vramAvailableKb(); free >= 0) {
-        ImGui::Text("VRAM free: %lld / %lld MB", free / 1024, info.vramTotalKb / 1024);
+    const auto mem = m_device->memoryStats();
+    ImGui::Text("ours: buffers %.1f MB, textures %.1f MB   transient %.2f / %.0f MB", mem.bufferBytes / 1048576.0,
+                mem.textureBytes / 1048576.0, mem.transientBytesUsed / 1048576.0, mem.transientCapacity / 1048576.0);
+    if (mem.driverFreeKb >= 0) {
+        ImGui::Text("VRAM free: %lld / %lld MB", mem.driverFreeKb / 1024, info.vramTotalKb / 1024);
+    }
+
+    ImGui::Text("RAM (process): %.0f MB", static_cast<double>(te::platform::processMemoryBytes()) / 1048576.0);
+
+    ImGui::SeparatorText("Camera (RMB look, WASD/QE, Shift, wheel = speed)");
+    ImGui::Text("pos %.2f  %.2f  %.2f   speed %.0f m/s", m_camera.position.x, m_camera.position.y, m_camera.position.z,
+                m_cameraSpeed);
+    if (ImGui::Button("Origin")) {
+        setCameraPreset("origin");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Box field")) {
+        setCameraPreset("boxes");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Train (C)")) {
+        setCameraPreset("train");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Station")) {
+        setCameraPreset("station");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("9 km markers")) {
+        setCameraPreset("far");
     }
 
     const DemoState& st = m_sim.state();
-    ImGui::SeparatorText("Demo sim (W/S, P)");
-    ImGui::Text("tick %llu   notch %d   v = %.1f km/h   s = %.1f m%s", m_sim.currentTick(), st.notch,
-                st.v * 3.6, st.s, st.paused ? "   [PAUSED]" : "");
+    const te::rail::TrackNetwork& track = m_sim.track();
+    ImGui::SeparatorText("Track & train");
+    ImGui::TextDisabled("Up/Down nastawnik, Left/Right kran maszynisty, [ ] kran pomocniczy, PgUp/PgDn nawrotnik, "
+                        "Backspace nagle, O odluzniacz (trzymaj), X piasecznica (trzymaj). Numpad: 9/3 kran, 6 jazda, 7/1 pomocniczy, "
+                        "4 odluzniacz, 0 piasecznica, +/- nastawnik");
+    {
+        static constexpr const char* kRail[] = {"sucha", "mokra", "liscie"};
+        int rail = m_sim.railCondition();
+        ImGui::SetNextItemWidth(110);
+        if (ImGui::Combo("szyna", &rail, kRail, 3)) {
+            m_commands.push(m_sim.currentTick() + 1, 0, SetRailConditionCommand{static_cast<te::u8>(rail)});
+        }
+        ImGui::SameLine();
+        static constexpr const char* kLoco[] = {"Lxd2", "WLs150"};
+        int loco = m_sim.narrowLoco() == "wls150" ? 1 : 0;
+        ImGui::SetNextItemWidth(110);
+        if (ImGui::Combo("lok 785 (stawia sklad od nowa)", &loco, kLoco, 2)) {
+            m_commands.push(m_sim.currentTick() + 1, 0, SetNarrowLocoCommand{static_cast<te::u8>(loco)});
+        }
+    }
+    const auto& ts = m_trackVisuals.stats();
+    ImGui::Text("track: %zu segments, %zu nodes, %.0f m   visuals: %u meshes, %u sleepers, %u verts",
+                track.segments().size(), track.nodes().size(), track.totalLength(), ts.meshes, ts.sleepers,
+                ts.vertices);
+    const te::dyn::Train& train = m_sim.train();
+    if (m_sim.hasVehicle()) {
+        const te::dyn::TrainControls& c = train.controls;
+        double tractive = 0.0, maxPull = 0.0, maxPush = 0.0;
+        for (const auto& v : train.vehicles) tractive += v.tractiveForce;
+        for (const auto& l : train.links) {
+            maxPull = std::max(maxPull, l.force);
+            maxPush = std::min(maxPush, l.force);
+        }
+        static constexpr const char* kRev[] = {"R (back)", "0", "F (fwd)"};
+        const auto notches = valveNotches(cabValve(train));
+        const char* valveName = notches.empty() ? "-" : notches[currentNotch(notches, c.air)].name;
+        ImGui::Text("v = %.1f km/h   notch %d/%d   reverser %s%s%s", train.speed() * 3.6, c.notch, train.maxNotch(),
+                    kRev[c.reverser + 1], st.paused ? "   [PAUSED]" : "", train.blocked ? "   [END OF TRACK]" : "");
+        const te::dyn::AirState& a0 = train.vehicles.front().air;
+        const te::dyn::AirState& an = train.vehicles.back().air;
+        static constexpr const char* kValveType[] = {"brak", "Oerlikon FV4a", "Westinghouse W"};
+        ImGui::Text("kran %s: %s   pomocniczy %d %%%s", kValveType[static_cast<int>(cabValve(train))], valveName,
+                    static_cast<int>(std::lround(c.air.independent * 100.0)), c.air.releaser ? "   ODLUZNIACZ" : "");
+        ImGui::Text("ZG %.2f%s  ZW %.2f  PG %.2f (koniec %.2f)  CH lok %.2f  CH ost %.2f  ZP ost %.2f bar", a0.main,
+                    a0.compressorOn ? " (sprez.)" : "", a0.equalizing, a0.pipe, an.pipe, a0.brakeCylinder(),
+                    an.cylinder, an.aux);
+        bool slip = false, skid = false;
+        for (const auto& v : train.vehicles) {
+            slip = slip || v.slipping;
+            skid = skid || v.skidding;
+        }
+        if (slip || skid || c.sand) {
+            ImGui::TextColored({1.0f, 0.55f, 0.2f, 1.0f}, "%s%s%s", slip ? "POSLIZG KOL (zmniejsz nastawnik)   " : "",
+                               skid ? "POSLIZG PRZY HAMOWANIU   " : "", c.sand ? "PIASEK" : "");
+        }
+        ImGui::Text("%zu vehicles, %.0f t, %.0f m   traction %.1f kN   couplers: pull %.1f kN, push %.1f kN",
+                    train.vehicles.size(), train.mass() / 1000.0, train.length(), tractive / 1000.0, maxPull / 1000.0,
+                    -maxPush / 1000.0);
+        if (ImGui::TreeNode("Sklad i sprzegi")) {
+            for (std::size_t i = 0; i < train.vehicles.size(); ++i) {
+                const te::dyn::TrainVehicle& v = train.vehicles[i];
+                ImGui::PushID(static_cast<int>(v.id));
+                const te::TickIndex next = m_sim.currentTick() + 1;
+                auto cock = [&](const char* id, bool rear, bool open) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(open ? id : (std::string(id) + " zamk.").c_str())) {
+                        m_commands.push(next, 0, CockCommand{v.id, rear, !open});
+                    }
+                };
+                ImGui::Text("%2zu  %-26s %5.1f t  CH %.2f%s", i, v.def.name.c_str(), v.def.mass / 1000.0,
+                            v.air.brakeCylinder(), v.id == train.cab ? "  [kabina]" : "");
+                if (v.def.handBrakeForce > 0.0) {
+                    ImGui::SameLine();
+                    char hb[40];
+                    std::snprintf(hb, sizeof(hb), "reczny %s %.0f%%###hb", v.handbrakeOn ? "ZAL" : "wyl",
+                                  v.handbrake * 100.0);
+                    if (ImGui::SmallButton(hb)) m_commands.push(next, 0, HandbrakeCommand{v.id, !v.handbrakeOn});
+                }
+                if (i == 0) cock("kurek przod", false, v.cockFront);
+                if (i + 1 == train.vehicles.size()) cock("kurek tyl", true, v.cockRear);
+                if (v.def.powered() && v.id != train.cab) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("przejmij")) m_commands.push(m_sim.currentTick() + 1, 0, TakeCabCommand{v.id});
+                }
+                if (i + 1 < train.vehicles.size()) {
+                    const te::dyn::ChainLink& l = train.links[i];
+                    ImGui::Text("     %s  luz %.0f mm  %.1f kN", l.coupled ? "=sprzegniety=" : "--styk--", l.gap * 1000.0,
+                                l.force / 1000.0);
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(l.coupled ? "rozprzegnij" : "sprzegnij")) {
+                        m_commands.push(next, 0, CouplingCommand{v.id, !l.coupled});
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(l.hoses ? "weze polaczone" : "weze rozlaczone")) {
+                        m_commands.push(next, 0, HoseCommand{v.id, !l.hoses});
+                    }
+                    const te::dyn::TrainVehicle& w = train.vehicles[i + 1];
+                    cock("kurek A", true, v.cockRear);
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(w.cockFront ? "kurek B" : "kurek B zamk.")) {
+                        m_commands.push(next, 0, CockCommand{w.id, false, !w.cockFront});
+                    }
+                }
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Inne sklady")) {
+            for (const te::dyn::Train& other : m_sim.trains().trains()) {
+                if (&other == &train) continue;
+                const glm::dvec3 p = track.worldPosition(other.vehicles.front().pos);
+                ImGui::Text("%zu poj., %.0f t, (%.0f, %.0f), %.1f km/h", other.vehicles.size(), other.mass() / 1000.0, p.x,
+                            p.z, std::abs(other.speed()) * 3.6);
+                for (const auto& v : other.vehicles) {
+                    if (!v.def.powered()) continue;
+                    ImGui::SameLine();
+                    ImGui::PushID(static_cast<int>(v.id));
+                    if (ImGui::SmallButton(("przejmij " + v.def.label).c_str())) {
+                        m_commands.push(m_sim.currentTick() + 1, 0, TakeCabCommand{v.id});
+                    }
+                    ImGui::PopID();
+                }
+            }
+            ImGui::TreePop();
+        }
+        if (ImGui::TreeNode("Pneumatyka wagonow")) {
+            for (std::size_t i = 0; i < train.vehicles.size(); ++i) {
+                const te::dyn::AirState& a = train.vehicles[i].air;
+                ImGui::Text("%2zu  PG %.2f  ZP %.2f  ZS %.2f  CH %.2f", i, a.pipe, a.aux, a.control, a.brakeCylinder());
+            }
+            ImGui::TreePop();
+        }
+    } else {
+        ImGui::TextUnformatted("no train (lay some track)");
+    }
+    std::vector<te::rail::NodeId> switchIds;
+    for (te::rail::NodeId id = 0; id < track.nodes().size(); ++id) {
+        if (track.node(id).kind == te::rail::NodeKind::Switch) switchIds.push_back(id);
+    }
+    std::sort(switchIds.begin(), switchIds.end(), [&](te::rail::NodeId x, te::rail::NodeId y) {
+        return track.node(x).number != track.node(y).number ? track.node(x).number < track.node(y).number : x < y;
+    });
+    char header[48];
+    std::snprintf(header, sizeof(header), "Zwrotnice (%zu)###switches", switchIds.size());
+    const bool openSwitches = !switchIds.empty() &&
+                              ImGui::CollapsingHeader(header, switchIds.size() <= 12 ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+    int shown = 0;
+    for (te::rail::NodeId id : openSwitches ? switchIds : std::vector<te::rail::NodeId>{}) {
+        const te::rail::TrackNode& n = track.node(id);
+        ImGui::PushID(static_cast<int>(id));
+        if (shown++ % 4 != 0) ImGui::SameLine();
+        char label[48];
+        std::snprintf(label, sizeof(label), "zwr. %u: %s", n.number != 0 ? static_cast<unsigned>(n.number) : id,
+                      n.state == te::rail::SwitchState::Diverging ? "zwrotny" : "prosty");
+        if (ImGui::Button(label)) {
+            toggleSwitch(id);
+        }
+        ImGui::PopID();
+    }
+    if (!m_editorActive && !m_sim.lastEditError().empty()) {
+        ImGui::TextColored({1, 0.4f, 0.3f, 1}, "%s", m_sim.lastEditError().c_str());
+    }
+    if (m_editorActive) {
+        drawEditorPanel();
+    }
     ImGui::End();
 }
 
@@ -133,6 +1146,7 @@ int App::run() {
     if (!init()) {
         return 1;
     }
+    if (m_options.exportVehicles) return 0;
     TE_LOG_INFO("app", "Running at {} TPS", m_clock.ticksPerSecond());
 
     double last = te::nowSeconds();
@@ -145,6 +1159,7 @@ int App::run() {
         m_window->pollEvents();
         m_ui->beginFrame();
         handleInput();
+        updateCamera(frameSeconds);
 
         // --- Simulation: fixed 60 Hz ---
         const te::u32 ticks = m_clock.advance(frameSeconds);
@@ -156,16 +1171,28 @@ int App::run() {
         updateStats(frameSeconds, tickTimer.elapsedMs(), ticks);
 
         // --- Render ---
-        {
-            TE_PROFILE_ZONE_N("Render");
-            const auto fb = m_window->framebufferSize();
-            drawDebugPanel(m_clock.alpha());
-            m_device->beginFrame(fb.width, fb.height, {0.10f, 0.12f, 0.14f, 1.f});
+        if (m_window->isMinimized()) {
             m_ui->endFrame();
+            continue;
+        }
+        const te::Stopwatch renderTimer;
+        m_renderer->pollShaderHotReload();
+        submitScene(m_clock.alpha());
+        drawWorldLabels();
+        drawMinimap();
+        drawDebugPanel();
+        const auto fb = m_window->framebufferSize();
+        m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+        m_ui->endFrame();
+        m_renderCpuMs = renderTimer.elapsedMs();
+        if (!m_options.screenshotPath.empty() && ++m_frameCounter == m_options.screenshotFrame) {
+            saveScreenshot(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+            m_window->requestClose();
         }
         m_window->swapBuffers();
     }
     m_ui.reset();
+    m_renderer.reset();
     m_device.reset();
     m_window.reset();
     return 0;

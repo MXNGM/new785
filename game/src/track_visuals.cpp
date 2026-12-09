@@ -1,0 +1,146 @@
+#include "track_visuals.hpp"
+
+#include <glm/gtc/quaternion.hpp>
+
+#include <cmath>
+#include <span>
+#include <string>
+
+namespace game {
+namespace {
+using te::u32;
+using te::render::rgba;
+
+// Cross-section (x = lateral, y = relative to top of rail), all in meters.
+constexpr float kRailHeight = 0.10f;
+constexpr float kRailHeadWidth = 0.06f;
+constexpr float kSleeperThickness = 0.14f;
+constexpr float kSleeperWidth = 0.16f;
+constexpr double kSleeperSpacing = 0.7;
+constexpr float kBallastTop = -0.20f;
+constexpr float kBallastBottom = -0.45f;
+constexpr double kCurveSampleStep = 2.0; // meters between rings on curved segments
+
+struct ProfilePoint {
+    float x, y;
+};
+
+// Extrudes an open profile polyline along the curve. Left -> right over the top
+// gives outward normals (-dy, dx).
+void extrude(te::render::MeshData& out, const te::rail::CubicCurve& curve, const glm::dvec3& origin,
+             std::span<const ProfilePoint> profile) {
+    const double len = curve.length();
+    const int rings = curve.isStraight() ? 1 : std::max(1, static_cast<int>(std::ceil(len / kCurveSampleStep)));
+    for (std::size_t j = 0; j + 1 < profile.size(); ++j) {
+        const glm::vec2 a(profile[j].x, profile[j].y);
+        const glm::vec2 b(profile[j + 1].x, profile[j + 1].y);
+        const glm::vec2 n2 = glm::normalize(glm::vec2(-(b.y - a.y), b.x - a.x));
+        const auto base = static_cast<u32>(out.vertices.size());
+        for (int i = 0; i <= rings; ++i) {
+            const double s = len * i / rings;
+            const glm::vec3 p(curve.position(s) - origin);
+            const glm::dvec3 t = curve.tangent(s);
+            const glm::vec3 right = glm::normalize(glm::vec3(static_cast<float>(-t.z), 0.f, static_cast<float>(t.x)));
+            const glm::vec3 up(0.f, 1.f, 0.f);
+            const glm::vec3 n = right * n2.x + up * n2.y;
+            const float v = static_cast<float>(s) * 0.5f;
+            out.vertices.push_back({p + right * a.x + up * a.y, n, {0.f, v}});
+            out.vertices.push_back({p + right * b.x + up * b.y, n, {1.f, v}});
+        }
+        // Pick the winding whose geometric normal matches the profile normal (CCW = front).
+        const glm::vec3 p0 = out.vertices[base].position;
+        const glm::vec3 p1 = out.vertices[base + 2].position;
+        const glm::vec3 p2 = out.vertices[base + 1].position;
+        const bool flip = glm::dot(glm::cross(p1 - p0, p2 - p0), out.vertices[base].normal) < 0.f;
+        for (int i = 0; i < rings; ++i) {
+            const u32 v0 = base + 2 * i, v1 = v0 + 1, v2 = v0 + 2, v3 = v0 + 3;
+            if (!flip) {
+                out.indices.insert(out.indices.end(), {v0, v2, v1, v1, v2, v3});
+            } else {
+                out.indices.insert(out.indices.end(), {v0, v1, v2, v1, v3, v2});
+            }
+        }
+    }
+}
+
+te::render::Instance at(const glm::dvec3& origin, u32 color) {
+    te::render::Instance inst;
+    inst.position = origin;
+    inst.color = color;
+    return inst;
+}
+
+} // namespace
+
+void TrackVisuals::clear(te::render::Renderer& renderer) {
+    for (auto set : m_sets) renderer.destroyInstanceSet(set);
+    for (auto mesh : m_meshes) renderer.destroyMesh(mesh);
+    m_sets.clear();
+    m_meshes.clear();
+    m_stats = {};
+}
+
+void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track) {
+    clear(renderer);
+    TrackVisualStats& stats = m_stats;
+    const te::render::MeshHandle sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper");
+    m_meshes.push_back(sleeperMesh);
+    std::vector<te::render::Instance> sleepers;
+
+    const auto& segments = track.segments();
+    for (te::rail::SegmentId id = 0; id < segments.size(); ++id) {
+        const te::rail::TrackSegment& seg = segments[id];
+        const glm::dvec3 origin = seg.curve.position(0.0);
+
+        const float railX = static_cast<float>(seg.gauge * 0.5) + kRailHeadWidth * 0.5f;
+        const float h = kRailHeadWidth * 0.5f;
+        te::render::MeshData rails;
+        for (float side : {-1.f, 1.f}) {
+            const float cx = side * railX;
+            const ProfilePoint rail[] = {{cx - h, -kRailHeight - 0.02f}, {cx - h, 0.f}, {cx + h, 0.f},
+                                         {cx + h, -kRailHeight - 0.02f}};
+            extrude(rails, seg.curve, origin, rail);
+        }
+        te::render::MeshData ballast;
+        // Sleeper: 1.5 m narrow gauge, 2.6 m standard gauge; ballast shoulder 0.25 m beyond it.
+        const float sleeperLength = seg.gauge > 1.2 ? 2.6f : 1.5f;
+        const float top = sleeperLength * 0.5f + 0.25f;
+        const float bottom = top + 0.55f;
+        const ProfilePoint bed[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop},
+                                    {bottom, kBallastBottom}};
+        extrude(ballast, seg.curve, origin, bed);
+
+        stats.vertices += static_cast<u32>(rails.vertices.size() + ballast.vertices.size());
+        const std::string name = "track" + std::to_string(id);
+        const te::render::Instance railInst = at(origin, rgba(105, 95, 90));
+        const te::render::Instance ballastInst = at(origin, rgba(125, 118, 105));
+        const auto railMesh = renderer.createMesh(rails, name + ".rails");
+        const auto ballastMesh = renderer.createMesh(ballast, name + ".ballast");
+        m_meshes.push_back(railMesh);
+        m_meshes.push_back(ballastMesh);
+        m_sets.push_back(renderer.createInstanceSet(railMesh, {&railInst, 1}));
+        m_sets.push_back(renderer.createInstanceSet(ballastMesh, {&ballastInst, 1}));
+        stats.meshes += 2;
+
+        // Sleepers centered in each spacing interval, so joints between segments stay even.
+        const double len = seg.curve.length();
+        const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));
+        const double step = len / count;
+        for (int i = 0; i < count; ++i) {
+            const double s = (i + 0.5) * step;
+            const glm::dvec3 t = seg.curve.tangent(s);
+            te::render::Instance inst;
+            inst.position = seg.curve.position(s) + glm::dvec3(0.0, -kRailHeight - 0.02 - kSleeperThickness * 0.5, 0.0);
+            inst.rotation = glm::angleAxis(static_cast<float>(std::atan2(t.x, t.z)), glm::vec3(0.f, 1.f, 0.f));
+            inst.scale = {sleeperLength, kSleeperThickness, kSleeperWidth};
+            inst.color = rgba(80, 58, 40);
+            sleepers.push_back(inst);
+        }
+    }
+    if (!sleepers.empty()) {
+        m_sets.push_back(renderer.createInstanceSet(sleeperMesh, sleepers));
+    }
+    stats.sleepers = static_cast<u32>(sleepers.size());
+}
+
+} // namespace game

@@ -49,7 +49,26 @@ FetchContent_Declare(doctest
     GIT_TAG        v2.4.12
     GIT_SHALLOW    TRUE)
 
-FetchContent_MakeAvailable(glfw glm imgui tracy doctest)
+# --- stb (image load/write), header-only, pinned commit ---
+FetchContent_Declare(stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG        6b5799bae8a1fe3792691ef4b72ae26434c3e799
+    SOURCE_SUBDIR  _no_cmake_)
+
+# --- cgltf (glTF 2.0 loader), header-only ---
+FetchContent_Declare(cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+    GIT_TAG        v1.15
+    GIT_SHALLOW    TRUE
+    SOURCE_SUBDIR  _no_cmake_)
+
+FetchContent_MakeAvailable(glfw glm imgui tracy doctest stb cgltf)
+
+add_library(cgltf INTERFACE)
+target_include_directories(cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})
+
+add_library(stb INTERFACE)
+target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 target_compile_definitions(glm INTERFACE
     GLM_FORCE_DEPTH_ZERO_TO_ONE   # Vulkan-style depth 0..1 (glClipControl in GL)

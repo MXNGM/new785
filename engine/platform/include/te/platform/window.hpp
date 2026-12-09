@@ -51,7 +51,12 @@ public:
     [[nodiscard]] bool vsync() const noexcept { return m_vsync; }
 
     void setTitle(const std::string& title);
+    // Hides and locks the cursor (mouse look) or releases it.
+    void setCursorCaptured(bool captured);
+    [[nodiscard]] bool cursorCaptured() const noexcept { return m_cursorCaptured; }
     [[nodiscard]] Extent framebufferSize() const;
+    // Size in screen coordinates (the space of mouse positions).
+    [[nodiscard]] Extent windowSize() const;
     [[nodiscard]] bool isMinimized() const;
 
     [[nodiscard]] Input& input() noexcept { return m_input; }
@@ -67,6 +72,7 @@ private:
     GLFWwindow* m_window = nullptr;
     Input m_input;
     bool m_vsync = true;
+    bool m_cursorCaptured = false;
 };
 
 } // namespace te::platform

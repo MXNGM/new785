@@ -5,178 +5,138 @@ description: Zasady pracy nad TEngine / grą "785" — realistycznym symulatorem
 
 # TEngine / 785 — skill projektu
 
-Silnik i gra: symulator kolei "z krwi i kości". Gracz prowadzi realistycznie symulowane
-lokomotywy, chodzi pieszo, wsiada do kabiny i siada w fotelu. Świat składa się ze stacji
-łączonych jak kafelki (w stylu Train Driver 2). Na razie singleplayer, docelowo multiplayer.
+Symulator kolei: gracz prowadzi realistycznie symulowane lokomotywy, chodzi pieszo, wsiada
+do kabiny. Świat z kafli-stacji (każda ma połowę szlaku do sąsiada). Na razie singleplayer,
+docelowo multiplayer z rolą dyżurnego ruchu.
 
-Pełny plan, etapy i decyzje są w `docs/ROADMAP.md`. Przeczytaj go przed rozpoczęciem pracy
-i aktualizuj, gdy coś się zmieni.
+Na starcie przeczytaj tylko `docs/HANDOFF.md` (stan i pułapki) i `docs/ROADMAP.md` (krótki:
+status i etapy przed nami). Resztę czytaj **na żądanie**, gdy zadanie tego dotyczy:
 
-## Jak pracujemy (najważniejsze)
+| Plik | Kiedy |
+|---|---|
+| `docs/DECISIONS.md` | przed większą decyzją, żeby jej nie powtarzać; tu dopisujesz nowe |
+| `docs/roadmap/DONE.md`, `docs/roadmap/BACKLOG.md` | historia M0–M3 / otwarte rzeczy z M2 |
+| `docs/SCS.md` | tylko SCS-1 / M7 |
+| `references/simulation.md` | fizyka, tory, hamulce, świat |
+| `references/rhi.md` | renderer, shadery |
+| `references/cpp.md` | styl C++ |
+| `references/build.md` | build, uruchomienie, flagi, screenshoty |
 
-1. **Rozmowa po polsku.** Kod, identyfikatory i komentarze w kodzie po angielsku.
-2. **Krok po kroku.** Pracujemy jednym etapem z `docs/ROADMAP.md` naraz. Przed większą
-   decyzją (nowa biblioteka, format pliku, zmiana architektury) pytasz użytkownika.
-   Drobne rzeczy decydujesz sam i mówisz, co wybrałeś.
-3. **Każdy krok kończy się działającym buildem** (Debug i Release bez ostrzeżeń)
-   i, jeśli to możliwe, testem albo czymś widocznym do odpalenia.
-4. **Decyzje zapisujemy** w sekcji „Dziennik decyzji” w `docs/ROADMAP.md`
-   (data, decyzja, powód).
-5. **Wydajność to wymaganie, nie dodatek.** Zanim coś przyspieszysz, zmierz (Tracy).
-   Nie wprowadzaj kodu, który alokuje w każdej klatce albo w każdym ticku symulacji.
-6. **Stare repo `MXNGM/785mm` jest tylko do czytania.** Nigdy nic w nim nie zmieniaj.
-7. **Nie dodawaj zależności bez pytania.** Lista zatwierdzonych jest niżej.
+## Jak pracujemy
 
-## Sprzęt
+1. **Rozmowa po polsku**, krótko. Kod, identyfikatory i komentarze po angielsku.
+2. **Jeden etap z ROADMAP naraz.** Większe decyzje (biblioteka, format pliku, architektura)
+   uzgadniasz z użytkownikiem; drobne podejmujesz sam i mówisz, co wybrałeś.
+3. **Każdy krok kończy się działającym buildem** bez ostrzeżeń + testem albo czymś do odpalenia.
+4. **Decyzje zapisujesz** w `docs/DECISIONS.md` (dopisz wiersz na końcu tabeli).
+5. **Edytuj fragmenty plików** (Edit / skrypt), nie przepisuj całych.
+6. **Commity i push robi użytkownik.** Nie pytaj o commit.
+7. **Repo `MXNGM/785mm` jest tylko do czytania.**
+8. **Nie dodawaj zależności bez pytania** (lista niżej).
+9. Wartości niepotwierdzone w źródłach oznaczaj w kodzie `ASSUMPTION`.
 
-**Minimum (MUSI działać, preset „niski”, 60 TPS symulacji):**
-- CPU: **Intel Xeon E5-1650 (v1, Sandy Bridge-EP)**: 6 rdzeni / 12 wątków, 3.2 GHz.
-  **Ma AVX, NIE ma AVX2, FMA ani F16C.** Kompilujemy maksymalnie z `/arch:AVX`.
-  Nie używaj intrinsics AVX2/FMA.
-- GPU: **GTX 960 z 2 GB VRAM** (Maxwell, OpenGL 4.6). Twardy budżet VRAM
-  **≤ 1.5 GB** na presecie niskim: tekstury kompresowane BC (BC1/BC3/BC5/BC7),
-  streaming mipów, presety jakości, brak „wszystko naraz w VRAM”.
-- RAM: celujemy w **≤ 4 GB** zajętości procesu na presecie niskim (założenie
-  min. 8 GB w systemie).
+## Sprzęt i budżety
 
-**Typowy (użytkownika): RTX 2070, 16 GB RAM.** Na nim wyższe presety.
-
-Budżet klatki: 16.6 ms. Budżet ticku symulacji: **≤ 4 ms** dla całego świata
-na jednym rdzeniu (cel), resztę oddajemy renderowi.
+- Minimum (preset „niski”, MUSI działać): **Xeon E5-1650 v1** — AVX, **bez AVX2/FMA/F16C**,
+  kompilujemy z `/arch:AVX`, bez intrinsics AVX2/FMA. **GTX 960 2 GB**: VRAM ≤ 1.5 GB,
+  tekstury BC, streaming mipów. RAM procesu ≤ 4 GB.
+- Typowy (użytkownik): RTX 2070, 16 GB RAM.
+- Klatka 16.6 ms; tick symulacji całego świata ≤ 4 ms na jednym rdzeniu.
+- Grafika lekka: low-poly, BC1, wierzchołek 20 B. Pojazdy na razie to klocki (decyzja użytkownika).
 
 ## Ustalenia o grze
 
-- Rozstaw na start: **785 mm** (Górnośląskie Koleje Wąskotorowe). W kodzie rozstaw
-  jest parametrem toru i pojazdu, nigdy stałą.
-- Pierwsza lokomotywa testowa: **WLs150 (oznaczenie PKP Lyd2)**, spalinowa.
-- Świat: kafle-stacje, **każda stacja ma połowę szlaku** do sąsiada.
-- Multiplayer docelowo z rolą **dyżurnego ruchu**, więc kafel musi mieć model
-  sterowania ruchem (semafory, zwrotnice z napędami, przebiegi, blokada).
-- Kabina: **myszka** (klikanie w elementy 3D) **+ bindy klawiszowe**, gdy gracz
-  jest w kabinie.
-- **Stacje buduje się w grze** (edytor wbudowany w grę, nie zewnętrzne narzędzie).
-- UI: Dear ImGui (ze stylem gry) dla edytora, menu i paneli, a lekki własny HUD
-  później, jeśli będzie potrzebny.
+- Rozstaw to parametr toru i pojazdu, nigdy stała (785 mm i 1435 mm już działają).
+- Lokomotywy: Lxd2, WLs150 (sztywna rama, tylko hamulec dodatkowy), SM42 (1435).
+- Kabina: myszka (klikanie w 3D) + bindy. UI: Dear ImGui.
+- **Stacje to dane, nie kod**: `assets/stations/*.stn`, gra sama je listuje.
+  Tor można edytować w grze (edytor wbudowany).
+- Sterowanie ruchem docelowo przez SCS-1 po TCP (port 7424), patrz `docs/SCS.md`.
+  Generatora pulpitów SCS nie robimy.
 
-## Architektura w skrócie
+## Architektura
 
-Warstwy. Zależności idą tylko w dół, nigdy w górę ani w bok bez interfejsu:
+Zależności tylko w dół:
 
 ```
-game/            gra: komendy gracza, kabina, UI, tryby kamery, edytor (tryb gry)
+game/                       UI, kamera, komendy, edytor, rysowanie
   ↓
-world/  sim/  rail/  physics/  render/  net/(później)
+world/  dyn/  rail/  sim/  render/  debugui/   (physics/, net/ później)
   ↓
-assets/   rhi/ (interfejs)  →  rhi/gl/ (backend OpenGL 4.5)  [rhi/vk/ później]
+assets/  rhi/ (interfejs) → rhi_gl/ (OpenGL 4.5)   [rhi_vk później]
   ↓
-platform/ (okno, input — GLFW)
-  ↓
-core/ (log, assert, pamięć, uchwyty, matematyka, czas, zadania)
+platform/ (GLFW)  →  core/ (log, assert, Result, uchwyty, I/O binarne, ścieżki)
 ```
 
 Twarde zasady:
-- **Symulacja nie zna renderera.** `rail/`, `sim/` i `world/` (część logiczna) nie
-  includują niczego z `render/` ani `rhi/`. Renderer tylko CZYTA migawkę stanu.
-- **Stały krok symulacji**: 60 Hz, akumulator czasu, render interpoluje między
-  dwoma ostatnimi stanami. Podsystemy mogą mieć własne częstotliwości będące
-  dzielnikami ticku (np. termika co 6 ticków = 10 Hz, zużycie co 60 = 1 Hz).
-- **Wszystko, co zmienia stan gry, to komenda** (`ThrottleCommand`,
-  `SetSwitchCommand`, `EnterCabCommand`…). Komenda jest małą strukturą POD,
-  da się ją zserializować, ma numer ticku i id gracza. Input → komendy → kolejka
-  → symulacja. Żadnych bezpośrednich zapisów do stanu z warstwy input/UI.
-  To fundament pod multiplayer (serwer autorytatywny).
-- **Duży świat**: kafel ma do 10×10 km, więc floaty w pozycjach świata nie wystarczą
-  (ulp floata przy 8 km to ok. 1 mm, co daje drgania). W symulacji pozycje są w `double`
-  albo jako „odcinek toru + odległość s (double)”. Render działa **względem kamery**
-  (camera-relative) we floatach, z **reversed-Z** i depth 0..1 (`glClipControl`).
-- **Renderer przenośny na Vulkana**: żadnych wywołań `gl*` poza `engine/rhi/gl/`.
-  Szczegóły w `references/rhi.md`.
+- **Symulacja nie zna renderera.** `rail/`, `dyn/`, `sim/`, `world/` nie includują `render/`
+  ani `rhi/`. Renderer tylko czyta stan.
+- **Stały krok 60 Hz** z akumulatorem; render interpoluje. Podsystemy mogą tykać rzadziej
+  (dzielniki ticku).
+- **Każda zmiana stanu gry to komenda** (`game/src/commands.hpp`): mała struktura POD
+  z tickiem i id gracza. Input → komenda → kolejka → symulacja. Edycje toru przez komendy
+  z pozycjami, nie id. To fundament multiplayera.
+- **Duży świat**: pozycje w `double` albo „odcinek + s”. Render camera-relative we floatach,
+  reversed-Z, depth 0..1.
+- **`gl*` tylko w `engine/rhi_gl/`.**
 
-Fizyka i model pojazdów są opisane w `references/simulation.md`. Przeczytaj ten plik
-przed pracą w `rail/` lub `sim/`.
+## Moduły
 
-## Struktura katalogów
+| Moduł | Zawartość |
+|---|---|
+| `core` | log, `Result<T>`, `TE_ASSERT`, I/O binarne, ścieżki |
+| `platform` | okno, input, sysinfo |
+| `rail` | krzywe Béziera, `TrackNetwork` (węzły, zwrotnice z numerami), `advance` = jedyne miejsce znające topologię, `TrackAnchor` |
+| `dyn` | `VehicleDef`, `Train`/`stepTrain`, hamulec zespolony (`air_brake`, bar/L), trakcja, poślizg/piasek, `TrainSystem` (wiele składów, sprzęganie), `vehicle_io` (`.veh`) |
+| `world` | kafel `.785t` (binarny, sekcje), stacja `.stn` (`station_file.hpp`, opis formatu w nagłówku) |
+| `assets` | DDS, glTF → dane CPU (bez GPU) |
+| `rhi`, `rhi_gl`, `render`, `debugui` | grafika, ImGui |
 
-```
-CMakeLists.txt, CMakePresets.json
-cmake/            CompilerOptions.cmake, Dependencies.cmake
-engine/
-  core/ platform/ rhi/ rhi/gl/ render/ assets/
-  rail/ sim/ world/ physics/ net/
-game/             main.cpp, commands/, player/, cab/, ui/, editor/
-tools/            narzędzia pomocnicze (konwersja modeli/tekstur do BC itp.)
-assets/           shaders/, vehicles/, tiles/, models/, textures/
-tests/            testy jednostkowe (doctest)
-docs/             ROADMAP.md i inne dokumenty projektowe
-```
+Moduł = `engine/<mod>/include/te/<mod>/` + `src/`, rejestrowany `te_add_module`
+w `engine/CMakeLists.txt`. Przestrzeń nazw `te::<mod>`.
 
-Przestrzeń nazw silnika: `te::` (`te::rail`, `te::sim`, `te::rhi`, …).
-Gra: `game::`.
+Gra (`game/src`): `app.cpp` (UI, kamera, rysowanie, skan stacji), `demo_sim.cpp`
+(symulacja, obsługa komend), `track_editor.cpp`, `track_visuals.cpp`.
 
-## Zależności (zatwierdzone / planowane)
+Narzędzia: `tools/texcook` (PNG → DDS), `tools/osm_station.py` (OSM → `.stn`, przycina perony
+≥ 1.75 m od osi toru; overpass-api.de bywa przeciążony, działa `overpass.private.coffee`).
+
+## Zależności
 
 | Biblioteka | Do czego | Status |
 |---|---|---|
-| GLFW | okno, input | zatwierdzona |
-| glad2 (GL 4.5 core) | loader OpenGL | zatwierdzona |
-| GLM | matematyka (`GLM_FORCE_DEPTH_ZERO_TO_ONE`, bez AVX2) | zatwierdzona |
-| Dear ImGui | debug, panele dev, edytor | zatwierdzona |
-| Tracy | profiler | zatwierdzona |
-| doctest | testy | zatwierdzona |
-| cgltf + stb_image | modele glTF, tekstury | planowana (M1) |
-| Jolt Physics | chodzenie gracza, swobodne obiekty (NIE pociągi) | planowana (M4) |
-| JSON (do wyboru) | definicje pojazdów, ustawienia | do decyzji |
-| miniaudio | dźwięk | później |
-| GameNetworkingSockets / ENet | sieć | później |
+| GLFW, glad2, GLM, Dear ImGui, Tracy, doctest | okno, GL, matematyka, UI, profiler, testy | w użyciu |
+| stb, cgltf | tekstury, glTF | w użyciu |
+| Jolt Physics | chodzenie gracza, swobodne obiekty (NIE pociągi) | **zatwierdzona, do dodania w M4** |
+| miniaudio | dźwięk | później, pytać |
+| GameNetworkingSockets / ENet | sieć | później, pytać |
 
-Zależności pobieramy przez CMake `FetchContent` z przypiętym tagiem lub commitem.
+Pobieranie: `FetchContent` w `cmake/Dependencies.cmake` z przypiętym tagiem/commitem.
+Pliki danych (`.veh`, `.stn`) są tekstowe, własny format — bez biblioteki JSON.
 
-## Build
+## Build i uruchomienie
 
-Visual Studio 2022 (MSVC), CMake z presetami. CMake i Ninja są w VS:
-`C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\`.
+Komendy, presety, flagi i weryfikacja wizualna (screenshoty): `references/build.md`.
+Najważniejsze: MSVC `/W4 /WX`, po nowych `.cpp` odpal `cmake --preset windows`, a gdy `785.exe`
+chodzi, buduj Debug (LNK1104).
 
-```
-cmake --preset windows                      # konfiguracja (Debug + RelWithDebInfo)
-cmake --build --preset windows-debug        # albo windows-release
-ctest --preset windows-debug
-```
+## Styl C++ (szczegóły w `references/cpp.md`)
 
-Presety konfiguracji: `windows`, `windows-profile` (Tracy + asercje),
-`windows-asan`. Build/test presety: `windows-debug`, `windows-release`
-(RelWithDebInfo), `windows-profile`, `windows-asan`. Wyniki:
-`build/<preset>/bin/<Config>/785.exe`. Moduł = `engine/<mod>/include/te/<mod>/` +
-`src/`, rejestrowany przez `te_add_module` w `engine/CMakeLists.txt`.
-Backend GL to moduł `rhi_gl` (jedyne miejsce z `gl*`).
-Flagi MSVC: `/W4 /permissive- /utf-8 /Zc:__cplusplus /MP /arch:AVX`, w Release
-`/O2 /Ob2 /GL` + `/LTCG`. Ostrzeżenia traktujemy jak błędy w kodzie silnika
-(nie w zależnościach).
-
-## Styl C++ (skrót, szczegóły w `references/cpp.md`)
-
-- C++20. Typy `PascalCase`, funkcje i zmienne `camelCase`, pola `m_camelCase`,
-  stałe `kName`, pliki `snake_case.hpp/.cpp`, `#pragma once`.
-- RAII wszędzie. Własność przez `std::unique_ptr` albo wartość. **Unikamy
-  `std::shared_ptr`** (koszt atomowego refcountu i niejasna własność); dozwolony tylko
-  w kodzie narzędzi i ładowania assetów, jeśli naprawdę potrzebny.
-- Zasoby silnika (mesh, tekstura, pojazd, odcinek toru) są identyfikowane
-  **uchwytami** (`Handle<T>`: indeks + generacja), nie wskaźnikami.
-- **Brak wyjątków w gorących ścieżkach** (tick symulacji, klatka renderu).
-  Błędy ładowania zwracają `Result<T>` lub kod błędu. Asercje (`TE_ASSERT`) na
-  niezmienniki.
-- Dane trzymamy jako dane: tablice struktur POD / SoA dla rzeczy iterowanych co tick.
-  Unikamy wirtualnych wywołań per obiekt per tick.
-- Zero alokacji w ticku i w klatce (arena per klatka, prealokowane bufory,
-  `reserve`). Tracy pokazuje alokacje, więc sprawdzaj.
+- C++20. `PascalCase` typy, `camelCase` funkcje/zmienne, `m_` pola, `k` stałe,
+  `snake_case` pliki, `#pragma once`.
+- RAII; własność przez wartość / `unique_ptr`. Unikamy `shared_ptr`.
+- Zasoby przez uchwyty (`Handle<T>`), nie wskaźniki.
+- Bez wyjątków w ticku i klatce: `Result<T>`, `TE_ASSERT` na niezmienniki.
+- Dane jako dane (POD/SoA), bez wirtualnych wywołań per obiekt per tick.
+- **Zero alokacji w ticku i w klatce.**
+- Pułapka: `std::format` z `i8` drukuje znak — rzutuj na `int`.
 
 ## Lista kontrolna przed oddaniem kroku
 
-- [ ] Build Debug i Release przechodzi bez ostrzeżeń.
-- [ ] Testy przechodzą (`ctest`).
-- [ ] Brak `gl*` poza `rhi/gl/`, brak includów renderu w `rail/`, `sim/`, `world/`.
-- [ ] Zmiana stanu gry idzie przez komendę.
-- [ ] Nic nie alokuje w pętli ticku ani klatki.
-- [ ] Nowe zasoby GPU mieszczą się w budżecie GTX 960 / 2 GB (preset niski).
-- [ ] Jeśli dotyczy wydajności: pomiar w Tracy przed i po.
-- [ ] `docs/ROADMAP.md` zaktualizowany (status etapu, nowe decyzje).
-- [ ] Krótkie podsumowanie dla użytkownika po polsku: co zrobione, jak odpalić, co dalej.
+- [ ] Build Debug i Release bez ostrzeżeń, testy zielone.
+- [ ] Brak `gl*` poza `rhi_gl/`, brak includów renderu w modułach symulacji.
+- [ ] Zmiana stanu gry idzie przez komendę; nic nie alokuje w ticku ani klatce.
+- [ ] Zasoby GPU mieszczą się w budżecie GTX 960.
+- [ ] Wydajność: pomiar w Tracy przed i po (jeśli dotyczy).
+- [ ] `docs/ROADMAP.md` (status etapu) i `docs/DECISIONS.md` zaktualizowane.
+- [ ] Krótkie podsumowanie po polsku: co zrobione, jak odpalić, co dalej.

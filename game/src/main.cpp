@@ -1,6 +1,40 @@
 #include "app.hpp"
 
-int main() {
-    game::App app;
+#include <cstdlib>
+#include <string_view>
+
+// Options:
+//   --screenshot <file.png>  save a PNG after --frames N frames (default 60), then exit
+//   --camera origin|boxes|far  starting camera preset
+int main(int argc, char** argv) {
+    game::LaunchOptions options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        const bool hasValue = i + 1 < argc;
+        if (arg == "--screenshot" && hasValue) {
+            options.screenshotPath = argv[++i];
+        } else if (arg == "--frames" && hasValue) {
+            options.screenshotFrame = std::atoi(argv[++i]);
+        } else if (arg == "--throttle" && hasValue) {
+            options.throttle = std::atoi(argv[++i]);
+        } else if (arg == "--map" && hasValue) {
+            options.mapPath = argv[++i];
+        } else if (arg == "--station" && hasValue) {
+            options.station = argv[++i];
+        } else if (arg == "--loco" && hasValue) {
+            options.loco = argv[++i];
+        } else if (arg == "--export-vehicles") {
+            options.exportVehicles = true;
+        } else if (arg == "--hide-ui") {
+            options.hideUi = true;
+        } else if (arg == "--editor") {
+            options.editor = true;
+        } else if (arg == "--no-vsync") {
+            options.vsync = false;
+        } else if (arg == "--camera" && hasValue) {
+            options.cameraPreset = argv[++i];
+        }
+    }
+    game::App app(options);
     return app.run();
 }

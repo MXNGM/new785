@@ -25,6 +25,8 @@ te_add_module(core
         core/src/assert.cpp
         core/src/clock.cpp
         core/src/arena.cpp
+        core/src/paths.cpp
+        core/src/binary_io.cpp
     DEPS glm::glm Tracy::TracyClient)
 
 te_add_module(platform
@@ -32,6 +34,7 @@ te_add_module(platform
         platform/src/window.cpp
         platform/src/input.cpp
         platform/src/action_map.cpp
+        platform/src/sysinfo.cpp
     DEPS te::core)
 target_link_libraries(te_platform PRIVATE glfw)
 target_compile_definitions(te_platform PRIVATE GLFW_INCLUDE_NONE)
@@ -40,12 +43,67 @@ target_compile_definitions(te_platform PRIVATE GLFW_INCLUDE_NONE)
 te_add_module(sim
     DEPS te::core)
 
+# Track geometry and topology (splines, nodes, switches). Pure simulation, no rendering.
+te_add_module(rail
+    SOURCES
+        rail/src/curve.cpp
+        rail/src/track_network.cpp
+        rail/src/curve_builders.cpp
+        rail/src/track_io.cpp
+    DEPS te::core)
+
+# Train dynamics: consists, couplers, forces (pure simulation, no rendering).
+te_add_module(dyn
+    SOURCES
+        dyn/src/air_brake.cpp
+        dyn/src/vehicle_def.cpp
+        dyn/src/chain.cpp
+        dyn/src/train.cpp
+        dyn/src/train_system.cpp
+        dyn/src/vehicle_io.cpp
+    DEPS te::rail)
+
+# World data: tile file format (and later terrain, scenery, connectors, streaming).
+te_add_module(world
+    SOURCES
+        world/src/tile_file.cpp
+        world/src/station_file.cpp
+    DEPS te::rail)
+
+# Render hardware interface (API-agnostic, Vulkan-shaped).
+te_add_module(rhi
+    SOURCES
+        rhi/src/types.cpp
+    DEPS te::core)
+
 # OpenGL backend of the RHI. The ONLY place where gl* calls are allowed.
 te_add_module(rhi_gl
     SOURCES
         rhi_gl/src/gl_device.cpp
-    DEPS te::core)
+    DEPS te::rhi)
 target_link_libraries(te_rhi_gl PRIVATE glad)
+
+# Asset formats -> CPU data (meshes, DDS textures, glTF). No GPU knowledge.
+te_add_module(assets
+    SOURCES
+        assets/src/mesh_data.cpp
+        assets/src/dds.cpp
+        assets/src/gltf.cpp
+    DEPS te::rhi)
+target_link_libraries(te_assets PRIVATE cgltf)
+
+# Renderer: passes, camera, instancing, debug draw. Talks only to te::rhi.
+te_add_module(render
+    SOURCES
+        render/src/camera.cpp
+        render/src/renderer.cpp
+    DEPS te::rhi te::assets)
+
+# Offline texture cooker: PNG/JPG/TGA -> DDS (BC1/BC3/BC4/BC5) with mips.
+add_executable(texcook ${PROJECT_SOURCE_DIR}/tools/texcook/main.cpp)
+target_link_libraries(texcook PRIVATE te::assets stb)
+te_set_compile_options(texcook)
+set_target_properties(texcook PROPERTIES FOLDER "tools")
 
 # Developer UI (Dear ImGui) glue: platform input + renderer backend.
 te_add_module(debugui

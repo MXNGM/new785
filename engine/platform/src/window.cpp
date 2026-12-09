@@ -111,9 +111,26 @@ void Window::setVsync(bool enabled) {
 
 void Window::setTitle(const std::string& title) { glfwSetWindowTitle(m_window, title.c_str()); }
 
+void Window::setCursorCaptured(bool captured) {
+    if (captured == m_cursorCaptured) {
+        return;
+    }
+    m_cursorCaptured = captured;
+    glfwSetInputMode(m_window, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    if (captured && glfwRawMouseMotionSupported()) {
+        glfwSetInputMode(m_window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+    }
+}
+
 Extent Window::framebufferSize() const {
     Extent e;
     glfwGetFramebufferSize(m_window, &e.width, &e.height);
+    return e;
+}
+
+Extent Window::windowSize() const {
+    Extent e;
+    glfwGetWindowSize(m_window, &e.width, &e.height);
     return e;
 }
 
