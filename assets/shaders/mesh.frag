@@ -19,8 +19,16 @@ vec3 macroTint(float strength) {
     return mix(vec3(1.0), tint, strength);
 }
 
+// Ground: a second, larger and turned copy of the texture blended in by noise hides the 4 m repeat.
+vec4 untiled(vec2 uv) {
+    vec4 a = texture(uAlbedo, uv);
+    vec4 b = texture(uAlbedo, vec2(vWorld.y, -vWorld.x) * 0.1 + 0.31); // 10 m, turned 90 deg; 1000 m / 10 m is whole
+    float m = smoothstep(0.3, 0.7, sqrt(texture(uMacro, vWorld / 31.25 + 0.71).r));
+    return mix(a, b, m);
+}
+
 void main() {
-    vec4 tex = texture(uAlbedo, vUv);
+    vec4 tex = material.params.x > 0.0 ? untiled(vUv) : texture(uAlbedo, vUv);
     if (tex.a < 0.5) discard; // cut-out (tree cards)
     vec3 albedo = tex.rgb * material.baseColor.rgb;
     if (material.params.x > 0.0) albedo *= macroTint(material.params.x);
