@@ -125,8 +125,18 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Semafory: wyłączone z generatorów na prośbę właściciela (modele `signal`, `signal_shunt` zostały w `mods/scenery/props`).
 
 ## Stan bieżący (2026-12-09, `dev`)
-- Zrobione: sprzątanie scenerii, gęstsza roślinność, E3D bez z-fightingu, wnętrze i kabina w `.785m` v2, światła per lampa, malowanie w launcherze, kompaktowe F2/F3, dźwięk lokomotywy (miniaudio).
-- Po zmianie importera trzeba przeimportować SM42: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
-- Flagi: `--no-debug`, `--dashboard`, `--cab-panel`, `--lights N` (1 = Pc1, 2 = 3 białe, >2 = maska), `--mute`. Syrena: H.
-- Do sprawdzenia: wydajność gęstej roślinności na GTX 960 (Będzin ~80 tys. instancji), odsłuch dźwięków.
-- Następny krok: `docs/roadmap/NOW.md`.
+- Cel sesji: sprzątanie scenerii, paczki assetów, SM42 z MaSzyny w całości (kabina, światła, dźwięk, rozruch), LOD drzew. `NOW.md` pusty.
+- Zrobione: `assets/pack/` (`game/src/asset_packs.hpp`); E3D bez z-fightingu, LOD części wg odległości, wnętrze i kabina (`.785m` v5),
+  ruchome i klikalne kontrolki kabiny (kółko myszy: nastawnik/kran/nawrotnik; klik: przełączniki; przytrzymanie: START/STOP/czuwak/syrena),
+  koła, lampy po geometrii, czerwone świecą na czerwono, światła i pompy tylko z baterią, podświetlenie przyrządów (F3 PODSW/KABINA);
+  kamera w kabinie (C: pociąg → kabina → swobodna, `--camera cab`, z `driver1sitpos`); malowanie w launcherze (`v sm42@6d-099`);
+  dźwięk (miniaudio, `te::audio`, `game/src/loco_sound.cpp`, import pisze `model/sounds.txt`); SM42 `brake_notches = 5`
+  (-1..-5 = hamulec dodatkowy), rozruch z opóźnieniem wzbudzenia i krzywą mocy (`diesel.excitation_*`, `power_exponent`, `hyperbola_speed_ms`);
+  impostory drzew od 200 m (`game/src/tree_impostor.cpp`, `Renderer::setInstanceSetCellRange`), FXAA, suwak FOV (F1).
+- Po zmianie importera przeimportować SM42: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
+- Flagi: `--no-debug`, `--dashboard`, `--cab-panel`, `--lights N` (1 = Pc1, 2 = 3 białe, >2 = maska), `--mute`, `--camera cab`. Syrena: H.
+- Testy: `te_tests` 80/80, Python 12/12, build bez ostrzeżeń.
+- Niesprawdzone w grze: ruch kół, LOD części z daleka, kierunek obrotu kontrolek, odsłuch dźwięków, wydajność na GTX 960.
+- Nieśledzone (właściciela): `assets/pack/{baseanim,baseplayer,footsteps,untamed_nature}/`, `docs/img/`; nie commitować bez polecenia.
+- Zasada: na koniec zadania przejrzeć NOW, T0–T10, Tbd, TbdAudio, CD; zrobione → `DONE.md`.
+- Następny krok: `NOW.md` pusty → zapytać właściciela albo wziąć T0 / TbdAudio.
