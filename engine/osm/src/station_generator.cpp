@@ -52,6 +52,12 @@ constexpr double kHouseRectFill = 0.75;
 constexpr double kRoofPitch = 0.7;
 constexpr double kFenceTrackClear = 3.0;
 constexpr double kPropSpacing = 40.0;
+constexpr double kContactWireY = 6.05;
+constexpr double kMessengerWireY = 6.9;
+constexpr double kMastSpacing = 55.0;
+constexpr double kMastOffset = 3.2;
+constexpr double kSignalOffset = 2.4;
+constexpr double kLampSpacing = 25.0;
 constexpr double kMaxPiece = 60.0;
 constexpr std::string_view kGauge = "1435";
 
@@ -570,6 +576,7 @@ public:
         buildTrees();
         buildFences();
         buildProps();
+        buildLineside();
         GeneratorResult r;
         r.text = format();
         r.summary = summary();
@@ -1653,6 +1660,131 @@ private:
         }
     }
 
+    bool electrifiedEdge(int ei) const {
+        const auto& path = m_edges[static_cast<usize>(ei)].path;
+        for (usize i = 0; i + 1 < path.size(); ++i) {
+            const auto it = m_edgeTags.find(edgeKey(path[i], path[i + 1]));
+            if (it == m_edgeTags.end()) continue;
+            const auto e = it->second->tag("electrified");
+            if (e == "contact_line" || e == "yes" || e == "rail") return true;
+        }
+        return false;
+    }
+
+    std::set<int> electrifiedSegs() const {
+        std::set<int> out;
+        for (usize ei = 0; ei < m_edgeSegs.size(); ++ei) {
+            if (!electrifiedEdge(static_cast<int>(ei))) continue;
+            out.insert(m_edgeSegs[ei].begin(), m_edgeSegs[ei].end());
+        }
+        for (const Exit& ex : m_exits) {
+            for (const Cross& c : ex.tracks) {
+                if (c.seg < 0 || !electrifiedEdge(c.ei)) continue;
+                for (int s = c.firstSeg; s <= c.seg; ++s) out.insert(s);
+            }
+        }
+        return out;
+    }
+
+    bool linesideClear(V p, double need) const {
+        if (!inside(p) || m_trackIndex.clearance(p, need) < need) return false;
+        for (const Platform& pc : m_platforms) {
+            if (platformDistance(pc, p) < 0.3) return false;
+        }
+        return m_roadIndex.clearance(p, 0.5) >= 0.5 && !inBuilding(p);
+    }
+
+    void buildLineside() {
+        for (const int sid : electrifiedSegs()) {
+            const Cubic& c = m_segs[static_cast<usize>(sid)].c;
+            const auto pts = cubicPoints(c, 5.0);
+            m_wires.emplace_back(kContactWireY, pts);
+            m_wires.emplace_back(kMessengerWireY, pts);
+            const int n = static_cast<int>(cubicLength(c) / kMastSpacing);
+            for (int k = 0; k < n; ++k) {
+                const double t = (k + 0.5) / n;
+                const V q = bezier(c, t);
+                const V f = norm(bezier(c, std::min(1.0, t + 0.01)) - bezier(c, std::max(0.0, t - 0.01)));
+                const V right{-f.y, f.x};
+                for (const double sgn : {1.0, -1.0}) {
+                    const V m = q + right * (sgn * kMastOffset);
+                    if (linesideClear(m, kMastOffset - 0.05) && m_trackIndex.clearance(m, 6.0) >= kMastOffset - 0.05) {
+                        const V to = q - m;
+                        m_props.push_back({"catenary_mast", m, std::atan2(-to.y, to.x) * 180.0 / kPi});
+                        break;
+                    }
+                }
+            }
+        }
+        std::unordered_map<i64, const Element*> onWay;
+        for (const Element* w : m_ways) {
+            if (w->tag("railway") != "rail") continue;
+            for (const i64 n : w->nodes) onWay.emplace(n, w);
+        }
+        for (const Element& el : m_data.elements) {
+            if (el.type != ElementType::Node || el.tag("railway") != "signal") continue;
+            const auto wit = onWay.find(el.id);
+            if (wit == onWay.end() || !m_pos.contains(el.id)) continue;
+            std::vector<i64> nodes;
+            for (const i64 n : wit->second->nodes) {
+                if (m_pos.contains(n)) nodes.push_back(n);
+            }
+            const auto self = std::find(nodes.begin(), nodes.end(), el.id);
+            if (nodes.size() < 2 || self == nodes.end()) continue;
+            const auto i = static_cast<usize>(self - nodes.begin());
+            const V a = pos(nodes[i > 0 ? i - 1 : 0]), b = pos(nodes[std::min(i + 1, nodes.size() - 1)]);
+            V t = norm(b - a);
+            if (el.tag("railway:signal:direction") == "backward") t = -t;
+            const double side = el.tag("railway:signal:position") == "left" ? -1.0 : 1.0;
+            const V p = pos(el.id);
+            const V q{p.x - t.y * side * kSignalOffset, p.y + t.x * side * kSignalOffset};
+            if (!linesideClear(q, kSignalOffset - 0.4)) continue;
+            bool mainSig = false, shunt = false;
+            for (const auto& kv : el.tags) {
+                const std::string_view k = kv.first;
+                if (k.starts_with("railway:signal:main") || k.starts_with("railway:signal:distant") || k.starts_with("railway:signal:combined")) mainSig = true;
+                if (k.starts_with("railway:signal:shunting")) shunt = true;
+            }
+            m_props.push_back({shunt && !mainSig ? "signal_shunt" : "signal", q, std::atan2(t.x, t.y) * 180.0 / kPi});
+        }
+        double along = 0.0;
+        bool havePrev = false;
+        V prevEnd{0.0};
+        usize runId = 0;
+        std::set<usize> shelterDone;
+        for (usize pi = 0; pi < m_platforms.size(); ++pi) {
+            const Platform& pl = m_platforms[pi];
+            const double len = dist(pl.a, pl.b);
+            if (len < 0.5) continue;
+            if (!havePrev || dist(prevEnd, pl.a) > 1.0) {
+                along = kLampSpacing / 2 * std::fmod(static_cast<double>(pi) * 0.618034, 1.0);
+                runId = pi;
+            }
+            havePrev = true;
+            prevEnd = pl.b;
+            const V d = (pl.b - pl.a) / len;
+            const double yaw = std::atan2(-d.y, d.x) * 180.0 / kPi;
+            auto k = static_cast<long long>(std::floor(along / kLampSpacing)) + 1;
+            while (static_cast<double>(k) * kLampSpacing < along + len) {
+                const double s0 = static_cast<double>(k) * kLampSpacing - along;
+                const V q = pl.a + d * s0;
+                if (pl.w >= 2.4) {
+                    m_props.push_back({"platform_lamp", q, yaw});
+                    if (k % 2 == 0 && pl.w >= 3.2) {
+                        const V bq = q + d * (kLampSpacing / 2);
+                        if (s0 + kLampSpacing / 2 < len) m_props.push_back({"bench", bq, yaw + ((k / 2) % 2 == 0 ? 180.0 : 0.0)});
+                    }
+                    if (k % 4 == 3 && pl.w >= 5.0 && !shelterDone.contains(runId) && s0 + 6.0 < len) {
+                        shelterDone.insert(runId);
+                        m_props.push_back({"shelter", q + d * 5.0, yaw + (runId % 2 == 0 ? 180.0 : 0.0)});
+                    }
+                }
+                ++k;
+            }
+            along += len;
+        }
+    }
+
     void buildProps() {
         Rng rnd(static_cast<u64>(m_in.seed) * 0x2545F4914F6CDD1Dull + 0x70726f7073ull);
         std::vector<V> last;
@@ -1907,6 +2039,7 @@ private:
         }
         for (const auto& z : m_zones) line(std::format("veg {:.1f} ", z.density) + pts2(z.ring));
         for (const auto& [kind, run] : m_fences) line(std::format("fence {} ", kind) + pts2(run));
+        for (const auto& [h, pts] : m_wires) line(std::format("wire {:.2f} ", h) + pts2(pts));
         for (const auto& p : m_props) line(std::format("prop {} {:.2f} {:.2f} {:.1f}", p.model, p.p.x, p.p.y, p.yaw));
         return out;
     }
@@ -1925,9 +2058,9 @@ private:
                              ex.base.x, ex.base.y, rs);
         }
         s += std::format("{} buildings ({} with gable roofs, {} skipped), {} roads, {} trees, {} vegetation zones, {} fences, "
-                         "{} props",
+                         "{} props, {} wires",
                          m_buildings.size(), roofs, m_buildingsSkipped, m_roads.size(), m_trees.size(), m_zones.size(),
-                         m_fences.size(), m_props.size());
+                         m_fences.size(), m_props.size(), m_wires.size());
         return s;
     }
 
@@ -1971,6 +2104,7 @@ private:
     std::unordered_map<u64, std::vector<usize>> m_bldCells;
     std::vector<std::pair<int, std::vector<V>>> m_fences;
     std::vector<PropOut> m_props;
+    std::vector<std::pair<double, std::vector<V>>> m_wires;
     std::vector<Zone> m_zones;
     std::vector<std::pair<int, V>> m_trees;
 };

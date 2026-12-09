@@ -947,7 +947,6 @@ class Generator:
         """Catenary (wires + masts) on electrified tracks, signals from OSM, lamps, benches and shelters on
         platforms. Masts, signals and platform furniture are props (models from tools/psx_models.py)."""
         self.wires = []
-        rnd = random.Random(f"{self.seed}:lineside")
         for sid in sorted(self.electrified_segs()):
             c = self.segs[sid][:4]
             pts = cubic_points(c, 5.0)
@@ -1002,7 +1001,7 @@ class Generator:
             if L < 0.5:
                 continue
             if prev_end is None or math.dist(prev_end, (x0, z0)) > 1.0:
-                along = rnd.uniform(0.0, LAMP_SPACING / 2)
+                along = LAMP_SPACING / 2 * ((pi * 0.618034) % 1.0)
                 run_id = pi
             prev_end = (x1, z1)
             d = ((x1 - x0) / L, (z1 - z0) / L)
@@ -1016,11 +1015,11 @@ class Generator:
                     if k % 2 == 0 and w >= 3.2:
                         b = (q[0] + d[0] * LAMP_SPACING / 2, q[1] + d[1] * LAMP_SPACING / 2)
                         if s0 + LAMP_SPACING / 2 < L:
-                            self.props.append(("bench", b, yaw + (180.0 if rnd.random() < 0.5 else 0.0)))
+                            self.props.append(("bench", b, yaw + (180.0 if (k // 2) % 2 == 0 else 0.0)))
                     if k % 4 == 3 and w >= 5.0 and run_id not in shelter_done and s0 + 6.0 < L:
                         shelter_done.add(run_id)
                         c = (q[0] + d[0] * 5.0, q[1] + d[1] * 5.0)
-                        self.props.append(("shelter", c, yaw + (180.0 if rnd.random() < 0.5 else 0.0)))
+                        self.props.append(("shelter", c, yaw + (180.0 if run_id % 2 == 0 else 0.0)))
                 k += 1
             along += L
 

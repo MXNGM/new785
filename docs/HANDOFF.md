@@ -113,12 +113,12 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   suwaki w panelu Render, `--ps1` włącza twarde efekty PS1. Tekstury scenerii: `assets/mods/scenery/`
   (źródła w `SOURCES.md`, PNG z `tools/psx_textures.py`); perony rysuje `game/src/platform_visuals.cpp`.
 
-## WIP 2026-12-09 (gałąź claude/project-thread-jol7rc, niezmergowane, przerwane przez właściciela)
-- Zrobione (build i testy C++ zielone): perony rysowane jako ciągła wstęga (`game/src/platform_visuals.cpp`),
-  kozioł na najbliższym wolnym końcu toru (`DemoSim::applyEdit(BufferStopCommand)` + test), rekord `wire` w `.stn`
-  (sieć trakcyjna, parser + test), modele PSX `tools/psx_models.py` → `mods/scenery/props/` (maszt, semafor, Tm, lampa, ławka, wiata).
-- W połowie: `Generator.build_lineside` w `tools/station_gen.py` (druty, maszty, semafory z OSM, lampy/ławki/wiaty na peronach);
-  stacje NIE przegenerowane, gra jeszcze nie rysuje `wire`.
-- Do zrobienia: rysowanie drutów w `scenery_visuals.cpp`, kępki trawy i krzaki przy torach, pas żwiru wzdłuż torów,
-  gęstsza roślinność (`ZONE_OPEN` 10 → ~16), pas drzew za krawędzią kafla, przegenerować stacje, testy Python, PR.
-- Plan na przyszłość (nie robić teraz): ukształtowanie terenu (wysokości zamiast płaskiej ziemi) jako osobny etap.
+## Sceneria przy torach (2026-12-09, gałąź `dev`)
+- Zrobione: perony jako wstęga, kozioł na najbliższym torze, rekord `wire` (druty sieci trakcyjnej, rysowane w
+  `scenery_visuals.cpp`), maszty, semafory z OSM, lampy/ławki/wiaty na peronach (generator Python i C++ dają to samo;
+  test zgodności zielony), krzaki i kępy trawy (`zoneBushes`, `zoneTufts` w `game/src/vegetation.cpp`, modele `bush` i
+  `grass_tuft` z `tools/psx_models.py`), pas żwiru 1,3 m przy torach (`track_visuals.cpp`), pas lasu 40 m wokół kafla
+  (strefy dociągnięte w `vegetation.cpp`), drzewa stref omijają złącza. Stacje przegenerowane.
+- Nie zrobione: obejrzenie na GTX 960 (60 FPS), LOD drutów, druty przy rozjazdach (sieć jest po prostu wzdłuż odcinków).
+- Pułapka: MSVC czasem sypie ICE w `te_tests` (`binary_io.cpp`, LNK1000); wtedy usuń `build/windows/tests/**/*.pdb|obj`
+  i `te_tests.*`, zbuduj z `bar --rebuild --no-run`.
