@@ -70,6 +70,14 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - W chmurze (Linux) da się zbudować i odpalić grę clangiem pod Xvfb (Mesa GL 4.5): osobny CMakeLists poza repo, opis w `references/build.md`.
 
 ## Stan bieżący
+- **Pojazdy `.785m` i F3 (2026-12-09, `dev`):** import E3D w C++ (`engine/assets/src/e3d_import.cpp`, `model785.cpp`; przycisk
+  „Importuj E3D” w launcherze, zakładki „Nowy model” i „Dodaj malowanie”; headless `785.exe --import-e3d <e3d> <vehicles>/<nazwa> [skin=numer,...]`).
+  Pojazd = `assets/mods/vehicles/<nazwa>/<nazwa>.veh` + `model/` (`model.785m`, `tex/`, `skins/`, `skins.txt`, `normals/`, `sounds/`);
+  `model/` jest w `.gitignore` (licencja MaSzyny), SM42 trzeba zaimportować lokalnie: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
+  Zostały tylko SM42 i `430wa`; narrow gauge bez pociągu. Reflektory: L (`SetLightsCommand`), F3 = klikalny pulpit (`App::drawCabPanel`) z wyborem malowania;
+  UV z E3D bez odwracania. `sm42.veh` poprawiony wg `6d.fiz`. Folderu `I:\MaSZyna` nie modyfikować (tylko odczyt).
+  Zostało (`roadmap/M+.md`): animacje kół/sprzęgów, dźwięk (skopiowane, nie grają), tekstury 2048 do zmniejszenia, `.fiz`→`.veh`, kabina 3D, wybór malowania w launcherze/komendach.
+  Opcje do zrzutów: `--lights N`, `--cab-panel`. Testy 77/77. Komenda: `build\windows\bin\RelWithDebInfo\785.exe --station bedzin --camera train --cab-panel`.
 - **Stan na koniec 2026-12-09:** praca na gałęzi `dev` (do `main` tylko za zgodą właściciela). M4, M4.5, M5, M5.6 (kroki 1-3) zrobione;
   gałąź `claude/project-thread-jol7rc` zmergowana do `dev`. Dokończone: launcher z przyciskami „Edytor” i „Generator”
   (`tool_launch.cpp`), panel edytora po lewej (`drawEditorWindow`), sceneria przy torach (druty, maszty, lampy, krzaki,
