@@ -178,3 +178,11 @@ TEST_CASE("editor: fences are drawn as polylines and deleted by commands") {
     e.apply(DeleteFenceCommand{21.0, 60.0});
     CHECK(e.sim.fences().empty());
 }
+
+TEST_CASE("editor: a buffer stop goes on the nearest free end, not the first one within reach") {
+    Editor e;
+    e.apply(BufferStopCommand{P(600, kTrackHeight, -4.2), true});
+    CHECK(e.sim.lastEditError().empty());
+    CHECK_FALSE(e.track().segment(0).bufferStop[1]);
+    CHECK(e.track().segment(1).bufferStop[1]);
+}

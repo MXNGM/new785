@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace game {
 namespace {
@@ -14,6 +15,8 @@ using te::render::MeshData;
 constexpr double kEdgeStrip = 0.5;        // tactile strip width [m]
 constexpr double kEdgeTrackSearch = 2.6;  // a track axis this close to the edge gets a strip [m]
 constexpr float kUvPerMeter = 0.5f;       // platform textures repeat every 2 m
+constexpr double kJoinGap = 1.0;          // piece ends closer than this join into one platform [m]
+constexpr double kJoinCos = 0.94;         // and turn by less than ~20 degrees
 
 // Quad a-b-c-d (counter-clockwise seen from the normal side) with its own UVs.
 void addQuad(MeshData& m, const std::array<glm::vec3, 4>& p, const std::array<glm::vec2, 4>& uv, glm::vec3 n) {
@@ -59,43 +62,114 @@ void PlatformVisuals::rebuild(te::render::Renderer& renderer, std::span<const te
     };
     MeshData top, edge, side;
     const glm::vec3 up(0.f, 1.f, 0.f);
-    for (const te::world::PlatformPiece& p : platforms) {
-        const double len = p.length();
-        if (len < 1e-3) continue;
-        const glm::dvec2 a(p.x0, p.z0);
-        const glm::dvec2 dir = (glm::dvec2(p.x1, p.z1) - a) / len;
-        const glm::dvec2 left(-dir.y, dir.x);
-        const double half = p.width * 0.5;
-        const double height = kTrackHeight + p.height;
-        const auto l = static_cast<float>(len) * kUvPerMeter;
-        // Across the platform: [-half, half] along `left`; strips cut into the top where a track runs.
-        const bool stripLeft = edgeFacesTrack(track, a + left * half, a + dir * len + left * half);
-        const bool stripRight = edgeFacesTrack(track, a - left * half, a + dir * len - left * half);
-        const double strip = std::min(kEdgeStrip, p.width * 0.25);
-        const double inL = stripLeft ? half - strip : half;
-        const double inR = stripRight ? -half + strip : -half;
-        auto corner = [&](double along, double across) { return a + dir * along + left * across; };
-        auto band = [&](MeshData& m, double from, double to) {
-            const auto u0 = static_cast<float>(from) * kUvPerMeter;
-            const auto u1 = static_cast<float>(to) * kUvPerMeter;
-            addQuad(m, {rel(corner(0.0, from), height), rel(corner(0.0, to), height), rel(corner(len, to), height),
-                        rel(corner(len, from), height)},
-                    {glm::vec2(u0, 0.f), glm::vec2(u1, 0.f), glm::vec2(u1, l), glm::vec2(u0, l)}, up);
+    // Pieces that meet end to end (and run the same way) form one platform: a continuous ribbon with
+    // mitred joints, so pieces never step or gap where they meet.
+    const std::size_t n = platforms.size();
+    std::vector<int> next(n, -1), prev(n, -1);
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto& pi = platforms[i];
+        if (pi.length() < 1e-3) continue;
+        const glm::dvec2 di = glm::dvec2(pi.x1 - pi.x0, pi.z1 - pi.z0) / pi.length();
+        double best = kJoinGap;
+        for (std::size_t j = 0; j < n; ++j) {
+            const auto& pj = platforms[j];
+            if (j == i || prev[j] >= 0 || pj.length() < 1e-3) continue;
+            const double d = std::hypot(pj.x0 - pi.x1, pj.z0 - pi.z1);
+            const glm::dvec2 dj = glm::dvec2(pj.x1 - pj.x0, pj.z1 - pj.z0) / pj.length();
+            if (d < best && glm::dot(di, dj) > kJoinCos) {
+                best = d;
+                next[i] = static_cast<int>(j);
+            }
+        }
+        if (next[i] >= 0) prev[static_cast<std::size_t>(next[i])] = static_cast<int>(i);
+    }
+    std::vector<bool> used(n, false);
+    for (std::size_t first = 0; first < n; ++first) {
+        if (used[first] || platforms[first].length() < 1e-3) continue;
+        std::size_t head = first;
+        while (prev[head] >= 0 && !used[static_cast<std::size_t>(prev[head])] && static_cast<std::size_t>(prev[head]) != first)
+            head = static_cast<std::size_t>(prev[head]);
+        std::vector<std::size_t> chain;
+        for (int k = static_cast<int>(head); k >= 0 && !used[static_cast<std::size_t>(k)]; k = next[static_cast<std::size_t>(k)]) {
+            used[static_cast<std::size_t>(k)] = true;
+            chain.push_back(static_cast<std::size_t>(k));
+        }
+        struct Vertex {
+            glm::dvec2 p, left;
+            double half, height;
         };
-        band(top, inR, inL);
-        if (stripLeft) band(edge, inL, half);
-        if (stripRight) band(edge, -half, inR);
-
-        const std::array<glm::dvec2, 4> ring{corner(0.0, -half), corner(len, -half), corner(len, half), corner(0.0, half)};
-        for (std::size_t i = 0; i < 4; ++i) {
-            const glm::dvec2 s0 = ring[i];
-            const glm::dvec2 s1 = ring[(i + 1) % 4];
-            const glm::dvec2 e = s1 - s0;
-            const glm::vec3 n(static_cast<float>(e.y), 0.f, static_cast<float>(-e.x));
-            const auto u = static_cast<float>(glm::length(e)) * kUvPerMeter;
-            const auto v = static_cast<float>(height) * kUvPerMeter;
-            addQuad(side, {rel(s0, 0.0), rel(s1, 0.0), rel(s1, height), rel(s0, height)},
-                    {glm::vec2(0.f, v), glm::vec2(u, v), glm::vec2(u, 0.f), glm::vec2(0.f, 0.f)}, glm::normalize(n));
+        std::vector<Vertex> vs;
+        auto dirOf = [&](std::size_t k) {
+            const auto& q = platforms[k];
+            return glm::dvec2(q.x1 - q.x0, q.z1 - q.z0) / q.length();
+        };
+        for (std::size_t k = 0; k <= chain.size(); ++k) {
+            const auto* a = k > 0 ? &platforms[chain[k - 1]] : nullptr;
+            const auto* b = k < chain.size() ? &platforms[chain[k]] : nullptr;
+            glm::dvec2 p, d;
+            double half, height;
+            if (a && b) {
+                p = (glm::dvec2(a->x1, a->z1) + glm::dvec2(b->x0, b->z0)) * 0.5;
+                d = glm::normalize(dirOf(chain[k - 1]) + dirOf(chain[k]));
+                half = (a->width + b->width) * 0.25;
+                height = (a->height + b->height) * 0.5;
+            } else if (b) {
+                p = {b->x0, b->z0};
+                d = dirOf(chain[k]);
+                half = b->width * 0.5;
+                height = b->height;
+            } else {
+                p = {a->x1, a->z1};
+                d = dirOf(chain[k - 1]);
+                half = a->width * 0.5;
+                height = a->height;
+            }
+            vs.push_back({p, glm::dvec2(-d.y, d.x), half, kTrackHeight + height});
+        }
+        double along = 0.0;
+        for (std::size_t k = 0; k < chain.size(); ++k) {
+            const Vertex& v0 = vs[k];
+            const Vertex& v1 = vs[k + 1];
+            const double len = glm::length(v1.p - v0.p);
+            const bool stripLeft = edgeFacesTrack(track, v0.p + v0.left * v0.half, v1.p + v1.left * v1.half);
+            const bool stripRight = edgeFacesTrack(track, v0.p - v0.left * v0.half, v1.p - v1.left * v1.half);
+            auto at = [&](const Vertex& v, double across) { return v.p + v.left * across; };
+            // across in units of the half width at each end: -1 right edge, 1 left edge
+            auto band = [&](MeshData& m, double from0, double to0, double from1, double to1) {
+                const auto u0 = static_cast<float>(along) * kUvPerMeter;
+                const auto u1 = static_cast<float>(along + len) * kUvPerMeter;
+                addQuad(m, {rel(at(v0, from0), v0.height), rel(at(v0, to0), v0.height), rel(at(v1, to1), v1.height),
+                            rel(at(v1, from1), v1.height)},
+                        {glm::vec2(static_cast<float>(from0) * kUvPerMeter, u0), glm::vec2(static_cast<float>(to0) * kUvPerMeter, u0),
+                         glm::vec2(static_cast<float>(to1) * kUvPerMeter, u1), glm::vec2(static_cast<float>(from1) * kUvPerMeter, u1)},
+                        up);
+            };
+            const double s0 = std::min(kEdgeStrip, v0.half * 0.5), s1 = std::min(kEdgeStrip, v1.half * 0.5);
+            const double l0 = stripLeft ? v0.half - s0 : v0.half, l1 = stripLeft ? v1.half - s1 : v1.half;
+            const double r0 = stripRight ? -v0.half + s0 : -v0.half, r1 = stripRight ? -v1.half + s1 : -v1.half;
+            band(top, r0, l0, r1, l1);
+            if (stripLeft) band(edge, l0, v0.half, l1, v1.half);
+            if (stripRight) band(edge, -v0.half, r0, -v1.half, r1);
+            for (const double sgn : {1.0, -1.0}) {
+                const glm::dvec2 e0 = at(v0, sgn * v0.half), e1 = at(v1, sgn * v1.half);
+                const glm::dvec2 e = sgn > 0 ? e0 - e1 : e1 - e0;
+                const glm::vec3 nrm = glm::normalize(glm::vec3(static_cast<float>(e.y), 0.f, static_cast<float>(-e.x)));
+                const auto u0 = static_cast<float>(along) * kUvPerMeter, u1 = static_cast<float>(along + len) * kUvPerMeter;
+                const auto h0 = static_cast<float>(v0.height) * kUvPerMeter, h1 = static_cast<float>(v1.height) * kUvPerMeter;
+                addQuad(side, {rel(e0, 0.0), rel(e1, 0.0), rel(e1, v1.height), rel(e0, v0.height)},
+                        {glm::vec2(u0, h0), glm::vec2(u1, h1), glm::vec2(u1, 0.f), glm::vec2(u0, 0.f)}, nrm);
+            }
+            along += len;
+        }
+        for (const std::size_t k : {std::size_t{0}, vs.size() - 1}) {
+            const Vertex& v = vs[k];
+            const glm::dvec2 d(v.left.y, -v.left.x);
+            const glm::dvec2 out = k == 0 ? -d : d;
+            const glm::dvec2 a = v.p + v.left * v.half, b = v.p - v.left * v.half;
+            const auto w = static_cast<float>(v.half * 2.0) * kUvPerMeter, h = static_cast<float>(v.height) * kUvPerMeter;
+            addQuad(side, {rel(a, 0.0), rel(b, 0.0), rel(b, v.height), rel(a, v.height)},
+                    {glm::vec2(0.f, h), glm::vec2(w, h), glm::vec2(w, 0.f), glm::vec2(0.f, 0.f)},
+                    glm::vec3(static_cast<float>(out.x), 0.f, static_cast<float>(out.y)));
         }
     }
     auto upload = [&](const MeshData& mesh, te::render::MaterialHandle material, const char* name) {

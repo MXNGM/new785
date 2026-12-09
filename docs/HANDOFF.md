@@ -100,3 +100,13 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Wygląd: `LookSettings` w rendererze (Gouraud, niebo z gradientem, mgła, bloom, grading, 15-bit + dither),
   suwaki w panelu Render, `--ps1` włącza twarde efekty PS1. Tekstury scenerii: `assets/mods/scenery/`
   (źródła w `SOURCES.md`, PNG z `tools/psx_textures.py`); perony rysuje `game/src/platform_visuals.cpp`.
+
+## WIP 2026-12-09 (gałąź claude/project-thread-jol7rc, niezmergowane, przerwane przez właściciela)
+- Zrobione (build i testy C++ zielone): perony rysowane jako ciągła wstęga (`game/src/platform_visuals.cpp`),
+  kozioł na najbliższym wolnym końcu toru (`DemoSim::applyEdit(BufferStopCommand)` + test), rekord `wire` w `.stn`
+  (sieć trakcyjna, parser + test), modele PSX `tools/psx_models.py` → `mods/scenery/props/` (maszt, semafor, Tm, lampa, ławka, wiata).
+- W połowie: `Generator.build_lineside` w `tools/station_gen.py` (druty, maszty, semafory z OSM, lampy/ławki/wiaty na peronach);
+  stacje NIE przegenerowane, gra jeszcze nie rysuje `wire`.
+- Do zrobienia: rysowanie drutów w `scenery_visuals.cpp`, kępki trawy i krzaki przy torach, pas żwiru wzdłuż torów,
+  gęstsza roślinność (`ZONE_OPEN` 10 → ~16), pas drzew za krawędzią kafla, przegenerować stacje, testy Python, PR.
+- Plan na przyszłość (nie robić teraz): ukształtowanie terenu (wysokości zamiast płaskiej ziemi) jako osobny etap.

@@ -131,6 +131,11 @@ Result<StationFile> parseStationFile(std::string_view text) {
             ss >> f.kind;
             ok = ss && f.kind >= 0 && f.kind < kFenceKinds && readPoints(ss, f.points, 2);
             if (ok) out.scenery.fences.push_back(std::move(f));
+        } else if (kind == "wire") {
+            Wire w;
+            ss >> w.height;
+            ok = ss && w.height > 0.0 && w.height < 50.0 && readPoints(ss, w.points, 2);
+            if (ok) out.scenery.wires.push_back(std::move(w));
         } else if (kind == "veg") {
             VegetationZone z;
             ss >> z.density;
@@ -249,6 +254,11 @@ std::string formatStationFile(const StationFile& st) {
     for (const Fence& f : st.scenery.fences) {
         out += std::format("fence {}", f.kind);
         for (const Point2& p : f.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
+        out += '\n';
+    }
+    for (const Wire& w : st.scenery.wires) {
+        out += std::format("wire {:.2f}", w.height);
+        for (const Point2& p : w.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
         out += '\n';
     }
     for (const VegetationZone& z : st.scenery.zones) {

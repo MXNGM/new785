@@ -763,15 +763,23 @@ void DemoSim::applyEdit(const SetSwitchNumberCommand& cmd) {
 
 void DemoSim::applyEdit(const BufferStopCommand& cmd) {
     m_lastEditError.clear();
+    std::optional<te::rail::EndRef> best;
+    double bestDist = 4.0;
     for (const te::rail::EndRef& e : m_track.freeEnds()) {
         const glm::dvec3 q = m_track.endPosition(e);
-        if (std::hypot(q.x - cmd.point.x, q.z - cmd.point.z) > 4.0) continue;
-        pushUndo();
-        m_track.setBufferStop(e, cmd.on);
-        ++m_trackVersion;
+        const double d = std::hypot(q.x - cmd.point.x, q.z - cmd.point.z);
+        if (d < bestDist) {
+            bestDist = d;
+            best = e;
+        }
+    }
+    if (!best) {
+        m_lastEditError = "buffer stop: no free track end at the point";
         return;
     }
-    m_lastEditError = "buffer stop: no free track end at the point";
+    pushUndo();
+    m_track.setBufferStop(*best, cmd.on);
+    ++m_trackVersion;
 }
 
 void DemoSim::applyEdit(const MoveEndCommand& cmd) {

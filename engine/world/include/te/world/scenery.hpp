@@ -46,6 +46,12 @@ struct Prop {
     double yaw = 0; // radians, about +y
 };
 
+// Overhead wire (catenary) along a polyline, `height` above the ground.
+struct Wire {
+    double height = 6.0;
+    std::vector<Point2> points;
+};
+
 struct Tree {
     double x = 0, z = 0;
     u8 variant = 0;
@@ -65,11 +71,12 @@ struct Scenery {
     std::vector<Road> roads;
     std::vector<Building> buildings;
     std::vector<Tree> trees;
+    std::vector<Wire> wires;
     std::vector<Fence> fences;           // moved into the simulation on load (editable by commands)
     std::vector<VegetationZone> zones; // moved into the simulation on load (editable by commands)
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
     [[nodiscard]] bool empty() const noexcept {
-        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty();
+        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty() && wires.empty();
     }
 };
 
