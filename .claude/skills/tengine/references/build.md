@@ -31,3 +31,13 @@ Po zmianach w renderze zrób screenshot i obejrzyj PNG. Shadery: `assets/shaders
 
 Uwaga: `docs/HANDOFF.md` podaje też wariant `cmake --build build/windows --config RelWithDebInfo`
 (wyniki w `build/windows/bin/RelWithDebInfo/`). Oba działają.
+
+## Build się zawiesza (cl.exe bez postępu CPU)
+Po crashu komputera lub przerwanym buildzie zostają osierocone `cl.exe`/`Tracker.exe`/`mspdbsrv.exe` i
+uszkodzony `vc143.pdb`; kolejny build wisi albo linker zgłasza LNK1285/LNK4020. Naprawa (PowerShell):
+1. `Stop-Process -Name cl,Tracker,mspdbsrv,MSBuild -Force`
+2. usuń `build\windows\game\game785.dir\RelWithDebInfo\vc143.pdb` i `*.obj` (analogicznie dla innego
+   projektu) oraz uszkodzony `*.pdb` w `bin\RelWithDebInfo`
+3. przed buildem ustaw świeży serwer PDB: `$env:_MSPDBSRV_ENDPOINT_ = [guid]::NewGuid().ToString()`
+4. buduj w tle (`Start-Process cmake ... -RedirectStandardOutput log`) i sprawdzaj postęp, zamiast czekać.
+`cmake` nie jest w PATH basha: używaj PowerShell z dopisaną ścieżką VS (patrz wyżej).

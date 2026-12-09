@@ -56,3 +56,5 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Silnik spalinowo-elektryczny jako POD + jedna funkcja kroku (`stepDiesel`), część termiczna 10 Hz; lokomotywy bez `diesel.present` bez zmian | pragmatyczny framework zamiast ogólnych domen |
 | 2026-12-09 | Przechyłka to atrybut segmentu (rampa liniowa), format toru v3; pochylenie zostaje w geometrii 3D toru | M4 krok 4 |
 | 2026-12-09 | Perony: dane w `te/world/platform.hpp`, sekcja `PLAT` w `.785t`, stan w `DemoSim`, zmiany komendami, bez undo | M4 krok 5 |
+| 2026-12-09 | Komendy w kolejce muszą być trywialnie kopiowalne (sieć): zbiory w komendach to tablice o stałym rozmiarze (wklejanie: 64 segmenty) | `CommandQueue` tego wymaga |
+| 2026-12-09 | Czuwak SM42 domyślnie wyłączony, włączany przełącznikiem (60 s, Spacja) | wygoda testów, prawdziwy nie wyłącza się |

@@ -107,6 +107,17 @@ TurnoutType standardTurnout(double gauge) noexcept {
     return {"R 60 (785 mm)", 60.0, 20.0 / 60.0};
 }
 
+CubicCurve transformedCurve(const CubicCurve& curve, const glm::dvec3& from, const glm::dvec3& to, double angle) {
+    const double c = std::cos(angle), sn = std::sin(angle);
+    auto map = [&](const glm::dvec3& p) {
+        const glm::dvec3 d = p - from;
+        return glm::dvec3(from.x + d.x * c + d.z * sn, p.y + (to.y - from.y), from.z - d.x * sn + d.z * c) +
+               glm::dvec3(to.x - from.x, 0.0, to.z - from.z);
+    };
+    const auto& p = curve.controlPoints();
+    return CubicCurve(map(p[0]), map(p[1]), map(p[2]), map(p[3]));
+}
+
 std::span<const TurnoutType> turnoutCatalog(double gauge) noexcept {
     static const TurnoutType standard[] = {{"Rz 190-1:9", 190.0, std::atan(1.0 / 9.0)},
                                            {"Rz 300-1:9", 300.0, std::atan(1.0 / 9.0)},

@@ -20,7 +20,7 @@ Pełne komendy i flagi: `.claude/skills/tengine/references/build.md`. W skrócie
 ```
 cmake --preset windows
 cmake --build build/windows --config RelWithDebInfo
-build/windows/bin/RelWithDebInfo/te_tests.exe        # 46/46 testów zielonych
+build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 ```
 
 ## Struktura
@@ -51,7 +51,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 46/46 testów zielonych
 - **M0–M3 są gotowe** (szczegóły: `docs/roadmap/DONE.md`).
 - **Teraz tylko normalny tor (1435 mm).** Wąski tor (785) jest zamrożony: kod zostaje, ale gra
   ma go nie wczytywać (krok 1 w M4). Rozstaw nadal jest parametrem.
-- **M4 Normalny tor w trakcie:** kroki 1, 4 (profil i przechyłka), 5 (perony w mapie) gotowe; krok 2 (dane) i 3 (silnik SM42) w większości, krok 6 (edytor) w części (katalog rozjazdów, tory równoległe); dane SM42 są zgadywane (`ASSUMPTION`) do czasu research przez skill. Uruchom z `--autostart`, żeby SM42 jechała od razu. Czytaj `docs/roadmap/M4-normalny-tor.md`.
+- **M4 Normalny tor w trakcie:** kroki 1–5 gotowe (SM42 na danych z DSU), krok 6 (edytor) w części (katalog rozjazdów, tory równoległe, kopiuj/przesuń); dane SM42 pochodzą z `docs/vehicles/sm42.md` (DSU). Uruchom z `--autostart`, żeby SM42 jechała od razu. Czytaj `docs/roadmap/M4-normalny-tor.md`.
 - Kolejne etapy, każdy w osobnym pliku w `docs/roadmap/`: M5 generator stacji z OSM,
   M6 świat z kafli, menu i zapis gry, M7 gracz i kabina (Jolt), M8 GUI, M9 SCS-1 (test),
   M10 SRK. `BACKLOG.md` to „Później” i „Kiedyś”.
@@ -66,13 +66,12 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 46/46 testów zielonych
 - W repo jest dużo niezacommitowanych zmian (M1–M3). Przed większą pracą poproś właściciela o commit.
 
 ## Stan bieżący
-- Cel: M4 (normalny tor 1435 mm). Kroki 1 i 3 zrobione, krok 2 (dane) w połowie. Ostatni commit: `0495bdf`.
-- Krok 1: `te/rail/supported_gauges.hpp` (lista `{1435}`), bramki w grze (stacje, mapy, pojazdy, edytor). Silnik bez ograniczeń.
-- Krok 2: `docs/vehicles/sm42.md`, `eaos.md` ze źródłami; Eaos 430Wa w `.veh`. Dane SM42 zgadywane (`ASSUMPTION`) do czasu skilla `/tabor`.
-- Krok 3: `engine/dyn/.../diesel_electric.hpp/.cpp` (rozruch, obroty, chłodzenie, silniki trakcyjne, paliwo), `LocoSwitchCommand`, `AutostartCommand`, panel, `--autostart`. Testy 46/46.
-- Nie zrobione w kroku 3: ogólny framework domen, prądnica, czuwak/SHP, osłabianie pola, trakcja wielokrotna.
-- Decyzje (w `DECISIONS.md`): tylko 1435, rozstaw taboru = rozstaw toru, mody jako pojazdy, brakujące dane zgadujemy.
-- Zasada: po każdym kroku podaj komendę, np. `build\windows\bin\RelWithDebInfo\785.exe --station bedzin --autostart --throttle 6`.
-- cmake nie jest w PATH basha: używaj PowerShell z dopisaną ścieżką VS (patrz `build.md`).
-- Nieśledzony `.claude/skills/tabor/` to skill właściciela, nie commitować bez polecenia.
-- Następny krok: M4 krok 4 (profil pionowy: pochylenie w ‰ w edytorze; przechyłka: model, format toru z wersją, rysowanie, edytor).
+- Cel: M4 (normalny tor 1435 mm). Kroki 1–5 gotowe, krok 6 (edytor) w części. Testy 53/53, build czysty.
+- Krok 2/3: SM42 na danych z DSU (`docs/vehicles/sm42.md`, skill `/tabor`, katalog `tabor-dane/` nieśledzony), silnik w `engine/dyn/.../diesel_electric.*`, czuwak (Spacja), panel „Silnik SM42”, `--autostart`.
+- Krok 4: przechyłka (format toru v3, `track_profile.hpp`), narzędzie „4 Grade / cant”. Krok 5: perony w `.785t` (`platform.hpp`, sekcja PLAT), narzędzie „5 Platform”.
+- Krok 6 zrobione: katalog rozjazdów, tory równoległe („6 Parallel”), zaznaczanie/kopiuj/przesuń („7 Select / copy”, `PasteTrackCommand`, max 64 segmenty). Zostaje: krzyżownice, rozjazdy angielskie, drabinka, uchwyty węzłów, klotoida, wymiarowanie, widok 2D, podkład, numeracja torów, kozły, obrotnica. Narzędzie 7 nie było testowane wizualnie.
+- Decyzje (w `DECISIONS.md`): komendy trywialnie kopiowalne (tablice o stałym rozmiarze), czuwak domyślnie wyłączony, brakujące dane zgadujemy.
+- Pułapka builda: po crashu `cl.exe` wisi (zakleszczenie z `mspdbsrv`). Naprawa w `.claude/skills/tengine/references/build.md` (zamknij procesy, usuń `vc143.pdb`, ustaw `_MSPDBSRV_ENDPOINT_`, buduj w tle). `cmake` nie jest w PATH basha, używaj PowerShell.
+- Komenda: `build\windows\bin\RelWithDebInfo\785.exe --station bedzin --autostart --throttle 8` (edytor: `--editor`).
+- Nieśledzone `.claude/skills/tabor/` i `tabor-dane/` to rzeczy właściciela, nie commitować bez polecenia.
+- Następny krok: dobić krok 6 albo przejść do M5 (generator stacji z OSM).

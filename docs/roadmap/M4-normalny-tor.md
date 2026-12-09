@@ -26,7 +26,7 @@ Zrobione: `engine/rail/include/te/rail/supported_gauges.hpp` (`kSupportedGauges`
 `firstUnsupportedGauge`). Bramki: skan stacji, `loadMap`, `buildStation`, pojazdy w `DemoSim`, edytor
 (tylko 1435), komenda kładzenia toru. Testy 785 w `tests/` zostają zielone (to testy silnika).
 
-## 2. Dane techniczne SM42 i węglarki Eaos (z internetu) 🟨
+## 2. Dane techniczne SM42 i węglarki Eaos (z internetu) ✅
 Właściciel nie ma dokumentacji, więc Claude szuka danych sam (WebSearch/WebFetch).
 Wyniki trafiają do `docs/vehicles/sm42.md` i `docs/vehicles/eaos.md`, z linkiem przy każdej
 wartości. Wartości niepotwierdzone oznaczamy w kodzie `ASSUMPTION`.
@@ -46,7 +46,7 @@ wartości. Wartości niepotwierdzone oznaczamy w kodzie `ASSUMPTION`.
 
 **Gotowe, gdy:** oba pliki mają źródła, a wartości są w `.veh`.
 
-Stan: `docs/vehicles/sm42.md` i `eaos.md` są, z linkami. Eaos 430Wa wpisana do `.veh` (masy, wymiary).
+Stan: `docs/vehicles/sm42.md` (z DSU JSW Logistics 2019, skill `/tabor`) i `eaos.md` są, z linkami. Eaos 430Wa i SM42 wpisane do `.veh`.
 SM42: gabaryty, masa, moc 588 kW, siła 228 kN, 90 km/h potwierdzone. **Brakuje** danych do kroku 3
 (obroty, prądnica, silniki trakcyjne, nastawnik, chłodzenie, sprężarka, rozruch). Publiczne strony
 ich nie mają: potrzebna instrukcja obsługi SM42 (DTR) albo forum; jeśli masz, wrzuć do `docs/vehicles/`.
@@ -57,7 +57,7 @@ Gra bez modów jest pusta. SM42 i Eaos są pierwszym modem bazowym:
 - Gra skanuje `assets/mods/*` przy starcie, pojazdy do panelu i `--loco` biorą się tylko stąd.
 - Nic w kodzie nie zna SM42 po nazwie. Modele 3D i skrypty dojdą później (`BACKLOG.md`).
 
-## 3. Framework podzespołów i SM42 „naprawdę” 🟨
+## 3. Framework podzespołów i SM42 „naprawdę” ✅ (bez ogólnych domen)
 - Framework podzespołów (przeniesiony z dawnego planu WLs150): domeny (mechanika, elektryka,
   pneumatyka, chłodzenie), wielotaktowość (podzespół może tykać rzadziej), połączenia jako
   indeksy, zero alokacji w ticku, zmiany stanu tylko przez komendy.
@@ -75,8 +75,13 @@ paliwo, chłodzenie (żaluzje, wentylator, termostat, wyłączenie od przegrzani
 trakcyjnych (wyłączenie od przeciążenia), sprężarka zależna od obrotów. Część termiczna tyka 10 Hz.
 Stan i parametry w `VehicleDef::diesel` / `TrainVehicle::diesel` (POD, bez alokacji), parametry w `.veh`
 (`diesel.*`), komendy `LocoSwitchCommand` i `AutostartCommand`, panel w grze, `--autostart`.
-**Nie zrobione:** ogólny framework domen (mechanika, elektryka, pneumatyka, chłodzenie) i osobny model
-prądnicy; czuwak/SHP; osłabianie pola; trakcja wielokrotna.
+Dane SM42 z DSU: masa 74 t, nastawnik 0–11 (pozycje 1–4 na obrotach jałowych 496, potem 570–1000 obr/min),
+obroty 496–1000, rozruch 127 obr/min, olej 0,3 MPa jałowy i 0,5 MPa znamionowy, 224 g/kWh (155 l/h), zbiornik 800 l,
+sprężarka 3400 l/min (napęd od silnika, proporcjonalnie do obrotów), regulator 0,7/0,8 MPa, prąd ciągły silników
+272,5/556 A, siła rozruchowa 245 kN. Czuwak (przełącznik + przycisk Spacja, 60 s, ostrzeżenie 6 s przed
+hamowaniem nagłym), wyłączony domyślnie.
+**Nie zrobione:** ogólny framework domen i osobny model prądnicy (napięcie, prąd), osłabianie pola, trakcja
+wielokrotna, SHP, charakterystyka F(v) poza modelem moc/siła.
 
 **Gotowe, gdy:** SM42 uruchamia się po kolei jak prawdziwa, przy złej jazdzie się przegrzewa
 albo wyłącza, a test potwierdza osiągi z danych (siła rozruchowa, prędkość maksymalna).
@@ -128,11 +133,11 @@ Do robienia stacji na serio (przeniesione z dawnego BACKLOG):
 - Obrotnica: tor obrotowy jako obiekt z gwiazdą torów wyjściowych. Import OSM dziś przerywa
   tor w tym miejscu, ma tu zakładać obrotnicę.
 
-Zrobione: katalog rozjazdów (Rz 190-1:9, 300-1:9, 500-1:12; wybór w narzędziu „2 Switch”),
+Zrobione: zaznaczanie wielu segmentów (do 64), kopiuj i przesuń z obrotem (narzędzie „7 Select / copy”,
+`PasteTrackCommand`: kopiuje też złącza i rozjazdy między zaznaczonymi), katalog rozjazdów (Rz 190-1:9, 300-1:9, 500-1:12; wybór w narzędziu „2 Switch”),
 tory równoległe w zadanym międzytorzu (narzędzie „6 Parallel”, 4,75 / 4,50 m lub dowolne, `ParallelTrackCommand`).
 **Zostaje:** krzyżownice i skrzyżowania (węzeł „crossing”), rozjazdy angielskie, drabinka rozjazdów, uchwyty
-węzłów, klotoida, zaznaczanie wielu elementów i kopiuj/wklej, wymiarowanie, widok 2D, podkład, numeracja
-torów, kozły, obrotnica.
+węzłów, klotoida, wymiarowanie, widok 2D, podkład, numeracja torów, kozły, obrotnica.
 
 **Gotowe, gdy:** da się w edytorze odtworzyć stację wielkości Będzina: rozjazdy z katalogu,
 tory równoległe, numery, perony i kozły.

@@ -17,7 +17,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -47,6 +47,7 @@ public:
         m_chain = false;
         m_platHasA = false;
         m_platPicked = false;
+        m_selPasting = false;
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     [[nodiscard]] bool chainActive() const noexcept { return m_chain; }
@@ -68,6 +69,8 @@ private:
     std::optional<Command> updateProfile(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateParallel(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateSelect(const EditorInput& in, const te::rail::TrackNetwork& track);
+    [[nodiscard]] std::vector<te::rail::SegmentId> selectedSegments(const te::rail::TrackNetwork& track) const;
     [[nodiscard]] std::optional<te::rail::EndRef> freeEndNear(const te::rail::TrackNetwork& track,
                                                             const glm::dvec3& p) const;
 
@@ -79,6 +82,12 @@ private:
     bool m_precise = true; // round lengths to 1 m, radii to 5 m, points to a 1 m grid
     NumericPiece m_numeric;
     const std::vector<te::world::PlatformPiece>* m_platforms = nullptr;
+    std::vector<glm::dvec3> m_selPoints; // a point on every selected segment (ids change with edits)
+    bool m_selPasting = false;
+    bool m_selMove = false;
+    glm::dvec3 m_selAnchor{0.0};
+    double m_selAngleDeg = 0.0;
+    glm::dvec3 m_selTarget{0.0};
     int m_turnoutType = 0;
     double m_spacing = te::rail::kTrackSpacingStation;
     std::optional<te::rail::CubicCurve> m_parallel;

@@ -9,6 +9,7 @@
 #include "te/rail/track_io.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <format>
 
 namespace game {
@@ -164,8 +165,12 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                         case LocoSwitch::OilPump: d.oilPumpOn = cmd.on; break;
                         case LocoSwitch::Starter: d.starterHeld = cmd.on; break;
                         case LocoSwitch::Stop: d.stopHeld = cmd.on; break;
+                        case LocoSwitch::Vigilance: d.vigilanceOn = cmd.on; break;
                         }
                     }
+                } else if constexpr (std::is_same_v<T, VigilanceCommand>) {
+                    te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
+                    if (v && v->def.diesel.present) te::dyn::pressVigilance(v->diesel, v->v);
                 } else if constexpr (std::is_same_v<T, AutostartCommand>) {
                     te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
                     if (v && v->def.diesel.present) te::dyn::startDieselInstantly(v->def.diesel, v->diesel);
@@ -352,6 +357,55 @@ void DemoSim::applyEdit(const ParallelTrackCommand& cmd) {
     pushUndo();
     const SegmentId id = m_track.addSegment(offsetCurve(seg.curve, cmd.offset), seg.gauge);
     m_track.setSegmentCant(id, seg.cantStart, seg.cantEnd);
+    ++m_trackVersion;
+    afterTrackChange(anchors);
+}
+
+void DemoSim::applyEdit(const PasteTrackCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    std::vector<SegmentId> picked;
+    for (te::u32 i = 0; i < std::min<te::u32>(cmd.count, kMaxPasteSegments); ++i) {
+        if (const auto hit = m_track.nearest(cmd.picks[i], 0.5)) {
+            if (std::find(picked.begin(), picked.end(), hit->segment) == picked.end()) picked.push_back(hit->segment);
+        }
+    }
+    if (picked.empty()) {
+        m_lastEditError = "paste: nothing selected";
+        return;
+    }
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    const double angle = glm::radians(cmd.angleDeg);
+    std::map<SegmentId, SegmentId> copy;
+    for (const SegmentId id : picked) {
+        const TrackSegment seg = m_track.segment(id);
+        const SegmentId n = m_track.addSegment(transformedCurve(seg.curve, cmd.from, cmd.to, angle), seg.gauge);
+        m_track.setSegmentCant(n, seg.cantStart, seg.cantEnd);
+        copy[id] = n;
+    }
+    auto mapped = [&](const EndRef& e) { return EndRef{copy.at(e.segment), e.end}; };
+    auto all = [&](const TrackNode& n, int count) {
+        for (int i = 0; i < count; ++i) {
+            if (!copy.contains(n.ends[static_cast<size_t>(i)].segment)) return false;
+        }
+        return true;
+    };
+    const std::vector<TrackNode> nodes = m_track.nodes();
+    for (const TrackNode& n : nodes) {
+        if (n.kind == NodeKind::Joint && all(n, 2)) {
+            m_track.connect(mapped(n.ends[0]), mapped(n.ends[1]));
+        } else if (n.kind == NodeKind::Switch && all(n, 3)) {
+            const NodeId sw = m_track.addSwitch(mapped(n.ends[0]), mapped(n.ends[1]), mapped(n.ends[2]));
+            m_track.setSwitch(sw, n.state);
+            m_track.setSwitchNumber(sw, cmd.move ? n.number : m_track.nextSwitchNumber());
+        }
+    }
+    if (cmd.move) {
+        std::vector<SegmentId> old = picked;
+        std::sort(old.begin(), old.end(), std::greater<>());
+        for (const SegmentId id : old) m_track.removeSegment(id);
+    }
     ++m_trackVersion;
     afterTrackChange(anchors);
 }

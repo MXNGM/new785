@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -75,6 +76,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Profile: return updateProfile(in, track);
     case EditorTool::Platform: return updatePlatform(in, track);
     case EditorTool::Parallel: return updateParallel(in, track);
+    case EditorTool::Select: return updateSelect(in, track);
     }
     return std::nullopt;
 }
@@ -166,6 +168,33 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
     ImGui::Checkbox("Precise (G)", &m_precise);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Lengths to 1 m, radii to 5 m, headings to 0.5 deg, points to 1 m grid");
 
+    if (m_tool == EditorTool::Select) {
+        ImGui::Text("selected: %zu", m_selPoints.size());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("clear")) {
+            m_selPoints.clear();
+            m_selPasting = false;
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(m_selPoints.empty());
+        if (ImGui::SmallButton("copy")) {
+            m_selPasting = true;
+            m_selMove = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("move")) {
+            m_selPasting = true;
+            m_selMove = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputDouble("rotation deg", &m_selAngleDeg, 0.0, 0.0, "%.1f");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("+15")) m_selAngleDeg += 15.0;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("-15")) m_selAngleDeg -= 15.0;
+        return out;
+    }
     if (m_tool == EditorTool::Switch) {
         const auto catalog = turnoutCatalog(kGauge1435);
         for (int i = 0; i < static_cast<int>(catalog.size()); ++i) {
@@ -312,6 +341,64 @@ std::optional<Command> TrackEditor::updateProfile(const EditorInput& in, const t
     return std::nullopt;
 }
 
+std::vector<te::rail::SegmentId> TrackEditor::selectedSegments(const te::rail::TrackNetwork& track) const {
+    std::vector<te::rail::SegmentId> ids;
+    for (const glm::dvec3& p : m_selPoints) {
+        if (const auto hit = track.nearest(p, 0.5)) {
+            if (std::find(ids.begin(), ids.end(), hit->segment) == ids.end()) ids.push_back(hit->segment);
+        }
+    }
+    return ids;
+}
+
+std::optional<Command> TrackEditor::updateSelect(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::rail;
+    const glm::dvec3 cur = m_precise ? snapPrecise(in.cursor) : in.cursor;
+    if (m_selPasting) {
+        m_selTarget = cur;
+        m_status = std::format("{} {} segments: click to drop (Esc cancels), rotation {:.1f} deg",
+                               m_selMove ? "moving" : "copying", m_selPoints.size(), m_selAngleDeg);
+        if (!in.click) return std::nullopt;
+        PasteTrackCommand cmd;
+        cmd.count = static_cast<te::u32>(std::min<std::size_t>(m_selPoints.size(), kMaxPasteSegments));
+        for (te::u32 i = 0; i < cmd.count; ++i) cmd.picks[i] = m_selPoints[i];
+        cmd.from = m_selAnchor;
+        cmd.to = cur;
+        cmd.angleDeg = m_selAngleDeg;
+        cmd.move = m_selMove;
+        m_selPasting = false;
+        m_selPoints.clear();
+        return cmd;
+    }
+    m_hover = track.nearest(in.cursor, kHoverRadius);
+    if (!m_hover) {
+        m_status = "click tracks to select or deselect them";
+        return std::nullopt;
+    }
+    m_status = std::format("segment {}: click to select / deselect ({} selected)", m_hover->segment, m_selPoints.size());
+    if (!in.click) return std::nullopt;
+    const CubicCurve& c = track.segment(m_hover->segment).curve;
+    const glm::dvec3 mid = c.position(c.length() * 0.5);
+    for (auto it = m_selPoints.begin(); it != m_selPoints.end(); ++it) {
+        const auto hit = track.nearest(*it, 0.5);
+        if (hit && hit->segment == m_hover->segment) {
+            m_selPoints.erase(it);
+            return std::nullopt;
+        }
+    }
+    if (m_selPoints.size() >= static_cast<std::size_t>(kMaxPasteSegments)) {
+        m_status = "selection is full (64 segments)";
+        return std::nullopt;
+    }
+    m_selPoints.push_back(mid);
+    m_selAnchor = c.position(0.0);
+    if (m_selPoints.size() > 1) {
+        const auto ids = selectedSegments(track);
+        if (!ids.empty()) m_selAnchor = track.segment(ids.front()).curve.position(0.0);
+    }
+    return std::nullopt;
+}
+
 std::optional<Command> TrackEditor::updateParallel(const EditorInput& in, const te::rail::TrackNetwork& track) {
     using namespace te::rail;
     m_hover = track.nearest(in.cursor, kHoverRadius * 3.0);
@@ -421,6 +508,19 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
                                  {p.x1 + uz * hw, y, p.z1 - ux * hw}, {p.x0 + uz * hw, y, p.z0 - ux * hw}};
         for (int i = 0; i < 4; ++i) r.debugLine(c[i], c[(i + 1) % 4], color);
     };
+    if (m_tool == EditorTool::Select) {
+        const auto ids = selectedSegments(track);
+        for (const te::rail::SegmentId id : ids) {
+            const te::rail::CubicCurve& c = track.segment(id).curve;
+            if (m_selPasting) {
+                drawCurve(r, te::rail::transformedCurve(c, m_selAnchor, m_selTarget, glm::radians(m_selAngleDeg)),
+                          m_selMove ? rgba(255, 230, 40) : rgba(80, 230, 90));
+            } else {
+                drawCurve(r, c, rgba(80, 200, 255));
+            }
+        }
+        if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
     if (m_tool == EditorTool::Parallel && m_parallel) drawCurve(r, *m_parallel, rgba(80, 230, 90));
     if (m_tool == EditorTool::Platform) {
         if (m_platPreviewShown) drawPlatform(m_platPreview, m_platPreviewValid ? rgba(80, 230, 90) : rgba(255, 60, 50));

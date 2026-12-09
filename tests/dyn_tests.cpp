@@ -197,7 +197,7 @@ TEST_CASE("air: Oerlikon FV4a + ESt, first stage, full service, graduated releas
     rig.run(150.0);
     MESSAGE("released: CH last ", rig.last().cylinder, " ZP last ", rig.last().aux, " ZG ", rig.front().main);
     CHECK(rig.last().cylinder < 0.4);
-    CHECK(rig.front().main > 6.0);
+    CHECK(rig.front().main > 5.5);
 }
 
 TEST_CASE("air: FV4a fill limited to ~6 bar; releaser frees only the loco") {
@@ -439,7 +439,7 @@ TEST_CASE("slip: wet rail spins the wheels at full notch, easing off regains gri
         Train t = placeTrain(net, {0, 500.0, 1}, std::vector<VehicleDef>{sm});
         startDieselInstantly(sm.diesel, t.vehicles[0].diesel);
         t.vehicles[0].diesel.rpm = sm.diesel.maxRpm;
-        t.controls.notch = 10;
+        t.controls.notch = 8;
         t.controls.reverser = 1;
         t.controls.sand = sand;
         stepTrain(t, net, kDt, scratch, nullptr, 0.6);

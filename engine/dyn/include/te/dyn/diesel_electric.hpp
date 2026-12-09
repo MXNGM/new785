@@ -18,6 +18,9 @@ struct DieselDef {
     double minOilStart = 0.8;       // oil pressure needed to crank [bar]
     double minFuelStart = 1.0;      // fuel pressure needed to crank [bar]
     double minOilRun = 0.8;         // engine trips below this once running [bar]
+    double oilPressureIdle = 1.5;   // oil pressure at idle [bar]
+    double oilPressureRated = 4.5;  // at maximum speed
+    double idleNotchShare = 0.0;    // lowest share of the controller travel that runs above idle speed
     double minStartCharge = 0.15;   // battery state of charge needed to crank
     double fuelTank = 2840.0;       // [l]
     double idleFuelRate = 12.0;     // [l/h]
@@ -39,6 +42,9 @@ struct DieselDef {
     double motorTau = 600.0;        // motor thermal time constant [s]
     double motorTrip = 160.0;       // traction cut out [C]
     double motorReset = 130.0;
+    double vigilanceInterval = 60.0; // ASSUMPTION: the driver must press the vigilance button this often [s]
+    double vigilanceWarning = 6.0;   // warning before the emergency brake [s]
+    double vigilanceSpeed = 1.0;     // active above this speed [m/s]
 };
 
 enum class DieselStop : unsigned char { None, Commanded, NoFuel, LowOil, Overheat, Stalled };
@@ -50,6 +56,10 @@ struct DieselState {
     bool oilPumpOn = false;
     bool starterHeld = false;
     bool stopHeld = false;
+    bool vigilanceOn = false;  // czuwak switched on (off by default, a real one cannot be)
+    bool vigilanceWarn = false;
+    bool vigilanceTripped = false;
+    double vigilanceTimer = 0.0;
 
     bool running = false;
     bool cranking = false;
@@ -60,6 +70,7 @@ struct DieselState {
 
     double rpm = 0.0;
     double crankTime = 0.0;
+    double runTime = 0.0;      // seconds since the engine fired (oil pressure grace)
     double fuelPressure = 0.0; // [bar]
     double oilPressure = 0.0;  // [bar]
     double charge = 0.9;       // battery 0..1
@@ -71,6 +82,9 @@ struct DieselState {
     double slowAccum = 0.0;
     double output = 0.0;       // 0..1 share of the notch the traction chain may use now
 };
+
+// Driver presses the vigilance button: restarts the timer; clears a trip once standing.
+void pressVigilance(DieselState& s, double speed) noexcept;
 
 [[nodiscard]] DieselState initialDieselState(const DieselDef& def, double ambient = 15.0) noexcept;
 // Engine at idle, warm, all switches on (for tests and the autostart command).

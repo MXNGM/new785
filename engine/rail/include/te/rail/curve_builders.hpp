@@ -28,6 +28,9 @@ struct TurnoutType {
 // Curve running `offset` metres to the left (+) or right (-) of `curve`, looking towards increasing s.
 // Exact for straights, a close approximation for arcs.
 [[nodiscard]] CubicCurve offsetCurve(const CubicCurve& curve, double offset);
+// The curve rotated by `angle` [rad, about +Y] around `from`, then moved by (to - from).
+[[nodiscard]] CubicCurve transformedCurve(const CubicCurve& curve, const glm::dvec3& from, const glm::dvec3& to,
+                                          double angle);
 inline constexpr double kTrackSpacingStation = 4.75; // typical track centre distance in stations [m]
 inline constexpr double kTrackSpacingLine = 4.5;     // on open lines [m]
 

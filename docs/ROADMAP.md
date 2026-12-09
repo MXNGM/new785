@@ -11,7 +11,7 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 | Etap | Co | Status | Plik |
 |---|---|---|---|
 | M0–M3 | Fundament, renderer, tory i edytor, dynamika pociągów | ✅ | `roadmap/DONE.md` |
-| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | 🟨 kroki 1, 4, 5 ✅; 2, 3, 6 w części | `roadmap/M4-normalny-tor.md` |
+| M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | 🟨 kroki 1–5 ✅, 6 w części | `roadmap/M4-normalny-tor.md` |
 | M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | ⬜ | `roadmap/M5-generator-stacji.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |

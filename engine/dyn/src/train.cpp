@@ -113,7 +113,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
     for (std::size_t i = 0; i < n; ++i) {
         TrainVehicle& veh = train.vehicles[i];
         veh.air.compressorFactor =
-            veh.def.diesel.present ? (veh.diesel.running ? 0.5 + 0.5 * dieselRpmFraction(veh.def.diesel, veh.diesel) : 0.0) : 1.0;
+            veh.def.diesel.present ? (veh.diesel.running ? std::min(1.0, veh.diesel.rpm / veh.def.diesel.maxRpm) : 0.0) : 1.0;
         const bool hoseBehind = i + 1 < n && train.links[i].hoses;
         const bool hoseAhead = i > 0 && train.links[i - 1].hoses;
         AirVehicle& a = scratch.air[i];
@@ -122,7 +122,11 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         a.ventFront = veh.cockFront && !hoseAhead;
         a.ventRear = veh.cockRear && !hoseBehind;
     }
-    stepAirBrakes(scratch.air, train.controls.air, dt, scratch.airSolver);
+    AirControls airControls = train.controls.air;
+    for (const TrainVehicle& veh : train.vehicles) {
+        if (veh.id == train.cab && veh.diesel.vigilanceTripped) airControls.valve = ValvePosition::Emergency;
+    }
+    stepAirBrakes(scratch.air, airControls, dt, scratch.airSolver);
 
     scratch.bodies.resize(n);
     for (std::size_t i = 0; i < n; ++i) {

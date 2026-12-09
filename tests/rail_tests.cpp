@@ -322,3 +322,14 @@ TEST_CASE("editor tools: turnout catalog and parallel tracks") {
         CHECK(std::abs(std::hypot(q.x, q.z) - 300.0) == doctest::Approx(kTrackSpacingLine).epsilon(0.02));
     }
 }
+
+TEST_CASE("fragments: a copied curve is rotated about the anchor and moved") {
+    const CubicCurve line = CubicCurve::straight({10, 0, 0}, {110, 0, 0});
+    const CubicCurve moved = transformedCurve(line, {10, 0, 0}, {10, 0, 50}, 0.0);
+    CHECK(moved.position(0.0).z == doctest::Approx(50.0));
+    CHECK(moved.length() == doctest::Approx(100.0));
+    const CubicCurve turned = transformedCurve(line, {10, 0, 0}, {10, 0, 0}, std::numbers::pi / 2);
+    CHECK(turned.position(0.0).x == doctest::Approx(10.0));
+    CHECK(std::abs(turned.position(100.0).x - 10.0) < 1e-6);
+    CHECK(std::abs(turned.position(100.0).z) == doctest::Approx(100.0));
+}

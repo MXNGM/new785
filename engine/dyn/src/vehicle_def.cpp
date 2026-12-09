@@ -118,11 +118,12 @@ VehicleDef sm42() {
     d.name = "SM42 (Fablok 6D)";
     d.label = "SM42";
     d.gauge = 1.435;
-    d.mass = 70000.0;     // 70 t (wikipedia) / 74 t (transportszynowy)
+    // Data: DSU SM42 (JSW Logistics 2019) via docs/vehicles/sm42.md.
+    d.mass = 74000.0;     // service mass with full supplies and 2 people (70 t dry)
     d.length = 14.24;
-    d.width = 3.173;
-    d.height = 3.4;       // 4.4 m above rail minus ~1.0 m floor
-    d.axleBase = 7.5;     // ASSUMPTION: outer axles 10.1 m minus bogie wheelbase (~2.6 m)
+    d.width = 3.17;
+    d.height = 3.3;       // 4.285 m above rail minus ~1.0 m floor
+    d.axleBase = 7.5;     // bogie pivots 7500 mm (bogie wheelbase 2600 mm)
     d.dragArea = 8.0;
     d.maxBrakeForce = 0.13 * d.mass * kG;
     d.handBrakeForce = 0.08 * d.mass * kG; // ASSUMPTION: hand brake in each cab, one bogie
@@ -130,21 +131,35 @@ VehicleDef sm42() {
     d.air.applyTime = 4.0; // loco brake in P
     d.air.releaseTime = 17.0;
     d.air.driverValve = DriverValve::OerlikonFV4a; // Oerlikon brake (sources); FV4a assumed
-    d.air.mainVolume = 2 * 250.0;  // ASSUMPTION
-    d.air.compressorRate = 25.0;   // ASSUMPTION
-    d.air.governorOn = 8.0;
-    d.air.governorOff = 10.0;
+    d.air.mainVolume = 800.0;      // main reservoir 800 l
+    d.air.compressorRate = 3400.0 / 60.0; // 3400 l/min at rated engine speed
+    d.air.governorOn = 7.0;        // compressor idles at 0.8 MPa, restarts at 0.7 MPa
+    d.air.governorOff = 8.0;
     d.air.independentBrake = true;
-    // Traction: a8C22 588 kW (confirmed); rpm, generator LSPa-740 and 4 x LSf-430 (173 kW) are ASSUMPTION, see docs/vehicles/sm42.md.
-    d.notches = 15;                // ASSUMPTION: controller positions not stated in the sources
-    d.maxTractiveForce = 228000.0; // max tractive effort
-    d.maxPower = 588000.0 * 0.82;  // diesel power minus generator/motor/gear losses (assumed 82 %)
+    // Traction: a8C22 588 kW at 1000 rpm, generator LSPa-740, 4 x LSa-430 (173 kW continuous).
+    d.notches = 11;                // controller 0..11 (DSU table 2)
+    d.maxTractiveForce = 245000.0; // starting effort (DSU; Wikipedia: 228 kN)
+    d.maxPower = 588000.0 * 0.80;  // diesel power x generator 0.92 x motors 0.90 x gear, less auxiliaries
     d.maxSpeed = 90.0 / 3.6;
     d.adhesionMass = d.mass;
-    d.adhesion = 0.33;
+    d.adhesion = 0.34;             // ASSUMPTION
     d.sander = true;
-    // Diesel-electric start-up and thermal data: all ASSUMPTION except the 588 kW (docs/vehicles/sm42.md).
-    d.diesel.present = true;
+    DieselDef& e = d.diesel;
+    e.present = true;
+    e.idleRpm = 496.0;             // DSU
+    e.maxRpm = 1000.0;
+    e.crankRpm = 127.0;            // steady cranking speed (DSU)
+    e.minOilStart = 0.7;           // 0.07 MPa (DSU)
+    e.minOilRun = 2.0;             // ASSUMPTION: trip well below the 0.27-0.30 MPa idle minimum
+    e.oilPressureIdle = 3.0;       // 0.27-0.30 MPa at idle
+    e.oilPressureRated = 5.0;      // 0.5 MPa at rated power
+    e.idleNotchShare = 4.0 / 11.0; // positions 1-4 all run at the idle speed (DSU)
+    e.fuelTank = 2840.0;
+    e.fullFuelRate = 155.0;        // 224 g/kWh at 588 kW
+    e.idleFuelRate = 25.0;         // ASSUMPTION
+    e.coolantCapacity = 5.5e6;     // ~900 kg water plus the engine block
+    e.radiator = 4660.0;           // sized for ~80 C at full load, 15 C ambient (outlet norm 80 C)
+    e.continuousCurrent = 272.5 / 556.0; // continuous / short-circuit current of the motors (DSU)
     d.coupler.slack = 0.03;
     d.coupler.tensionStiffness = 1.0e7;
     d.coupler.bufferStiffness = 4.0e6;

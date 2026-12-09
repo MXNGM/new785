@@ -413,6 +413,9 @@ void App::handleInput() {
         setCameraPreset(m_followTrain ? "origin" : "train");
     }
     if (m_actions.wasPressed(Action::ToggleMinimap, in)) m_showMinimap = !m_showMinimap;
+    if (in.wasPressed(Key::Space) && m_sim.hasVehicle() && !m_editorActive) {
+        m_commands.push(m_sim.currentTick() + 1, 0, VigilanceCommand{m_sim.cabVehicle()});
+    }
     // Local actions.
     if (m_actions.wasPressed(Action::ToggleVsync, in)) {
         m_window->setVsync(!m_window->vsync());
@@ -444,6 +447,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D4)) m_editor.setTool(EditorTool::Profile);
     if (in.wasPressed(Key::D5)) m_editor.setTool(EditorTool::Platform);
     if (in.wasPressed(Key::D6)) m_editor.setTool(EditorTool::Parallel);
+    if (in.wasPressed(Key::D7)) m_editor.setTool(EditorTool::Select);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
     if (in.wasPressed(Key::Escape)) m_editor.cancelChain();
@@ -736,6 +740,7 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     toggle("bateria", d.batteryOn, LocoSwitch::Battery);
     toggle("pompa paliwa", d.fuelPumpOn, LocoSwitch::FuelPump);
     toggle("pompa oleju", d.oilPumpOn, LocoSwitch::OilPump);
+    toggle("czuwak", d.vigilanceOn, LocoSwitch::Vigilance);
     ImGui::Button("ROZRUCH (trzymaj)");
     const bool starter = ImGui::IsItemActive();
     if (starter != d.starterHeld) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Starter, starter});
@@ -745,6 +750,15 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     if (stop != d.stopHeld) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, stop});
     ImGui::SameLine();
     if (ImGui::Button("Autostart")) m_commands.push(next, 0, AutostartCommand{cab->id});
+    if (d.vigilanceOn) {
+        ImGui::SameLine();
+        if (ImGui::Button("CZUWAK (Spacja)")) m_commands.push(next, 0, VigilanceCommand{cab->id});
+        if (d.vigilanceTripped) {
+            ImGui::TextColored({1.0f, 0.3f, 0.2f, 1.0f}, "CZUWAK: hamowanie nagle! Zatrzymaj sie i nacisnij czuwak");
+        } else if (d.vigilanceWarn) {
+            ImGui::TextColored({1.0f, 0.8f, 0.2f, 1.0f}, "CZUWAK: nacisnij!");
+        }
+    }
     static constexpr const char* kStop[] = {"", "zgaszony", "BRAK PALIWA", "NISKIE CISNIENIE OLEJU", "PRZEGRZANIE", ""};
     ImGui::Text("silnik: %s   %.0f obr/min   paliwo %.1f bar   olej %.1f bar   akumulator %.0f %%",
                 d.running ? "PRACUJE" : (d.cranking ? "ROZRUCH" : "stoi"), d.rpm, d.fuelPressure, d.oilPressure,
@@ -920,6 +934,8 @@ void App::drawEditorPanel() {
     ImGui::RadioButton("5 Platform", &tool, 4);
     ImGui::SameLine();
     ImGui::RadioButton("6 Parallel", &tool, 5);
+    ImGui::SameLine();
+    ImGui::RadioButton("7 Select / copy", &tool, 6);
     if (tool != static_cast<int>(m_editor.tool())) {
         m_editor.setTool(static_cast<EditorTool>(tool));
     }

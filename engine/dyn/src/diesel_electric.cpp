@@ -7,8 +7,9 @@ namespace te::dyn {
 namespace {
 
 constexpr double kSlowStep = 0.1;          // thermal part runs at 10 Hz
+constexpr double kOilGrace = 6.0;          // after firing the engine pump builds the pressure up [s]
 constexpr double kPressureTau = 1.5;       // pump pressure response [s]
-constexpr double kStarterDrain = 0.004;    // battery share per second while cranking
+constexpr double kStarterDrain = 0.001;    // battery share per second while cranking
 constexpr double kBaseDrain = 0.00002;     // lights, relays
 constexpr double kPumpDrain = 0.00005;
 constexpr double kChargeRate = 0.0005;     // generator charging a running loco's battery
@@ -21,6 +22,7 @@ void shutDown(DieselState& s, DieselStop why) {
     s.running = false;
     s.cranking = false;
     s.crankTime = 0.0;
+    s.runTime = 0.0;
     s.lastStop = why;
 }
 
@@ -49,6 +51,12 @@ void stepThermal(const DieselDef& d, DieselState& s, double speed, double forceS
 
 } // namespace
 
+void pressVigilance(DieselState& s, double speed) noexcept {
+    s.vigilanceTimer = 0.0;
+    s.vigilanceWarn = false;
+    if (std::abs(speed) < 0.3) s.vigilanceTripped = false;
+}
+
 DieselState initialDieselState(const DieselDef& def, double ambient) noexcept {
     DieselState s;
     s.coolant = s.oil = s.motorTemp = ambient;
@@ -63,7 +71,7 @@ void startDieselInstantly(const DieselDef& def, DieselState& s) noexcept {
     s.cranking = false;
     s.rpm = def.idleRpm;
     s.fuelPressure = 3.0;
-    s.oilPressure = 1.9;
+    s.oilPressure = def.oilPressureIdle;
     s.coolant = s.oil = 60.0;
     s.shutters = false;
     s.lastStop = DieselStop::None;
@@ -77,7 +85,7 @@ double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double s
 
     // Pressures. A running engine drives its own pumps.
     const double fuelTarget = (s.running || (battery && s.fuelPumpOn)) && s.fuel > 0.0 ? 3.0 : 0.0;
-    const double oilTarget = s.running ? 1.5 + 3.0 * rpmFrac : (battery && s.oilPumpOn ? 1.3 : 0.0);
+    const double oilTarget = s.running ? d.oilPressureIdle + (d.oilPressureRated - d.oilPressureIdle) * rpmFrac : (battery && s.oilPumpOn ? 1.3 : 0.0);
     s.fuelPressure = approach(s.fuelPressure, fuelTarget, kPressureTau, dt);
     s.oilPressure = approach(s.oilPressure, oilTarget, kPressureTau, dt);
 
@@ -106,9 +114,13 @@ double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double s
             s.rpm = std::max(0.0, s.rpm - 200.0 * dt);
         }
     } else {
-        const double target = d.idleRpm + (d.maxRpm - d.idleRpm) * std::clamp(notchFrac, 0.0, 1.0);
+        const double n = std::clamp(notchFrac, 0.0, 1.0);
+        const double span = 1.0 - d.idleNotchShare;
+        const double travel = n <= d.idleNotchShare || span <= 0.0 ? (span <= 0.0 ? n : 0.0) : (n - d.idleNotchShare) / span;
+        const double target = d.idleRpm + (d.maxRpm - d.idleRpm) * travel;
         s.rpm = target > s.rpm ? std::min(target, s.rpm + d.rpmUpRate * dt) : std::max(target, s.rpm - d.rpmDownRate * dt);
         s.charge = std::min(1.0, s.charge + kChargeRate * dt);
+        s.runTime += dt;
 
         const double load = std::clamp(powerShare, 0.0, 1.0);
         s.fuelRate = d.idleFuelRate + (d.fullFuelRate - d.idleFuelRate) * std::max(load, 0.6 * rpmFrac);
@@ -116,7 +128,7 @@ double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double s
 
         if (s.stopHeld) shutDown(s, DieselStop::Commanded);
         else if (s.fuel <= 0.0) shutDown(s, DieselStop::NoFuel);
-        else if (s.oilPressure < d.minOilRun) shutDown(s, DieselStop::LowOil);
+        else if (s.runTime > kOilGrace && s.oilPressure < d.minOilRun) shutDown(s, DieselStop::LowOil);
         if (!s.running) s.fuelRate = 0.0;
     }
     s.charge = std::max(0.0, s.charge - drain * dt);
@@ -127,7 +139,16 @@ double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double s
         stepThermal(d, s, speed, forceShare, powerShare, kSlowStep, ambient);
     }
 
-    s.output = (s.running && !s.motorTripped) ? std::min(std::clamp(notchFrac, 0.0, 1.0), dieselRpmFraction(d, s)) : 0.0;
+    if (s.vigilanceOn && std::abs(speed) > d.vigilanceSpeed) {
+        s.vigilanceTimer += dt;
+        s.vigilanceWarn = s.vigilanceTimer > d.vigilanceInterval - d.vigilanceWarning;
+        if (s.vigilanceTimer > d.vigilanceInterval) s.vigilanceTripped = true;
+    } else if (!s.vigilanceOn) {
+        s.vigilanceTimer = 0.0;
+        s.vigilanceWarn = false;
+        s.vigilanceTripped = false;
+    }
+    s.output = (s.running && !s.motorTripped && !s.vigilanceTripped) ? std::min(std::clamp(notchFrac, 0.0, 1.0), s.rpm / d.maxRpm) : 0.0;
     return s.output;
 }
 

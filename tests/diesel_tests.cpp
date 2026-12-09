@@ -49,12 +49,17 @@ TEST_CASE("diesel: rpm follows the notch with a delay and the output follows rpm
     DieselState s = initialDieselState(d);
     startDieselInstantly(d, s);
     run(d, s, 0.5, 1.0);
-    CHECK(s.output < 0.2); // still spooling up
+    CHECK(s.output < 0.7); // still spooling up from idle
+    run(d, s, 0.0, 0.0);
+    CHECK(s.rpm < d.maxRpm);
     run(d, s, 5.0, 1.0);
     CHECK(s.rpm == doctest::Approx(d.maxRpm));
     CHECK(s.output == doctest::Approx(1.0));
-    run(d, s, 1.0, 0.0);
-    CHECK(s.output == doctest::Approx(0.0).epsilon(0.5)); // notch 0: no traction
+    run(d, s, 3.0, 0.0);
+    CHECK(s.output == doctest::Approx(0.0)); // notch 0: no traction
+    run(d, s, 5.0, 3.0 / 11.0);
+    CHECK(s.rpm == doctest::Approx(d.idleRpm)); // positions 1-4 run at idle speed
+    CHECK(s.output == doctest::Approx(3.0 / 11.0)); // but already pull
 }
 
 TEST_CASE("diesel: stop button, empty tank and lost oil pressure stop the engine") {
@@ -128,4 +133,45 @@ TEST_CASE("diesel: a stopped SM42 has no traction, a running one does") {
     for (int i = 0; i < 600; ++i) stepTrain(t, net, kDt, scratch);
     CHECK(t.vehicles[0].tractiveForce > 1000.0);
     CHECK(t.vehicles[0].v > 0.5);
+}
+
+TEST_CASE("vigilance: no press while moving trips the emergency brake, pressing keeps it off") {
+    const DieselDef d = sm42().diesel;
+    DieselState s = initialDieselState(d);
+    startDieselInstantly(d, s);
+    s.vigilanceOn = true;
+    run(d, s, d.vigilanceInterval - d.vigilanceWarning + 1.0, 0.5, 10.0);
+    CHECK(s.vigilanceWarn);
+    CHECK_FALSE(s.vigilanceTripped);
+    pressVigilance(s, 10.0);
+    CHECK_FALSE(s.vigilanceWarn);
+    run(d, s, d.vigilanceInterval + 1.0, 0.5, 10.0);
+    CHECK(s.vigilanceTripped);
+    s.rpm = d.maxRpm;
+    run(d, s, 0.1, 1.0, 10.0);
+    CHECK(s.output == 0.0);
+    pressVigilance(s, 10.0); // still moving: no reset
+    CHECK(s.vigilanceTripped);
+    pressVigilance(s, 0.0);
+    CHECK_FALSE(s.vigilanceTripped);
+}
+
+TEST_CASE("vigilance: a tripped SM42 on the track is braked by the emergency valve") {
+    TrackNetwork net;
+    net.addSegment(CubicCurve::straight({0, 0, 0}, {4000, 0, 0}), kGauge1435);
+    TrainScratch scratch;
+    Train t = placeTrain(net, {0, 100.0, 1}, std::vector<VehicleDef>{sm42()});
+    startDieselInstantly(t.vehicles[0].def.diesel, t.vehicles[0].diesel);
+    t.vehicles[0].diesel.vigilanceOn = true;
+    t.vehicles[0].diesel.rpm = 1000.0;
+    t.controls.reverser = 1;
+    t.controls.notch = 8;
+    double maxSpeed = 0.0;
+    for (int i = 0; i < 60 * 150; ++i) {
+        stepTrain(t, net, kDt, scratch);
+        maxSpeed = std::max(maxSpeed, t.vehicles[0].v);
+    }
+    CHECK(t.vehicles[0].diesel.vigilanceTripped);
+    CHECK(maxSpeed > 3.0);
+    CHECK(t.vehicles[0].v < 0.5);
 }

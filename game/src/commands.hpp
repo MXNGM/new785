@@ -5,6 +5,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <variant>
 
 namespace game {
@@ -62,7 +63,7 @@ struct TakeCabCommand {
     te::u32 vehicle = 0;
 };
 // Diesel loco switches (battery, fuel pump, oil pump, starter held, stop held) of `vehicle`.
-enum class LocoSwitch : te::u8 { Battery, FuelPump, OilPump, Starter, Stop };
+enum class LocoSwitch : te::u8 { Battery, FuelPump, OilPump, Starter, Stop, Vigilance };
 struct LocoSwitchCommand {
     te::u32 vehicle = 0;
     LocoSwitch which = LocoSwitch::Battery;
@@ -70,6 +71,10 @@ struct LocoSwitchCommand {
 };
 // Engine running at idle at once (skips the start-up sequence).
 struct AutostartCommand {
+    te::u32 vehicle = 0;
+};
+// The vigilance (czuwak) button of `vehicle`.
+struct VigilanceCommand {
     te::u32 vehicle = 0;
 };
 struct SetPausedCommand {
@@ -125,11 +130,22 @@ struct MovePlatformCommand {
 struct DeletePlatformCommand {
     double x = 0, z = 0;
 };
+// Copies (or moves) the segments under `picks` (with the joints and switches between them): rotated by
+// `angleDeg` about `from` and shifted so that `from` lands on `to`.
+inline constexpr int kMaxPasteSegments = 64; // commands stay trivially copyable (network)
+struct PasteTrackCommand {
+    std::array<glm::dvec3, kMaxPasteSegments> picks{};
+    te::u32 count = 0;
+    glm::dvec3 from{0.0};
+    glm::dvec3 to{0.0};
+    double angleDeg = 0.0;
+    bool move = false;
+};
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
-using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, EditUndoCommand, EditRedoCommand>;
+using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, EditUndoCommand, EditRedoCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 
 // Input actions (bindings live in app.cpp; later loaded from settings).

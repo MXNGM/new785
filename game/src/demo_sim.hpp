@@ -63,6 +63,7 @@ private:
     void applyEdit(const DeleteSegmentCommand& cmd);
     void applyEdit(const SetProfileCommand& cmd);
     void applyEdit(const ParallelTrackCommand& cmd);
+    void applyEdit(const PasteTrackCommand& cmd);
     void applyPlatform(const AddPlatformCommand& cmd);
     void applyPlatform(const MovePlatformCommand& cmd);
     void applyPlatform(const DeletePlatformCommand& cmd);
