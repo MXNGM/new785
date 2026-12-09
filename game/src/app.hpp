@@ -63,6 +63,7 @@ private:
     void saveMap(const std::filesystem::path& path);
     void drawEditorPanel();
     void buildStation(const std::string& name);
+    void saveStation();
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     void scanStations();
     void initLauncher();
@@ -126,12 +127,16 @@ private:
     te::u64 m_trackVersionSeen = 0;
     te::u64 m_platformVersionSeen = 0;
     te::u64 m_propVersionSeen = 0;
+    te::u64 m_zoneVersionSeen = 0;
     bool m_showDashboard = false; // F2 in play mode
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     bool m_editorActive = false;
     std::array<char, 260> m_mapPathBuf{};
     std::string m_mapMessage;
+    std::filesystem::path m_stationPath; // .stn of the loaded station (editor: Save station)
+    std::string m_stationName;
+    te::rail::TrackPosition m_stationStart{};
     bool m_followTrain = false;
     double m_followDistance = 18.0;
     bool m_showDebugPanel = true;

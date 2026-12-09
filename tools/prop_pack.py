@@ -1,10 +1,11 @@
-"""Props pack -> 785 scenery props (M5): binary glTF with embedded PNG -> .glb + cooked texture per prop.
+"""Props and fences pack -> 785 scenery models (M5): binary glTF with embedded images -> .glb + cooked textures.
 
     python tools/prop_pack.py <PSX-Waste/glb> --out assets/mods/scenery/props [--texcook build/.../texcook]
+    python tools/prop_pack.py <Fences/metal_fence/x.glb> ... --out assets/mods/scenery/fences
 
-For every x.glb writes props/x/x.glb whose image points to x.png (the game loads x.dds next to it, see
-te/assets/model_data.hpp) and cooks the embedded PNG to x.dds (BC1/BC3, max 128 px, PSX). The PNG
-itself is not kept. Only the standard library (plus texcook from this repo).
+For every x.glb writes <out>/x/x.glb whose images point to <name>.png (the game loads <name>.dds next to
+it, see te/assets/model_data.hpp) and cooks each embedded PNG/JPEG to <name>.dds (BC1/BC3, max 128 px,
+PSX). One image is named x, more keep their glTF image names. The source images are not kept. Only the standard library (plus texcook from this repo).
 """
 
 import argparse
@@ -42,32 +43,45 @@ def write_glb(path, gltf, binary):
         f.write(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
 
 
+def safe_name(name):
+    stem = os.path.splitext(name)[0] if name.lower().endswith((".png", ".jpg", ".jpeg")) else name
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in stem)
+
+
+def pack(path, out, texcook):
+    stem = os.path.basename(path)[:-4]
+    gltf, binary = read_glb(path)
+    folder = os.path.join(out, stem)
+    os.makedirs(folder, exist_ok=True)
+    images = []
+    for i, img in enumerate(gltf.get("images", [])):
+        if "bufferView" not in img:
+            raise SystemExit(f"{path}: image {i} is not embedded")
+        bv = gltf["bufferViews"][img["bufferView"]]
+        data = binary[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]]
+        name = stem if len(gltf["images"]) == 1 else safe_name(img.get("name") or f"{stem}_{i}")
+        images.append({"uri": name + ".png"})
+        ext = ".jpg" if img.get("mimeType") == "image/jpeg" else ".png"
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, name + ext)
+            with open(src, "wb") as f:
+                f.write(data)
+            subprocess.run([texcook, src, os.path.join(folder, name + ".dds"), "--max-size", "128"], check=True)
+        print(f"{stem}: {name} {len(data)} B", file=sys.stderr)
+    gltf["images"] = images
+    write_glb(os.path.join(folder, stem + ".glb"), gltf, binary)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("glb_dir")
+    ap.add_argument("inputs", nargs="+", help="folders of .glb files or single .glb files")
     ap.add_argument("--out", required=True)
     ap.add_argument("--texcook", default="texcook")
     a = ap.parse_args(argv)
-    for name in sorted(os.listdir(a.glb_dir)):
-        if not name.endswith(".glb"):
-            continue
-        stem = name[:-4]
-        gltf, binary = read_glb(os.path.join(a.glb_dir, name))
-        images = gltf.get("images", [])
-        if len(images) != 1 or "bufferView" not in images[0]:
-            raise SystemExit(f"{name}: expected one embedded image")
-        bv = gltf["bufferViews"][images[0]["bufferView"]]
-        png = binary[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]]
-        gltf["images"] = [{"uri": stem + ".png"}]
-        folder = os.path.join(a.out, stem)
-        os.makedirs(folder, exist_ok=True)
-        write_glb(os.path.join(folder, stem + ".glb"), gltf, binary)
-        with tempfile.TemporaryDirectory() as tmp:
-            src = os.path.join(tmp, stem + ".png")
-            with open(src, "wb") as f:
-                f.write(png)
-            subprocess.run([a.texcook, src, os.path.join(folder, stem + ".dds"), "--max-size", "128"], check=True)
-        print(f"{stem}: {len(png)} B texture", file=sys.stderr)
+    for src in a.inputs:
+        files = [src] if src.endswith(".glb") else [os.path.join(src, n) for n in sorted(os.listdir(src)) if n.endswith(".glb")]
+        for path in files:
+            pack(path, a.out, a.texcook)
 
 
 if __name__ == "__main__":

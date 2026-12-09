@@ -45,3 +45,14 @@ Pobrane 2026-12-09 ~15:19 UTC z overpass-api.de i maps.mail.ru.
 | `bedzin_barriers.json.gz` | 50.305, 19.095, 50.338, 19.170 | 21 432 | 4 288 |
 | `dabrowa_gornicza_barriers.json.gz` | 50.318, 19.160, 50.343, 19.215 | 19 515 | 4 018 |
 | `wroclaw_glowny_barriers.json.gz` | 51.084, 17.015, 51.108, 17.072 | 14 781 | 2 318 |
+
+## Majdan Królewski (linia 71) i Łowicz Przedmieście
+
+Te same dwa zapytania (główne i płoty). Pobrane 2026-12-09 ~15:45 UTC, maps.mail.ru.
+
+| Plik | bbox (S, W, N, E) | Elementy | Uwagi |
+|---|---|---|---|
+| `majdan_krolewski.json.gz` | 50.34, 21.69, 50.42, 21.80 | 107 082 | stacja Majdan Królewski 50.378961, 21.725229; przystanek M. K. Podlasek 50.362823, 21.736664 |
+| `majdan_krolewski_barriers.json.gz` | jw. | 447 | 52 drogi |
+| `lowicz_przedmiescie.json.gz` | 52.0811, 19.9347, 52.1051, 19.9587 | 19 047 | stacja 52.093053, 19.946692 (±0.012°) |
+| `lowicz_przedmiescie_barriers.json.gz` | jw. | 444 | 52 drogi |

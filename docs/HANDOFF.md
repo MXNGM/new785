@@ -91,6 +91,10 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Klawisze: N numery torów/rozjazdów, M mapa (pusto → minimapa → pełna, przeciąganie, kółko), F2 w grze pulpit nastaw.
 - Sceneria: domy z dachami (`house`), płoty (`fence`, dane `assets/osm/*_barriers.json.gz` jako drugi `--json`),
   rekwizyty (`prop`, modele w `mods/scenery/props/`, edytor: narzędzie 0).
+- Płoty: modele w `mods/scenery/fences/` (`fences.txt`: rodzaj → model), pakowane `tools/prop_pack.py <x.glb ...> --out assets/mods/scenery/fences`.
+- Strefy roślinności (`veg`): drzewa liczy `game/src/vegetation.cpp` z hasha; edytor narzędzie „-”, „Save station (.stn)” w panelu edytora.
+- Stacje: też `majdan_krolewski` (z Podlaskiem) i `lowicz_przedmiescie` (wielokąty w `assets/osm/`, Wrocław jak wyżej z `--origin`).
+- Launcher: sekcja „Konfiguracje” (zapis/wczytanie `mods/scenarios/configs/<nazwa>.scn`).
 - Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.
 - Wygląd: `LookSettings` w rendererze (Gouraud, niebo z gradientem, mgła, bloom, grading, 15-bit + dither),
   suwaki w panelu Render, `--ps1` włącza twarde efekty PS1. Tekstury scenerii: `assets/mods/scenery/`

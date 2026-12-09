@@ -7,6 +7,8 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <cmath>
 #include <format>
 
@@ -39,6 +41,77 @@ void Launcher::setScenario(te::world::Scenario scenario) {
         if (m_scenario.station == wanted) m_scenario.consists = std::move(consists);
         rebuildPlaced();
     }
+}
+
+void Launcher::setConfigDir(std::filesystem::path dir) {
+    m_configDir = std::move(dir);
+    refreshConfigs();
+}
+
+void Launcher::refreshConfigs() {
+    m_configs.clear();
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(m_configDir, ec)) {
+        if (e.is_regular_file(ec) && e.path().extension() == ".scn") m_configs.push_back(e.path().stem().string());
+    }
+    std::sort(m_configs.begin(), m_configs.end());
+    if (m_configSelected >= static_cast<int>(m_configs.size())) m_configSelected = -1;
+}
+
+void Launcher::drawConfigs() {
+    ImGui::SeparatorText("Konfiguracje");
+    if (m_configDir.empty()) return;
+    ImGui::SetNextItemWidth(220.f);
+    ImGui::InputTextWithHint("##cfgname", "nazwa", m_configName.data(), m_configName.size());
+    ImGui::SameLine();
+    std::string name(m_configName.data());
+    for (char& c : name) {
+        const auto u = static_cast<unsigned char>(c);
+        if (c == ' ') c = '_';
+        else if (!(std::isalnum(u) || c == '-' || c == '_' || u >= 0x80)) c = '_';
+    }
+    ImGui::BeginDisabled(name.empty() || !m_trackLoaded);
+    if (ImGui::Button("Zapisz")) {
+        std::error_code ec;
+        std::filesystem::create_directories(m_configDir, ec);
+        const auto path = m_configDir / (name + ".scn");
+        const auto r = te::world::saveScenarioFile(path, m_scenario);
+        m_message = r ? std::format("Zapisano konfiguracje {}.", name) : r.error().message;
+        refreshConfigs();
+        const auto it = std::find(m_configs.begin(), m_configs.end(), name);
+        m_configSelected = it != m_configs.end() ? static_cast<int>(it - m_configs.begin()) : -1;
+    }
+    ImGui::EndDisabled();
+    if (m_configs.empty()) {
+        ImGui::TextDisabled("Brak zapisanych.");
+        return;
+    }
+    ImGui::SetNextItemWidth(220.f);
+    const char* preview = m_configSelected >= 0 ? m_configs[static_cast<std::size_t>(m_configSelected)].c_str() : "(wybierz)";
+    if (ImGui::BeginCombo("##cfglist", preview)) {
+        for (std::size_t i = 0; i < m_configs.size(); ++i) {
+            if (ImGui::Selectable(m_configs[i].c_str(), static_cast<int>(i) == m_configSelected)) m_configSelected = static_cast<int>(i);
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(m_configSelected < 0);
+    if (ImGui::Button("Wczytaj")) {
+        const std::string& cfg = m_configs[static_cast<std::size_t>(m_configSelected)];
+        auto sc = te::world::loadScenarioFile(m_configDir / (cfg + ".scn"));
+        if (!sc) {
+            m_message = sc.error().message;
+        } else if (std::none_of(m_stations.begin(), m_stations.end(), [&](const LauncherStation& st) { return st.stem == sc.value().station; })) {
+            m_message = std::format("Konfiguracja {}: nie ma stacji {}.", cfg, sc.value().station);
+        } else {
+            setScenario(std::move(sc).value());
+            std::snprintf(m_configName.data(), m_configName.size(), "%s", cfg.c_str());
+            const auto bad = std::count_if(m_placed.begin(), m_placed.end(), [](const PlacedView& p) { return !p.error.empty(); });
+            m_message = bad ? std::format("Wczytano {}; {} sklad(y) nie pasuja juz do torow (stacja sie zmienila?).", cfg, bad)
+                            : std::format("Wczytano konfiguracje {}.", cfg);
+        }
+    }
+    ImGui::EndDisabled();
 }
 
 void Launcher::selectStation(const std::string& stem) {
@@ -165,6 +238,7 @@ bool Launcher::draw(float width, float height) {
                      ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImGui::BeginChild("left", {420.f, 0.f}, ImGuiChildFlags_Borders);
     ImGui::TextUnformatted("785: launcher (tymczasowy)");
+    drawConfigs();
     drawStationList();
     drawLibrary();
     drawConsistBuilder();

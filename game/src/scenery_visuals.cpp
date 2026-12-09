@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <string>
 #include <utility>
@@ -78,6 +80,7 @@ te::assets::TextureData fenceMeshTexture() {
 constexpr double kMeshFenceHeight = 1.6;
 constexpr double kConcreteFenceHeight = 2.0;
 constexpr double kFencePostSpacing = 2.5;
+constexpr double kFenceDistanceScale = 0.35; // fence models fade out sooner than buildings
 constexpr double kFenceMeshUvPerMeter = 2.0; // one texture tile per 0.5 m
 
 glm::vec2 paletteUv(int entry) { return {(static_cast<float>(entry) + 0.5f) / static_cast<float>(kPaletteSize), 0.5f}; }
@@ -536,6 +539,29 @@ void addFence(ChunkedMeshes& solid, ChunkedMeshes& wire, const te::world::Fence&
     }
 }
 
+// Fence model pieces along a polyline: whole pieces per segment, stretched along X to fit exactly.
+void addFenceInstances(std::vector<te::render::Instance>& out, const te::world::Fence& f, double x0, double x1) {
+    const double pitch = x1 - x0;
+    for (std::size_t i = 0; i + 1 < f.points.size(); ++i) {
+        const glm::dvec2 a(f.points[i].x, f.points[i].z);
+        const glm::dvec2 c(f.points[i + 1].x, f.points[i + 1].z);
+        const double len = glm::length(c - a);
+        if (len < 0.3) continue;
+        const glm::dvec2 d = (c - a) / len;
+        const int n = std::max(1, static_cast<int>(std::lround(len / pitch)));
+        const double step = len / n;
+        const double sx = step / pitch;
+        te::render::Instance inst;
+        inst.rotation = glm::angleAxis(static_cast<float>(std::atan2(-d.y, d.x)), glm::vec3(0.f, 1.f, 0.f));
+        inst.scale = glm::vec3(static_cast<float>(sx), 1.f, 1.f);
+        for (int k = 0; k < n; ++k) {
+            const glm::dvec2 p = a + d * (step * k - x0 * sx);
+            inst.position = {p.x, 0.0, p.y};
+            out.push_back(inst);
+        }
+    }
+}
+
 // Flat strip along the connector tracks: kConnectorStripWidth wide, kConnectorLength long.
 bool addConnectorStrip(MeshData& mesh, glm::dvec3& origin, const te::rail::TrackNetwork& track, const te::world::Connector& c) {
     glm::dvec3 outer(0.0);
@@ -580,6 +606,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/facades.dds", 200, 190, 175)});
     m_fenceMesh = renderer.createMaterial({.albedo = renderer.createTexture(fenceMeshTexture(), "fence_mesh")});
     m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/roofs.dds", 90, 88, 85)});
+    loadFenceModels(renderer, assetsDir);
     const std::filesystem::path treesPath = assetsDir / "mods" / "scenery" / "trees" / "trees.txt";
     auto models = loadTreeModels(treesPath);
     auto atlas = models ? te::assets::loadDds(models.value().texture) : te::Result<te::assets::TextureData>(models.error());
@@ -600,12 +627,41 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     }
 }
 
+void SceneryVisuals::loadFenceModels(te::render::Renderer& renderer, const std::filesystem::path& assetsDir) {
+    const std::filesystem::path dir = assetsDir / "mods" / "scenery" / "fences";
+    std::ifstream in(dir / "fences.txt");
+    if (!in) {
+        TE_LOG_WARN("app", "{}: missing (using simple fences)", (dir / "fences.txt").string());
+        return;
+    }
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream ss(line);
+        int kind = -1;
+        std::string name;
+        double x0 = 0.0, x1 = 0.0;
+        if (!(ss >> kind >> name >> x0 >> x1) || kind < 0 || kind >= te::world::kFenceKinds || x1 - x0 < 0.1) {
+            TE_LOG_WARN("app", "fences.txt: bad line '{}'", line);
+            continue;
+        }
+        auto model = renderer.loadModel(dir / name / (name + ".glb"));
+        if (!model) {
+            TE_LOG_WARN("app", "fence {}: {}", name, model.error().message);
+            continue;
+        }
+        m_fenceModels[static_cast<std::size_t>(kind)] = {std::move(model).value(), x0, x1};
+    }
+}
+
 void SceneryVisuals::clear(te::render::Renderer& renderer) {
     for (auto set : m_sets) renderer.destroyInstanceSet(set);
     for (auto mesh : m_meshes) renderer.destroyMesh(mesh);
     m_sets.clear();
     m_meshes.clear();
+    const u32 zoneTrees = m_stats.zoneTrees;
     m_stats = {};
+    m_stats.zoneTrees = zoneTrees;
 }
 
 void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Scenery& scenery,
@@ -662,7 +718,18 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
 
     ChunkedMeshes fenceSolid;
     ChunkedMeshes fenceWire;
-    for (const te::world::Fence& f : scenery.fences) addFence(fenceSolid, fenceWire, f);
+    std::array<std::vector<te::render::Instance>, te::world::kFenceKinds> fencePieces;
+    for (const te::world::Fence& f : scenery.fences) {
+        const FenceModel& fm = m_fenceModels[static_cast<std::size_t>(std::clamp(f.kind, 0, te::world::kFenceKinds - 1))];
+        if (fm.model.parts.empty()) addFence(fenceSolid, fenceWire, f);
+        else addFenceInstances(fencePieces[static_cast<std::size_t>(&fm - m_fenceModels.data())], f, fm.x0, fm.x1);
+    }
+    for (std::size_t k = 0; k < fencePieces.size(); ++k) {
+        if (fencePieces[k].empty()) continue;
+        for (te::render::MeshHandle part : m_fenceModels[k].model.parts)
+            m_sets.push_back(renderer.createInstanceSet(part, fencePieces[k], 512, 64.0, kFenceDistanceScale));
+        m_stats.fencePieces += static_cast<u32>(fencePieces[k].size());
+    }
     fenceSolid.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "fences"); });
     fenceWire.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_fenceMesh, "fence_mesh"); });
 
@@ -672,8 +739,15 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         if (addConnectorStrip(strip, origin, track, c)) upload(strip, origin, m_palette, "connector");
     }
 
+    m_stats.trees = addTrees(renderer, scenery.trees, m_sets);
+    TE_LOG_INFO("app", "scenery: {} meshes, {} triangles, {} trees, {} fence pieces, {} connectors", m_stats.meshes,
+                m_stats.triangles, m_stats.trees, m_stats.fencePieces, connectors.size());
+}
+
+u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> list,
+                             std::vector<te::render::InstanceSetHandle>& sets) {
     std::vector<std::vector<te::render::Instance>> trees(m_treeMeshes.size());
-    for (const te::world::Tree& t : scenery.trees) {
+    for (const te::world::Tree& t : list) {
         const u32 h = hashPoint(t.x, t.z) ^ kTreeSeed * 0x9e3779b9u;
         const u32 h2 = hashPoint(t.z + 0.37, t.x - 0.71) ^ kTreeSeed;
         const auto& kind = m_treesByKind[std::min<std::size_t>(t.variant, m_treesByKind.size() - 1)];
@@ -687,13 +761,23 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         inst.color = te::render::rgba(shade, shade, shade);
         trees[kind[(h2 >> 5) % kind.size()]].push_back(inst);
     }
+    u32 count = 0;
     for (std::size_t m = 0; m < trees.size(); ++m) {
         if (trees[m].empty()) continue;
-        m_sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 1024, 64.0, kTreeDistanceScale));
-        m_stats.trees += static_cast<u32>(trees[m].size());
+        sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 1024, 64.0, kTreeDistanceScale));
+        count += static_cast<u32>(trees[m].size());
     }
-    TE_LOG_INFO("app", "scenery: {} meshes, {} triangles, {} trees, {} connectors", m_stats.meshes, m_stats.triangles,
-                m_stats.trees, connectors.size());
+    return count;
+}
+
+void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
+                                      const std::filesystem::path& assetsDir) {
+    for (auto set : m_zoneSets) renderer.destroyInstanceSet(set);
+    m_zoneSets.clear();
+    m_stats.zoneTrees = 0;
+    if (trees.empty()) return;
+    if (!m_shared) createShared(renderer, assetsDir);
+    m_stats.zoneTrees = addTrees(renderer, trees, m_zoneSets);
 }
 
 } // namespace game

@@ -331,6 +331,9 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     applyPlatform(cmd);
                 } else if constexpr (std::is_same_v<T, AddPropCommand> || std::is_same_v<T, DeletePropCommand>) {
                     applyProp(cmd);
+                } else if constexpr (std::is_same_v<T, AddVegetationZoneCommand> || std::is_same_v<T, DeleteVegetationZoneCommand> ||
+                                     std::is_same_v<T, SetZoneDensityCommand>) {
+                    applyZone(cmd);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {
@@ -925,6 +928,57 @@ void DemoSim::applyProp(const DeletePropCommand& cmd) {
     }
     m_props.erase(m_props.begin() + static_cast<std::ptrdiff_t>(best));
     ++m_propVersion;
+}
+
+void DemoSim::resetZones(std::vector<te::world::VegetationZone> zones) {
+    m_zones = std::move(zones);
+    ++m_zoneVersion;
+}
+
+int DemoSim::zoneAt(double x, double z) const {
+    for (int i = static_cast<int>(m_zones.size()) - 1; i >= 0; --i) {
+        if (te::world::pointInPolygon(m_zones[static_cast<std::size_t>(i)].points, x, z)) return i;
+    }
+    return -1;
+}
+
+void DemoSim::applyZone(const AddVegetationZoneCommand& cmd) {
+    m_lastEditError.clear();
+    if (cmd.count < 3 || cmd.count > kZoneMaxPoints || !(cmd.density >= 0.0 && cmd.density <= te::world::kMaxVegetationDensity)) {
+        m_lastEditError = "zone: needs 3+ points and a density 0..400";
+        return;
+    }
+    te::world::VegetationZone zone;
+    zone.density = cmd.density;
+    for (te::u32 i = 0; i < cmd.count; ++i) zone.points.push_back({cmd.points[i][0], cmd.points[i][1]});
+    if (std::abs(te::world::polygonArea(zone.points)) < 1.0) {
+        m_lastEditError = "zone: too small";
+        return;
+    }
+    m_zones.push_back(std::move(zone));
+    ++m_zoneVersion;
+}
+
+void DemoSim::applyZone(const DeleteVegetationZoneCommand& cmd) {
+    m_lastEditError.clear();
+    const int i = zoneAt(cmd.x, cmd.z);
+    if (i < 0) {
+        m_lastEditError = "zone: none at the point";
+        return;
+    }
+    m_zones.erase(m_zones.begin() + i);
+    ++m_zoneVersion;
+}
+
+void DemoSim::applyZone(const SetZoneDensityCommand& cmd) {
+    m_lastEditError.clear();
+    const int i = zoneAt(cmd.x, cmd.z);
+    if (i < 0 || !(cmd.density >= 0.0 && cmd.density <= te::world::kMaxVegetationDensity)) {
+        m_lastEditError = "zone: none at the point";
+        return;
+    }
+    m_zones[static_cast<std::size_t>(i)].density = cmd.density;
+    ++m_zoneVersion;
 }
 
 void DemoSim::afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors) {

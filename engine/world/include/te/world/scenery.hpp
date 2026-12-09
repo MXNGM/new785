@@ -32,8 +32,8 @@ struct Building {
     double roof = 0.0; // > 0: gable roof, ridge this high above the walls, along the longer side
 };
 
-// Fence along a polyline: 0 wire mesh, 1 concrete panels.
-inline constexpr int kFenceKinds = 2;
+// Fence along a polyline: 0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (models: mods/scenery/fences/fences.txt).
+inline constexpr int kFenceKinds = 4;
 struct Fence {
     int kind = 0;
     std::vector<Point2> points;
@@ -51,20 +51,33 @@ struct Tree {
     u8 variant = 0;
 };
 
+// Vegetation zone: trees inside the polygon at `density` per hectare, placed from a hash of a world grid
+// (looks random, same on every load). density 0 = clearing: no zone trees inside. Where zones overlap,
+// the later one wins (editor zones are appended last).
+inline constexpr double kMaxVegetationDensity = 400.0;
+struct VegetationZone {
+    double density = 10.0;
+    std::vector<Point2> points;
+};
+
 struct Scenery {
     std::vector<GroundPolygon> ground;
     std::vector<Road> roads;
     std::vector<Building> buildings;
     std::vector<Tree> trees;
     std::vector<Fence> fences;
+    std::vector<VegetationZone> zones; // moved into the simulation on load (editable by commands)
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
     [[nodiscard]] bool empty() const noexcept {
-        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty();
+        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty();
     }
 };
 
 // Signed area in (x, z): sum of x_i * z_(i+1) - x_(i+1) * z_i, halved.
 [[nodiscard]] double polygonArea(std::span<const Point2> polygon) noexcept;
+
+// Even-odd test of (x, z) against a polygon (either winding).
+[[nodiscard]] bool pointInPolygon(std::span<const Point2> polygon, double x, double z) noexcept;
 
 // Ear clipping of a simple polygon (either winding). Returns index triples, every triangle with a
 // positive polygonArea; collinear points may be dropped. Empty for fewer than 3 points.

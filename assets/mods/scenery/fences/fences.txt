@@ -1,0 +1,8 @@
+# 785 fence models: kind model x0 x1
+# kind as in the .stn "fence" record (0 metal mesh, 1 concrete slabs, 2 brick, 3 wood); one model piece
+# spans local x0..x1 (metres, along +X) and is repeated and stretched along each fence piece.
+# Models: <model>/<model>.glb, packed by tools/prop_pack.py from the owner's fence pack (all_fences.zip).
+0 metalfence_both_sides_topbar -1.35 1.35
+1 plackard_closed -3.0 0.0
+2 brick_wall 0.0 4.0
+3 wooden_fence_closed -2.0 0.0

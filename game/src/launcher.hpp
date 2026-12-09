@@ -9,6 +9,7 @@
 
 #include <glm/vec2.hpp>
 
+#include <array>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -27,6 +28,8 @@ public:
     void setStations(std::vector<LauncherStation> stations);
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
     void setScenario(te::world::Scenario scenario);
+    // Folder of named configurations (<name>.scn: map, consists, placement), saved and loaded by the player.
+    void setConfigDir(std::filesystem::path dir);
     [[nodiscard]] const te::world::Scenario& scenario() const noexcept { return m_scenario; }
 
     // Draws the launcher over the whole window; true when "Graj" was pressed with a valid setup.
@@ -55,6 +58,8 @@ private:
     void drawConsistBuilder();
     void drawPlacedList();
     void drawMap();
+    void drawConfigs();
+    void refreshConfigs();
     [[nodiscard]] glm::vec2 toScreen(const glm::dvec2& p) const;
     [[nodiscard]] glm::dvec2 toWorld(const glm::vec2& p) const;
 
@@ -72,6 +77,10 @@ private:
     bool m_draftHandbrake = false;
     int m_selected = -1;
     std::string m_message;
+    std::filesystem::path m_configDir;
+    std::vector<std::string> m_configs; // stems, sorted
+    std::array<char, 48> m_configName{};
+    int m_configSelected = -1;
     bool m_quit = false;
 
     glm::dvec2 m_center{0.0};

@@ -8,7 +8,7 @@ answer is cached in tools/osm_cache/<name>.json (or --cache); later runs reuse i
 --origin lat lon + --box xmin zmin xmax zmax [m] work instead of --polygon, as in osm_station.py.
 
 Writes tracks (gauge 1435 only), switches, track numbers, buffer stops, platforms, the ground polygon,
-roads, buildings (gable roofs on small house-like ones), trees, fences (OSM barrier=fence/wall; give the
+roads, buildings (gable roofs on small house-like ones), vegetation zones and single trees, fences (OSM barrier=fence/wall; give the
 *_barriers.json.gz file as a second --json), props (dumpsters, bags, boxes by buildings) and connectors (te/world/connector.hpp) at every exit of the track through the
 polygon boundary. Axes: x = east, z = south, metres from the origin (polygon centroid unless --origin).
 Data (c) OpenStreetMap contributors, ODbL.
@@ -39,12 +39,14 @@ NAME_ANGLE = 35.0
 TRANSITION_LENGTHS = (40.0, 50.0, 60.0, 80.0, 100.0, 120.0, 150.0)
 TRANSITION_GOOD_RADIUS = 1000.0
 TRANSITION_WARN_RADIUS = 300.0
-TREE_SPACING = 6.0
-TREE_JITTER = 1.5
 TREE_TRACK_CLEAR = 6.0
 TREE_ROAD_CLEAR = 2.0
 BUILDING_TRACK_CLEAR = 3.0
 TREES_PER_LINE = 16
+ZONE_OPEN = 10.0             # trees per hectare on the whole tile (te::world::VegetationZone)
+ZONE_FOREST = 250.0
+NO_TREE_LANDUSE = ("farmland", "railway", "industrial", "commercial", "retail", "construction", "garages",
+                   "quarry", "landfill", "brownfield", "allotments", "cemetery", "military")
 GAUGE = "1435"
 RAIL_HEAD = 0.45  # y of the rail head above the ground (game/src/demo_track.hpp kTrackHeight)
 
@@ -152,6 +154,37 @@ def ring_area_centroid(ring):
     if abs(a) < 1e-12:
         return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
     return (cx / (3 * a), cz / (3 * a))
+
+
+def buffer_polyline(pts, pad):
+    """Ring around a polyline, `pad` to each side (ends cut square)."""
+    left, right = [], []
+    for i, p in enumerate(pts):
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dz) or 1.0
+        nx, nz = -dz / n * pad, dx / n * pad
+        left.append((p[0] + nx, p[1] + nz))
+        right.append((p[0] - nx, p[1] - nz))
+    return left + right[::-1]
+
+
+def clip_ring_box(ring, box):
+    """Sutherland-Hodgman clip of a ring to an axis-aligned box (x0, z0, x1, z1)."""
+    for axis, limit, keep_less in ((0, box[0], False), (0, box[2], True), (1, box[1], False), (1, box[3], True)):
+        inside = (lambda p: p[axis] <= limit) if keep_less else (lambda p: p[axis] >= limit)  # noqa: E731
+        out = []
+        for i, cur in enumerate(ring):
+            prev = ring[i - 1]
+            if inside(cur) != inside(prev):
+                t = (limit - prev[axis]) / (cur[axis] - prev[axis])
+                out.append((prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t))
+            if inside(cur):
+                out.append(cur)
+        ring = out
+        if not ring:
+            break
+    return ring
 
 
 def polygon_area(ring):
@@ -348,8 +381,8 @@ def overpass_query(s, w, n, e, ws, ww, wn, we):
             f'way["railway"="rail"]{b};node["railway"~"^(switch|buffer_stop)$"]{b};'
             f'way["railway"="platform"]{b};way["public_transport"="platform"]["train"="yes"]{b};'
             f'way["building"]{b};way["highway"]{b};'
-            f'way["landuse"="forest"]{b};relation["landuse"="forest"]{b};'
-            f'way["natural"="wood"]{b};relation["natural"="wood"]{b};node["natural"="tree"]{b};'
+            f'nwr["landuse"]{b};nwr["natural"~"^(wood|water|wetland|beach)$"]{b};nwr["leisure"]{b};'
+            f'node["natural"="tree"]{b};'
             f'way["barrier"~"^(fence|wall)$"]{b};'
             ");out body;>;out skel qt;"
             f'node["railway"~"^(station|halt)$"]{wide};out body;')
@@ -792,17 +825,45 @@ class Generator:
             return 0.0
         return round(min(5.0, max(1.5, width * 0.5 * ROOF_PITCH)), 2)
 
+    def fence_kind(self, tags, pts):
+        """0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (mods/scenery/fences/fences.txt)."""
+        ft, mat = tags.get("fence_type", ""), tags.get("material", "")
+        if mat == "brick" or ft == "brick":
+            return 2
+        if mat == "wood" or ft in ("wood", "board", "picket", "split_rail", "palisade", "hedge"):
+            return 3
+        if ft in ("concrete", "wall", "panel") or mat == "concrete":
+            return 1
+        if tags["barrier"] == "wall":
+            near_rail = min(self.track_index.clearance(q, 40.0) for q in pts) < 40.0
+            return 1 if near_rail or tags.get("wall") == "noise_barrier" else 2
+        if ft or mat:
+            return 0
+        mid = pts[len(pts) // 2]
+        return 3 if self.near_house(mid, 15.0) else 0
+
+    def near_house(self, p, reach):
+        c = int(p[0] // 25), int(p[1] // 25)
+        for ix in range(c[0] - 1, c[0] + 2):
+            for iz in range(c[1] - 1, c[1] + 2):
+                for bi in self.bld_cells.get((ix, iz), ()):
+                    _, ring, roof = self.buildings[bi]
+                    if roof > 0 and any(math.dist(p, q) < reach for q in ring):
+                        return True
+        return False
+
     def build_fences(self):
-        """OSM barrier=fence/wall inside the polygon, clear of the tracks: 1 concrete (walls, concrete fences), 0 mesh."""
+        """OSM barrier=fence/wall inside the polygon, clear of the tracks, with a kind from the tags (or the
+        surroundings when untagged: wood by houses, concrete walls by the railway)."""
         self.fences = []
         for w in self.ways.values():
             tags = w.get("tags", {})
             if tags.get("barrier") not in ("fence", "wall"):
                 continue
-            kind = 1 if tags["barrier"] == "wall" or tags.get("fence_type") in ("concrete", "wall", "panel") else 0
             pts = self.way_pts(w)
             if len(pts) < 2:
                 continue
+            kind = self.fence_kind(tags, pts)
             keep = lambda q: (self.inside(q) and not self.in_strip(q)  # noqa: E731
                               and self.track_index.clearance(q, FENCE_TRACK_CLEAR) >= 0.0)
             for run in clip_polyline(pts, keep):
@@ -894,34 +955,53 @@ class Generator:
                 and not self.in_building(p))
 
     def build_trees(self):
-        trees, used = [], set()
+        """Vegetation zones (te/world/scenery.hpp VegetationZone; the game places the trees from a hash):
+        the whole tile rare, fields/industry/water/sports clearings, forests dense, forest holes clearings.
+        Later zones win. Single OSM trees stay as tree records."""
+        zones = [(ZONE_OPEN, list(self.ring))]
+        zones += [(0.0, ring) for ring in self.open_land_blocked()]
+        holes = []
+        for outer, inner in self.forests():
+            zones.append((ZONE_FOREST, outer))
+            holes += inner
+        zones += [(0.0, ring) for ring in holes]
+        half = CONNECTOR_STRIP_WIDTH / 2
+        for ex in self.exits:
+            pad = half - (CONNECTOR_SPACING / 2 if len(ex["tracks"]) == 2 else 0.0)
+            zones += [(0.0, buffer_polyline(c["strip"], pad)) for c in ex["tracks"] if "strip" in c]
         xs = [p[0] for p in self.ring]
         zs = [p[1] for p in self.ring]
-        for outer, holes in self.forests():
-            x0 = max(min(p[0] for p in outer), min(xs))
-            x1 = min(max(p[0] for p in outer), max(xs))
-            z0 = max(min(p[1] for p in outer), min(zs))
-            z1 = min(max(p[1] for p in outer), max(zs))
-            for iz in range(math.floor(z0 / TREE_SPACING), math.ceil(z1 / TREE_SPACING) + 1):
-                for ix in range(math.floor(x0 / TREE_SPACING), math.ceil(x1 / TREE_SPACING) + 1):
-                    if (ix, iz) in used:
-                        continue
-                    rnd = random.Random(f"{self.seed}:{ix}:{iz}")
-                    p = ((ix + 0.5) * TREE_SPACING + rnd.uniform(-TREE_JITTER, TREE_JITTER),
-                         (iz + 0.5) * TREE_SPACING + rnd.uniform(-TREE_JITTER, TREE_JITTER))
-                    variant = rnd.randrange(3)
-                    if not point_in_ring(p, outer) or any(point_in_ring(p, h) for h in holes):
-                        continue
-                    if not self.tree_ok(p):
-                        continue
-                    used.add((ix, iz))
-                    trees.append((variant, p))
+        box = (min(xs), min(zs), max(xs), max(zs))
+
+        def touches(r):
+            return (min(p[0] for p in r) < box[2] and max(p[0] for p in r) > box[0]
+                    and min(p[1] for p in r) < box[3] and max(p[1] for p in r) > box[1])
+        cut = (box[0] - 20.0, box[1] - 20.0, box[2] + 20.0, box[3] + 20.0)
+        zones = [(d, clip_ring_box(r, cut)) for d, r in zones if len(r) >= 3 and touches(r)]
+        self.zones = [(d, r) for d, r in zones if len(r) >= 3 and abs(polygon_area(r)) >= 25.0]
+        trees = []
         for el in self.data["elements"]:
             if el["type"] == "node" and el.get("tags", {}).get("natural") == "tree":
                 p = self.pos[el["id"]]
                 if self.tree_ok(p):
                     trees.append((random.Random(f"{self.seed}:tree:{el['id']}").randrange(3), p))
         self.trees = trees
+
+    def open_land_blocked(self):
+        """Rings where open-land trees do not go: fields, water, sports, industry, railway land."""
+        out = []
+        for el in self.data["elements"]:
+            tags = el.get("tags", {})
+            if not (tags.get("landuse") in NO_TREE_LANDUSE or tags.get("natural") in ("water", "wetland", "beach")
+                    or tags.get("leisure") in ("pitch", "track", "stadium", "swimming_pool")
+                    or tags.get("amenity") == "parking"):
+                continue
+            if el["type"] == "way" and len(el["nodes"]) >= 4 and el["nodes"][0] == el["nodes"][-1]:
+                out.extend(self.assemble_rings([el["id"]]))
+            elif el["type"] == "relation" and tags.get("type") == "multipolygon":
+                out.extend(self.assemble_rings([m["ref"] for m in el["members"] if m["type"] == "way"
+                                                and m.get("role", "outer") in ("outer", "")]))
+        return out
 
     def align_to_track(self, pc, max_angle=35.0):
         """Turn a platform piece about its middle to run parallel to the nearest track (OSM outlines
@@ -1026,6 +1106,8 @@ class Generator:
             pts = [p for var, p in self.trees if var == v]
             for i in range(0, len(pts), TREES_PER_LINE):
                 out.append(f"tree {v} " + pts2(pts[i:i + TREES_PER_LINE]))
+        for density, ring in self.zones:
+            out.append(f"veg {density:.1f} " + pts2(ring))
         for kind, run in self.fences:
             out.append(f"fence {kind} " + pts2(run))
         for model, (x, z), yaw in self.props:
@@ -1043,6 +1125,7 @@ class Generator:
                          f"at ({ex['base'][0]:.0f}, {ex['base'][1]:.0f}), transition {rs}")
         lines.append(f"{len(self.buildings)} buildings ({sum(1 for b in self.buildings if b[2] > 0)} with gable roofs, "
                      f"{self.buildings_skipped} skipped), {len(self.roads)} roads, {len(self.trees)} trees, "
+                     f"{len(self.zones)} vegetation zones, "
                      f"{len(self.fences)} fences, {len(self.props)} props")
         return "\n".join(lines)
 

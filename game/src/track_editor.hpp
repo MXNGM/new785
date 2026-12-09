@@ -11,6 +11,7 @@
 #include "te/render/renderer.hpp"
 #include "te/world/mods.hpp"
 #include "te/world/platform.hpp"
+#include "te/world/scenery.hpp"
 
 #include <array>
 #include <optional>
@@ -19,7 +20,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -51,10 +52,13 @@ public:
         m_platPicked = false;
         m_selPasting = false;
         m_handlePicked = false;
+        m_zonePoints.clear();
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     // Prop models found in mods/scenery/props (tool 0).
     void setPropModels(std::vector<std::string> models) { m_propModels = std::move(models); }
+    // Vegetation zones of the simulation (tool -), for the overlay and hover.
+    void setZones(const std::vector<te::world::VegetationZone>* zones) noexcept { m_zones = zones; }
     // Turnout prefabs from mods (and the player's own list).
     void setTurnouts(const std::vector<te::world::TurnoutPrefab>* turnouts) noexcept { m_turnouts = turnouts; }
     // A custom turnout the player asked to keep (the app appends it to the user mod).
@@ -86,6 +90,8 @@ private:
     std::optional<Command> updateNumbers(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateHandles(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateProps(const EditorInput& in);
+    std::optional<Command> updateZones(const EditorInput& in);
+    [[nodiscard]] std::optional<Command> finishZone();
     // Turnout currently chosen (prefab of the gauge or the custom one) and its name.
     [[nodiscard]] TurnoutGeometry currentTurnout(double gauge, std::string* name = nullptr) const;
     [[nodiscard]] std::vector<const te::world::TurnoutPrefab*> prefabsFor(double gauge) const;
@@ -134,6 +140,13 @@ private:
     std::vector<std::string> m_propModels;
     int m_propIndex = 0;
     int m_propMode = 0; // 0 place, 1 delete
+    const std::vector<te::world::VegetationZone>* m_zones = nullptr;
+    std::vector<glm::dvec3> m_zonePoints; // zone being drawn
+    glm::dvec3 m_zoneCursor{0.0};
+    bool m_zoneCursorShown = false;
+    int m_zoneMode = 0; // 0 draw, 1 set density, 2 delete
+    int m_zoneHover = -1;
+    float m_zoneDensity = 10.f; // trees per hectare
     float m_propYawDeg = 0.f;
     bool m_propRandomYaw = true;
     te::u32 m_propPlaced = 0; // seeds the random yaw (same clicks, same result)
