@@ -58,3 +58,11 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Perony: dane w `te/world/platform.hpp`, sekcja `PLAT` w `.785t`, stan w `DemoSim`, zmiany komendami, bez undo | M4 krok 5 |
 | 2026-12-09 | Komendy w kolejce muszą być trywialnie kopiowalne (sieć): zbiory w komendach to tablice o stałym rozmiarze (wklejanie: 64 segmenty) | `CommandQueue` tego wymaga |
 | 2026-12-09 | Czuwak SM42 domyślnie wyłączony, włączany przełącznikiem (60 s, Spacja) | wygoda testów, prawdziwy nie wyłącza się |
+| 2026-12-09 | Mody bez manifestów: `assets/mods/vehicles`, `mods/stations`, `mods/tracks` (prefaby rozjazdów), `mods/consists`; szukanie w podfolderach do 5 poziomów | decyzja właściciela |
+| 2026-12-09 | Rozjazdy to prefaby z modów plus „custom” (R, 1:n) z zapisem do `mods/tracks/user.txt`; komenda niesie geometrię (R, kąt), nie indeks listy | decyzja właściciela; komendy niezależne od zestawu modów |
+| 2026-12-09 | Format toru v4: numer toru i kozły w segmencie; w `.stn` rekordy `t` (numer) i `b` (kozioł) | M4 krok 6 |
+| 2026-12-09 | Ukres: 3,5 m między osiami dla 1435, inne rozstawy skalowane (`ASSUMPTION`); długość użyteczna = tor minus odcinki do ukresów | M4 krok 6 |
+| 2026-12-09 | Złożone edycje (połączenie torów, drabinka, uchwyty) cofają się same, jeśli dodają błędy walidacji | bezpieczny edytor |
+| 2026-12-09 | Widok 2D = kamera ortograficzna (reversed-Z) nad sceną 3D, nie osobny renderer schematu | najtaniej, ten sam edytor |
+| 2026-12-09 | `docs/roadmap/M+.md`: resztki etapów, których nie da się skończyć (brak danych/materiałów/testu); `BACKLOG.md` zostaje na duże tematy | decyzja właściciela |
+| 2026-12-09 | Testy gry: `tests/editor_tests.cpp` kompiluje `game/src/demo_sim.cpp` i `demo_track.cpp` do `te_tests` | komendy edytora testowane bez okna |

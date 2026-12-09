@@ -13,7 +13,7 @@ around a station, builds the track graph and writes cubic segments, joints and s
 World axes: x = east, z = south (north is -Z, as the in-game map), metres from the origin.
 Data (c) OpenStreetMap contributors, ODbL. Usage:
 
-    python tools/osm_station.py --json cache.json --out assets/stations/x.stn \
+    python tools/osm_station.py --json cache.json --out assets/mods/stations/x.stn \
         --origin 50.8084279 19.1209688 --box -250 -1000 480 1450 --name "Czestochowa Osobowa"
 (without --json the data is fetched from the Overpass API for the box).
 """

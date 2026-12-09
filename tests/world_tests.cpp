@@ -111,3 +111,35 @@ TEST_CASE("platforms: stored in the tile, clearance from the track, picking") {
     CHECK(findPlatform(t.platforms, 30.0, 5.5) == 0);
     CHECK(findPlatform(t.platforms, 30.0, 40.0) == -1);
 }
+
+#include "te/world/mods.hpp"
+
+TEST_CASE("mods: consist file and turnout prefabs") {
+    const auto consist = te::world::parseConsistFile("# default\ntrain sm42 w w\ncut w\n");
+    REQUIRE(consist.ok());
+    CHECK(consist.value().train.size() == 3);
+    CHECK(consist.value().cut.size() == 1);
+    CHECK_FALSE(te::world::parseConsistFile("bogus x\n").ok());
+
+    const auto list = te::world::parseTurnoutFile("turnout 1435 190 9 Rz_190-1:9\nturnout 1435 1200 18.5 Rz_1200-1:18,5\n");
+    REQUIRE(list.ok());
+    REQUIRE(list.value().size() == 2);
+    CHECK(list.value()[0].name == "Rz 190-1:9");
+    CHECK(list.value()[0].type().angle == doctest::Approx(std::atan(1.0 / 9.0)));
+    CHECK(list.value()[1].gauge == doctest::Approx(1.435));
+    const auto again = te::world::parseTurnoutFile(te::world::formatTurnout(list.value()[1]));
+    REQUIRE(again.ok());
+    CHECK(again.value()[0].ratio == doctest::Approx(18.5));
+    CHECK_FALSE(te::world::parseTurnoutFile("turnout 1435 20 9 too_tight\n").ok());
+}
+
+TEST_CASE("station file: track numbers and buffer stops") {
+    const auto st = te::world::parseStationFile("s 0 0 10 0 20 0 30 0\nt 0 12a\nb 0 1\n");
+    REQUIRE(st.ok());
+    CHECK(st.value().net.segment(0).number == 12);
+    CHECK(st.value().net.segment(0).bufferStop[1]);
+    const auto again = te::world::parseStationFile(te::world::formatStationFile(st.value()));
+    REQUIRE(again.ok());
+    CHECK(again.value().net.segment(0).number == 12);
+    CHECK(again.value().net.segment(0).bufferStop[1]);
+}

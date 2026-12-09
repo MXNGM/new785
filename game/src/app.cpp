@@ -6,9 +6,13 @@
 #include "te/dyn/vehicle_io.hpp"
 #include "te/rail/supported_gauges.hpp"
 
+#include "te/rail/station_layout.hpp"
+#include "te/rail/track_profile.hpp"
+#include "te/world/mods.hpp"
 #include "te/world/station_file.hpp"
 
 #include <fstream>
+#include <sstream>
 
 #include "te/platform/sysinfo.hpp"
 
@@ -39,6 +43,27 @@ using te::render::rgba;
 
 namespace game {
 namespace {
+// Files with `ext` in dir and its subfolders, at most 5 levels deep (mods/vehicles/sm42/sm42.veh), sorted.
+std::vector<std::filesystem::path> scanFiles(const std::filesystem::path& dir, const std::string& ext) {
+    std::vector<std::filesystem::path> out;
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator();
+         it.increment(ec)) {
+        if (it.depth() >= 5) it.disable_recursion_pending();
+        if (it->is_regular_file(ec) && it->path().extension() == ext) out.push_back(it->path());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::optional<std::string> readText(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
 // Driver's brake valve handle notches: (position, service depth) in handle order.
 struct ValveNotch {
     te::dyn::ValvePosition position;
@@ -127,6 +152,7 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     m_assetsDir = assets.value();
     loadVehicles();
+    loadTurnouts();
     scanStations();
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
 
@@ -194,13 +220,12 @@ bool App::init() {
 
 void App::scanStations() {
     m_stations.clear();
-    const std::filesystem::path dir = m_assetsDir / "stations";
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (entry.path().extension() != ".stn") continue;
+    const std::filesystem::path dir = m_assetsDir / "mods" / "stations";
+    m_stationFiles.clear();
+    for (const std::filesystem::path& file : scanFiles(dir, ".stn")) {
         // Display name from the "station" record near the top, else the file stem.
-        std::string name = entry.path().stem().string();
-        std::ifstream in(entry.path());
+        std::string name = file.stem().string();
+        std::ifstream in(file);
         std::string line;
         bool supported = true;
         bool named = false;
@@ -215,15 +240,16 @@ void App::scanStations() {
             }
         }
         if (!supported) {
-            TE_LOG_INFO("app", "station {} skipped: gauge not supported (only 1435 mm)", entry.path().stem().string());
+            TE_LOG_INFO("app", "station {} skipped: gauge not supported (only 1435 mm)", file.stem().string());
             continue;
         }
-        m_stations.push_back({entry.path().stem().string(), name});
+        m_stations.push_back({file.stem().string(), name});
+        m_stationFiles[file.stem().string()] = file;
     }
     std::sort(m_stations.begin(), m_stations.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
 }
 
-// A station from assets/stations: `name` = file stem, or its start ("czestochowa").
+// A station from assets/mods/stations: `name` = file stem, or its start ("czestochowa").
 void App::buildStation(const std::string& name) {
     const StationEntry* found = nullptr;
     for (const StationEntry& s : m_stations) {
@@ -233,13 +259,16 @@ void App::buildStation(const std::string& name) {
         if (!found && s.first.rfind(name, 0) == 0) found = &s;
     }
     const StationEntry direct{name, name};
-    if (!found && std::filesystem::exists(m_assetsDir / "stations" / (name + ".stn"))) found = &direct;
+    if (!found && std::filesystem::exists(m_assetsDir / "mods" / "stations" / (name + ".stn"))) {
+        m_stationFiles[name] = m_assetsDir / "mods" / "stations" / (name + ".stn");
+        found = &direct;
+    }
     if (!found) {
-        m_mapMessage = "unknown station: " + name + " (assets/stations/*.stn)";
+        m_mapMessage = "unknown station: " + name + " (assets/mods/stations/*.stn)";
         TE_LOG_ERROR("app", "{}", m_mapMessage);
         return;
     }
-    auto st = te::world::loadStationFile(m_assetsDir / "stations" / (found->first + ".stn"));
+    auto st = te::world::loadStationFile(m_stationFiles[found->first]);
     if (!st) {
         m_mapMessage = st.error().message;
         TE_LOG_ERROR("app", "{}", m_mapMessage);
@@ -269,6 +298,10 @@ void App::buildStation(const std::string& name) {
 }
 
 void App::setCameraPreset(const std::string& name) {
+    if (name != "plan" && m_planView) {
+        m_planView = false;
+        m_camera.orthoHeight = 0.f;
+    }
     m_followTrain = name == "train";
     if (m_followTrain) {
         m_camera.yaw = 2.4f;
@@ -283,6 +316,13 @@ void App::setCameraPreset(const std::string& name) {
         m_camera.position = {150.0, 70.0, 1010.0};
         m_camera.yaw = 0.f;
         m_camera.pitch = -1.55f;
+    } else if (name == "plan") {
+        m_camera.position = {250.0, 500.0, 1010.0}; // 2D plan view of Będzin Łagisza, dimensions on
+        m_camera.yaw = 0.f;
+        m_planHeight = 260.0;
+        setPlanView(true);
+        m_showDimensions = true;
+        return;
     } else if (name == "station") {
         m_camera.position = {250.0, 750.0, 1010.0}; // above Będzin Łagisza, looking down
         m_camera.yaw = 0.f;
@@ -448,6 +488,9 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D5)) m_editor.setTool(EditorTool::Platform);
     if (in.wasPressed(Key::D6)) m_editor.setTool(EditorTool::Parallel);
     if (in.wasPressed(Key::D7)) m_editor.setTool(EditorTool::Select);
+    if (in.wasPressed(Key::D8)) m_editor.setTool(EditorTool::Numbers);
+    if (in.wasPressed(Key::D9)) m_editor.setTool(EditorTool::Handles);
+    if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
     if (in.wasPressed(Key::Escape)) m_editor.cancelChain();
@@ -493,8 +536,44 @@ void App::toggleSwitch(te::rail::NodeId node) {
     m_commands.push(m_sim.currentTick() + 1, 0, SetSwitchCommand{node, static_cast<te::u8>(next)});
 }
 
+void App::setPlanView(bool on) {
+    m_planView = on;
+    if (on) {
+        const glm::dvec3 keep = m_camera.position;
+        if (m_followTrain) setCameraPreset("origin");
+        m_camera.position = keep;
+        m_camera.orthoHeight = static_cast<float>(m_planHeight);
+        m_camera.pitch = -std::numbers::pi_v<float> / 2.f;
+        m_camera.position.y = 500.0;
+    } else {
+        m_camera.orthoHeight = 0.f;
+        m_camera.pitch = -0.6f;
+        m_camera.position.y = 60.0;
+    }
+}
+
 void App::updateCamera(double frameSeconds) {
     const auto& in = m_window->input();
+    if (m_planView) {
+        // 2D plan view: WASD pans, wheel zooms, Q/E turn the map.
+        if (!m_ui->wantsMouse() && in.scrollY() != 0.0) {
+            m_planHeight = std::clamp(m_planHeight * std::pow(0.85, in.scrollY()), 20.0, 8000.0);
+            m_camera.orthoHeight = static_cast<float>(m_planHeight);
+        }
+        if (m_ui->wantsKeyboard()) return;
+        const glm::dvec3 north(-std::sin(m_camera.yaw), 0.0, -std::cos(m_camera.yaw));
+        const glm::dvec3 east(m_camera.right());
+        glm::dvec3 move(0.0);
+        if (m_actions.isDown(Action::MoveForward, in)) move += north;
+        if (m_actions.isDown(Action::MoveBack, in)) move -= north;
+        if (m_actions.isDown(Action::MoveRight, in)) move += east;
+        if (m_actions.isDown(Action::MoveLeft, in)) move -= east;
+        if (m_actions.isDown(Action::MoveUp, in)) m_camera.yaw -= static_cast<float>(frameSeconds);
+        if (m_actions.isDown(Action::MoveDown, in)) m_camera.yaw += static_cast<float>(frameSeconds);
+        const double speed = m_planHeight * 0.8 * (m_actions.isDown(Action::MoveFast, in) ? 3.0 : 1.0);
+        if (glm::dot(move, move) > 0.0) m_camera.position += glm::normalize(move) * speed * frameSeconds;
+        return;
+    }
     const bool look = in.isDown(MouseButton::Right) && !m_ui->wantsMouse();
     m_window->setCursorCaptured(look || (m_window->cursorCaptured() && in.isDown(MouseButton::Right)));
     if (m_window->cursorCaptured()) {
@@ -536,6 +615,7 @@ void App::submitScene(double alpha) {
         m_trackVisuals.rebuild(*m_renderer, track);
         rebuildMinimap();
         m_trackErrors = track.validate();
+        rebuildTrackLabels();
     }
 
     if (m_sim.platformVersion() != m_platformVersionSeen) {
@@ -562,12 +642,14 @@ void App::submitScene(double alpha) {
         const auto ws = m_window->windowSize();
         if (!m_ui->wantsMouse() && !m_window->cursorCaptured() && ws.width > 0 && ws.height > 0) {
             const glm::dvec3 dir = m_camera.screenRay(in.mouseX(), in.mouseY(), ws.width, ws.height);
+            const glm::dvec3 origin = m_camera.screenRayOrigin(in.mouseX(), in.mouseY(), ws.width, ws.height);
             // Intersect with the top-of-rail plane.
             if (dir.y < -1e-6) {
-                const double t = (kTrackHeight - m_camera.position.y) / dir.y;
+                const double t = (kTrackHeight - origin.y) / dir.y;
                 if (t > 0.0 && t < 20000.0) {
                     ei.hasCursor = true;
-                    ei.cursor = m_camera.position + dir * t;
+                    ei.cursor = origin + dir * t;
+                    m_cursorWorld = ei.cursor;
                 }
             }
             ei.click = in.wasPressed(MouseButton::Left);
@@ -600,6 +682,12 @@ void App::submitScene(double alpha) {
     }
 
     for (const te::render::Instance& p : m_platforms) m_renderer->drawMesh(m_box, p);
+    for (const te::render::Instance& b : m_bufferStops) m_renderer->drawMesh(m_box, b);
+    if (m_editorActive && m_showFouling) {
+        for (const TrackLabel& l : m_trackLabels) {
+            if (l.kind == TrackLabel::Fouling) m_renderer->debugLine(l.a + glm::dvec3(0, 0.3, 0), l.b + glm::dvec3(0, 0.3, 0), rgba(255, 70, 60));
+        }
+    }
 
     // Vehicles are boxes for now. Each body follows the chord between its outer axles / bogies.
     glm::dvec3 leadCenter{0.0};
@@ -687,7 +775,7 @@ void App::drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::T
 }
 
 void App::loadVehicles() {
-    const std::filesystem::path dir = m_assetsDir / "vehicles";
+    const std::filesystem::path dir = m_assetsDir / "mods" / "vehicles";
     if (m_options.exportVehicles) {
         std::filesystem::create_directories(dir);
         for (const auto& [stem, def] : te::dyn::builtinVehicles()) {
@@ -698,18 +786,54 @@ void App::loadVehicles() {
         TE_LOG_INFO("app", "vehicles exported to {}", dir.string());
     }
     std::vector<std::pair<std::string, te::dyn::VehicleDef>> defs;
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-        if (entry.path().extension() != ".veh") continue;
-        auto def = te::dyn::loadVehicleDef(entry.path());
+    for (const std::filesystem::path& file : scanFiles(dir, ".veh")) {
+        auto def = te::dyn::loadVehicleDef(file);
         if (!def) {
             TE_LOG_ERROR("app", "{}", def.error().message);
             continue;
         }
-        defs.emplace_back(entry.path().stem().string(), std::move(def).value());
+        defs.emplace_back(file.stem().string(), std::move(def).value());
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
     m_sim.setVehicles(defs);
+    if (const auto text = readText(m_assetsDir / "mods" / "consists" / "default.txt")) {
+        if (auto consist = te::world::parseConsistFile(*text)) {
+            m_sim.setConsists(consist.value().train, consist.value().cut);
+        } else {
+            TE_LOG_ERROR("app", "consists/default.txt: {}", consist.error().message);
+        }
+    }
+}
+
+void App::loadTurnouts() {
+    m_turnouts.clear();
+    const std::filesystem::path dir = m_assetsDir / "mods" / "tracks";
+    for (const std::filesystem::path& f : scanFiles(dir, ".txt")) {
+        const auto text = readText(f);
+        if (!text) continue;
+        auto list = te::world::parseTurnoutFile(*text);
+        if (!list) {
+            TE_LOG_ERROR("app", "{}: {}", f.filename().string(), list.error().message);
+            continue;
+        }
+        for (te::world::TurnoutPrefab& t : list.value()) m_turnouts.push_back(std::move(t));
+    }
+    TE_LOG_INFO("app", "{} turnout prefabs loaded", m_turnouts.size());
+    m_editor.setTurnouts(&m_turnouts);
+}
+
+void App::saveUserTurnout(const te::world::TurnoutPrefab& t) {
+    const std::filesystem::path dir = m_assetsDir / "mods" / "tracks";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::filesystem::path file = dir / "user.txt";
+    const bool fresh = !std::filesystem::exists(file);
+    std::ofstream out(file, std::ios::app | std::ios::binary);
+    if (fresh) out << "# The player's own turnouts (editor: 2 Switch > custom > save to my list)\n";
+    out << te::world::formatTurnout(t);
+    m_mapMessage = out ? "turnout " + t.name + " saved to mods/tracks/user.txt" : "cannot write " + file.string();
+    out.close();
+    loadTurnouts();
 }
 
 void App::rebuildMinimap() {
@@ -867,12 +991,82 @@ void App::drawMinimap() {
     ImGui::End();
 }
 
+void App::rebuildTrackLabels() {
+    using namespace te::rail;
+    const TrackNetwork& track = m_sim.track();
+    m_trackLabels.clear();
+    m_bufferStops.clear();
+    std::vector<bool> seen(track.segments().size(), false);
+    for (SegmentId id = 0; id < track.segments().size(); ++id) {
+        const TrackSegment& seg = track.segment(id);
+        const double len = seg.curve.length();
+        // Dimensions: length and radius of every segment.
+        const double r = seg.curve.isStraight() ? 0.0 : curveRadiusAt(seg.curve, len * 0.5);
+        TrackLabel dim;
+        dim.kind = TrackLabel::Dimension;
+        dim.a = seg.curve.position(len * 0.5);
+        dim.b.x = len;
+        dim.text = r > 0.0 && r < 5000.0 ? std::format("{:.1f} m  R {:.0f}", len, r) : std::format("{:.1f} m", len);
+        m_trackLabels.push_back(std::move(dim));
+        // Buffer stops: a red block across the track end.
+        for (const End e : {End::Start, End::Finish}) {
+            if (!seg.bufferStop[static_cast<std::size_t>(e)]) continue;
+            const glm::dvec3 out = outwardDirection(seg, e);
+            te::render::Instance inst;
+            inst.position = track.endPosition({id, e}) + out * 0.6 + glm::dvec3(0.0, 0.55, 0.0);
+            inst.rotation = glm::quatLookAt(-glm::vec3(out), glm::vec3(0, 1, 0));
+            inst.scale = {static_cast<float>(seg.gauge + 1.4), 1.1f, 1.2f};
+            inst.color = rgba(190, 40, 35);
+            m_bufferStops.push_back(inst);
+        }
+        // Track numbers with total and useful length, once per station track.
+        if (seen[id] || seg.number == 0) continue;
+        const auto run = track.trackRun(id);
+        double total = 0.0;
+        for (const SegmentId s : run) {
+            seen[s] = true;
+            total += track.segment(s).curve.length();
+        }
+        double walk = total * 0.5;
+        glm::dvec3 mid = seg.curve.position(len * 0.5);
+        for (const SegmentId s : run) {
+            const double l = track.segment(s).curve.length();
+            if (walk <= l) {
+                mid = track.segment(s).curve.position(walk);
+                break;
+            }
+            walk -= l;
+        }
+        const TrackLengths lengths = trackLengths(track, run);
+        TrackLabel num;
+        num.kind = TrackLabel::Number;
+        num.a = mid;
+        num.text = std::format("{}", seg.number);
+        num.detail = std::format("tor {}: {:.0f} m, uzyteczna {:.0f} m", seg.number, lengths.total, lengths.useful);
+        m_trackLabels.push_back(std::move(num));
+    }
+    for (NodeId n = 0; n < track.nodes().size(); ++n) {
+        if (const auto fp = foulingPoint(track, n)) {
+            TrackLabel l;
+            l.kind = TrackLabel::Fouling;
+            l.a = fp->straight;
+            l.b = fp->diverging;
+            l.text = std::format("ukres {:.1f} m", fp->distance);
+            m_trackLabels.push_back(std::move(l));
+        }
+    }
+}
+
 void App::drawWorldLabels() {
     // Screen-space text anchored to world points (series on loco sides, switch numbers).
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     if (screen.x <= 0.f || screen.y <= 0.f) return;
     const glm::mat4 viewProj = m_camera.projection(screen.x / screen.y) * m_camera.viewRotation();
     const double pixelsPerMeterAt1 = screen.y / (2.0 * std::tan(m_camera.fovY * 0.5));
+    // Pixels per metre at distance `dist` (constant in the 2D plan view).
+    auto perMeter = [&](double dist) {
+        return m_camera.orthoHeight > 0.f ? screen.y / static_cast<double>(m_camera.orthoHeight) : pixelsPerMeterAt1 / dist;
+    };
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     ImFont* font = ImGui::GetFont();
     auto project = [&](const glm::dvec3& p, ImVec2& out, double& dist) {
@@ -899,7 +1093,7 @@ void App::drawWorldLabels() {
             ImVec2 at;
             double dist;
             if (!project(p, at, dist) || dist > 400.0) continue;
-            const float size = static_cast<float>(std::min(72.0, 0.7 * pixelsPerMeterAt1 / dist));
+            const float size = static_cast<float>(std::min(72.0, 0.7 * perMeter(dist)));
             if (size < 7.f) continue;
             text(at, size, b.def->label.c_str(), IM_COL32(255, 255, 240, 255), 0);
         }
@@ -912,11 +1106,51 @@ void App::drawWorldLabels() {
         ImVec2 at;
         double dist;
         if (!project(track.endPosition(n.ends[0]) + glm::dvec3(0.0, 2.5, 0.0), at, dist) || dist > 1500.0) continue;
-        const float size = static_cast<float>(std::clamp(1.5 * pixelsPerMeterAt1 / dist, 12.0, 40.0));
+        const float size = static_cast<float>(std::clamp(1.5 * perMeter(dist), 12.0, 40.0));
         std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(n.number));
         const bool diverging = n.state == te::rail::SwitchState::Diverging;
         text(at, size, buf, diverging ? IM_COL32(255, 220, 60, 255) : IM_COL32(255, 255, 255, 255),
              IM_COL32(20, 20, 30, 170));
+    }
+    // Track numbers (always), dimensions and fouling points (editor).
+    for (const TrackLabel& l : m_trackLabels) {
+        const bool show = l.kind == TrackLabel::Number || (m_editorActive && ((l.kind == TrackLabel::Dimension && m_showDimensions) ||
+                                                                             (l.kind == TrackLabel::Fouling && m_showFouling)));
+        if (!show) continue;
+        ImVec2 at;
+        double dist;
+        const glm::dvec3 p = (l.kind == TrackLabel::Fouling ? (l.a + l.b) * 0.5 : l.a) + glm::dvec3(0.0, 1.0, 0.0);
+        if (!project(p, at, dist) || dist > 2000.0) continue;
+        const double px = perMeter(dist);
+        if (l.kind == TrackLabel::Number) {
+            const float size = static_cast<float>(std::clamp(2.0 * px, 13.0, 40.0));
+            text(at, size, l.text.c_str(), IM_COL32(20, 20, 30, 255), IM_COL32(255, 255, 255, 220));
+            if (m_editorActive && px > 1.5) {
+                text({at.x, at.y + size}, 13.f, l.detail.c_str(), IM_COL32(255, 255, 255, 255), IM_COL32(20, 20, 30, 170));
+            }
+        } else if (l.kind == TrackLabel::Dimension ? l.b.x * px > 110.0 : px > 1.5) {
+            text(at, 13.f, l.text.c_str(), l.kind == TrackLabel::Fouling ? IM_COL32(255, 120, 110, 255) : IM_COL32(180, 230, 255, 255),
+                 IM_COL32(20, 20, 30, 150));
+        }
+    }
+    // Track centre distance at the cursor (editor dimensions).
+    if (m_editorActive && m_showDimensions && m_cursorWorld) {
+        if (const auto hit = track.nearest(*m_cursorWorld, 5.0)) {
+            const glm::dvec3 p = track.segment(hit->segment).curve.position(hit->s);
+            double best = 1e9;
+            for (te::rail::SegmentId id = 0; id < track.segments().size(); ++id) {
+                if (id == hit->segment) continue;
+                if (const auto c = te::rail::closestPoint(track.segment(id).curve, p, 30.0)) {
+                    if (c->distance > 0.5) best = std::min(best, c->distance);
+                }
+            }
+            ImVec2 at;
+            double dist;
+            if (best < 1e8 && project(p + glm::dvec3(0.0, 1.0, 0.0), at, dist)) {
+                std::snprintf(buf, sizeof(buf), "%.2f m", best);
+                text({at.x, at.y - 24.f}, 15.f, buf, IM_COL32(255, 240, 120, 255), IM_COL32(20, 20, 30, 200));
+            }
+        }
     }
 }
 
@@ -936,6 +1170,16 @@ void App::drawEditorPanel() {
     ImGui::RadioButton("6 Parallel", &tool, 5);
     ImGui::SameLine();
     ImGui::RadioButton("7 Select / copy", &tool, 6);
+    ImGui::SameLine();
+    ImGui::RadioButton("8 Numbers / buffer stops", &tool, 7);
+    ImGui::SameLine();
+    ImGui::RadioButton("9 Handles", &tool, 8);
+    bool plan = m_planView;
+    if (ImGui::Checkbox("2D plan view (F2)", &plan)) setPlanView(plan);
+    ImGui::SameLine();
+    ImGui::Checkbox("Dimensions", &m_showDimensions);
+    ImGui::SameLine();
+    ImGui::Checkbox("Fouling points", &m_showFouling);
     if (tool != static_cast<int>(m_editor.tool())) {
         m_editor.setTool(static_cast<EditorTool>(tool));
     }
@@ -949,6 +1193,7 @@ void App::drawEditorPanel() {
     if (auto cmd = m_editor.drawPanel(m_sim.track())) {
         m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
     }
+    if (auto t = m_editor.takeTurnoutToSave()) saveUserTurnout(*t);
     if (!m_editor.status().empty()) ImGui::TextUnformatted(m_editor.status().c_str());
     if (!m_sim.lastEditError().empty()) ImGui::TextColored({1, 0.4f, 0.3f, 1}, "%s", m_sim.lastEditError().c_str());
     const te::TickIndex nextTick = m_sim.currentTick() + 1;

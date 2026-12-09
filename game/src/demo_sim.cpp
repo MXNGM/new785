@@ -4,6 +4,7 @@
 #include "te/core/profiler.hpp"
 #include "te/dyn/vehicle_io.hpp"
 #include "te/rail/curve_builders.hpp"
+#include "te/rail/station_layout.hpp"
 #include "te/rail/supported_gauges.hpp"
 #include "te/rail/track_profile.hpp"
 #include "te/rail/track_io.hpp"
@@ -23,6 +24,28 @@ std::optional<te::rail::EndRef> freeEndAt(const te::rail::TrackNetwork& track, c
     }
     return std::nullopt;
 }
+
+std::optional<te::rail::TurnoutType> turnoutType(const TurnoutGeometry& g) {
+    const double ratio = g.angle > 0.0 ? 1.0 / std::tan(g.angle) : 0.0;
+    if (g.radius < 60.0 || g.radius > 3000.0 || ratio < 4.49 || ratio > 30.01) return std::nullopt;
+    return te::rail::TurnoutType{"", g.radius, g.angle};
+}
+
+std::optional<te::rail::NodeId> switchNear(const te::rail::TrackNetwork& track, const glm::dvec3& p, double maxDistance) {
+    std::optional<te::rail::NodeId> best;
+    double bestD = maxDistance;
+    for (te::rail::NodeId i = 0; i < track.nodes().size(); ++i) {
+        const te::rail::TrackNode& n = track.node(i);
+        if (n.kind != te::rail::NodeKind::Switch) continue;
+        const glm::dvec3 q = track.endPosition(n.ends[0]);
+        const double d = std::hypot(q.x - p.x, q.z - p.z);
+        if (d < bestD) {
+            bestD = d;
+            best = i;
+        }
+    }
+    return best;
+}
 } // namespace
 
 DemoSim::DemoSim() {
@@ -37,6 +60,12 @@ void DemoSim::setVehicles(const std::vector<std::pair<std::string, te::dyn::Vehi
         if (te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
     }
     if (!m_track.segments().empty()) placeTrains(m_start);
+}
+
+void DemoSim::setConsists(std::vector<std::string> train, std::vector<std::string> cut) {
+    m_trainIds = std::move(train);
+    m_cutIds = std::move(cut);
+    if (!m_track.segments().empty() && m_start.segment < m_track.segments().size()) placeTrains(m_start);
 }
 
 const te::dyn::VehicleDef& DemoSim::vehicle(const std::string& stem) const {
@@ -72,29 +101,53 @@ void DemoSim::placeTrains(te::rail::TrackPosition front) {
         return;
     }
     auto wagon = [&](bool loaded) {
-        return vehicle(std::string(standard ? "wagon1435_" : "wagon785_") + (loaded ? "loaded" : "empty"));
+        return vehicle(std::string("wagon785_") + (loaded ? "loaded" : "empty"));
     };
-    std::vector<VehicleDef> defs{vehicle(standard ? "sm42" : m_narrowLoco)};
+    std::vector<VehicleDef> defs;
+    std::vector<VehicleDef> cut;
+    if (standard) {
+        auto known = [&](const std::vector<std::string>& ids) {
+            return !ids.empty() && std::all_of(ids.begin(), ids.end(), [&](const std::string& id) { return m_vehicles.contains(id); });
+        };
+        if (known(m_trainIds) && vehicle(m_trainIds.front()).powered()) {
+            for (const std::string& id : m_trainIds) defs.push_back(vehicle(id));
+        } else {
+            // No consist from mods: the first loco and the first wagons of the library.
+            for (const auto& [id, def] : m_vehicles) {
+                if (def.powered() && defs.empty()) defs.push_back(def);
+            }
+            for (const auto& [id, def] : m_vehicles) {
+                if (!def.powered() && !defs.empty() && defs.size() < 5) defs.push_back(def);
+            }
+        }
+        if (known(m_cutIds)) {
+            for (const std::string& id : m_cutIds) cut.push_back(vehicle(id));
+        }
+        if (defs.empty()) {
+            m_trains.clear();
+            return;
+        }
+    } else {
+        defs.push_back(vehicle(m_narrowLoco));
+        for (int i = 0; i < 4; ++i) defs.push_back(wagon(i < 2));
+        for (int i = 0; i < 3; ++i) cut.push_back(wagon(i == 1));
+    }
     // A loco with no brake pipe valve (WLs150: independent brake only) hauls wagons with hand brakes
     // only, so their distributors are taken out (an unfed pipe would apply them).
-    const bool noPipe = defs.front().air.driverValve == DriverValve::None;
-    for (int i = 0; i < 4; ++i) {
-        defs.push_back(wagon(i < 2));
-        if (noPipe) defs.back().air.distributor = Distributor::None;
+    if (defs.front().air.driverValve == DriverValve::None) {
+        for (std::size_t i = 1; i < defs.size(); ++i) defs[i].air.distributor = Distributor::None;
     }
     m_trains.clear();
     m_driver.vehicle = m_trains.add(te::dyn::placeTrain(m_track, front, defs));
     m_driver.controls.notch = 0;
 
-    std::vector<VehicleDef> cut;
-    for (int i = 0; i < 3; ++i) cut.push_back(wagon(i == 1));
     const auto ahead = m_track.advance(front, 120.0);
-    if (!ahead.blocked) {
+    if (!ahead.blocked && !cut.empty()) {
         Train parked = te::dyn::placeTrain(m_track, ahead.position, cut);
         if (parked.vehicles.size() == cut.size()) {
             // Parked properly: hand brake wound on the middle wagon.
-            parked.vehicles[1].handbrakeOn = true;
-            parked.vehicles[1].handbrake = 1.0;
+            parked.vehicles[parked.vehicles.size() / 2].handbrakeOn = true;
+            parked.vehicles[parked.vehicles.size() / 2].handbrake = 1.0;
             m_trains.add(std::move(parked));
         }
     }
@@ -313,14 +366,17 @@ void DemoSim::applyEdit(const AddSwitchCommand& cmd) {
         m_lastEditError = "switch: too close to a segment end";
         return;
     }
+    const auto type = turnoutType(cmd.turnout);
+    if (!type) {
+        m_lastEditError = "switch: turnout R 60..3000 m, 1:4.5..1:30";
+        return;
+    }
     const auto anchors = m_trains.anchor(m_track);
     pushUndo();
     const glm::dvec3 p = seg.curve.position(hit->s);
     const glm::dvec3 dir = seg.curve.tangent(hit->s) * (cmd.reverse ? -1.0 : 1.0);
-    const auto catalog = turnoutCatalog(seg.gauge);
     const te::u16 number = m_track.nextSwitchNumber();
-    const NodeId sw =
-        m_track.insertSwitch(hit->segment, hit->s, cmd.reverse, turnoutBranch(p, dir, cmd.left, catalog[std::min<size_t>(cmd.type, catalog.size() - 1)]));
+    const NodeId sw = m_track.insertSwitch(hit->segment, hit->s, cmd.reverse, turnoutBranch(p, dir, cmd.left, *type));
     m_track.setSwitchNumber(sw, number);
     ++m_trackVersion;
     afterTrackChange(anchors);
@@ -453,6 +509,236 @@ void DemoSim::applyEdit(const SetProfileCommand& cmd) {
             }
         }
     }
+    ++m_trackVersion;
+    afterTrackChange(anchors);
+}
+
+bool DemoSim::keepIfValid(std::size_t errorsBefore, const char* what,
+                          const std::vector<std::vector<te::rail::TrackAnchor>>& anchors) {
+    const auto errors = m_track.validate();
+    if (errors.size() <= errorsBefore) {
+        ++m_trackVersion;
+        afterTrackChange(anchors);
+        return true;
+    }
+    m_lastEditError = std::format("{}: geometry does not fit ({})", what, errors.back());
+    auto track = te::rail::deserializeTrack(m_undo.back());
+    m_undo.pop_back();
+    if (track) m_track = std::move(track).value();
+    ++m_trackVersion;
+    afterTrackChange(anchors);
+    return false;
+}
+
+void DemoSim::applyEdit(const CrossoverCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    const auto a = m_track.nearest(cmd.point, 0.5);
+    const auto type = turnoutType(cmd.turnout);
+    if (!a || !type) {
+        m_lastEditError = !a ? "crossover: no track at the point" : "crossover: bad turnout";
+        return;
+    }
+    const TrackSegment segA = m_track.segment(a->segment);
+    const glm::dvec3 dir = segA.curve.tangent(a->s) * (cmd.reverse ? -1.0 : 1.0);
+    const CrossoverPlan plan = planCrossover(segA.curve.position(a->s), dir, cmd.left ? cmd.spacing : -cmd.spacing, *type);
+    if (!plan.valid) {
+        m_lastEditError = std::string("crossover: ") + plan.problem;
+        return;
+    }
+    const auto b = m_track.nearest(plan.secondPoints, 0.3);
+    if (!b || b->segment == a->segment) {
+        m_lastEditError = "crossover: no parallel track at the other turnout";
+        return;
+    }
+    const double lenA = segA.curve.length(), lenB = m_track.segment(b->segment).curve.length();
+    if (a->s < 2.0 || a->s > lenA - 2.0 || b->s < 2.0 || b->s > lenB - 2.0) {
+        m_lastEditError = "crossover: a turnout too close to a segment end";
+        return;
+    }
+    const std::size_t errorsBefore = m_track.validate().size();
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    const NodeId swA = m_track.insertSwitch(a->segment, a->s, cmd.reverse, plan.first);
+    m_track.setSwitchNumber(swA, m_track.nextSwitchNumber());
+    const SegmentId b1 = m_track.node(swA).ends[2].segment;
+    const auto b2hit = m_track.nearest(plan.secondPoints, 0.3);
+    const glm::dvec3 tB = m_track.segment(b2hit->segment).curve.tangent(b2hit->s);
+    const NodeId swB = m_track.insertSwitch(b2hit->segment, b2hit->s, glm::dot(tB, plan.secondDir) < 0.0, plan.second);
+    m_track.setSwitchNumber(swB, m_track.nextSwitchNumber());
+    const SegmentId b2 = m_track.node(swB).ends[2].segment;
+    if (plan.middle) {
+        const SegmentId mid = m_track.addSegment(*plan.middle, segA.gauge);
+        m_track.connect({b1, End::Finish}, {mid, End::Start});
+        m_track.connect({mid, End::Finish}, {b2, End::Finish});
+    } else {
+        m_track.connect({b1, End::Finish}, {b2, End::Finish});
+    }
+    keepIfValid(errorsBefore, "crossover", anchors);
+}
+
+void DemoSim::applyEdit(const LadderCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    const auto a = m_track.nearest(cmd.point, 0.5);
+    const auto type = turnoutType(cmd.turnout);
+    if (!a || !type) {
+        m_lastEditError = !a ? "ladder: no track at the point" : "ladder: bad turnout";
+        return;
+    }
+    const TrackSegment segA = m_track.segment(a->segment);
+    if (a->s < 2.0 || a->s > segA.curve.length() - 2.0) {
+        m_lastEditError = "ladder: too close to a segment end";
+        return;
+    }
+    const glm::dvec3 dir = segA.curve.tangent(a->s) * (cmd.reverse ? -1.0 : 1.0);
+    const LadderPlan plan = planLadder(segA.curve.position(a->s), dir, cmd.left, cmd.count,
+                                       std::clamp(cmd.spacing, 3.5, 30.0), std::clamp(cmd.length, 10.0, 2000.0), *type);
+    if (!plan.valid) {
+        m_lastEditError = std::string("ladder: ") + plan.problem;
+        return;
+    }
+    const std::size_t errorsBefore = m_track.validate().size();
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    const double gauge = segA.gauge;
+    const NodeId sw0 = m_track.insertSwitch(a->segment, a->s, cmd.reverse, plan.first);
+    m_track.setSwitchNumber(sw0, m_track.nextSwitchNumber());
+    const SegmentId first = m_track.node(sw0).ends[2].segment;
+    const SegmentId diag = m_track.addSegment(plan.diagonal, gauge);
+    m_track.connect({first, End::Finish}, {diag, End::Start});
+    const SegmentId last = m_track.addSegment(plan.lastCurve, gauge);
+    m_track.connect({diag, End::Finish}, {last, End::Start});
+    const SegmentId lastTrack = m_track.addSegment(plan.tracks.back(), gauge);
+    m_track.connect({last, End::Finish}, {lastTrack, End::Start});
+    for (std::size_t k = plan.switchAt.size(); k-- > 0;) {
+        const NodeId sw = m_track.insertSwitch(diag, plan.switchAt[k], false, plan.branches[k]);
+        const SegmentId branch = m_track.node(sw).ends[2].segment;
+        const SegmentId t = m_track.addSegment(plan.tracks[k], gauge);
+        m_track.connect({branch, End::Finish}, {t, End::Start});
+    }
+    // Number the ladder's switches in order along the diagonal.
+    TrackPosition p{first, 0.0, 1};
+    for (int hops = 0; hops < 64; ++hops) {
+        const auto ahead = m_track.nodeAhead(p, 5000.0, true);
+        if (!ahead) break;
+        const TrackNode& n = m_track.node(ahead->node);
+        if (n.number == 0) m_track.setSwitchNumber(ahead->node, m_track.nextSwitchNumber());
+        const EndRef straight = n.ends[1];
+        p = {straight.segment, straight.end == End::Start ? 0.0 : m_track.segment(straight.segment).curve.length(),
+             static_cast<te::i8>(straight.end == End::Start ? 1 : -1)};
+    }
+    keepIfValid(errorsBefore, "ladder", anchors);
+}
+
+void DemoSim::applyEdit(const SetTrackNumberCommand& cmd) {
+    m_lastEditError.clear();
+    const auto hit = m_track.nearest(cmd.point, 3.0);
+    if (!hit) {
+        m_lastEditError = "track number: no track at the point";
+        return;
+    }
+    pushUndo();
+    for (const te::rail::SegmentId id : m_track.trackRun(hit->segment)) m_track.setSegmentNumber(id, cmd.number);
+    ++m_trackVersion;
+}
+
+void DemoSim::applyEdit(const SetSwitchNumberCommand& cmd) {
+    m_lastEditError.clear();
+    const auto node = switchNear(m_track, cmd.point, 3.0);
+    if (!node) {
+        m_lastEditError = "switch number: no switch at the point";
+        return;
+    }
+    pushUndo();
+    m_track.setSwitchNumber(*node, cmd.number);
+    ++m_trackVersion;
+}
+
+void DemoSim::applyEdit(const BufferStopCommand& cmd) {
+    m_lastEditError.clear();
+    for (const te::rail::EndRef& e : m_track.freeEnds()) {
+        const glm::dvec3 q = m_track.endPosition(e);
+        if (std::hypot(q.x - cmd.point.x, q.z - cmd.point.z) > 4.0) continue;
+        pushUndo();
+        m_track.setBufferStop(e, cmd.on);
+        ++m_trackVersion;
+        return;
+    }
+    m_lastEditError = "buffer stop: no free track end at the point";
+}
+
+void DemoSim::applyEdit(const MoveEndCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    std::vector<EndRef> ends;
+    for (SegmentId i = 0; i < m_track.segments().size(); ++i) {
+        for (const End e : {End::Start, End::Finish}) {
+            const glm::dvec3 q = m_track.endPosition({i, e});
+            if (std::hypot(q.x - cmd.from.x, q.z - cmd.from.z) <= 0.5) ends.push_back({i, e});
+        }
+    }
+    if (ends.empty()) {
+        m_lastEditError = "handle: no node or track end at the point";
+        return;
+    }
+    const glm::dvec3 delta(cmd.to.x - cmd.from.x, 0.0, cmd.to.z - cmd.from.z);
+    const std::size_t errorsBefore = m_track.validate().size();
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    for (const EndRef& e : ends) {
+        auto c = m_track.segment(e.segment).curve.controlPoints();
+        const std::size_t a = e.end == End::Start ? 0 : 3;
+        const std::size_t b = e.end == End::Start ? 1 : 2;
+        c[a] += delta;
+        c[b] += delta;
+        const CubicCurve curve(c[0], c[1], c[2], c[3]);
+        if (curve.length() < 1.0) {
+            m_lastEditError = "handle: a segment would be shorter than 1 m";
+            restore(m_undo.back());
+            m_undo.pop_back();
+            return;
+        }
+        m_track.setSegmentCurve(e.segment, curve);
+    }
+    keepIfValid(errorsBefore, "handle", anchors);
+}
+
+void DemoSim::applyEdit(const ReshapeSegmentCommand& cmd) {
+    using namespace te::rail;
+    m_lastEditError.clear();
+    const auto hit = m_track.nearest(cmd.point, 3.0);
+    if (!hit) {
+        m_lastEditError = "reshape: no track at the point";
+        return;
+    }
+    const TrackSegment seg = m_track.segment(hit->segment);
+    const bool startFree = seg.nodes[0] == kInvalidId, finishFree = seg.nodes[1] == kInvalidId;
+    if (!startFree && !finishFree) {
+        m_lastEditError = "reshape: both ends are connected";
+        return;
+    }
+    if (cmd.length < 1.0 || (cmd.radius > 0.0 && cmd.radius < kMinRadius)) {
+        m_lastEditError = "reshape: length >= 1 m, radius 0 or >= 25 m";
+        return;
+    }
+    const End fixed = startFree && !finishFree ? End::Finish : End::Start;
+    const glm::dvec3 p0 = m_track.endPosition({hit->segment, fixed});
+    const glm::dvec3 dir = -outwardDirection(seg, fixed);
+    const glm::dvec3 target = endOfTrack(p0, dir, cmd.length, cmd.radius, fixed == End::Start ? cmd.left : !cmd.left);
+    const CurvePlan plan = planTrack(p0, dir, target);
+    if (!plan.valid || plan.pieces.size() != 1) {
+        m_lastEditError = plan.valid ? "reshape: at most 90 degrees in one segment" : std::string("reshape: ") + plan.problem;
+        return;
+    }
+    CubicCurve curve = plan.pieces.front();
+    if (fixed == End::Finish) {
+        const auto& c = curve.controlPoints();
+        curve = CubicCurve(c[3], c[2], c[1], c[0]);
+    }
+    const auto anchors = m_trains.anchor(m_track);
+    pushUndo();
+    m_track.setSegmentCurve(hit->segment, curve);
     ++m_trackVersion;
     afterTrackChange(anchors);
 }

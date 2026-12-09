@@ -15,6 +15,7 @@ status i etapy przed nami). Resztę czytaj **na żądanie**, gdy zadanie tego do
 | Plik | Kiedy |
 |---|---|
 | `docs/DECISIONS.md` | przed większą decyzją, żeby jej nie powtarzać; tu dopisujesz nowe |
+| `docs/roadmap/M+.md` | resztki etapów (brak danych, materiałów, testu): sprawdź przy starcie etapu; dopisz, czego nie skończysz |
 | `docs/roadmap/DONE.md`, `docs/roadmap/BACKLOG.md` | historia M0–M3 / otwarte rzeczy z M2 |
 | `docs/SCS.md` | tylko SCS-1 / M7 |
 | `references/simulation.md` | fizyka, tory, hamulce, świat |
@@ -28,6 +29,8 @@ status i etapy przed nami). Resztę czytaj **na żądanie**, gdy zadanie tego do
 2. **Jeden etap z ROADMAP naraz.** Większe decyzje (biblioteka, format pliku, architektura)
    uzgadniasz z użytkownikiem; drobne podejmujesz sam i mówisz, co wybrałeś.
 3. **Każdy krok kończy się działającym buildem** bez ostrzeżeń + testem albo czymś do odpalenia.
+   Czego nie da się skończyć (brak danych, materiałów od właściciela, testu na Windows), dopisz do
+   `docs/roadmap/M+.md` (co, dlaczego, czego trzeba) i zamknij etap, zamiast go wlec.
 4. **Decyzje zapisujesz** w `docs/DECISIONS.md` (dopisz wiersz na końcu tabeli).
 5. **Edytuj fragmenty plików** (Edit / skrypt), nie przepisuj całych.
 6. **Commity i push robi użytkownik.** Nie pytaj o commit.
@@ -49,8 +52,11 @@ status i etapy przed nami). Resztę czytaj **na żądanie**, gdy zadanie tego do
 - Rozstaw to parametr toru i pojazdu, nigdy stała (785 mm i 1435 mm już działają).
 - Lokomotywy: Lxd2, WLs150 (sztywna rama, tylko hamulec dodatkowy), SM42 (1435).
 - Kabina: myszka (klikanie w 3D) + bindy. UI: Dear ImGui.
-- **Stacje to dane, nie kod**: `assets/stations/*.stn`, gra sama je listuje.
-  Tor można edytować w grze (edytor wbudowany).
+- **Treść to mody, nie kod** (`assets/mods/`, opis w `te/world/mods.hpp`): `mods/vehicles/` (`.veh`),
+  `mods/stations/` (`.stn`), `mods/tracks/` (prefaby rozjazdów, `user.txt` = własne gracza),
+  `mods/consists/`. Gra szuka w podfolderach do 5 poziomów. Nic w kodzie nie zna pojazdu,
+  stacji ani rozjazdu po nazwie; komendy niosą geometrię (np. R i kąt rozjazdu), nie indeksy list.
+- Tor można edytować w grze (edytor wbudowany, narzędzia 1–9, widok 2D F2, wymiary, ukresy).
 - Sterowanie ruchem docelowo przez SCS-1 po TCP (port 7424), patrz `docs/SCS.md`.
   Generatora pulpitów SCS nie robimy.
 
@@ -95,8 +101,10 @@ Twarde zasady:
 Moduł = `engine/<mod>/include/te/<mod>/` + `src/`, rejestrowany `te_add_module`
 w `engine/CMakeLists.txt`. Przestrzeń nazw `te::<mod>`.
 
-Gra (`game/src`): `app.cpp` (UI, kamera, rysowanie, skan stacji), `demo_sim.cpp`
-(symulacja, obsługa komend), `track_editor.cpp`, `track_visuals.cpp`.
+Gra (`game/src`): `app.cpp` (UI, kamera, rysowanie, skan modów), `demo_sim.cpp`
+(symulacja, obsługa komend), `track_editor.cpp`, `track_visuals.cpp`. Geometria stacji
+(ukresy, połączenia torów, drabinki) w `te/rail/station_layout.hpp`. Testy komend edytora:
+`tests/editor_tests.cpp` (kompiluje `demo_sim.cpp` do `te_tests`).
 
 Narzędzia: `tools/texcook` (PNG → DDS), `tools/osm_station.py` (OSM → `.stn`, przycina perony
 ≥ 1.75 m od osi toru; overpass-api.de bywa przeciążony, działa `overpass.private.coffee`).
@@ -118,7 +126,8 @@ Pliki danych (`.veh`, `.stn`) są tekstowe, własny format — bez biblioteki JS
 
 Komendy, presety, flagi i weryfikacja wizualna (screenshoty): `references/build.md`.
 Najważniejsze: MSVC `/W4 /WX`, po nowych `.cpp` odpal `cmake --preset windows`, a gdy `785.exe`
-chodzi, buduj Debug (LNK1104).
+chodzi, buduj Debug (LNK1104). W chmurze (Linux) kontrolny build clangiem i screenshoty pod Xvfb:
+`tools/linux_check/` (opis w `references/build.md`).
 
 ## Styl C++ (szczegóły w `references/cpp.md`)
 
@@ -138,5 +147,5 @@ chodzi, buduj Debug (LNK1104).
 - [ ] Zmiana stanu gry idzie przez komendę; nic nie alokuje w ticku ani klatce.
 - [ ] Zasoby GPU mieszczą się w budżecie GTX 960.
 - [ ] Wydajność: pomiar w Tracy przed i po (jeśli dotyczy).
-- [ ] `docs/ROADMAP.md` (status etapu) i `docs/DECISIONS.md` zaktualizowane.
+- [ ] `docs/ROADMAP.md` (status etapu) i `docs/DECISIONS.md` zaktualizowane, niedokończone rzeczy w `docs/roadmap/M+.md`.
 - [ ] Krótkie podsumowanie po polsku: co zrobione, jak odpalić, co dalej.
