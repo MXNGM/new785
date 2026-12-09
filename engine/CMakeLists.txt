@@ -106,6 +106,21 @@ te_add_module(render
     DEPS te::rhi te::assets)
 
 # Offline texture cooker: PNG/JPG/TGA -> DDS (BC1/BC3/BC4/BC5) with mips.
+# OSM -> station generator (M5.6): Overpass JSON (gzip), GeoJSON, port of tools/station_gen.py. No rendering.
+te_add_module(osm
+    SOURCES
+        osm/src/gzip.cpp
+        osm/src/osm_json.cpp
+        osm/src/station_generator.cpp
+        osm/src/station_merge.cpp
+    DEPS te::world)
+target_link_libraries(te_osm PRIVATE stb)
+
+add_executable(stationgen ${PROJECT_SOURCE_DIR}/tools/stationgen/main.cpp)
+target_link_libraries(stationgen PRIVATE te::osm)
+te_set_compile_options(stationgen)
+set_target_properties(stationgen PROPERTIES FOLDER "tools")
+
 add_executable(texcook ${PROJECT_SOURCE_DIR}/tools/texcook/main.cpp)
 target_link_libraries(texcook PRIVATE te::assets stb)
 te_set_compile_options(texcook)

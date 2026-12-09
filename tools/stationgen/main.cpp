@@ -1,0 +1,82 @@
+// stationgen: OSM area -> 785 station file (.stn), the C++ generator of 785editor from the command line.
+// Same arguments as tools/station_gen.py (offline: --json is required):
+//   stationgen --polygon assets/osm/bedzin.geojson --json assets/osm/bedzin.json.gz assets/osm/bedzin_barriers.json.gz
+//              --out assets/mods/stations/bedzin.stn [--name N] [--origin lat lon] [--start-track 1] [--seed 785]
+//              [--exit-name N=Name ...]
+
+#include "te/osm/osm_data.hpp"
+#include "te/osm/station_generator.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string_view>
+
+int main(int argc, char** argv) {
+    std::filesystem::path polygonPath, outPath;
+    std::vector<std::filesystem::path> json;
+    te::osm::GeneratorInput in;
+    std::string name;
+    bool haveOrigin = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a = argv[i];
+        auto more = [&] { return i + 1 < argc && argv[i + 1][0] != '-'; };
+        if (a == "--polygon" && more()) polygonPath = argv[++i];
+        else if (a == "--out" && more()) outPath = argv[++i];
+        else if (a == "--name" && i + 1 < argc) name = argv[++i];
+        else if (a == "--start-track" && i + 1 < argc) in.startTrack = argv[++i];
+        else if (a == "--seed" && i + 1 < argc) in.seed = static_cast<te::u32>(std::strtoul(argv[++i], nullptr, 10));
+        else if (a == "--origin" && i + 2 < argc) {
+            in.lat0 = std::atof(argv[++i]);
+            in.lon0 = std::atof(argv[++i]);
+            haveOrigin = true;
+        } else if (a == "--json") {
+            while (more()) json.emplace_back(argv[++i]);
+        } else if (a == "--exit-name" && i + 1 < argc) {
+            const std::string_view kv = argv[++i];
+            const auto eq = kv.find('=');
+            if (eq != std::string_view::npos) {
+                std::string k(kv.substr(0, eq));
+                for (char& c : k) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                in.exitNames.emplace_back(k, std::string(kv.substr(eq + 1)));
+            }
+        } else {
+            std::fprintf(stderr, "unknown or incomplete argument: %s\n", argv[i]);
+            return 2;
+        }
+    }
+    if (polygonPath.empty() || outPath.empty() || json.empty()) {
+        std::fprintf(stderr, "usage: stationgen --polygon x.geojson --json a.json.gz [b.json.gz] --out x.stn\n");
+        return 2;
+    }
+    auto poly = te::osm::loadPolygonGeoJson(polygonPath);
+    if (!poly) {
+        std::fprintf(stderr, "%s\n", poly.error().message.c_str());
+        return 1;
+    }
+    in.ringLonLat = poly.value().lonLat;
+    in.name = !name.empty() ? name : !poly.value().name.empty() ? poly.value().name : polygonPath.stem().string();
+    for (auto& e : poly.value().exits) {
+        bool given = false;
+        for (const auto& g : in.exitNames) given = given || g.first == e.first;
+        if (!given) in.exitNames.push_back(e);
+    }
+    if (!haveOrigin) std::tie(in.lat0, in.lon0) = te::osm::polygonOrigin(in.ringLonLat);
+    auto data = te::osm::loadOsmFiles(json);
+    if (!data) {
+        std::fprintf(stderr, "%s\n", data.error().message.c_str());
+        return 1;
+    }
+    const auto r = te::osm::generateStation(data.value(), in);
+    for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
+    if (r.text.empty()) return 1;
+    if (outPath.has_parent_path()) std::filesystem::create_directories(outPath.parent_path());
+    std::ofstream out(outPath, std::ios::binary);
+    out << r.text;
+    if (!out) {
+        std::fprintf(stderr, "cannot write %s\n", outPath.string().c_str());
+        return 1;
+    }
+    std::printf("%s\nwritten: %s\n", r.summary.c_str(), outPath.string().c_str());
+    return 0;
+}
