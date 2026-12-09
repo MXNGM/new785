@@ -1,4 +1,8 @@
-# M5: Generator stacji (OSM) ⬜
+# M5: Generator stacji (OSM) 🟨
+
+**Stan (2026-12-09):** generator, strona, format i rysowanie scenerii zrobione i przetestowane automatycznie
+(clang/Linux, bez okna). Wygenerowane: Będzin, Dąbrowa Górnicza (wspólne złącze na lon 19.163 pasuje co do 1 cm),
+Wrocław Główny. Zostało: obejrzeć w grze na Windows i zmierzyć FPS na presecie niskim (`M+.md`).
 
 **Cel:** wybierasz dowolny obszar na mapie, a generator robi z niego gotowy kafel-stację:
 tory, zwrotnice, perony, trawę, lasy, budynki, drogi i złącza do sąsiednich stacji.

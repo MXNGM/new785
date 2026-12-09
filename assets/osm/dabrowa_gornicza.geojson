@@ -1,0 +1,58 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Dąbrowa Górnicza",
+    "exits": {
+     "W": "Będzin",
+     "NE": "Dąbrowa Górnicza Pogoria"
+    }
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       19.163,
+       50.3285
+      ],
+      [
+       19.166,
+       50.3245
+      ],
+      [
+       19.185,
+       50.3245
+      ],
+      [
+       19.196,
+       50.3285
+      ],
+      [
+       19.21,
+       50.335
+      ],
+      [
+       19.2,
+       50.341
+      ],
+      [
+       19.18,
+       50.335
+      ],
+      [
+       19.163,
+       50.3355
+      ],
+      [
+       19.163,
+       50.3285
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

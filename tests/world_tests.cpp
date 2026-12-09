@@ -143,3 +143,131 @@ TEST_CASE("station file: track numbers and buffer stops") {
     CHECK(again.value().net.segment(0).number == 12);
     CHECK(again.value().net.segment(0).bufferStop[1]);
 }
+
+#include "te/world/connector.hpp"
+#include "te/world/scenery.hpp"
+
+namespace {
+// Two 50 m connector tracks heading out towards +x (the right one at z = 4), joined inside to a 20 m segment.
+world::StationFile connectorStation() {
+    world::StationFile st;
+    const auto inner = st.net.addSegment(rail::CubicCurve::straight({-20, 0.45, 0}, {0, 0.45, 0}), 1.435);
+    const auto a = st.net.addSegment(rail::CubicCurve::straight({0, 0.45, 0}, {50, 0.45, 0}), 1.435);
+    st.net.addSegment(rail::CubicCurve::straight({0, 0.45, 4}, {50, 0.45, 4}), 1.435);
+    st.net.connect({inner, rail::End::Finish}, {a, rail::End::Start});
+    return st;
+}
+} // namespace
+
+TEST_CASE("station file: scenery and connectors round trip, bad records rejected") {
+    world::StationFile st = connectorStation();
+    st.scenery.ground.push_back({{{0, 0}, {100, 0}, {100, 80}, {0, 80}}});
+    st.scenery.roads.push_back({7.5, {{1, 2}, {30, 40}, {60, 40}}});
+    st.scenery.buildings.push_back({12.25, {{10, 10}, {20, 10}, {20, 18}}});
+    for (int i = 0; i < 40; ++i) st.scenery.trees.push_back({i * 1.5, 70.0, static_cast<u8>(i % 3)});
+    st.connectors.push_back({"Dabrowa Gornicza", 2, {rail::EndRef{1, rail::End::Finish}, rail::EndRef{2, rail::End::Finish}}});
+    st.connectors.push_back({"Siding", 1, {rail::EndRef{0, rail::End::Start}, rail::EndRef{}}});
+
+    const auto back = world::parseStationFile(world::formatStationFile(st));
+    REQUIRE(back);
+    const world::StationFile& r = back.value();
+    REQUIRE(r.scenery.ground.size() == 1);
+    CHECK(r.scenery.ground[0].points.size() == 4);
+    CHECK(r.scenery.ground[0].points[2].z == doctest::Approx(80.0));
+    REQUIRE(r.scenery.roads.size() == 1);
+    CHECK(r.scenery.roads[0].width == doctest::Approx(7.5));
+    CHECK(r.scenery.roads[0].points.size() == 3);
+    REQUIRE(r.scenery.buildings.size() == 1);
+    CHECK(r.scenery.buildings[0].height == doctest::Approx(12.25));
+    CHECK(r.scenery.buildings[0].points.size() == 3);
+    REQUIRE(r.scenery.trees.size() == 40);
+    int variants[3] = {};
+    double sumX = 0.0;
+    for (const world::Tree& t : r.scenery.trees) {
+        ++variants[t.variant];
+        sumX += t.x;
+    }
+    CHECK(variants[0] == 14);
+    CHECK(variants[2] == 13);
+    CHECK(sumX == doctest::Approx(39 * 40 / 2 * 1.5));
+    REQUIRE(r.connectors.size() == 2);
+    CHECK(r.connectors[0].name == "Dabrowa Gornicza");
+    CHECK(r.connectors[0].tracks == 2);
+    CHECK(r.connectors[0].ends[1] == rail::EndRef{2, rail::End::Finish});
+    CHECK(r.connectors[1].tracks == 1);
+    CHECK(r.connectors[1].ends[0] == rail::EndRef{0, rail::End::Start});
+    CHECK(world::formatStationFile(r) == world::formatStationFile(st));
+
+    const auto closed = world::parseStationFile("s 0 0 10 0 20 0 30 0\nground 0 0 10 0 10 10 0 0\n");
+    REQUIRE(closed);
+    CHECK(closed.value().scenery.ground[0].points.size() == 3);
+
+    const std::string track = "s 0 0 10 0 20 0 30 0\n";
+    for (const char* bad : {"ground 0 0 10 0\n", "ground 0 0 10 0 10\n", "ground 0 0 10 0 10 x\n", "road 0 0 0 10 0\n",
+                            "road 6 0 0\n", "bld 0 0 0 10 0 10 10\n", "bld 9 0 0 10 0\n", "tree 3 1 1\n", "tree 0\n",
+                            "tree -1 1 1\n", "c 3 X 0 1 0 0 0 1\n", "c 1 X 1 1\n", "c 2 X 0 1\n", "c 1 X 0 1 0 0\n",
+                            "c 1 X 0 2\n"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(world::parseStationFile(track + bad));
+    }
+}
+
+TEST_CASE("connector validation") {
+    const world::StationFile st = connectorStation();
+    const rail::EndRef a{1, rail::End::Finish};
+    const rail::EndRef b{2, rail::End::Finish};
+    CHECK(world::validateConnector(st.net, {"Ok", 2, {a, b}}).empty());
+    CHECK(world::validateConnector(st.net, {"One", 1, {a, {}}}).empty());
+    CHECK(world::validateConnector(st.net, {"One back", 1, {rail::EndRef{2, rail::End::Start}, {}}}).empty());
+    CHECK_FALSE(world::validateConnector(st.net, {"Swapped", 2, {b, a}}).empty());
+    CHECK_FALSE(world::validateConnector(st.net, {"Joined end", 1, {rail::EndRef{1, rail::End::Start}, {}}}).empty());
+    CHECK_FALSE(world::validateConnector(st.net, {"Too short", 1, {rail::EndRef{0, rail::End::Start}, {}}}).empty());
+    CHECK_FALSE(world::validateConnector(st.net, {"Same", 2, {a, a}}).empty());
+    CHECK_FALSE(world::validateConnector(st.net, {"Opposite", 2, {a, rail::EndRef{2, rail::End::Start}}}).empty());
+    CHECK_FALSE(world::validateConnector(st.net, {"Bad", 3, {a, b}}).empty());
+
+    world::StationFile other = connectorStation();
+    other.net.addSegment(rail::CubicCurve::straight({0, 0.45, 4.5}, {50, 0.45, 4.5}), 1.435);
+    other.net.addSegment(rail::CubicCurve::straight({2, 0.45, 4}, {52, 0.45, 4}), 1.435);
+    other.net.addSegment(rail::CubicCurve::hermite({0, 0.45, 10}, {1, 0, 0}, {49.9, 0.45, 12}, {1, 0, 0.05}), 1.435);
+    CHECK_FALSE(world::validateConnector(other.net, {"Wide", 2, {a, rail::EndRef{3, rail::End::Finish}}}).empty());
+    CHECK_FALSE(world::validateConnector(other.net, {"Shifted", 2, {a, rail::EndRef{4, rail::End::Finish}}}).empty());
+    CHECK_FALSE(world::validateConnector(other.net, {"Curved", 1, {rail::EndRef{5, rail::End::Finish}, {}}}).empty());
+}
+
+TEST_CASE("polygon triangulation") {
+    auto check = [](std::vector<world::Point2> poly) {
+        const auto idx = world::triangulatePolygon(poly);
+        REQUIRE(idx.size() == (poly.size() - 2) * 3);
+        double sum = 0.0;
+        for (usize i = 0; i < idx.size(); i += 3) {
+            const world::Point2 tri[3] = {poly[idx[i]], poly[idx[i + 1]], poly[idx[i + 2]]};
+            const double area = world::polygonArea(tri);
+            CHECK(area > 0.0);
+            sum += area;
+        }
+        CHECK(sum == doctest::Approx(std::abs(world::polygonArea(poly))));
+    };
+    check({{0, 0}, {10, 0}, {12, 5}, {6, 9}, {-1, 6}});
+    check({{0, 0}, {20, 0}, {20, 5}, {5, 5}, {5, 15}, {0, 15}});
+    check({{0, 15}, {5, 15}, {5, 5}, {20, 5}, {20, 0}, {0, 0}});
+    check({{0, 0}, {0, 10}, {10, 10}, {10, 0}});
+    CHECK(world::polygonArea(std::vector<world::Point2>{{0, 0}, {0, 10}, {10, 10}, {10, 0}}) == doctest::Approx(-100.0));
+    CHECK(world::triangulatePolygon(std::vector<world::Point2>{{0, 0}, {1, 1}}).empty());
+}
+
+TEST_CASE("generated stations: load, track valid, connectors valid") {
+    const std::filesystem::path dir = std::filesystem::path(TE_SOURCE_DIR) / "assets" / "mods" / "stations";
+    for (const char* name : {"bedzin.stn", "dabrowa_gornicza.stn", "wroclaw_glowny.stn"}) {
+        CAPTURE(name);
+        const auto st = te::world::loadStationFile(dir / name);
+        REQUIRE(st.ok());
+        CHECK(st.value().net.validate().empty());
+        CHECK_FALSE(st.value().scenery.empty());
+        CHECK(st.value().connectors.size() >= 2);
+        for (const te::world::Connector& c : st.value().connectors) {
+            CAPTURE(c.name);
+            CHECK(te::world::validateConnector(st.value().net, c).empty());
+        }
+    }
+}

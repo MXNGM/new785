@@ -78,4 +78,11 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Testy 59/59 (clang na Linuksie); build MSVC i przeklikanie nowych narzędzi na Windows do zrobienia (`M+.md`).
 - Komenda: `build\windows\bin\RelWithDebInfo\785.exe --station bedzin --editor --camera plan` (widok 2D z wymiarami).
 - Nieśledzone `.claude/skills/tabor/` i `tabor-dane/` to rzeczy właściciela, nie commitować bez polecenia.
-- Następny krok: M4.5 (launcher, osobny wątek), potem Wrocław Główny z `tools/osm_station.py`, potem M5.
+- **M5 (generator stacji):** `tools/station_gen.py` (wielokąt GeoJSON z `tools/station_generator/index.html` + dane OSM
+  → `.stn` z torami, peronami, trawą, drogami, budynkami, drzewami i złączami). Gra rysuje scenerię
+  (`game/src/scenery_visuals.*`). Stacje: `bedzin`, `dabrowa_gornicza`, `wroclaw_glowny`; wielokąty i surowe dane OSM
+  w `assets/osm/`. Regeneracja: `python tools/station_gen.py --polygon assets/osm/bedzin.geojson --json assets/osm/bedzin.json.gz --out assets/mods/stations/bedzin.stn`.
+  Testy Python: `python -m unittest discover -s tests -p "test_*.py"`.
+- `--station bedzin` ładuje teraz wygenerowany Będzin; ręczny Będzin Łagisza to `--station bedzin_lagisza`.
+- Styl graficzny: PSX (decyzja właściciela). Łazy usunięte z planów.
+- Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.5 (malowanie podłoża) albo M6.

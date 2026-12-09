@@ -12,6 +12,7 @@ add_executable(te_tests
     ${PROJECT_SOURCE_DIR}/game/src/demo_sim.cpp
     ${PROJECT_SOURCE_DIR}/game/src/demo_track.cpp)
 target_include_directories(te_tests PRIVATE ${PROJECT_SOURCE_DIR}/game/src)
+target_compile_definitions(te_tests PRIVATE TE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(te_tests PRIVATE te::core te::sim te::assets te::rail te::dyn te::world doctest::doctest)
 te_set_compile_options(te_tests)
 te_copy_asan_runtime(te_tests)

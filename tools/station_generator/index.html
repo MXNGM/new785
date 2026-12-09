@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>785 – generator stacji</title>
+<style>
+  :root { --bg: #f4f3ef; --panel: #ffffff; --ink: #1d1f22; --muted: #6b6f76; --line: #d9d7d0; --accent: #c2410c; --accent-ink: #fff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  body { display: grid; grid-template-columns: 340px 1fr; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
+  h1 small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text] { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; }
+  input[type=text]:focus { outline: 2px solid #fdba74; border-color: var(--accent); }
+  .row { display: flex; gap: 6px; }
+  .row > * { flex: 1; }
+  button { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fafaf8; font: inherit; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #f0eee8; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #9a3412; }
+  .help { font-size: 12.5px; color: var(--muted); margin: 0; padding-left: 18px; }
+  .help li { margin: 2px 0; }
+  .stats { font-size: 12.5px; color: var(--muted); }
+  .stats b { color: var(--ink); font-weight: 600; }
+  pre { margin: 0; padding: 9px 10px; background: #1d1f22; color: #f5f5f4; border-radius: 6px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  .note { font-size: 12px; color: var(--muted); }
+  .warn { font-size: 12.5px; color: #9a3412; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 8px; display: none; }
+  main { position: relative; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  canvas.grab { cursor: grabbing; }
+  canvas.vertex { cursor: move; }
+  .zoom { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .zoom button { width: 34px; height: 34px; padding: 0; font-size: 18px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .attrib { position: absolute; right: 0; bottom: 0; background: rgba(255,255,255,.85); font-size: 11px; padding: 2px 6px; }
+  .attrib a { color: #1d4ed8; }
+  .coords { position: absolute; left: 8px; bottom: 6px; background: rgba(255,255,255,.85); font: 11px ui-monospace, Consolas, monospace; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Generator stacji 785<small>Zaznacz obszar stacji na mapie OSM</small></h1>
+
+  <div>
+    <label for="search">Idź do (szer., dł.)</label>
+    <div class="row">
+      <input id="search" type="text" placeholder="50.3250, 19.1300" style="flex:3">
+      <button id="go">Idź</button>
+    </div>
+  </div>
+
+  <div>
+    <label for="name">Nazwa stacji</label>
+    <input id="name" type="text" placeholder="np. Będzin">
+  </div>
+
+  <ol class="help">
+    <li>Klikaj na mapie, żeby dodać wierzchołki.</li>
+    <li>Kliknij pierwszy punkt, kliknij dwukrotnie albo użyj „Zamknij”.</li>
+    <li>Przeciągaj punkty, żeby poprawić kształt. Mapę przesuwasz myszką, kółko zmienia skalę.</li>
+    <li>Tory wychodzące poza granicę dostaną złącza, więc tnij szlak w miejscu prostym.</li>
+  </ol>
+
+  <div class="row">
+    <button id="close">Zamknij</button>
+    <button id="undo">Cofnij</button>
+    <button id="clear">Wyczyść</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="row">
+    <button id="save" class="primary">Zapisz GeoJSON</button>
+    <button id="load">Wczytaj…</button>
+    <input id="file" type="file" accept=".geojson,.json,application/geo+json" hidden>
+  </div>
+
+  <div>
+    <label>Polecenie (z katalogu głównego repo, plik GeoJSON obok)</label>
+    <pre id="cmd"></pre>
+    <div class="row" style="margin-top:6px"><button id="copy">Kopiuj polecenie</button></div>
+  </div>
+
+  <div class="warn" id="tilewarn">Kafelki mapy się nie wczytują: brak internetu albo serwer OSM odrzuca stronę otwartą z pliku.
+    Uruchom w tym katalogu <code>python -m http.server 8000</code> i otwórz <code>http://localhost:8000</code>.</div>
+
+  <p class="note">Pierwsze uruchomienie pobiera dane z Overpass i zapisuje je w <code>tools/osm_cache/</code>,
+    kolejne biorą je z dysku (<code>--refresh</code> pobiera od nowa).</p>
+</aside>
+
+<main>
+  <canvas id="map"></canvas>
+  <div class="zoom"><button id="zin" title="Przybliż">+</button><button id="zout" title="Oddal">−</button></div>
+  <div class="coords" id="coords"></div>
+  <div class="attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+</main>
+
+<script>
+"use strict";
+const TILE = 256, MAX_Z = 19, MIN_Z = 3;
+const TILE_URL = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+const STORE = "te785.stationgen";
+
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+
+const view = { z: 15, cx: 0, cy: 0 };   // centre in world pixels at zoom z
+let pts = [];                           // [lon, lat]
+let closed = false;
+let history = [];
+let hover = null, mouse = null;
+const tiles = new Map();
+let tileErrors = 0, tileLoads = 0;
+
+function lon2x(lon, z) { return (lon + 180) / 360 * TILE * 2 ** z; }
+function lat2y(lat, z) {
+  const s = Math.sin(lat * Math.PI / 180);
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TILE * 2 ** z;
+}
+function x2lon(x, z) { return x / (TILE * 2 ** z) * 360 - 180; }
+function y2lat(y, z) {
+  const n = Math.PI - 2 * Math.PI * y / (TILE * 2 ** z);
+  return 180 / Math.PI * Math.atan(Math.sinh(n));
+}
+function size() { return { w: canvas.clientWidth, h: canvas.clientHeight }; }
+function toScreen(lon, lat) {
+  const { w, h } = size();
+  return [lon2x(lon, view.z) - view.cx + w / 2, lat2y(lat, view.z) - view.cy + h / 2];
+}
+function toLonLat(sx, sy) {
+  const { w, h } = size();
+  return [x2lon(view.cx + sx - w / 2, view.z), y2lat(view.cy + sy - h / 2, view.z)];
+}
+function setCenter(lat, lon, z) {
+  if (z !== undefined) view.z = z;
+  view.cx = lon2x(lon, view.z);
+  view.cy = lat2y(lat, view.z);
+}
+
+function tile(z, x, y) {
+  const key = `${z}/${x}/${y}`;
+  let t = tiles.get(key);
+  if (!t) {
+    t = new Image();
+    t.onload = () => { tileLoads++; draw(); };
+    t.onerror = () => { tileErrors++; if (tileErrors > 4 && tileLoads === 0) $("tilewarn").style.display = "block"; };
+    t.src = TILE_URL(z, x, y);
+    tiles.set(key, t);
+    if (tiles.size > 600) tiles.delete(tiles.keys().next().value);
+  }
+  return t;
+}
+
+function drawTiles(w, h) {
+  const n = 2 ** view.z;
+  const x0 = Math.floor((view.cx - w / 2) / TILE), x1 = Math.floor((view.cx + w / 2) / TILE);
+  const y0 = Math.max(0, Math.floor((view.cy - h / 2) / TILE)), y1 = Math.min(n - 1, Math.floor((view.cy + h / 2) / TILE));
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const sx = Math.round(tx * TILE - view.cx + w / 2), sy = Math.round(ty * TILE - view.cy + h / 2);
+      const img = tile(view.z, ((tx % n) + n) % n, ty);
+      if (img.complete && img.naturalWidth) {
+        ctx.drawImage(img, sx, sy, TILE, TILE);
+      } else {
+        const p = parentTile(tx, ty);
+        if (p) ctx.drawImage(p.img, p.sx, p.sy, p.s, p.s, sx, sy, TILE, TILE);
+      }
+    }
+  }
+}
+
+function parentTile(tx, ty) {
+  for (let d = 1; d <= 4 && view.z - d >= 0; d++) {
+    const k = 2 ** d, n = 2 ** (view.z - d);
+    const px = Math.floor(tx / k), py = Math.floor(ty / k);
+    const t = tiles.get(`${view.z - d}/${((px % n) + n) % n}/${py}`);
+    if (t && t.complete && t.naturalWidth) {
+      const s = TILE / k;
+      return { img: t, sx: (tx - px * k) * s, sy: (ty - py * k) * s, s };
+    }
+  }
+  return null;
+}
+
+function draw() {
+  const { w, h } = size();
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#e8e6e0";
+  ctx.fillRect(0, 0, w, h);
+  drawTiles(w, h);
+
+  const s = pts.map(p => toScreen(p[0], p[1]));
+  if (s.length) {
+    ctx.beginPath();
+    s.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+    if (closed) {
+      ctx.closePath();
+      ctx.fillStyle = "rgba(194, 65, 12, 0.14)";
+      ctx.fill();
+    } else if (mouse && !drag) {
+      ctx.lineTo(mouse[0], mouse[1]);
+    }
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#c2410c";
+    ctx.setLineDash(closed ? [] : [7, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    s.forEach((p, i) => {
+      ctx.beginPath();
+      const r = (i === hover) ? 7 : 5;
+      ctx.arc(p[0], p[1], r, 0, 2 * Math.PI);
+      ctx.fillStyle = (!closed && i === 0) ? "#c2410c" : "#fff";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#c2410c";
+      ctx.stroke();
+    });
+  }
+}
+
+function slug(s) {
+  const base = s.replace(/ł/g, "l").replace(/Ł/g, "L").normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9 _-]/g, "").trim().toLowerCase().split(/\s+/).join("_");
+  return base || "stacja";
+}
+
+function areaKm2() {
+  if (pts.length < 3) return 0;
+  const lat0 = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), kz = 110540;
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    a += (p[0] * kx) * (q[1] * kz) - (q[0] * kx) * (p[1] * kz);
+  }
+  return Math.abs(a) / 2 / 1e6;
+}
+
+function update() {
+  const name = $("name").value.trim();
+  const f = slug(name);
+  $("cmd").textContent = `python tools/station_gen.py --polygon ${f}.geojson --out assets/mods/stations/${f}.stn`;
+  const st = closed ? "zamknięty" : (pts.length ? "otwarty" : "brak");
+  $("stats").innerHTML = `Wielokąt: <b>${st}</b>, punkty: <b>${pts.length}</b>` +
+    (pts.length >= 3 ? `, pole: <b>${areaKm2().toFixed(2)} km²</b>` : "");
+  $("close").disabled = closed || pts.length < 3;
+  $("undo").disabled = history.length === 0;
+  $("clear").disabled = pts.length === 0;
+  $("save").disabled = !closed;
+  localStorage.setItem(STORE, JSON.stringify({ pts, closed, name, view: { z: view.z, lat: y2lat(view.cy, view.z), lon: x2lon(view.cx, view.z) } }));
+  draw();
+}
+
+function snapshot() { history.push({ pts: pts.map(p => p.slice()), closed }); if (history.length > 200) history.shift(); }
+
+function hitVertex(sx, sy) {
+  let best = null, bd = 10;
+  pts.forEach((p, i) => {
+    const s = toScreen(p[0], p[1]);
+    const d = Math.hypot(s[0] - sx, s[1] - sy);
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+
+function closePolygon() {
+  if (closed || pts.length < 3) return;
+  snapshot();
+  closed = true;
+  update();
+}
+
+let drag = null;
+canvas.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  const v = hitVertex(e.offsetX, e.offsetY);
+  drag = { x: e.offsetX, y: e.offsetY, moved: false, vertex: v, cx: view.cx, cy: view.cy, saved: false };
+});
+canvas.addEventListener("pointermove", e => {
+  mouse = [e.offsetX, e.offsetY];
+  const ll = toLonLat(e.offsetX, e.offsetY);
+  $("coords").textContent = `${ll[1].toFixed(6)}, ${ll[0].toFixed(6)}`;
+  if (drag) {
+    const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+    if (Math.hypot(dx, dy) > 3) drag.moved = true;
+    if (!drag.moved) return;
+    if (drag.vertex !== null) {
+      if (!drag.saved) { snapshot(); drag.saved = true; }
+      pts[drag.vertex] = ll;
+    } else {
+      view.cx = drag.cx - dx;
+      view.cy = drag.cy - dy;
+      canvas.classList.add("grab");
+    }
+    draw();
+    return;
+  }
+  const h = hitVertex(e.offsetX, e.offsetY);
+  hover = h;
+  canvas.classList.toggle("vertex", h !== null);
+  draw();
+});
+canvas.addEventListener("pointerup", e => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  canvas.classList.remove("grab");
+  if (d.moved) { update(); return; }
+  if (closed) return;
+  if (d.vertex === 0 && pts.length >= 3) { closePolygon(); return; }
+  if (d.vertex !== null) return;
+  snapshot();
+  pts.push(toLonLat(e.offsetX, e.offsetY));
+  update();
+});
+canvas.addEventListener("dblclick", e => {
+  e.preventDefault();
+  closePolygon();
+});
+canvas.addEventListener("pointerleave", () => { mouse = null; draw(); });
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+
+function zoomAt(sx, sy, dz) {
+  const nz = Math.max(MIN_Z, Math.min(MAX_Z, view.z + dz));
+  if (nz === view.z) return;
+  const ll = toLonLat(sx, sy);
+  const { w, h } = size();
+  view.z = nz;
+  view.cx = lon2x(ll[0], nz) - (sx - w / 2);
+  view.cy = lat2y(ll[1], nz) - (sy - h / 2);
+  update();
+}
+
+$("zin").onclick = () => { const { w, h } = size(); zoomAt(w / 2, h / 2, 1); };
+$("zout").onclick = () => { const { w, h } = size(); zoomAt(w / 2, h / 2, -1); };
+$("close").onclick = closePolygon;
+$("undo").onclick = () => {
+  const s = history.pop();
+  if (!s) return;
+  pts = s.pts; closed = s.closed;
+  update();
+};
+$("clear").onclick = () => {
+  if (!pts.length) return;
+  snapshot();
+  pts = []; closed = false;
+  update();
+};
+$("name").addEventListener("input", update);
+
+function go() {
+  const m = $("search").value.match(/(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/);
+  if (!m) { $("search").style.borderColor = "#dc2626"; return; }
+  $("search").style.borderColor = "";
+  const lat = parseFloat(m[1].replace(",", ".")), lon = parseFloat(m[2].replace(",", "."));
+  if (Math.abs(lat) > 85 || Math.abs(lon) > 180) return;
+  setCenter(lat, lon, Math.max(view.z, 16));
+  update();
+}
+$("go").onclick = go;
+$("search").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+
+$("save").onclick = () => {
+  if (!closed) return;
+  const name = $("name").value.trim() || "Stacja";
+  const ring = pts.map(p => [+p[0].toFixed(7), +p[1].toFixed(7)]);
+  ring.push(ring[0]);
+  const gj = { type: "FeatureCollection", features: [{ type: "Feature", properties: { name },
+    geometry: { type: "Polygon", coordinates: [ring] } }] };
+  const blob = new Blob([JSON.stringify(gj, null, 1)], { type: "application/geo+json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = slug(name) + ".geojson";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("cmd").textContent); $("copy").textContent = "Skopiowano"; }
+  catch { $("copy").textContent = "Zaznacz i skopiuj ręcznie"; }
+  setTimeout(() => { $("copy").textContent = "Kopiuj polecenie"; }, 1500);
+};
+$("load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  if (!f) return;
+  try {
+    let g = JSON.parse(await f.text());
+    if (g.type === "FeatureCollection") g = g.features.find(ft => ft.geometry && ft.geometry.type === "Polygon");
+    const props = g.properties || {};
+    const geom = g.type === "Feature" ? g.geometry : g;
+    const ring = geom.coordinates[0].map(p => [p[0], p[1]]);
+    if (ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]) ring.pop();
+    snapshot();
+    pts = ring; closed = ring.length >= 3;
+    if (props.name) $("name").value = props.name;
+    const lon = ring.reduce((a, p) => a + p[0], 0) / ring.length, lat = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+    setCenter(lat, lon);
+    update();
+  } catch (err) {
+    alert("Nie udało się wczytać pliku: " + err.message);
+  }
+  $("file").value = "";
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ((e.ctrlKey || e.metaKey) && e.key === "z") { $("undo").click(); e.preventDefault(); }
+  else if (e.key === "Enter") closePolygon();
+  else if (e.key === "+" || e.key === "=") $("zin").click();
+  else if (e.key === "-") $("zout").click();
+});
+window.addEventListener("resize", draw);
+
+(function init() {
+  setCenter(50.3250, 19.1300, 15);
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE) || "null");
+    if (s) {
+      pts = s.pts || []; closed = !!s.closed; $("name").value = s.name || "";
+      if (s.view) setCenter(s.view.lat, s.view.lon, s.view.z);
+    }
+  } catch { /* ignore */ }
+  update();
+})();
+</script>
+</body>
+</html>

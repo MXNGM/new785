@@ -25,6 +25,14 @@ Result<StationFile> parseStationFile(std::string_view text) {
         e = {static_cast<SegmentId>(seg), end == 0 ? End::Start : End::Finish};
         return true;
     };
+    auto readPoints = [](std::istringstream& ss, std::vector<Point2>& points, usize minPoints) {
+        std::vector<double> v;
+        for (double x; ss >> x;) v.push_back(x);
+        if (!ss.eof() || v.size() % 2 != 0) return false;
+        for (usize i = 0; i + 1 < v.size(); i += 2) points.push_back({v[i], v[i + 1]});
+        if (minPoints >= 3 && points.size() > 3 && points.front().x == points.back().x && points.front().z == points.back().z) points.pop_back();
+        return points.size() >= minPoints;
+    };
     while (std::getline(in, line)) {
         ++lineNo;
         std::istringstream ss(line);
@@ -38,7 +46,7 @@ Result<StationFile> parseStationFile(std::string_view text) {
             if (ok) {
                 glm::dvec3 p[4];
                 for (int i = 0; i < 4; ++i) {
-                    p[i] = v.size() == 8 ? glm::dvec3(v[i * 2], 0.0, v[i * 2 + 1])
+                    p[i] = v.size() == 8 ? glm::dvec3(v[i * 2], kRailHeadHeight, v[i * 2 + 1])
                                          : glm::dvec3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
                 }
                 out.net.addSegment(CubicCurve(p[0], p[1], p[2], p[3]), gauge);
@@ -99,6 +107,37 @@ Result<StationFile> parseStationFile(std::string_view text) {
             EndRef e;
             ok = endRef(ss, e);
             if (ok) bufferStops.push_back(e);
+        } else if (kind == "ground") {
+            GroundPolygon g;
+            ok = readPoints(ss, g.points, 3);
+            if (ok) out.scenery.ground.push_back(std::move(g));
+        } else if (kind == "road") {
+            Road r;
+            ss >> r.width;
+            ok = ss && r.width > 0.0 && readPoints(ss, r.points, 2);
+            if (ok) out.scenery.roads.push_back(std::move(r));
+        } else if (kind == "bld") {
+            Building b;
+            ss >> b.height;
+            ok = ss && b.height > 0.0 && readPoints(ss, b.points, 3);
+            if (ok) out.scenery.buildings.push_back(std::move(b));
+        } else if (kind == "tree") {
+            int variant = -1;
+            ss >> variant;
+            std::vector<Point2> points;
+            ok = ss && variant >= 0 && variant < kTreeVariants && readPoints(ss, points, 1);
+            for (usize i = 0; ok && i < points.size(); ++i) {
+                out.scenery.trees.push_back({points[i].x, points[i].z, static_cast<u8>(variant)});
+            }
+        } else if (kind == "c") {
+            Connector c;
+            ss >> c.tracks >> c.name;
+            ok = ss && (c.tracks == 1 || c.tracks == 2);
+            for (char& ch : c.name) ch = ch == '_' ? ' ' : ch;
+            for (int t = 0; ok && t < c.tracks; ++t) ok = endRef(ss, c.ends[static_cast<usize>(t)]);
+            std::string extra;
+            if (ok && (ss >> extra)) ok = false;
+            if (ok) out.connectors.push_back(std::move(c));
         } else if (kind != "origin") {
             ok = false;
         }
@@ -156,6 +195,41 @@ std::string formatStationFile(const StationFile& st) {
     if (st.start.segment != kInvalidId) out += std::format("start {} {:.3f} {}\n", st.start.segment, st.start.s, static_cast<int>(st.start.direction));
     for (const PlatformPiece& p : st.platforms) {
         out += std::format("p {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}\n", p.x0, p.z0, p.x1, p.z1, p.width, p.height);
+    }
+    for (const GroundPolygon& g : st.scenery.ground) {
+        out += "ground";
+        for (const Point2& p : g.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
+        out += '\n';
+    }
+    for (const Road& r : st.scenery.roads) {
+        out += std::format("road {:.2f}", r.width);
+        for (const Point2& p : r.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
+        out += '\n';
+    }
+    for (const Building& b : st.scenery.buildings) {
+        out += std::format("bld {:.2f}", b.height);
+        for (const Point2& p : b.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
+        out += '\n';
+    }
+    for (int v = 0; v < kTreeVariants; ++v) {
+        int onLine = 0;
+        for (const Tree& t : st.scenery.trees) {
+            if (t.variant != v) continue;
+            if (onLine == 0) out += std::format("tree {}", v);
+            out += std::format(" {:.2f} {:.2f}", t.x, t.z);
+            if (++onLine == 32) {
+                out += '\n';
+                onLine = 0;
+            }
+        }
+        if (onLine != 0) out += '\n';
+    }
+    for (const Connector& c : st.connectors) {
+        std::string cname = c.name.empty() ? std::string("-") : c.name;
+        for (char& ch : cname) ch = ch == ' ' ? '_' : ch;
+        out += std::format("c {} {}", c.tracks, cname);
+        for (int t = 0; t < c.tracks && t < 2; ++t) out += ' ' + end(c.ends[static_cast<usize>(t)]);
+        out += '\n';
     }
     return out;
 }

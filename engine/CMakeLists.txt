@@ -72,6 +72,8 @@ te_add_module(world
         world/src/station_file.cpp
         world/src/mods.cpp
         world/src/scenario_file.cpp
+        world/src/scenery.cpp
+        world/src/connector.cpp
     DEPS te::rail)
 
 # Render hardware interface (API-agnostic, Vulkan-shaped).

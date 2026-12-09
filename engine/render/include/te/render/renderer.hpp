@@ -83,9 +83,10 @@ public:
     // Loads a glTF model, its cooked DDS textures (cached by path) and materials.
     [[nodiscard]] Result<Model> loadModel(const std::filesystem::path& gltfPath);
 
-    // Static instances (scenery, sleepers...). Spatially chunked for culling.
+    // Static instances (scenery, sleepers...). Spatially chunked for culling; chunks are drawn up to
+    // drawDistance * distanceScale.
     InstanceSetHandle createInstanceSet(MeshHandle mesh, std::span<const Instance> instances,
-                                        u32 maxChunkSize = 1024, double cellSize = 128.0);
+                                        u32 maxChunkSize = 1024, double cellSize = 128.0, double distanceScale = 1.0);
     void createInstanceSet(const Model& model, std::span<const Instance> instances);
 
     // Destruction is safe while frames are in flight (GL defers internally; the Vulkan
