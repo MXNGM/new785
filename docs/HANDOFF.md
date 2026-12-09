@@ -64,3 +64,15 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 46/46 testów zielonych
 - Na dobrych warunkach (sucha szyna) nominalna siła nie może dawać poślizgu. Limit jest w `tractiveEffort`.
 - Wiele parametrów WLs150 i Lxd2 to `ASSUMPTION` i trzeba je zweryfikować ze źródłami (`docs/vehicles/wls150.md`).
 - W repo jest dużo niezacommitowanych zmian (M1–M3). Przed większą pracą poproś właściciela o commit.
+
+## Stan bieżący
+- Cel: M4 (normalny tor 1435 mm). Kroki 1 i 3 zrobione, krok 2 (dane) w połowie. Ostatni commit: `0495bdf`.
+- Krok 1: `te/rail/supported_gauges.hpp` (lista `{1435}`), bramki w grze (stacje, mapy, pojazdy, edytor). Silnik bez ograniczeń.
+- Krok 2: `docs/vehicles/sm42.md`, `eaos.md` ze źródłami; Eaos 430Wa w `.veh`. Dane SM42 zgadywane (`ASSUMPTION`) do czasu skilla `/tabor`.
+- Krok 3: `engine/dyn/.../diesel_electric.hpp/.cpp` (rozruch, obroty, chłodzenie, silniki trakcyjne, paliwo), `LocoSwitchCommand`, `AutostartCommand`, panel, `--autostart`. Testy 46/46.
+- Nie zrobione w kroku 3: ogólny framework domen, prądnica, czuwak/SHP, osłabianie pola, trakcja wielokrotna.
+- Decyzje (w `DECISIONS.md`): tylko 1435, rozstaw taboru = rozstaw toru, mody jako pojazdy, brakujące dane zgadujemy.
+- Zasada: po każdym kroku podaj komendę, np. `build\windows\bin\RelWithDebInfo\785.exe --station bedzin --autostart --throttle 6`.
+- cmake nie jest w PATH basha: używaj PowerShell z dopisaną ścieżką VS (patrz `build.md`).
+- Nieśledzony `.claude/skills/tabor/` to skill właściciela, nie commitować bez polecenia.
+- Następny krok: M4 krok 4 (profil pionowy: pochylenie w ‰ w edytorze; przechyłka: model, format toru z wersją, rysowanie, edytor).
