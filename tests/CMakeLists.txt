@@ -5,6 +5,7 @@ add_executable(te_tests
     assets_tests.cpp
     rail_tests.cpp
     world_tests.cpp
+    scenario_tests.cpp
     dyn_tests.cpp
     diesel_tests.cpp
     editor_tests.cpp

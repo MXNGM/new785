@@ -1,0 +1,38 @@
+#pragma once
+
+// Scenario (M4.5 launcher): a station plus consists standing on its tracks. Text, one record per
+// line, '#' = comment, unknown record = error:
+//   scenario 1                         format version (first record)
+//   station <stem>                     station file stem (mods/stations/**/<stem>.stn)
+//   consist <segment> <s> <dir> [player] [handbrake]   front vehicle centre on a segment, dir 1|-1
+//   v <id> <id> ...                    vehicles of the last consist, front first (ids = .veh stems)
+// Segment ids are those of the station as built by the game (stable for an unchanged .stn).
+
+#include "te/core/result.hpp"
+#include "te/rail/track_network.hpp"
+
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace te::world {
+
+struct ScenarioConsist {
+    rail::TrackPosition front;
+    std::vector<std::string> vehicles;
+    bool player = false;
+    bool handbrake = false;
+};
+
+struct Scenario {
+    std::string station;
+    std::vector<ScenarioConsist> consists;
+};
+
+[[nodiscard]] Result<Scenario> parseScenario(std::string_view text);
+[[nodiscard]] std::string formatScenario(const Scenario& scenario);
+[[nodiscard]] Result<Scenario> loadScenarioFile(const std::filesystem::path& path);
+[[nodiscard]] Result<bool> saveScenarioFile(const std::filesystem::path& path, const Scenario& scenario);
+
+} // namespace te::world

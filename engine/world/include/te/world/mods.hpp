@@ -16,6 +16,7 @@
 #include "te/core/result.hpp"
 #include "te/rail/curve_builders.hpp"
 
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,5 +41,7 @@ struct ConsistFile {
 // Limits for prefabs and typed-in turnouts: radius 60..3000 m, 1:4.5..1:30.
 [[nodiscard]] bool validTurnout(const TurnoutPrefab& t) noexcept;
 [[nodiscard]] Result<ConsistFile> parseConsistFile(std::string_view text);
+// Files with `ext` in dir and its subfolders, at most 5 levels deep, sorted.
+[[nodiscard]] std::vector<std::filesystem::path> scanModFiles(const std::filesystem::path& dir, const std::string& ext);
 
 } // namespace te::world

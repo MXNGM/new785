@@ -12,6 +12,7 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 |---|---|---|---|
 | M0–M3 | Fundament, renderer, tory i edytor, dynamika pociągów | ✅ | `roadmap/DONE.md` |
 | M4 | Normalny tor: SM42 naprawdę, węglarki, profil i przechyłka, edytor profesjonalny, perony | ✅ (resztki w `M+.md`) | `roadmap/M4-normalny-tor.md` |
+| M4.5 | Launcher (tymczasowy): wybór mapy, składanie składów, stawianie na torach, „Graj” | 🟨 kroki 1–5 ✅, do sprawdzenia w grze | `roadmap/M4.5-launcher.md` |
 | M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | ⬜ | `roadmap/M5-generator-stacji.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
@@ -32,6 +33,13 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 - Edytor „profesjonalny”: rozjazdy z katalogu, tory równoległe, numery, wymiary.
 - Perony (jednokolorowe klocki) zapisują się w mapie.
 - Pojazdy jako mody (`assets/mods/`), obrotnice w edytorze.
+
+## M4.5: Launcher 🟨
+- Tymczasowy ekran ImGui w `785.exe`, przed menu z M6.
+- Wybór stacji i pojazdów z `assets/mods/` (podfoldery).
+- Składanie składu, stawianie składów na torach na mapie z góry, wybór składu gracza.
+- Scenariusz w tekstowym `.scn`; ostatnie ustawienie wczytuje się przy następnym starcie.
+- `--station` / `--map` omija launcher, `--launcher` go wymusza.
 
 ## M5: Generator stacji ⬜
 - Na stronie w przeglądarce rysujesz dowolny wielokąt na mapie, a skrypt robi z niego stację.

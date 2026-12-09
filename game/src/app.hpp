@@ -2,6 +2,7 @@
 
 #include "commands.hpp"
 #include "demo_sim.hpp"
+#include "launcher.hpp"
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
 
@@ -35,6 +36,7 @@ struct LaunchOptions {
     bool autostart = false; // diesel loco engine running at once
     bool hideUi = false; // start with the debug panel hidden (screenshots)
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
+    bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
 };
 
 class App {
@@ -58,6 +60,10 @@ private:
     void drawEditorPanel();
     void buildStation(const std::string& name);
     void scanStations();
+    void initLauncher();
+    void startFromLauncher();
+    Launcher m_launcher;
+    bool m_launcherActive = false;
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;
     std::map<std::string, std::filesystem::path> m_stationFiles; // file stem -> path (found recursively)

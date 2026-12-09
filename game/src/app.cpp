@@ -9,6 +9,7 @@
 #include "te/rail/station_layout.hpp"
 #include "te/rail/track_profile.hpp"
 #include "te/world/mods.hpp"
+#include "te/world/scenario_file.hpp"
 #include "te/world/station_file.hpp"
 
 #include <fstream>
@@ -43,19 +44,6 @@ using te::render::rgba;
 
 namespace game {
 namespace {
-// Files with `ext` in dir and its subfolders, at most 5 levels deep (mods/vehicles/sm42/sm42.veh), sorted.
-std::vector<std::filesystem::path> scanFiles(const std::filesystem::path& dir, const std::string& ext) {
-    std::vector<std::filesystem::path> out;
-    std::error_code ec;
-    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator();
-         it.increment(ec)) {
-        if (it.depth() >= 5) it.disable_recursion_pending();
-        if (it->is_regular_file(ec) && it->path().extension() == ext) out.push_back(it->path());
-    }
-    std::sort(out.begin(), out.end());
-    return out;
-}
-
 std::optional<std::string> readText(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return std::nullopt;
@@ -207,6 +195,9 @@ bool App::init() {
     setCameraPreset(m_options.cameraPreset);
     setEditorActive(m_options.editor);
     m_showDebugPanel = !m_options.hideUi;
+    m_launcherActive = m_options.launcher || (m_options.station.empty() && m_options.mapPath.empty() &&
+                                              m_options.screenshotPath.empty() && !m_options.editor);
+    if (m_launcherActive) initLauncher();
     if (m_options.autostart) m_commands.push(1, 0, AutostartCommand{m_sim.cabVehicle()});
     if (!m_options.loco.empty() && m_options.loco != "sm42") {
         TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
@@ -218,11 +209,43 @@ bool App::init() {
     return true;
 }
 
+static std::filesystem::path lastScenarioPath(const std::filesystem::path& assets) {
+    return assets / "mods" / "scenarios" / "last.scn";
+}
+
+void App::initLauncher() {
+    std::vector<LauncherStation> stations;
+    for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
+    m_launcher.setVehicles(&m_sim.vehicles());
+    m_launcher.setStations(std::move(stations));
+    if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
+        m_launcher.setScenario(std::move(last).value());
+    }
+}
+
+void App::startFromLauncher() {
+    const te::world::Scenario& scenario = m_launcher.scenario();
+    buildStation(scenario.station);
+    std::string error;
+    if (!m_sim.applyScenario(scenario, error)) {
+        m_mapMessage = "scenario: " + error;
+        TE_LOG_WARN("app", "{}", m_mapMessage);
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(lastScenarioPath(m_assetsDir).parent_path(), ec);
+    if (auto r = te::world::saveScenarioFile(lastScenarioPath(m_assetsDir), scenario); !r) {
+        TE_LOG_WARN("app", "{}", r.error().message);
+    }
+    m_launcherActive = false;
+    setCameraPreset("train");
+    if (m_options.autostart) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
+}
+
 void App::scanStations() {
     m_stations.clear();
     const std::filesystem::path dir = m_assetsDir / "mods" / "stations";
     m_stationFiles.clear();
-    for (const std::filesystem::path& file : scanFiles(dir, ".stn")) {
+    for (const std::filesystem::path& file : te::world::scanModFiles(dir, ".stn")) {
         // Display name from the "station" record near the top, else the file stem.
         std::string name = file.stem().string();
         std::ifstream in(file);
@@ -786,7 +809,7 @@ void App::loadVehicles() {
         TE_LOG_INFO("app", "vehicles exported to {}", dir.string());
     }
     std::vector<std::pair<std::string, te::dyn::VehicleDef>> defs;
-    for (const std::filesystem::path& file : scanFiles(dir, ".veh")) {
+    for (const std::filesystem::path& file : te::world::scanModFiles(dir, ".veh")) {
         auto def = te::dyn::loadVehicleDef(file);
         if (!def) {
             TE_LOG_ERROR("app", "{}", def.error().message);
@@ -808,7 +831,7 @@ void App::loadVehicles() {
 void App::loadTurnouts() {
     m_turnouts.clear();
     const std::filesystem::path dir = m_assetsDir / "mods" / "tracks";
-    for (const std::filesystem::path& f : scanFiles(dir, ".txt")) {
+    for (const std::filesystem::path& f : te::world::scanModFiles(dir, ".txt")) {
         const auto text = readText(f);
         if (!text) continue;
         auto list = te::world::parseTurnoutFile(*text);
@@ -1492,6 +1515,21 @@ int App::run() {
 
         m_window->pollEvents();
         m_ui->beginFrame();
+        if (m_launcherActive) {
+            const ImVec2 size = ImGui::GetIO().DisplaySize;
+            if (m_launcher.draw(size.x, size.y)) startFromLauncher();
+            if (m_launcher.quitRequested()) m_window->requestClose();
+            const auto fb = m_window->framebufferSize();
+            if (!m_window->isMinimized()) m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+            m_ui->endFrame();
+            if (!m_options.screenshotPath.empty() && ++m_frameCounter == m_options.screenshotFrame) {
+                saveScreenshot(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+                m_window->requestClose();
+            }
+            m_window->swapBuffers();
+            last = te::nowSeconds();
+            continue;
+        }
         handleInput();
         updateCamera(frameSeconds);
 

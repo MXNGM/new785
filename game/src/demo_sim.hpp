@@ -9,9 +9,11 @@
 #include "te/dyn/train_system.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
+#include "te/world/scenario_file.hpp"
 
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,12 @@ public:
     // front vehicle at `start` (default: middle of segment 0).
     void resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::TrackPosition> start = {},
                     std::vector<te::world::PlatformPiece> platforms = {});
+
+    // Places the scenario's consists on the current track (call after resetTrack). Bad consists
+    // (unknown vehicle, gauge, segment, overlap) are skipped and reported; false if any was.
+    // While a scenario is active, re-placement (vehicles, rail condition) re-applies it.
+    bool applyScenario(const te::world::Scenario& s, std::string& error);
+    [[nodiscard]] bool hasScenario() const noexcept { return m_scenario.has_value(); }
 
     // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
     // the trains again. Must be identical on every machine of a multiplayer session.
@@ -84,6 +92,8 @@ private:
     void restore(const std::vector<te::u8>& snapshot);
     void afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors);
     void placeTrains(te::rail::TrackPosition front);
+    bool placeScenario(std::string& error);
+    std::optional<te::world::Scenario> m_scenario;
     std::string m_narrowLoco = "lxd2";
     std::vector<std::string> m_trainIds;
     std::vector<std::string> m_cutIds;
