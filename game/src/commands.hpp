@@ -214,11 +214,19 @@ struct SetZoneDensityCommand {
     double x = 0, z = 0; // the last zone containing the point
     double density = 10.0;
 };
+struct AddFenceCommand {
+    int kind = 0; // te::world::Fence kinds
+    te::u32 count = 0;
+    std::array<std::array<double, 2>, kZoneMaxPoints> points{}; // x z, a polyline
+};
+struct DeleteFenceCommand {
+    double x = 0, z = 0; // nearest fence within 2 m
+};
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
 using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, EditUndoCommand, EditRedoCommand,
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, EditUndoCommand, EditRedoCommand,
                              CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 

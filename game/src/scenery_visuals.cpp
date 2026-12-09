@@ -660,8 +660,10 @@ void SceneryVisuals::clear(te::render::Renderer& renderer) {
     m_sets.clear();
     m_meshes.clear();
     const u32 zoneTrees = m_stats.zoneTrees;
+    const u32 fencePieces = m_stats.fencePieces;
     m_stats = {};
     m_stats.zoneTrees = zoneTrees;
+    m_stats.fencePieces = fencePieces;
 }
 
 void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Scenery& scenery,
@@ -716,22 +718,6 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_facades, "walls"); });
     roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs"); });
 
-    ChunkedMeshes fenceSolid;
-    ChunkedMeshes fenceWire;
-    std::array<std::vector<te::render::Instance>, te::world::kFenceKinds> fencePieces;
-    for (const te::world::Fence& f : scenery.fences) {
-        const FenceModel& fm = m_fenceModels[static_cast<std::size_t>(std::clamp(f.kind, 0, te::world::kFenceKinds - 1))];
-        if (fm.model.parts.empty()) addFence(fenceSolid, fenceWire, f);
-        else addFenceInstances(fencePieces[static_cast<std::size_t>(&fm - m_fenceModels.data())], f, fm.x0, fm.x1);
-    }
-    for (std::size_t k = 0; k < fencePieces.size(); ++k) {
-        if (fencePieces[k].empty()) continue;
-        for (te::render::MeshHandle part : m_fenceModels[k].model.parts)
-            m_sets.push_back(renderer.createInstanceSet(part, fencePieces[k], 512, 64.0, kFenceDistanceScale));
-        m_stats.fencePieces += static_cast<u32>(fencePieces[k].size());
-    }
-    fenceSolid.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "fences"); });
-    fenceWire.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_fenceMesh, "fence_mesh"); });
 
     for (const te::world::Connector& c : connectors) {
         MeshData strip;
@@ -740,8 +726,8 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     }
 
     m_stats.trees = addTrees(renderer, scenery.trees, m_sets);
-    TE_LOG_INFO("app", "scenery: {} meshes, {} triangles, {} trees, {} fence pieces, {} connectors", m_stats.meshes,
-                m_stats.triangles, m_stats.trees, m_stats.fencePieces, connectors.size());
+    TE_LOG_INFO("app", "scenery: {} meshes, {} triangles, {} trees, {} connectors", m_stats.meshes, m_stats.triangles,
+                m_stats.trees, connectors.size());
 }
 
 u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> list,
@@ -768,6 +754,42 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
         count += static_cast<u32>(trees[m].size());
     }
     return count;
+}
+
+void SceneryVisuals::rebuildFences(te::render::Renderer& renderer, std::span<const te::world::Fence> fences,
+                                   const std::filesystem::path& assetsDir) {
+    for (auto set : m_fenceSets) renderer.destroyInstanceSet(set);
+    for (auto mesh : m_fenceMeshes) renderer.destroyMesh(mesh);
+    m_fenceSets.clear();
+    m_fenceMeshes.clear();
+    m_stats.fencePieces = 0;
+    if (fences.empty()) return;
+    if (!m_shared) createShared(renderer, assetsDir);
+    ChunkedMeshes fenceSolid;
+    ChunkedMeshes fenceWire;
+    std::array<std::vector<te::render::Instance>, te::world::kFenceKinds> fencePieces;
+    for (const te::world::Fence& f : fences) {
+        const auto kind = static_cast<std::size_t>(std::clamp(f.kind, 0, te::world::kFenceKinds - 1));
+        const FenceModel& fm = m_fenceModels[kind];
+        if (fm.model.parts.empty()) addFence(fenceSolid, fenceWire, f);
+        else addFenceInstances(fencePieces[kind], f, fm.x0, fm.x1);
+    }
+    for (std::size_t k = 0; k < fencePieces.size(); ++k) {
+        if (fencePieces[k].empty()) continue;
+        for (te::render::MeshHandle part : m_fenceModels[k].model.parts)
+            m_fenceSets.push_back(renderer.createInstanceSet(part, fencePieces[k], 512, 64.0, kFenceDistanceScale));
+        m_stats.fencePieces += static_cast<u32>(fencePieces[k].size());
+    }
+    auto upload = [&](const MeshData& mesh, const glm::dvec3& origin, te::render::MaterialHandle material, const char* name) {
+        if (mesh.indices.empty()) return;
+        const te::render::MeshHandle h = renderer.createMesh(mesh, name, material);
+        te::render::Instance inst;
+        inst.position = origin;
+        m_fenceMeshes.push_back(h);
+        m_fenceSets.push_back(renderer.createInstanceSet(h, {&inst, 1}));
+    };
+    fenceSolid.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "fences"); });
+    fenceWire.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_fenceMesh, "fence_mesh"); });
 }
 
 void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,

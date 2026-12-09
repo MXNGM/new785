@@ -65,7 +65,7 @@ struct Scenery {
     std::vector<Road> roads;
     std::vector<Building> buildings;
     std::vector<Tree> trees;
-    std::vector<Fence> fences;
+    std::vector<Fence> fences;           // moved into the simulation on load (editable by commands)
     std::vector<VegetationZone> zones; // moved into the simulation on load (editable by commands)
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
     [[nodiscard]] bool empty() const noexcept {

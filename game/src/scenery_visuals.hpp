@@ -33,6 +33,9 @@ public:
     void rebuild(te::render::Renderer& renderer, const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
                  std::span<const te::world::Connector> connectors, const std::filesystem::path& assetsDir);
     void clear(te::render::Renderer& renderer);
+    // Fences of the simulation (editable), rebuilt on their own when they change.
+    void rebuildFences(te::render::Renderer& renderer, std::span<const te::world::Fence> fences,
+                       const std::filesystem::path& assetsDir);
     // Trees of the vegetation zones (game/src/vegetation.hpp), rebuilt on their own when zones change.
     void rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
                           const std::filesystem::path& assetsDir);
@@ -62,6 +65,8 @@ private:
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;
     std::vector<te::render::InstanceSetHandle> m_zoneSets;
+    std::vector<te::render::InstanceSetHandle> m_fenceSets;
+    std::vector<te::render::MeshHandle> m_fenceMeshes;
     SceneryVisualStats m_stats;
 };
 
