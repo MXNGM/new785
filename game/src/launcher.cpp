@@ -1,0 +1,426 @@
+#include "launcher.hpp"
+
+#include "te/rail/supported_gauges.hpp"
+#include "te/world/station_file.hpp"
+
+#include <glm/common.hpp>
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace game {
+namespace {
+
+constexpr ImU32 kTrackColor = IM_COL32(150, 150, 150, 255);
+constexpr ImU32 kHoverColor = IM_COL32(255, 220, 60, 255);
+constexpr ImU32 kLocoColor = IM_COL32(230, 80, 60, 255);
+constexpr ImU32 kWagonColor = IM_COL32(80, 150, 230, 255);
+constexpr ImU32 kSelectedColor = IM_COL32(255, 255, 255, 255);
+
+glm::dvec2 xz(const glm::dvec3& p) { return {p.x, p.z}; }
+
+} // namespace
+
+void Launcher::setStations(std::vector<LauncherStation> stations) {
+    m_stations = std::move(stations);
+    if (!m_trackLoaded && !m_stations.empty()) selectStation(m_scenario.station.empty() ? m_stations.front().stem : m_scenario.station);
+}
+
+void Launcher::setScenario(te::world::Scenario scenario) {
+    m_scenario = std::move(scenario);
+    m_selected = -1;
+    m_trackLoaded = false;
+    if (!m_stations.empty()) {
+        auto consists = m_scenario.consists;
+        const std::string wanted = m_scenario.station;
+        selectStation(wanted.empty() ? m_stations.front().stem : wanted);
+        if (m_scenario.station == wanted) m_scenario.consists = std::move(consists);
+        rebuildPlaced();
+    }
+}
+
+void Launcher::selectStation(const std::string& stem) {
+    const auto it = std::find_if(m_stations.begin(), m_stations.end(), [&](const LauncherStation& s) { return s.stem == stem; });
+    const LauncherStation& st = it != m_stations.end() ? *it : m_stations.front();
+    m_scenario.station = st.stem;
+    m_scenario.consists.clear();
+    m_placed.clear();
+    m_selected = -1;
+    m_lines.clear();
+    m_trackLoaded = false;
+    auto file = te::world::loadStationFile(st.file);
+    if (!file) {
+        m_loadError = file.error().message;
+        return;
+    }
+    m_loadError.clear();
+    m_track = std::move(file.value().net);
+    m_trackLoaded = true;
+    glm::dvec2 lo{1e30}, hi{-1e30};
+    for (const te::rail::TrackSegment& seg : m_track.segments()) {
+        auto& line = m_lines.emplace_back();
+        const double len = seg.curve.length();
+        const int n = seg.curve.isStraight() ? 1 : std::max(2, static_cast<int>(len / 4.0));
+        for (int i = 0; i <= n; ++i) {
+            const glm::dvec2 p = xz(seg.curve.position(len * i / n));
+            line.push_back(p);
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+    }
+    if (m_lines.empty()) return;
+    m_center = (lo + hi) * 0.5;
+    const glm::dvec2 extent = glm::max(hi - lo, glm::dvec2(50.0));
+    m_scale = std::min((m_mapSize.x - 40.0) / extent.x, (m_mapSize.y - 40.0) / extent.y);
+    if (!(m_scale > 0.0)) m_scale = 1.0;
+}
+
+double Launcher::gauge() const {
+    return m_trackLoaded && !m_track.segments().empty() ? m_track.segment(0).gauge : 1.435;
+}
+
+Launcher::PlacedView Launcher::layout(const te::world::ScenarioConsist& c) const {
+    PlacedView view;
+    if (!m_vehicles || c.front.segment >= m_track.segments().size()) {
+        view.error = "zly tor";
+        return view;
+    }
+    te::rail::TrackPosition pos = c.front;
+    double previous = 0.0;
+    for (std::size_t i = 0; i < c.vehicles.size(); ++i) {
+        const auto it = m_vehicles->find(c.vehicles[i]);
+        if (it == m_vehicles->end()) {
+            view.error = "nieznany pojazd " + c.vehicles[i];
+            return view;
+        }
+        const te::dyn::VehicleDef& def = it->second;
+        if (std::abs(def.gauge - m_track.segment(c.front.segment).gauge) > 0.01) {
+            view.error = c.vehicles[i] + ": inny rozstaw niz tor";
+            return view;
+        }
+        if (i > 0) {
+            const auto r = m_track.advance(pos, -(previous + def.length) * 0.5);
+            if (r.blocked) {
+                view.error = "sklad nie miesci sie na torze";
+                return view;
+            }
+            pos = r.position;
+        }
+        const auto front = m_track.advance(pos, def.length * 0.5);
+        const auto back = m_track.advance(pos, -def.length * 0.5);
+        if (front.blocked || back.blocked) {
+            view.error = "sklad nie miesci sie na torze";
+            return view;
+        }
+        view.vehicles.push_back({xz(m_track.worldPosition(front.position)), xz(m_track.worldPosition(back.position)), def.powered()});
+        view.intervals.push_back({pos.segment, {pos.s - def.length * 0.5, pos.s + def.length * 0.5}});
+        previous = def.length;
+    }
+    return view;
+}
+
+std::string Launcher::validate(const te::world::ScenarioConsist& c, std::size_t ignore) const {
+    if (c.vehicles.empty()) return "pusty sklad";
+    if (!te::rail::isSupportedGauge(m_track.segment(c.front.segment).gauge)) return "nieobslugiwany rozstaw toru";
+    const PlacedView view = layout(c);
+    if (!view.error.empty()) return view.error;
+    for (std::size_t k = 0; k < m_placed.size(); ++k) {
+        if (k == ignore) continue;
+        for (const auto& [sa, a] : view.intervals) {
+            for (const auto& [sb, b] : m_placed[k].intervals) {
+                if (sa == sb && a.x < b.y && b.x < a.y) return std::format("nachodzi na sklad {}", k + 1);
+            }
+        }
+    }
+    return {};
+}
+
+void Launcher::rebuildPlaced() {
+    m_placed.clear();
+    for (const te::world::ScenarioConsist& c : m_scenario.consists) m_placed.push_back(layout(c));
+}
+
+bool Launcher::draw(float width, float height) {
+    bool play = false;
+    ImGui::SetNextWindowPos({0.f, 0.f});
+    ImGui::SetNextWindowSize({width, height});
+    ImGui::Begin("Launcher", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::BeginChild("left", {420.f, 0.f}, ImGuiChildFlags_Borders);
+    ImGui::TextUnformatted("785: launcher (tymczasowy)");
+    drawStationList();
+    drawLibrary();
+    drawConsistBuilder();
+    drawPlacedList();
+    ImGui::Separator();
+    const bool hasLoco = std::any_of(m_placed.begin(), m_placed.end(), [](const PlacedView& p) {
+        return p.error.empty() && std::any_of(p.vehicles.begin(), p.vehicles.end(), [](const VehicleSpan& v) { return v.powered; });
+    });
+    const bool allValid = std::all_of(m_placed.begin(), m_placed.end(), [](const PlacedView& p) { return p.error.empty(); });
+    ImGui::BeginDisabled(!m_trackLoaded || !hasLoco || !allValid);
+    if (ImGui::Button("Graj", {200.f, 40.f})) play = true;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Wyjdz", {100.f, 40.f})) m_quit = true;
+    if (!hasLoco) ImGui::TextDisabled("Postaw sklad z lokomotywa, zeby grac.");
+    if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
+    ImGui::EndChild();
+    ImGui::SameLine();
+    drawMap();
+    ImGui::End();
+    if (play) {
+        const bool anyPlayer = std::any_of(m_scenario.consists.begin(), m_scenario.consists.end(),
+                                           [](const te::world::ScenarioConsist& c) { return c.player; });
+        if (!anyPlayer) {
+            for (std::size_t i = 0; i < m_placed.size(); ++i) {
+                if (std::any_of(m_placed[i].vehicles.begin(), m_placed[i].vehicles.end(), [](const VehicleSpan& v) { return v.powered; })) {
+                    m_scenario.consists[i].player = true;
+                    break;
+                }
+            }
+        }
+    }
+    return play;
+}
+
+void Launcher::drawStationList() {
+    ImGui::SeparatorText("Mapa");
+    const auto current = std::find_if(m_stations.begin(), m_stations.end(),
+                                      [&](const LauncherStation& s) { return s.stem == m_scenario.station; });
+    if (ImGui::BeginCombo("##station", current != m_stations.end() ? current->name.c_str() : "(brak stacji)")) {
+        for (const LauncherStation& s : m_stations) {
+            if (ImGui::Selectable(s.name.c_str(), current != m_stations.end() && s.stem == current->stem) &&
+                s.stem != m_scenario.station) {
+                selectStation(s.stem);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (m_stations.empty()) ImGui::TextWrapped("Brak stacji w assets/mods/stations.");
+    if (!m_loadError.empty()) ImGui::TextWrapped("Blad: %s", m_loadError.c_str());
+}
+
+void Launcher::drawLibrary() {
+    ImGui::SeparatorText("Tabor");
+    if (!m_vehicles) return;
+    const double g = gauge();
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool locos = pass == 0;
+        ImGui::TextDisabled(locos ? "Lokomotywy" : "Wagony");
+        ImGui::PushID(pass);
+        for (const auto& [id, def] : *m_vehicles) {
+            if (def.powered() != locos || std::abs(def.gauge - g) > 0.01) continue;
+            ImGui::PushID(id.c_str());
+            if (ImGui::SmallButton("+")) m_draft.push_back(id);
+            ImGui::SameLine();
+            ImGui::Text("%s  (%.1f m, %.0f t)", def.name.empty() ? id.c_str() : def.name.c_str(), def.length, def.mass / 1000.0);
+            ImGui::PopID();
+        }
+        ImGui::PopID();
+    }
+}
+
+void Launcher::drawConsistBuilder() {
+    ImGui::SeparatorText("Sklad do postawienia");
+    if (m_draft.empty()) {
+        ImGui::TextDisabled("Dodaj pojazdy przyciskiem +.");
+    }
+    double length = 0.0, mass = 0.0;
+    int remove = -1, up = -1;
+    for (std::size_t i = 0; i < m_draft.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        const auto it = m_vehicles ? m_vehicles->find(m_draft[i]) : decltype(m_vehicles->end()){};
+        if (m_vehicles && it != m_vehicles->end()) {
+            length += it->second.length;
+            mass += it->second.mass;
+        }
+        if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::SmallButton("^")) up = static_cast<int>(i);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i + 1 == m_draft.size());
+        if (ImGui::SmallButton("v")) up = static_cast<int>(i + 1);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::Text("%zu. %s", i + 1, m_draft[i].c_str());
+        ImGui::PopID();
+    }
+    if (remove >= 0) m_draft.erase(m_draft.begin() + remove);
+    if (up > 0) std::swap(m_draft[static_cast<std::size_t>(up)], m_draft[static_cast<std::size_t>(up - 1)]);
+    if (!m_draft.empty()) {
+        ImGui::Text("%zu poj., %.1f m, %.0f t", m_draft.size(), length, mass / 1000.0);
+        if (ImGui::Button(m_draftDirection > 0 ? "Kierunek: +" : "Kierunek: -")) m_draftDirection = static_cast<te::i8>(-m_draftDirection);
+        ImGui::SameLine();
+        ImGui::Checkbox("hamulec reczny", &m_draftHandbrake);
+        ImGui::SameLine();
+        if (ImGui::Button("Wyczysc")) m_draft.clear();
+        ImGui::TextDisabled("Kliknij tor na mapie, zeby postawic (czolo w punkcie).");
+    }
+}
+
+void Launcher::drawPlacedList() {
+    ImGui::SeparatorText("Postawione sklady");
+    if (m_scenario.consists.empty()) ImGui::TextDisabled("Brak.");
+    int erase = -1;
+    for (std::size_t i = 0; i < m_scenario.consists.size(); ++i) {
+        te::world::ScenarioConsist& c = m_scenario.consists[i];
+        ImGui::PushID(static_cast<int>(i));
+        const te::u16 number = c.front.segment < m_track.segments().size() ? m_track.segment(c.front.segment).number : 0;
+        std::string label = std::format("{}. {} poj., tor {}", i + 1, c.vehicles.size(),
+                                        number ? std::to_string(number) : std::format("s{}", c.front.segment));
+        if (ImGui::Selectable(label.c_str(), m_selected == static_cast<int>(i), 0, {180.f, 0.f})) m_selected = static_cast<int>(i);
+        ImGui::SameLine();
+        if (ImGui::RadioButton("gracz", c.player)) {
+            for (auto& o : m_scenario.consists) o.player = false;
+            c.player = true;
+        }
+        ImGui::SameLine();
+        ImGui::Checkbox("hr", &c.handbrake);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("<>")) {
+            te::world::ScenarioConsist flipped = c;
+            flipped.front.direction = static_cast<te::i8>(-c.front.direction);
+            const std::string err = validate(flipped, i);
+            if (err.empty()) {
+                c = flipped;
+                m_placed[i] = layout(c);
+            } else {
+                m_message = "Obrot: " + err;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("x")) erase = static_cast<int>(i);
+        if (!m_placed[i].error.empty()) ImGui::TextColored({1.f, 0.4f, 0.3f, 1.f}, "  %s", m_placed[i].error.c_str());
+        ImGui::PopID();
+    }
+    if (erase >= 0) {
+        m_scenario.consists.erase(m_scenario.consists.begin() + erase);
+        m_placed.erase(m_placed.begin() + erase);
+        m_selected = -1;
+    }
+}
+
+glm::vec2 Launcher::toScreen(const glm::dvec2& p) const {
+    const glm::dvec2 d = (p - m_center) * m_scale;
+    return m_mapOrigin + m_mapSize * 0.5f + glm::vec2(d);
+}
+
+glm::dvec2 Launcher::toWorld(const glm::vec2& p) const {
+    return m_center + glm::dvec2(p - m_mapOrigin - m_mapSize * 0.5f) / m_scale;
+}
+
+void Launcher::drawMap() {
+    ImGui::BeginChild("map", {0.f, 0.f}, ImGuiChildFlags_Borders);
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const bool firstSize = m_mapSize == glm::vec2(1.f);
+    m_mapOrigin = {origin.x, origin.y};
+    m_mapSize = {std::max(avail.x, 50.f), std::max(avail.y, 50.f)};
+    if (firstSize && m_trackLoaded) {
+        const std::string stem = m_scenario.station;
+        auto consists = m_scenario.consists;
+        selectStation(stem);
+        m_scenario.consists = std::move(consists);
+        rebuildPlaced();
+    }
+    ImGui::InvisibleButton("canvas", {m_mapSize.x, m_mapSize.y}, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const bool hovered = ImGui::IsItemHovered();
+    ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(origin, {origin.x + m_mapSize.x, origin.y + m_mapSize.y}, true);
+    dl->AddRectFilled(origin, {origin.x + m_mapSize.x, origin.y + m_mapSize.y}, IM_COL32(25, 30, 28, 255));
+
+    if (hovered && io.MouseWheel != 0.f) {
+        const glm::vec2 mouse{io.MousePos.x, io.MousePos.y};
+        const glm::dvec2 before = toWorld(mouse);
+        m_scale = std::clamp(m_scale * std::pow(1.2, io.MouseWheel), 0.02, 40.0);
+        m_center += before - toWorld(mouse);
+    }
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+        m_center -= glm::dvec2(io.MouseDelta.x, io.MouseDelta.y) / m_scale;
+    }
+
+    for (const auto& line : m_lines) {
+        for (std::size_t i = 1; i < line.size(); ++i) {
+            const glm::vec2 a = toScreen(line[i - 1]), b = toScreen(line[i]);
+            dl->AddLine({a.x, a.y}, {b.x, b.y}, kTrackColor, 1.5f);
+        }
+    }
+    if (m_scale > 0.6) {
+        for (const te::rail::TrackSegment& seg : m_track.segments()) {
+            if (seg.number == 0) continue;
+            const glm::vec2 p = toScreen(xz(seg.curve.position(seg.curve.length() * 0.5)));
+            const std::string text = std::to_string(seg.number);
+            dl->AddText({p.x + 3.f, p.y - 14.f}, IM_COL32(200, 200, 160, 255), text.c_str());
+        }
+    }
+
+    for (std::size_t k = 0; k < m_placed.size(); ++k) {
+        const bool selected = m_selected == static_cast<int>(k);
+        for (const VehicleSpan& v : m_placed[k].vehicles) {
+            const glm::vec2 a = toScreen(v.a), b = toScreen(v.b);
+            if (selected) dl->AddLine({a.x, a.y}, {b.x, b.y}, kSelectedColor, 9.f);
+            dl->AddLine({a.x, a.y}, {b.x, b.y}, v.powered ? kLocoColor : kWagonColor, 6.f);
+        }
+        if (!m_placed[k].vehicles.empty()) {
+            const glm::vec2 f = toScreen(m_placed[k].vehicles.front().a);
+            const std::string tag = std::format("{}{}", k + 1, m_scenario.consists[k].player ? " (gracz)" : "");
+            dl->AddCircleFilled({f.x, f.y}, 4.f, kSelectedColor);
+            dl->AddText({f.x + 6.f, f.y + 2.f}, kSelectedColor, tag.c_str());
+        }
+    }
+
+    m_hoverValid = false;
+    if (hovered && m_trackLoaded) {
+        const glm::dvec2 w = toWorld({io.MousePos.x, io.MousePos.y});
+        if (const auto near = m_track.nearest({w.x, 0.0, w.y}, 12.0 / m_scale)) {
+            m_hover = {near->segment, near->s, m_draftDirection};
+            m_hoverValid = true;
+            const glm::vec2 p = toScreen(xz(m_track.worldPosition(m_hover)));
+            dl->AddCircle({p.x, p.y}, 6.f, kHoverColor, 0, 2.f);
+            if (!m_draft.empty()) {
+                te::world::ScenarioConsist preview{m_hover, m_draft, false, m_draftHandbrake};
+                const PlacedView view = layout(preview);
+                for (const VehicleSpan& v : view.vehicles) {
+                    const glm::vec2 a = toScreen(v.a), b = toScreen(v.b);
+                    dl->AddLine({a.x, a.y}, {b.x, b.y}, IM_COL32(255, 220, 60, 140), 6.f);
+                }
+            }
+            const te::u16 number = m_track.segment(m_hover.segment).number;
+            ImGui::SetTooltip("tor %s, s = %.1f m", number ? std::to_string(number).c_str() : "-", m_hover.s);
+        }
+    }
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (m_hoverValid && !m_draft.empty()) {
+            te::world::ScenarioConsist c{m_hover, m_draft, false, m_draftHandbrake};
+            const std::string err = validate(c, m_placed.size());
+            if (err.empty()) {
+                const bool powered = std::any_of(m_draft.begin(), m_draft.end(), [&](const std::string& id) {
+                    const auto it = m_vehicles->find(id);
+                    return it != m_vehicles->end() && it->second.powered();
+                });
+                c.player = powered && std::none_of(m_scenario.consists.begin(), m_scenario.consists.end(),
+                                                   [](const te::world::ScenarioConsist& o) { return o.player; });
+                m_scenario.consists.push_back(c);
+                m_placed.push_back(layout(c));
+                m_selected = static_cast<int>(m_placed.size()) - 1;
+                m_message = std::format("Postawiono sklad {}.", m_placed.size());
+            } else {
+                m_message = "Nie mozna postawic: " + err;
+            }
+        } else if (m_hoverValid) {
+            m_message = "Najpierw zbuduj sklad (przyciski +).";
+        }
+    }
+    dl->AddText({origin.x + 8.f, origin.y + 6.f}, IM_COL32(200, 200, 200, 255),
+                "LPM: postaw sklad   PPM: przesun   kolko: zoom");
+    dl->PopClipRect();
+    ImGui::EndChild();
+}
+
+} // namespace game

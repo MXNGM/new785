@@ -1,5 +1,6 @@
 #include "te/world/mods.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <sstream>
@@ -61,6 +62,18 @@ Result<ConsistFile> parseConsistFile(std::string_view text) {
         }
         (kind == "train" ? out.train : out.cut) = std::move(ids);
     }
+    return out;
+}
+
+std::vector<std::filesystem::path> scanModFiles(const std::filesystem::path& dir, const std::string& ext) {
+    std::vector<std::filesystem::path> out;
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator();
+         it.increment(ec)) {
+        if (it.depth() >= 5) it.disable_recursion_pending();
+        if (it->is_regular_file(ec) && it->path().extension() == ext) out.push_back(it->path());
+    }
+    std::sort(out.begin(), out.end());
     return out;
 }
 

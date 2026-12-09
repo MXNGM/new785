@@ -5,6 +5,7 @@
 
 // Options:
 //   --screenshot <file.png>  save a PNG after --frames N frames (default 60), then exit
+//   --launcher               open the launcher (default without --station/--map/--editor/--screenshot)
 //   --camera origin|boxes|far  starting camera preset
 int main(int argc, char** argv) {
     game::LaunchOptions options;
@@ -25,6 +26,8 @@ int main(int argc, char** argv) {
             options.loco = argv[++i];
         } else if (arg == "--export-vehicles") {
             options.exportVehicles = true;
+        } else if (arg == "--launcher") {
+            options.launcher = true;
         } else if (arg == "--autostart") {
             options.autostart = true;
         } else if (arg == "--hide-ui") {

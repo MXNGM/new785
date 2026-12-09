@@ -66,3 +66,6 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Widok 2D = kamera ortograficzna (reversed-Z) nad sceną 3D, nie osobny renderer schematu | najtaniej, ten sam edytor |
 | 2026-12-09 | `docs/roadmap/M+.md`: resztki etapów, których nie da się skończyć (brak danych/materiałów/testu); `BACKLOG.md` zostaje na duże tematy | decyzja właściciela |
 | 2026-12-09 | Testy gry: `tests/editor_tests.cpp` kompiluje `game/src/demo_sim.cpp` i `demo_track.cpp` do `te_tests` | komendy edytora testowane bez okna |
+| 2026-12-09 | Launcher to tymczasowy ekran ImGui w `785.exe`; zastąpi go menu z M6 / GUI z M8 | szybko grywalne bez czekania na menu |
+| 2026-12-09 | Scenariusz to tekstowy `.scn` w `te::world` (`scenario_file.hpp`) | prosty, czytelny, do testów i edycji ręcznej |
+| 2026-12-09 | Pozycja składu w scenariuszu to id segmentu + `s` | stabilna, dopóki stacja się nie zmienia |

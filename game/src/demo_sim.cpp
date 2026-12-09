@@ -10,6 +10,7 @@
 #include "te/rail/track_io.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <format>
 
@@ -82,6 +83,7 @@ void DemoSim::resetTrack(te::rail::TrackNetwork track, std::optional<te::rail::T
     m_undo.clear();
     m_redo.clear();
     ++m_trackVersion;
+    m_scenario.reset();
     if (start && start->segment < m_track.segments().size()) {
         placeTrains(*start);
     } else {
@@ -95,6 +97,11 @@ void DemoSim::placeTrains(te::rail::TrackPosition front) {
     // Player: loco + 2 loaded + 2 empty wagons. Ahead of it, a cut of 3 wagons standing on
     // the same track (to run into, couple and push).
     m_start = front;
+    if (m_scenario) {
+        std::string error;
+        if (!placeScenario(error)) TE_LOG_WARN("sim", "scenario: {}", error);
+        return;
+    }
     const bool standard = m_track.segment(front.segment).gauge > 1.2;
     if (!te::rail::isSupportedGauge(m_track.segment(front.segment).gauge)) {
         m_trains.clear();
@@ -151,6 +158,97 @@ void DemoSim::placeTrains(te::rail::TrackPosition front) {
             m_trains.add(std::move(parked));
         }
     }
+}
+
+bool DemoSim::applyScenario(const te::world::Scenario& s, std::string& error) {
+    m_scenario = s;
+    return placeScenario(error);
+}
+
+bool DemoSim::placeScenario(std::string& error) {
+    using namespace te::dyn;
+    error.clear();
+    auto fail = [&](std::size_t i, const std::string& what) {
+        error += std::format("{}consist {}: {}", error.empty() ? "" : "; ", i, what);
+    };
+    struct Span {
+        te::rail::SegmentId segment;
+        double from, to;
+    };
+    std::vector<std::vector<Span>> placed;
+    m_trains.clear();
+    m_driver = {};
+    te::u32 fallback = 0;
+    bool playerFound = false;
+    for (std::size_t i = 0; i < m_scenario->consists.size(); ++i) {
+        const te::world::ScenarioConsist& c = m_scenario->consists[i];
+        if (c.front.segment >= m_track.segments().size() || c.front.s < 0.0 ||
+            c.front.s > m_track.segment(c.front.segment).curve.length()) {
+            fail(i, "segment out of range");
+            continue;
+        }
+        const double gauge = m_track.segment(c.front.segment).gauge;
+        if (!te::rail::isSupportedGauge(gauge)) {
+            fail(i, "unsupported gauge");
+            continue;
+        }
+        std::vector<VehicleDef> defs;
+        for (const std::string& id : c.vehicles) {
+            const auto it = m_vehicles.find(id);
+            if (it == m_vehicles.end()) {
+                fail(i, "unknown vehicle " + id);
+                break;
+            }
+            if (std::abs(it->second.gauge - gauge) > 0.01) {
+                fail(i, "gauge of " + id + " does not match the track");
+                break;
+            }
+            defs.push_back(it->second);
+        }
+        if (defs.size() != c.vehicles.size()) continue;
+        Train train = placeTrain(m_track, c.front, defs);
+        if (train.vehicles.size() != defs.size()) {
+            fail(i, "does not fit on the track");
+            continue;
+        }
+        std::vector<Span> spans;
+        for (const TrainVehicle& v : train.vehicles) {
+            spans.push_back({v.pos.segment, v.pos.s - v.def.length * 0.5, v.pos.s + v.def.length * 0.5});
+        }
+        const bool overlaps = std::any_of(placed.begin(), placed.end(), [&](const std::vector<Span>& other) {
+            for (const Span& a : spans) {
+                for (const Span& b : other) {
+                    if (a.segment == b.segment && a.from < b.to && b.from < a.to) return true;
+                }
+            }
+            return false;
+        });
+        if (overlaps) {
+            fail(i, "overlaps another consist");
+            continue;
+        }
+        placed.push_back(std::move(spans));
+        if (c.handbrake) {
+            for (TrainVehicle& v : train.vehicles) {
+                v.handbrakeOn = true;
+                v.handbrake = 1.0;
+            }
+        }
+        const auto powered = std::find_if(train.vehicles.begin(), train.vehicles.end(),
+                                          [](const TrainVehicle& v) { return v.def.powered(); });
+        const auto poweredIndex = static_cast<te::u32>(powered - train.vehicles.begin());
+        const bool hasPowered = powered != train.vehicles.end();
+        const te::u32 first = m_trains.add(std::move(train));
+        if (!hasPowered) continue;
+        if (c.player && !playerFound) {
+            m_driver.vehicle = first + poweredIndex;
+            playerFound = true;
+        } else if (fallback == 0) {
+            fallback = first + poweredIndex;
+        }
+    }
+    if (!playerFound) m_driver.vehicle = fallback;
+    return error.empty();
 }
 
 void DemoSim::tick(double dt, CommandQueue& commands) {

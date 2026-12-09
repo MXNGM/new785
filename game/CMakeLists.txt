@@ -3,6 +3,7 @@ add_executable(game785
     src/app.cpp
     src/demo_sim.cpp
     src/demo_track.cpp
+    src/launcher.cpp
     src/track_visuals.cpp
     src/track_editor.cpp)
 target_include_directories(game785 PRIVATE src)
