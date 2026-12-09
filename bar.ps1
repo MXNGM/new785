@@ -1,0 +1,57 @@
+# bar = build and run. Builds 785.exe only when a source file is newer than the exe, then runs it.
+#   bar                       game (Bedzin)            bar launcher            launcher (M4.5)
+#   bar game --station czestochowa --editor            extra arguments go to 785.exe
+#   bar --rebuild ...         build anyway             bar --debug ...         Debug instead of RelWithDebInfo
+$Mode = "game"
+$Force = $false
+$DebugBuild = $false
+$Rest = @()
+foreach ($a in $args) {
+    if ($a -eq "--rebuild") { $Force = $true }
+    elseif ($a -eq "--debug") { $DebugBuild = $true }
+    elseif (($a -eq "game" -or $a -eq "launcher") -and $Rest.Count -eq 0) { $Mode = $a }
+    else { $Rest += $a }
+}
+$ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
+
+$cmake = Get-Command cmake -ErrorAction SilentlyContinue
+if (-not $cmake) {
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath 2>$null
+    if (-not $vs) { $vs = "C:\Program Files\Microsoft Visual Studio\2022\Community" }
+    $env:Path = "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$env:Path"
+}
+
+$config = if ($DebugBuild) { "Debug" } else { "RelWithDebInfo" }
+$preset = if ($DebugBuild) { "windows-debug" } else { "windows-release" }
+$exe = "build\windows\bin\$config\785.exe"
+
+if (-not (Test-Path "build\windows\CMakeCache.txt")) {
+    Write-Host "configure (cmake --preset windows)"
+    cmake --preset windows
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
+
+$build = $Force -or -not (Test-Path $exe)
+if (-not $build) {
+    $exeTime = (Get-Item $exe).LastWriteTime
+    $newer = Get-ChildItem engine, game, tools\texcook, cmake -Recurse -File -Include *.cpp, *.hpp, *.h, *.c, *.cmake, CMakeLists.txt |
+        Where-Object { $_.LastWriteTime -gt $exeTime } | Select-Object -First 1
+    if (-not $newer -and (Get-Item CMakeLists.txt).LastWriteTime -gt $exeTime) { $newer = Get-Item CMakeLists.txt }
+    if ($newer) { Write-Host "changed: $($newer.FullName)"; $build = $true }
+}
+if ($build) {
+    if (Get-Process 785 -ErrorAction SilentlyContinue) { Write-Host "785.exe is running: close it first (LNK1104)"; exit 1 }
+    Write-Host "build ($config)"
+    cmake --preset windows | Out-Null
+    cmake --build --preset $preset
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+} else {
+    Write-Host "up to date: $exe"
+}
+
+$runArgs = switch ($Mode) {
+    "launcher" { @("--launcher") }
+    "game" { if ($Rest.Count -eq 0) { @("--station", "bedzin") } else { @() } }
+}
+& $exe @runArgs @Rest
