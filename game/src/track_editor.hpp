@@ -9,15 +9,17 @@
 #include "te/rail/curve_builders.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/render/renderer.hpp"
+#include "te/world/mods.hpp"
 #include "te/world/platform.hpp"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -48,8 +50,17 @@ public:
         m_platHasA = false;
         m_platPicked = false;
         m_selPasting = false;
+        m_handlePicked = false;
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
+    // Turnout prefabs from mods (and the player's own list).
+    void setTurnouts(const std::vector<te::world::TurnoutPrefab>* turnouts) noexcept { m_turnouts = turnouts; }
+    // A custom turnout the player asked to keep (the app appends it to the user mod).
+    [[nodiscard]] std::optional<te::world::TurnoutPrefab> takeTurnoutToSave() {
+        auto t = std::move(m_saveTurnout);
+        m_saveTurnout.reset();
+        return t;
+    }
     [[nodiscard]] bool chainActive() const noexcept { return m_chain; }
 
     // Updates hover/preview; returns a command when the user committed an edit.
@@ -70,6 +81,11 @@ private:
     std::optional<Command> updatePlatform(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateParallel(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateSelect(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateNumbers(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateHandles(const EditorInput& in, const te::rail::TrackNetwork& track);
+    // Turnout currently chosen (prefab of the gauge or the custom one) and its name.
+    [[nodiscard]] TurnoutGeometry currentTurnout(double gauge, std::string* name = nullptr) const;
+    [[nodiscard]] std::vector<const te::world::TurnoutPrefab*> prefabsFor(double gauge) const;
     [[nodiscard]] std::vector<te::rail::SegmentId> selectedSegments(const te::rail::TrackNetwork& track) const;
     [[nodiscard]] std::optional<te::rail::EndRef> freeEndNear(const te::rail::TrackNetwork& track,
                                                             const glm::dvec3& p) const;
@@ -89,6 +105,27 @@ private:
     double m_selAngleDeg = 0.0;
     glm::dvec3 m_selTarget{0.0};
     int m_turnoutType = 0;
+    const std::vector<te::world::TurnoutPrefab>* m_turnouts = nullptr;
+    bool m_customTurnout = false;
+    double m_customRadius = 190.0;
+    double m_customRatio = 9.0;
+    std::array<char, 48> m_customName{};
+    std::optional<te::world::TurnoutPrefab> m_saveTurnout;
+    int m_switchMode = 0; // 0 single turnout, 1 crossover, 2 ladder
+    int m_ladderCount = 3;
+    double m_ladderLength = 200.0;
+    std::vector<te::rail::CubicCurve> m_preview;
+    bool m_previewValid = false;
+    int m_numMode = 0; // 0 track number, 1 switch number, 2 buffer stop
+    int m_number = 1;
+    bool m_handlePicked = false;
+    glm::dvec3 m_handleFrom{0.0};
+    std::optional<glm::dvec3> m_handleHover;
+    std::optional<glm::dvec3> m_reshapePoint;
+    double m_reshapeLength = 50.0;
+    double m_reshapeRadius = 0.0;
+    bool m_reshapeLeft = true;
+    std::optional<Command> m_panelCommand;
     double m_spacing = te::rail::kTrackSpacingStation;
     std::optional<te::rail::CubicCurve> m_parallel;
     int m_platMode = 0; // 0 place, 1 move, 2 delete

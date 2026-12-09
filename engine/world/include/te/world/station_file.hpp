@@ -8,7 +8,8 @@
 //   s x0 y0 z0 ... x3 y3 z3             the same with heights (12 numbers)
 //   j seg end seg end                   joint (end 0 = start, 1 = end)
 //   w number seg end seg end seg end    switch: common, straight, diverging
-//   t seg track                         track number (kept for later: names, SRK)
+//   t seg track                         track number (leading digits: "12a" -> 12)
+//   b seg end                           buffer stop at a free end
 //   start seg s dir                     start position of the player's train
 //   p x0 z0 x1 z1 width [height]        platform piece (centre line, width, top above rail head, default 0.76)
 //   origin lat lon                      informational

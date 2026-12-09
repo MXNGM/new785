@@ -50,6 +50,7 @@ te_add_module(rail
         rail/src/track_network.cpp
         rail/src/curve_builders.cpp
         rail/src/track_io.cpp
+        rail/src/station_layout.cpp
     DEPS te::core)
 
 # Train dynamics: consists, couplers, forces (pure simulation, no rendering).
@@ -69,6 +70,7 @@ te_add_module(world
     SOURCES
         world/src/tile_file.cpp
         world/src/station_file.cpp
+        world/src/mods.cpp
     DEPS te::rail)
 
 # Render hardware interface (API-agnostic, Vulkan-shaped).

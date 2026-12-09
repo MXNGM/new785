@@ -333,3 +333,73 @@ TEST_CASE("fragments: a copied curve is rotated about the anchor and moved") {
     CHECK(std::abs(turned.position(100.0).x - 10.0) < 1e-6);
     CHECK(std::abs(turned.position(100.0).z) == doctest::Approx(100.0));
 }
+
+TEST_CASE("track numbers and buffer stops: split, run, connect, format v4") {
+    TrackNetwork net;
+    const SegmentId a = net.addSegment(CubicCurve::straight({0, 0, 0}, {100, 0, 0}), kGauge1435);
+    const SegmentId b = net.addSegment(CubicCurve::straight({100, 0, 0}, {200, 0, 0}), kGauge1435);
+    net.connect({a, End::Finish}, {b, End::Start});
+    net.setSegmentNumber(a, 3);
+    net.setBufferStop({b, End::Finish}, true);
+    net.setBufferStop({a, End::Finish}, true); // connected end: refused
+    CHECK_FALSE(net.segment(a).bufferStop[1]);
+    CHECK(net.segment(b).bufferStop[1]);
+
+    const auto split = net.splitSegment(b, 40.0);
+    CHECK_FALSE(net.segment(split.first).bufferStop[1]);
+    CHECK(net.segment(split.second).bufferStop[1]);
+    const auto run = net.trackRun(split.second);
+    REQUIRE(run.size() == 3);
+    CHECK(run.front() == a);
+    CHECK(run.back() == split.second);
+
+    const auto back = deserializeTrack(serializeTrack(net));
+    REQUIRE(back.ok());
+    CHECK(back.value().segment(a).number == 3);
+    CHECK(back.value().segment(split.second).bufferStop[1]);
+
+    const SegmentId c = net.addSegment(CubicCurve::straight({200, 0, 0}, {250, 0, 0}), kGauge1435);
+    net.connect({split.second, End::Finish}, {c, End::Start});
+    CHECK_FALSE(net.segment(split.second).bufferStop[1]);
+}
+
+#include "te/rail/station_layout.hpp"
+
+TEST_CASE("station layout: fouling point, useful length, crossover and ladder geometry") {
+    const TurnoutType rz = turnoutCatalog(kGauge1435)[0];
+    TrackNetwork net;
+    const SegmentId a = net.addSegment(CubicCurve::straight({0, 0, 0}, {300, 0, 0}), kGauge1435);
+    const glm::dvec3 p(100, 0, 0);
+    const NodeId sw = net.insertSwitch(a, 100.0, false, turnoutBranch(p, {1, 0, 0}, true, rz));
+    const auto fp = foulingPoint(net, sw);
+    REQUIRE(fp);
+    CHECK(std::hypot(fp->straight.x - fp->diverging.x, fp->straight.z - fp->diverging.z) ==
+          doctest::Approx(3.5).epsilon(0.01));
+    CHECK(fp->distance > 35.0);
+    CHECK(fp->distance < 50.0);
+    const SegmentId straightPart = net.node(sw).ends[1].segment;
+    const auto lengths = trackLengths(net, net.trackRun(straightPart));
+    CHECK(lengths.total == doctest::Approx(200.0));
+    CHECK(lengths.useful == doctest::Approx(200.0 - fp->distance));
+
+    const auto x = planCrossover(p, {1, 0, 0}, kTrackSpacingStation, rz);
+    REQUIRE(x.valid);
+    CHECK(x.secondPoints.z == doctest::Approx(-kTrackSpacingStation));
+    REQUIRE(x.middle);
+    const glm::dvec3 e1 = x.first.position(x.first.length());
+    CHECK(glm::length(x.middle->position(0.0) - e1) < 1e-6);
+    CHECK(glm::dot(x.middle->tangent(0.0), x.first.tangent(x.first.length())) > 0.99999);
+    CHECK(glm::dot(x.middle->tangent(x.middle->length()), -x.second.tangent(x.second.length())) > 0.99999);
+    CHECK_FALSE(planCrossover(p, {1, 0, 0}, 2.0, rz).valid);
+
+    const auto ladder = planLadder(p, {1, 0, 0}, false, 3, kTrackSpacingStation, 100.0, rz);
+    REQUIRE(ladder.valid);
+    REQUIRE(ladder.tracks.size() == 3);
+    CHECK(ladder.switchAt.size() == 2);
+    for (int k = 0; k < 3; ++k) {
+        CHECK(ladder.tracks[static_cast<size_t>(k)].position(0.0).z == doctest::Approx(kTrackSpacingStation * (k + 1)).epsilon(1e-6));
+        CHECK(std::abs(ladder.tracks[static_cast<size_t>(k)].tangent(0.0).z) < 1e-9);
+    }
+    const glm::dvec3 b0 = ladder.branches[0].tangent(ladder.branches[0].length());
+    CHECK(std::abs(b0.z) < 1e-6);
+}

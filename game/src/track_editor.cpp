@@ -2,6 +2,7 @@
 
 #include "demo_track.hpp"
 
+#include "te/rail/station_layout.hpp"
 #include "te/rail/track_profile.hpp"
 
 #include <imgui.h>
@@ -67,6 +68,9 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     m_parallel.reset();
     m_platHover = -1;
     m_platPreviewShown = false;
+    m_preview.clear();
+    m_previewValid = false;
+    m_handleHover.reset();
     m_status.clear();
     if (!in.hasCursor) return std::nullopt;
     switch (m_tool) {
@@ -77,6 +81,8 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Platform: return updatePlatform(in, track);
     case EditorTool::Parallel: return updateParallel(in, track);
     case EditorTool::Select: return updateSelect(in, track);
+    case EditorTool::Numbers: return updateNumbers(in, track);
+    case EditorTool::Handles: return updateHandles(in, track);
     }
     return std::nullopt;
 }
@@ -196,10 +202,94 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
         return out;
     }
     if (m_tool == EditorTool::Switch) {
-        const auto catalog = turnoutCatalog(kGauge1435);
-        for (int i = 0; i < static_cast<int>(catalog.size()); ++i) {
-            if (i > 0) ImGui::SameLine();
-            ImGui::RadioButton(catalog[static_cast<std::size_t>(i)].name, &m_turnoutType, i);
+        ImGui::RadioButton("turnout", &m_switchMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("crossover (turnout, 1:n, turnout)", &m_switchMode, 1);
+        ImGui::SameLine();
+        ImGui::RadioButton("ladder", &m_switchMode, 2);
+        const auto list = prefabsFor(kGauge1435);
+        ImGui::TextUnformatted("Turnouts (mods/tracks):");
+        for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+            ImGui::SameLine();
+            if (ImGui::RadioButton(list[static_cast<std::size_t>(i)]->name.c_str(), !m_customTurnout && m_turnoutType == i)) {
+                m_turnoutType = i;
+                m_customTurnout = false;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::RadioButton("custom", m_customTurnout)) m_customTurnout = true;
+        if (m_customTurnout) {
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("R m", &m_customRadius, 0.0, 0.0, "%.0f");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("1:n", &m_customRatio, 0.0, 0.0, "%.1f");
+            m_customRadius = std::clamp(m_customRadius, 60.0, 3000.0);
+            m_customRatio = std::clamp(m_customRatio, 4.5, 30.0);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(140);
+            ImGui::InputTextWithHint("##tname", "name", m_customName.data(), m_customName.size());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("save to my list")) {
+                te::world::TurnoutPrefab t;
+                t.name = m_customName[0] ? std::string(m_customName.data())
+                                         : std::format("R {:.0f} 1:{:.1f}", m_customRadius, m_customRatio);
+                t.gauge = kGauge1435;
+                t.radius = m_customRadius;
+                t.ratio = m_customRatio;
+                m_saveTurnout = t;
+            }
+            ImGui::TextDisabled("branch %.1f m, angle %.2f deg (saved to mods/tracks/user.txt)",
+                                m_customRadius * std::atan(1.0 / m_customRatio),
+                                glm::degrees(std::atan(1.0 / m_customRatio)));
+        }
+        if (m_switchMode != 0) {
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("track spacing m", &m_spacing, 0.0, 0.0, "%.2f");
+            m_spacing = std::clamp(m_spacing, 3.5, 30.0);
+        }
+        if (m_switchMode == 2) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputInt("tracks", &m_ladderCount);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("length m", &m_ladderLength, 0.0, 0.0, "%.0f");
+            m_ladderCount = std::clamp(m_ladderCount, 1, 16);
+            m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
+        }
+        return out;
+    }
+    if (m_tool == EditorTool::Numbers) {
+        ImGui::RadioButton("track number", &m_numMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("switch number", &m_numMode, 1);
+        ImGui::SameLine();
+        ImGui::RadioButton("buffer stop", &m_numMode, 2);
+        if (m_numMode != 2) {
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputInt("number (0 clears)", &m_number);
+            m_number = std::clamp(m_number, 0, 9999);
+        }
+        return out;
+    }
+    if (m_tool == EditorTool::Handles) {
+        ImGui::TextUnformatted("Click a node or track end to move it; click a track to edit it:");
+        if (m_reshapePoint) {
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("length m##rs", &m_reshapeLength, 0.0, 0.0, "%.1f");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("radius m (0 = straight)##rs", &m_reshapeRadius, 0.0, 0.0, "%.0f");
+            ImGui::SameLine();
+            ImGui::Checkbox("turn left##rs", &m_reshapeLeft);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("apply")) {
+                out = ReshapeSegmentCommand{*m_reshapePoint, std::max(1.0, m_reshapeLength), std::max(0.0, m_reshapeRadius),
+                                            m_reshapeLeft};
+                m_reshapePoint.reset();
+            }
+            ImGui::TextDisabled("one end must be free: the track is rebuilt from its connected end");
         }
         return out;
     }
@@ -288,27 +378,212 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
     return out;
 }
 
+std::vector<const te::world::TurnoutPrefab*> TrackEditor::prefabsFor(double gauge) const {
+    std::vector<const te::world::TurnoutPrefab*> out;
+    if (!m_turnouts) return out;
+    for (const te::world::TurnoutPrefab& t : *m_turnouts) {
+        if (std::abs(t.gauge - gauge) < 1e-6) out.push_back(&t);
+    }
+    return out;
+}
+
+TurnoutGeometry TrackEditor::currentTurnout(double gauge, std::string* name) const {
+    if (m_customTurnout) {
+        if (name) *name = std::format("custom R {:.0f} 1:{:.1f}", m_customRadius, m_customRatio);
+        return {m_customRadius, std::atan(1.0 / m_customRatio)};
+    }
+    const auto list = prefabsFor(gauge);
+    if (!list.empty()) {
+        const auto& t = *list[static_cast<std::size_t>(std::clamp(m_turnoutType, 0, static_cast<int>(list.size()) - 1))];
+        if (name) *name = t.name;
+        return {t.radius, std::atan(1.0 / t.ratio)};
+    }
+    const te::rail::TurnoutType t = te::rail::standardTurnout(gauge);
+    if (name) *name = t.name;
+    return {t.radius, t.angle};
+}
+
 std::optional<Command> TrackEditor::updateSwitch(const EditorInput& in, const te::rail::TrackNetwork& track) {
     using namespace te::rail;
+    m_hover = track.nearest(in.cursor, m_switchMode == 0 ? kHoverRadius : kHoverRadius * 3.0);
+    if (!m_hover) {
+        m_status = m_switchMode == 0 ? "hover a track" : "hover a track, the cursor side picks left or right";
+        return std::nullopt;
+    }
+    const TrackSegment& seg = track.segment(m_hover->segment);
+    const CubicCurve& curve = seg.curve;
+    const glm::dvec3 p = curve.position(m_hover->s);
+    const glm::dvec3 d = curve.tangent(m_hover->s) * (m_reverse ? -1.0 : 1.0);
+    const bool left = glm::dot(in.cursor - p, glm::dvec3(d.z, 0.0, -d.x)) > 0.0;
+    std::string name;
+    const TurnoutGeometry geo = currentTurnout(seg.gauge, &name);
+    const TurnoutType type{name.c_str(), geo.radius, geo.angle};
+    const bool farFromEnds = m_hover->s >= 2.0 && m_hover->s <= curve.length() - 2.0;
+    if (m_switchMode == 1) {
+        const CrossoverPlan plan = planCrossover(p, d, left ? m_spacing : -m_spacing, type);
+        const auto other = plan.valid ? track.nearest(plan.secondPoints, 0.3) : std::nullopt;
+        m_previewValid = plan.valid && farFromEnds && other && other->segment != m_hover->segment;
+        if (plan.valid) {
+            m_preview = {plan.first, plan.second};
+            if (plan.middle) m_preview.push_back(*plan.middle);
+        }
+        m_status = m_previewValid ? std::format("crossover {} to the track {:.2f} m {}, R = flip direction", name, m_spacing,
+                                                left ? "left" : "right")
+                                  : (!plan.valid ? std::string(plan.problem) : std::string("no parallel track there"));
+        if (in.click && m_previewValid) return CrossoverCommand{p, left, m_reverse, m_spacing, geo};
+        return std::nullopt;
+    }
+    if (m_switchMode == 2) {
+        const LadderPlan plan = planLadder(p, d, left, m_ladderCount, m_spacing, m_ladderLength, type);
+        m_previewValid = plan.valid && farFromEnds;
+        if (plan.valid) {
+            m_preview = {plan.first, plan.diagonal, plan.lastCurve};
+            m_preview.insert(m_preview.end(), plan.branches.begin(), plan.branches.end());
+            m_preview.insert(m_preview.end(), plan.tracks.begin(), plan.tracks.end());
+        }
+        m_status = m_previewValid ? std::format("ladder {}: {} tracks {:.0f} m at {:.2f} m, {}", name, m_ladderCount,
+                                                m_ladderLength, m_spacing, left ? "left" : "right")
+                                  : (!plan.valid ? std::string(plan.problem) : std::string("too close to a segment end"));
+        if (in.click && m_previewValid) {
+            return LadderCommand{p, left, m_reverse, static_cast<te::u8>(m_ladderCount), m_spacing, m_ladderLength, geo};
+        }
+        return std::nullopt;
+    }
+    m_branch = turnoutBranch(p, d, left, type);
+    m_branchValid = farFromEnds;
+    m_status = m_branchValid ? std::format("turnout {} ({:.1f} m branch, {}), R = flip direction", name,
+                                           type.branchLength(), left ? "left" : "right")
+                             : "too close to a segment end";
+    if (in.click && m_branchValid) return AddSwitchCommand{p, left, m_reverse, geo};
+    return std::nullopt;
+}
+
+std::optional<Command> TrackEditor::updateNumbers(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::rail;
+    if (m_numMode == 2) {
+        std::optional<EndRef> best;
+        double bestD = kSnapRadius;
+        for (const EndRef& e : track.freeEnds()) {
+            const glm::dvec3 q = track.endPosition(e);
+            const double dist = std::hypot(q.x - in.cursor.x, q.z - in.cursor.z);
+            if (dist < bestD) {
+                bestD = dist;
+                best = e;
+            }
+        }
+        if (!best) {
+            m_status = "hover a free track end";
+            return std::nullopt;
+        }
+        const bool on = !track.segment(best->segment).bufferStop[static_cast<std::size_t>(best->end)];
+        m_snapPoint = track.endPosition(*best);
+        m_status = on ? "click: put a buffer stop here" : "click: remove the buffer stop";
+        if (in.click) return BufferStopCommand{*m_snapPoint, on};
+        return std::nullopt;
+    }
+    if (m_numMode == 1) {
+        std::optional<NodeId> best;
+        double bestD = kSnapRadius;
+        for (NodeId i = 0; i < track.nodes().size(); ++i) {
+            if (track.node(i).kind != NodeKind::Switch) continue;
+            const glm::dvec3 q = track.endPosition(track.node(i).ends[0]);
+            const double dist = std::hypot(q.x - in.cursor.x, q.z - in.cursor.z);
+            if (dist < bestD) {
+                bestD = dist;
+                best = i;
+            }
+        }
+        if (!best) {
+            m_status = "hover the points of a switch";
+            return std::nullopt;
+        }
+        m_snapPoint = track.endPosition(track.node(*best).ends[0]);
+        m_status = std::format("switch {}: click to renumber it to {}", track.node(*best).number, m_number);
+        if (in.click) return SetSwitchNumberCommand{*m_snapPoint, static_cast<te::u16>(m_number)};
+        return std::nullopt;
+    }
     m_hover = track.nearest(in.cursor, kHoverRadius);
     if (!m_hover) {
         m_status = "hover a track";
         return std::nullopt;
     }
-    const CubicCurve& curve = track.segment(m_hover->segment).curve;
-    const glm::dvec3 p = curve.position(m_hover->s);
-    const glm::dvec3 d = curve.tangent(m_hover->s) * (m_reverse ? -1.0 : 1.0);
-    const bool left = glm::dot(in.cursor - p, glm::dvec3(d.z, 0.0, -d.x)) > 0.0;
-    const auto catalog = turnoutCatalog(track.segment(m_hover->segment).gauge);
-    m_turnoutType = std::clamp(m_turnoutType, 0, static_cast<int>(catalog.size()) - 1);
-    const TurnoutType type = catalog[static_cast<std::size_t>(m_turnoutType)];
-    m_branch = turnoutBranch(p, d, left, type);
-    m_branchValid = m_hover->s >= 2.0 && m_hover->s <= curve.length() - 2.0;
-    m_status = m_branchValid ? std::format("turnout {} ({:.1f} m branch, {}), R = flip direction", type.name,
-                                           type.branchLength(), left ? "left" : "right")
-                             : "too close to a segment end";
-    if (in.click && m_branchValid) {
-        return AddSwitchCommand{p, left, m_reverse, static_cast<te::u8>(m_turnoutType)};
+    const auto run = track.trackRun(m_hover->segment);
+    for (const SegmentId id : run) m_preview.push_back(track.segment(id).curve);
+    m_previewValid = true;
+    const TrackLengths len = trackLengths(track, run);
+    const te::u16 current = track.segment(m_hover->segment).number;
+    m_status = std::format("track {}: {:.0f} m, useful {:.0f} m; click to number it {}",
+                           current ? std::to_string(current) : std::string("(none)"), len.total, len.useful, m_number);
+    if (in.click) {
+        return SetTrackNumberCommand{track.segment(m_hover->segment).curve.position(m_hover->s), static_cast<te::u16>(m_number)};
+    }
+    return std::nullopt;
+}
+
+std::optional<Command> TrackEditor::updateHandles(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::rail;
+    const glm::dvec3 cur = m_precise ? glm::dvec3(std::round(in.cursor.x * 10.0) / 10.0, in.cursor.y,
+                                                  std::round(in.cursor.z * 10.0) / 10.0)
+                                     : in.cursor;
+    if (m_handlePicked) {
+        const glm::dvec3 delta(cur.x - m_handleFrom.x, 0.0, cur.z - m_handleFrom.z);
+        for (SegmentId i = 0; i < track.segments().size(); ++i) {
+            auto c = track.segment(i).curve.controlPoints();
+            bool moved = false;
+            for (const End e : {End::Start, End::Finish}) {
+                const glm::dvec3 q = track.endPosition({i, e});
+                if (std::hypot(q.x - m_handleFrom.x, q.z - m_handleFrom.z) > 0.5) continue;
+                const std::size_t a = e == End::Start ? 0 : 3, b = e == End::Start ? 1 : 2;
+                c[a] += delta;
+                c[b] += delta;
+                moved = true;
+            }
+            if (moved) m_preview.push_back(CubicCurve(c[0], c[1], c[2], c[3]));
+        }
+        m_previewValid = true;
+        m_status = std::format("moving by {:.1f} m: click to drop (Esc cancels)", glm::length(delta));
+        if (in.click) {
+            m_handlePicked = false;
+            return MoveEndCommand{m_handleFrom, glm::dvec3(cur.x, m_handleFrom.y, cur.z)};
+        }
+        return std::nullopt;
+    }
+    std::optional<glm::dvec3> best;
+    double bestD = 3.0;
+    for (SegmentId i = 0; i < track.segments().size(); ++i) {
+        for (const End e : {End::Start, End::Finish}) {
+            const glm::dvec3 q = track.endPosition({i, e});
+            const double dist = std::hypot(q.x - in.cursor.x, q.z - in.cursor.z);
+            if (dist < bestD) {
+                bestD = dist;
+                best = q;
+            }
+        }
+    }
+    if (best) {
+        m_handleHover = best;
+        m_status = "click: pick up this node / track end";
+        if (in.click) {
+            m_handlePicked = true;
+            m_handleFrom = *best;
+        }
+        return std::nullopt;
+    }
+    m_hover = track.nearest(in.cursor, kHoverRadius);
+    if (!m_hover) {
+        m_status = "hover a node to move it, or a track to change its length / radius";
+        return std::nullopt;
+    }
+    const CubicCurve& c = track.segment(m_hover->segment).curve;
+    m_status = std::format("segment {:.1f} m, R {}: click to edit its length / radius", c.length(),
+                           c.isStraight() ? std::string("straight") : std::format("{:.0f} m", curveRadiusAt(c, c.length() * 0.5)));
+    if (in.click) {
+        m_reshapePoint = c.position(m_hover->s);
+        m_reshapeLength = std::round(c.length() * 10.0) / 10.0;
+        const double r = c.isStraight() ? 0.0 : curveRadiusAt(c, c.length() * 0.5);
+        m_reshapeRadius = r > 5000.0 ? 0.0 : std::round(r);
+        const glm::dvec3 t0 = c.tangent(0.0), t1 = c.tangent(c.length());
+        m_reshapeLeft = t0.z * t1.x - t0.x * t1.z > 0.0;
     }
     return std::nullopt;
 }
@@ -545,6 +820,22 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
     }
     if (m_branch) {
         drawCurve(r, *m_branch, m_branchValid ? rgba(80, 255, 90) : rgba(255, 60, 50));
+    }
+    for (const te::rail::CubicCurve& c : m_preview) {
+        drawCurve(r, c, m_tool == EditorTool::Numbers ? rgba(80, 200, 255)
+                        : (m_previewValid ? rgba(80, 255, 90) : rgba(255, 60, 50)));
+    }
+    if (m_tool == EditorTool::Handles) {
+        for (te::rail::SegmentId i = 0; i < track.segments().size(); ++i) {
+            const te::rail::CubicCurve& c = track.segment(i).curve;
+            drawCross(r, c.position(0.0), 0.4, rgba(120, 180, 255));
+            drawCross(r, c.position(c.length()), 0.4, rgba(120, 180, 255));
+        }
+        if (m_handleHover) drawCross(r, *m_handleHover, 1.6, rgba(255, 230, 40));
+        if (m_handlePicked) drawCross(r, m_handleFrom, 1.2, rgba(255, 120, 40));
+        if (m_reshapePoint) {
+            if (const auto hit = track.nearest(*m_reshapePoint, 0.5)) drawCurve(r, track.segment(hit->segment).curve, rgba(255, 230, 40));
+        }
     }
 }
 

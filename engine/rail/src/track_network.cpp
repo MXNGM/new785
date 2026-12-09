@@ -18,7 +18,7 @@ glm::dvec3 outwardDirection(const TrackSegment& seg, End e) {
 
 SegmentId TrackNetwork::addSegment(const CubicCurve& curve, double gauge) {
     ++m_revision;
-    m_segments.push_back({curve, gauge, 0.0, 0.0, {kInvalidId, kInvalidId}});
+    m_segments.push_back({curve, gauge, 0.0, 0.0, {kInvalidId, kInvalidId}, 0, {false, false}});
     return static_cast<SegmentId>(m_segments.size() - 1);
 }
 
@@ -27,6 +27,7 @@ void TrackNetwork::attach(EndRef e, NodeId node) {
     NodeId& slot = m_segments[e.segment].nodes[static_cast<usize>(e.end)];
     TE_ASSERT_MSG(slot == kInvalidId, "segment end already connected");
     slot = node;
+    m_segments[e.segment].bufferStop[static_cast<usize>(e.end)] = false;
 }
 
 NodeId TrackNetwork::connect(EndRef a, EndRef b) {
@@ -177,6 +178,46 @@ void TrackNetwork::setSegmentCant(SegmentId id, double start, double end) {
     m_segments[id].cantEnd = end;
 }
 
+void TrackNetwork::setSegmentNumber(SegmentId id, u16 number) {
+    TE_ASSERT(id < m_segments.size());
+    ++m_revision;
+    m_segments[id].number = number;
+}
+
+void TrackNetwork::setBufferStop(EndRef e, bool on) {
+    TE_ASSERT(e.segment < m_segments.size());
+    if (on && m_segments[e.segment].nodes[static_cast<usize>(e.end)] != kInvalidId) return;
+    ++m_revision;
+    m_segments[e.segment].bufferStop[static_cast<usize>(e.end)] = on;
+}
+
+std::vector<SegmentId> TrackNetwork::trackRun(SegmentId id) const {
+    std::vector<SegmentId> run;
+    if (id >= m_segments.size()) return run;
+    auto through = [&](EndRef e) -> std::optional<EndRef> {
+        const NodeId nid = m_segments[e.segment].nodes[static_cast<usize>(e.end)];
+        if (nid == kInvalidId || m_nodes[nid].kind != NodeKind::Joint) return std::nullopt;
+        const TrackNode& n = m_nodes[nid];
+        return n.ends[0] == e ? n.ends[1] : n.ends[0];
+    };
+    std::vector<SegmentId> back;
+    EndRef e{id, End::Start};
+    while (const auto o = through(e)) {
+        if (o->segment == id || std::find(back.begin(), back.end(), o->segment) != back.end()) break;
+        back.push_back(o->segment);
+        e = {o->segment, o->end == End::Start ? End::Finish : End::Start};
+    }
+    run.assign(back.rbegin(), back.rend());
+    run.push_back(id);
+    e = {id, End::Finish};
+    while (const auto o = through(e)) {
+        if (std::find(run.begin(), run.end(), o->segment) != run.end()) break;
+        run.push_back(o->segment);
+        e = {o->segment, o->end == End::Start ? End::Finish : End::Start};
+    }
+    return run;
+}
+
 TrackNetwork::SplitResult TrackNetwork::splitSegment(SegmentId id, double s) {
     TE_ASSERT(id < m_segments.size());
     ++m_revision;
@@ -185,12 +226,16 @@ TrackNetwork::SplitResult TrackNetwork::splitSegment(SegmentId id, double s) {
     const double length = m_segments[id].curve.length();
     const double cantMid = length > 0.0 ? cantStart + (cantEnd - cantStart) * (s / length) : cantStart;
     const NodeId finishNode = m_segments[id].nodes[static_cast<usize>(End::Finish)];
+    const bool finishStop = m_segments[id].bufferStop[static_cast<usize>(End::Finish)];
+    m_segments[id].bufferStop[static_cast<usize>(End::Finish)] = false;
     m_segments[id].curve = halves[0];
     m_segments[id].cantEnd = cantMid;
     m_segments[id].nodes[static_cast<usize>(End::Finish)] = kInvalidId;
     const SegmentId second = addSegment(halves[1], m_segments[id].gauge);
     m_segments[second].cantStart = cantMid;
     m_segments[second].cantEnd = cantEnd;
+    m_segments[second].number = m_segments[id].number;
+    m_segments[second].bufferStop[static_cast<usize>(End::Finish)] = finishStop;
     if (finishNode != kInvalidId) {
         retarget(finishNode, {id, End::Finish}, {second, End::Finish});
         m_segments[second].nodes[static_cast<usize>(End::Finish)] = finishNode;

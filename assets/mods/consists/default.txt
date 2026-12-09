@@ -1,0 +1,3 @@
+# Player train until the launcher (M4.5). Format: engine/world/include/te/world/mods.hpp
+train sm42 wagon1435_loaded wagon1435_loaded wagon1435_empty wagon1435_empty
+cut wagon1435_empty wagon1435_loaded wagon1435_empty

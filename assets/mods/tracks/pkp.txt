@@ -1,0 +1,6 @@
+# turnout <gauge_mm> <radius_m> <1:n> <name>  (PKP standard turnouts, radius and angle from the name)
+turnout 1435 190 9 Rz_190-1:9
+turnout 1435 300 9 Rz_300-1:9
+turnout 1435 500 12 Rz_500-1:12
+turnout 1435 760 14 Rz_760-1:14
+turnout 1435 1200 18.5 Rz_1200-1:18,5

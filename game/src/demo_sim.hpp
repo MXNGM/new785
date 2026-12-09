@@ -35,6 +35,8 @@ public:
     // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
     // the trains again. Must be identical on every machine of a multiplayer session.
     void setVehicles(const std::vector<std::pair<std::string, te::dyn::VehicleDef>>& defs);
+    // Default player train (loco first) and parked cut, as vehicle ids (from mods).
+    void setConsists(std::vector<std::string> train, std::vector<std::string> cut);
     [[nodiscard]] const std::string& narrowLoco() const noexcept { return m_narrowLoco; }
     [[nodiscard]] te::u8 railCondition() const noexcept { return m_railCondition; }
     [[nodiscard]] const std::map<std::string, te::dyn::VehicleDef>& vehicles() const noexcept { return m_vehicles; }
@@ -64,6 +66,16 @@ private:
     void applyEdit(const SetProfileCommand& cmd);
     void applyEdit(const ParallelTrackCommand& cmd);
     void applyEdit(const PasteTrackCommand& cmd);
+    void applyEdit(const CrossoverCommand& cmd);
+    void applyEdit(const LadderCommand& cmd);
+    void applyEdit(const SetTrackNumberCommand& cmd);
+    void applyEdit(const SetSwitchNumberCommand& cmd);
+    void applyEdit(const BufferStopCommand& cmd);
+    void applyEdit(const MoveEndCommand& cmd);
+    void applyEdit(const ReshapeSegmentCommand& cmd);
+    // After a compound edit: if it added validation errors, undo it and report `what`.
+    bool keepIfValid(std::size_t errorsBefore, const char* what,
+                     const std::vector<std::vector<te::rail::TrackAnchor>>& anchors);
     void applyPlatform(const AddPlatformCommand& cmd);
     void applyPlatform(const MovePlatformCommand& cmd);
     void applyPlatform(const DeletePlatformCommand& cmd);
@@ -73,6 +85,8 @@ private:
     void afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors);
     void placeTrains(te::rail::TrackPosition front);
     std::string m_narrowLoco = "lxd2";
+    std::vector<std::string> m_trainIds;
+    std::vector<std::string> m_cutIds;
     te::u8 m_railCondition = 0;
 
     te::TickIndex m_tick = 0;

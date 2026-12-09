@@ -14,7 +14,9 @@
 
 #include <array>
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -58,7 +60,26 @@ private:
     void scanStations();
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;
+    std::map<std::string, std::filesystem::path> m_stationFiles; // file stem -> path (found recursively)
     void loadVehicles();
+    void loadTurnouts();
+    void saveUserTurnout(const te::world::TurnoutPrefab& t);
+    void setPlanView(bool on);
+    void rebuildTrackLabels();
+    struct TrackLabel {
+        enum Kind : te::u8 { Number, Dimension, Fouling } kind = Number;
+        glm::dvec3 a{0.0}, b{0.0};
+        std::string text;
+        std::string detail;
+    };
+    std::vector<TrackLabel> m_trackLabels; // rebuilt on track change
+    std::vector<te::render::Instance> m_bufferStops;
+    std::vector<te::world::TurnoutPrefab> m_turnouts;
+    bool m_planView = false;
+    double m_planHeight = 400.0; // visible height of the 2D plan view [m]
+    bool m_showDimensions = false;
+    bool m_showFouling = true;
+    std::optional<glm::dvec3> m_cursorWorld;
     void drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::TrackPosition& pos,
                          const glm::dvec3& center, const glm::dvec3& dir, const te::dyn::VehicleDef& d, float floor);
     [[nodiscard]] std::filesystem::path resolveMapPath(const std::string& path) const;

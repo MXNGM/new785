@@ -95,11 +95,61 @@ struct LayTrackCommand {
     bool snapTo = false;   // connect to the free end at `to`
     double gauge = 1.435;  // for a new track; a continuation keeps the gauge of the end it starts from
 };
+// Turnout geometry travels in the command (prefabs come from mods and may differ between machines).
+struct TurnoutGeometry {
+    double radius = 190.0; // diverging arc [m]
+    double angle = 0.0;    // crossing angle [rad]
+};
 struct AddSwitchCommand {
     glm::dvec3 point{0.0}; // on the track
     bool left = false;     // diverging side, relative to the points' facing direction
     bool reverse = false;  // points face decreasing s
-    te::u8 type = 0;       // index in te::rail::turnoutCatalog(gauge)
+    TurnoutGeometry turnout;
+};
+// Crossover to the parallel track `spacing` metres to the left/right: turnout, straight, turnout.
+struct CrossoverCommand {
+    glm::dvec3 point{0.0};
+    bool left = false;
+    bool reverse = false;
+    double spacing = 4.75;
+    TurnoutGeometry turnout;
+};
+// Turnout ladder: `count` new parallel tracks of `length` at `spacing`, fed from a turnout at `point`.
+struct LadderCommand {
+    glm::dvec3 point{0.0};
+    bool left = false;
+    bool reverse = false;
+    te::u8 count = 3;
+    double spacing = 4.75;
+    double length = 200.0;
+    TurnoutGeometry turnout;
+};
+// Station track number of the whole track (between switches / ends) under `point`; 0 clears.
+struct SetTrackNumberCommand {
+    glm::dvec3 point{0.0};
+    te::u16 number = 0;
+};
+// Number of the switch whose points are nearest to `point`.
+struct SetSwitchNumberCommand {
+    glm::dvec3 point{0.0};
+    te::u16 number = 0;
+};
+// Buffer stop at the free track end nearest to `point`.
+struct BufferStopCommand {
+    glm::dvec3 point{0.0};
+    bool on = true;
+};
+// Node handle: every segment end at `from` (a node or a free end) moves to `to`, tangents kept.
+struct MoveEndCommand {
+    glm::dvec3 from{0.0};
+    glm::dvec3 to{0.0};
+};
+// New length / radius of the segment under `point`, rebuilt from its connected end (the other end must be free).
+struct ReshapeSegmentCommand {
+    glm::dvec3 point{0.0};
+    double length = 50.0;
+    double radius = 0.0; // 0 = straight
+    bool left = true;    // turning left looking from the start of the segment to its end
 };
 // A new track `offset` metres to the left (+) or right (-) of the segment under `point`.
 struct ParallelTrackCommand {
@@ -145,7 +195,8 @@ struct EditUndoCommand {};
 struct EditRedoCommand {};
 
 using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetSandCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, EditUndoCommand, EditRedoCommand>;
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, EditUndoCommand, EditRedoCommand,
+                             CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 
 // Input actions (bindings live in app.cpp; later loaded from settings).

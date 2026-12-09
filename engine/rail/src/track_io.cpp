@@ -30,6 +30,8 @@ std::vector<u8> serializeTrack(const TrackNetwork& track) {
         w.write(seg.gauge);
         w.write(seg.cantStart);
         w.write(seg.cantEnd);
+        w.write(seg.number);
+        w.write(static_cast<u8>((seg.bufferStop[0] ? 1 : 0) | (seg.bufferStop[1] ? 2 : 0)));
     }
     w.write(static_cast<u32>(track.nodes().size()));
     for (const TrackNode& n : track.nodes()) {
@@ -54,14 +56,21 @@ Result<TrackNetwork> deserializeTrack(std::span<const u8> bytes) {
     TrackNetwork track;
     const u32 segCount = r.read<u32>();
     if (!r.ok() || segCount > kMaxCount) return Error{"track: bad segment count"};
+    std::vector<u8> stopFlags;
+    stopFlags.reserve(segCount);
     for (u32 i = 0; i < segCount; ++i) {
         const glm::dvec3 p0 = readVec(r), p1 = readVec(r), p2 = readVec(r), p3 = readVec(r);
         const double gauge = r.read<f64>();
         const double cantStart = version >= 3 ? r.read<f64>() : 0.0;
         const double cantEnd = version >= 3 ? r.read<f64>() : 0.0;
+        const u16 number = version >= 4 ? r.read<u16>() : u16{0};
+        const u8 stops = version >= 4 ? r.read<u8>() : u8{0};
         if (!r.ok()) return Error{"track: truncated segment data"};
+        if (stops > 3) return Error{"track: bad buffer stop flags"};
         const SegmentId id = track.addSegment(CubicCurve(p0, p1, p2, p3), gauge);
         if (cantStart != 0.0 || cantEnd != 0.0) track.setSegmentCant(id, cantStart, cantEnd);
+        if (number != 0) track.setSegmentNumber(id, number);
+        stopFlags.push_back(stops);
     }
     const u32 nodeCount = r.read<u32>();
     if (!r.ok() || nodeCount > kMaxCount) return Error{"track: bad node count"};
@@ -91,6 +100,10 @@ Result<TrackNetwork> deserializeTrack(std::span<const u8> bytes) {
         }
     }
     if (!r.ok()) return Error{"track: truncated node data"};
+    for (u32 i = 0; i < segCount; ++i) {
+        if (stopFlags[i] & 1) track.setBufferStop({i, End::Start}, true);
+        if (stopFlags[i] & 2) track.setBufferStop({i, End::Finish}, true);
+    }
     return track;
 }
 

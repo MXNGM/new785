@@ -15,6 +15,7 @@ Result<StationFile> parseStationFile(std::string_view text) {
     std::string line;
     int lineNo = 0;
     std::size_t segments = 0;
+    std::vector<EndRef> bufferStops;
     double gauge = kGauge1435;
     auto endRef = [&](std::istringstream& ss, EndRef& e) {
         long long seg = -1;
@@ -81,12 +82,30 @@ Result<StationFile> parseStationFile(std::string_view text) {
                 p.height = h;
             }
             if (ok) out.platforms.push_back(p);
-        } else if (kind != "t" && kind != "origin") {
+        } else if (kind == "t") {
+            long long seg = -1;
+            std::string track;
+            ss >> seg >> track;
+            ok = ss && seg >= 0 && static_cast<std::size_t>(seg) < segments;
+            if (ok) {
+                unsigned number = 0;
+                for (const char c : track) {
+                    if (c < '0' || c > '9' || number > 6553) break;
+                    number = number * 10 + static_cast<unsigned>(c - '0');
+                }
+                if (number > 0) out.net.setSegmentNumber(static_cast<SegmentId>(seg), static_cast<u16>(number));
+            }
+        } else if (kind == "b") {
+            EndRef e;
+            ok = endRef(ss, e);
+            if (ok) bufferStops.push_back(e);
+        } else if (kind != "origin") {
             ok = false;
         }
         if (!ok) return Error{std::format("line {}: bad '{}' record", lineNo, kind)};
     }
     if (segments == 0) return Error{"no track"};
+    for (const EndRef& e : bufferStops) out.net.setBufferStop(e, true);
     return out;
 }
 
@@ -125,6 +144,13 @@ std::string formatStationFile(const StationFile& st) {
             }
         } else {
             out += std::format("w {} {} {} {}\n", n.number, end(n.ends[0]), end(n.ends[1]), end(n.ends[2]));
+        }
+    }
+    for (SegmentId i = 0; i < st.net.segments().size(); ++i) {
+        const TrackSegment& seg = st.net.segment(i);
+        if (seg.number != 0) out += std::format("t {} {}\n", i, seg.number);
+        for (int e = 0; e < 2; ++e) {
+            if (seg.bufferStop[static_cast<std::size_t>(e)]) out += std::format("b {} {}\n", i, e);
         }
     }
     if (st.start.segment != kInvalidId) out += std::format("start {} {:.3f} {}\n", st.start.segment, st.start.s, static_cast<int>(st.start.direction));

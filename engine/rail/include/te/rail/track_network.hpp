@@ -33,6 +33,8 @@ struct TrackSegment {
     double cantStart = 0.0; // cant at s = 0 [m]: + raises the right rail (looking towards +s)
     double cantEnd = 0.0;   // at the end; linear ramp in between
     std::array<NodeId, 2> nodes{kInvalidId, kInvalidId}; // [Start], [Finish]
+    u16 number = 0;                                      // track number on the station diagram (0 = none)
+    std::array<bool, 2> bufferStop{false, false};        // buffer stop at a free [Start] / [Finish] end
 };
 
 enum class NodeKind : u8 { Joint, Switch };
@@ -83,6 +85,11 @@ public:
     // Replaces the geometry of a segment (same topology). Callers keep the end points joined.
     void setSegmentCurve(SegmentId id, const CubicCurve& curve);
     void setSegmentCant(SegmentId id, double start, double end);
+    void setSegmentNumber(SegmentId id, u16 number);
+    // Buffer stop at a free end (connecting the end later removes it).
+    void setBufferStop(EndRef e, bool on);
+    // Segments joined to `id` through plain joints (one station track between switches / ends), in order.
+    [[nodiscard]] std::vector<SegmentId> trackRun(SegmentId id) const;
     // Smallest number above all used ones (for a newly placed switch).
     [[nodiscard]] u16 nextSwitchNumber() const noexcept;
     void clear();
