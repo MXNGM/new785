@@ -98,12 +98,14 @@ Twarde zasady:
 | `dyn` | `VehicleDef`, `Train`/`stepTrain`, hamulec zespolony (`air_brake`, bar/L), trakcja, poślizg/piasek, `TrainSystem` (wiele składów, sprzęganie), `vehicle_io` (`.veh`) |
 | `world` | kafel `.785t` (binarny, sekcje), stacja `.stn` (`station_file.hpp`, opis formatu w nagłówku) |
 | `assets` | DDS, glTF → dane CPU (bez GPU) |
+| `osm` | generator stacji z OSM (M5.6): gzip, JSON Overpass, GeoJSON, `generateStation` → tekst `.stn`, scalanie regeneracji |
 | `rhi`, `rhi_gl`, `render`, `debugui` | grafika, ImGui |
 
 Moduł = `engine/<mod>/include/te/<mod>/` + `src/`, rejestrowany `te_add_module`
 w `engine/CMakeLists.txt`. Przestrzeń nazw `te::<mod>`.
 
-Gra (`game/src`): `app.cpp` (UI, kamera, rysowanie, skan modów), `demo_sim.cpp`
+Gra (`game/src`, biblioteka `game785_common`; `785.exe` = `game/src/main.cpp`, `785editor.exe` = `editor/main.cpp`
+z oknem generatora `generator_panel.cpp`): `app.cpp` (UI, kamera, rysowanie, skan modów), `demo_sim.cpp`
 (symulacja, obsługa komend), `track_editor.cpp`, `track_visuals.cpp`. Geometria stacji
 (ukresy, połączenia torów, drabinki) w `te/rail/station_layout.hpp`. Testy komend edytora:
 `tests/editor_tests.cpp` (kompiluje `demo_sim.cpp` do `te_tests`).

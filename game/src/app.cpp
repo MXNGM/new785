@@ -100,7 +100,8 @@ int currentNotch(std::span<const ValveNotch> notches, const te::dyn::AirControls
 
 bool App::init() {
     te::platform::WindowDesc wd;
-    wd.title = "785";
+    wd.title = m_options.editorApp ? "785 editor" : "785";
+    if (m_options.editorApp) m_options.editor = true;
     wd.vsync = m_options.vsync;
 #if defined(TE_ENABLE_ASSERTS)
     wd.debugContext = true;
@@ -135,6 +136,7 @@ bool App::init() {
     loadVehicles();
     loadTurnouts();
     scanStations();
+    if (m_options.editorApp) m_generator.setAssetsDir(m_assetsDir);
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
 
     m_actions.bind(Action::ThrottleUp, Key::Up);
@@ -1370,6 +1372,10 @@ void App::drawEditorPanel() {
         if (ImGui::Button(s.second.c_str())) buildStation(s.first);
         ImGui::PopID();
     }
+    if (m_options.editorApp) {
+        if (ImGui::Button("New station from OSM...")) m_generator.open();
+        ImGui::SameLine();
+    }
     if (!m_stationPath.empty()) {
         if (ImGui::Button("Save station (.stn)")) saveStation();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m_stationPath.string().c_str());
@@ -1698,6 +1704,13 @@ int App::run() {
         drawMinimap();
         drawCabDashboard();
         drawDebugPanel();
+        if (m_options.editorApp) {
+            if (const auto stn = m_generator.draw()) {
+                scanStations();
+                buildStation(stn->stem().string());
+                setEditorActive(true);
+            }
+        }
         const auto fb = m_window->framebufferSize();
         m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
         m_ui->endFrame();

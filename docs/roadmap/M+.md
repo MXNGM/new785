@@ -73,6 +73,15 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Nazwy złączy Majdanu i Łowicza (Huta Komorowska, Komorów Podmurynia, Łódź Kaliska, Bednary) są z mapy, nie sprawdzone
   z rozkładem; złącza sąsiadów muszą się zgadzać przy łączeniu kafli.
 
+## Z M5.6: edytor osobno
+- `785editor` i okno „New station from OSM” nie były oglądane na ekranie (chmura bez nagłówków X11, GLFW null) ani
+  budowane MSVC: do przeklikania przez właściciela (`bar editor`).
+- Scalanie przy regeneracji: zmieniony ręcznie tor blokuje nowy tor z OSM w całości (nie ma scalania pojedynczych
+  odcinków, bo rekordy toru odwołują się do siebie numerami).
+- Krok 4: zaznaczanie, przesuwanie i usuwanie budynków, dróg i drzew w edytorze oraz ręczne złącze.
+- Rekordy `.stn` dla danych OpenRailwayMap (sygnały → M10, `maxspeed`, sieć trakcyjna, przejazdy): dane są w wyciągach,
+  gra ich jeszcze nie używa.
+
 ## Na później: kreator świata (M6)
 - Stacje mogą mieć różną liczbę torów szlakowych (np. 4), więc złącza sąsiednich kafli nie zawsze pasują.
   W kreatorze świata trzeba umieć połączyć takie kafle: ustawić je na mapie z odstępem, a tory w luce

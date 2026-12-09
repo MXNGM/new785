@@ -1,6 +1,7 @@
 # bar = build and run. Builds 785.exe only when a source file is newer than the exe, then runs it.
 #   bar                       game (Bedzin)            bar launcher            launcher (M4.5)
 #   bar game --station czestochowa --editor            extra arguments go to 785.exe
+#   bar editor                station editor with the OSM generator (785editor.exe), e.g. bar editor --station bedzin
 #   bar --rebuild ...         build anyway             bar --debug ...         Debug instead of RelWithDebInfo
 $Mode = "game"
 $Force = $false
@@ -9,7 +10,7 @@ $Rest = @()
 foreach ($a in $args) {
     if ($a -eq "--rebuild") { $Force = $true }
     elseif ($a -eq "--debug") { $DebugBuild = $true }
-    elseif (($a -eq "game" -or $a -eq "launcher") -and $Rest.Count -eq 0) { $Mode = $a }
+    elseif (($a -eq "game" -or $a -eq "launcher" -or $a -eq "editor") -and $Rest.Count -eq 0) { $Mode = $a }
     else { $Rest += $a }
 }
 $ErrorActionPreference = "Stop"
@@ -26,6 +27,7 @@ if (-not $cmake) {
 $config = if ($DebugBuild) { "Debug" } else { "RelWithDebInfo" }
 $preset = if ($DebugBuild) { "windows-debug" } else { "windows-release" }
 $exe = "build\windows\bin\$config\785.exe"
+if ($Mode -eq "editor") { $exe = "build\windows\bin\$config\785editor.exe" }
 
 if (-not (Test-Path "build\windows\CMakeCache.txt")) {
     Write-Host "configure (cmake --preset windows)"
@@ -36,13 +38,13 @@ if (-not (Test-Path "build\windows\CMakeCache.txt")) {
 $build = $Force -or -not (Test-Path $exe)
 if (-not $build) {
     $exeTime = (Get-Item $exe).LastWriteTime
-    $newer = Get-ChildItem engine, game, tools\texcook, cmake -Recurse -File -Include *.cpp, *.hpp, *.h, *.c, *.cmake, CMakeLists.txt |
+    $newer = Get-ChildItem engine, game, editor, tools\texcook, tools\stationgen, cmake -Recurse -File -Include *.cpp, *.hpp, *.h, *.c, *.cmake, CMakeLists.txt |
         Where-Object { $_.LastWriteTime -gt $exeTime } | Select-Object -First 1
     if (-not $newer -and (Get-Item CMakeLists.txt).LastWriteTime -gt $exeTime) { $newer = Get-Item CMakeLists.txt }
     if ($newer) { Write-Host "changed: $($newer.FullName)"; $build = $true }
 }
 if ($build) {
-    if (Get-Process 785 -ErrorAction SilentlyContinue) { Write-Host "785.exe is running: close it first (LNK1104)"; exit 1 }
+    if (Get-Process 785, 785editor -ErrorAction SilentlyContinue) { Write-Host "785.exe or 785editor.exe is running: close it first (LNK1104)"; exit 1 }
     Write-Host "build ($config)"
     cmake --preset windows | Out-Null
     cmake --build --preset $preset
@@ -53,6 +55,7 @@ if ($build) {
 
 $runArgs = switch ($Mode) {
     "launcher" { @("--launcher") }
+    "editor" { @() }
     "game" { if ($Rest.Count -eq 0) { @("--station", "bedzin") } else { @() } }
 }
 & $exe @runArgs @Rest

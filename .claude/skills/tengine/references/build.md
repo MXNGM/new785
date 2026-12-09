@@ -48,7 +48,7 @@ Sesje w chmurze nie mają MSVC. Do kontroli kompilacji, testów i screenshotów 
 ```
 sudo apt-get install -y libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
 cmake -S tools/linux_check -B /tmp/lc -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
-ninja -C /tmp/lc && /tmp/lc/bin/te_tests
+ninja -C /tmp/lc && /tmp/lc/bin/te_tests        # też /tmp/lc/bin/785editor i stationgen (M5.6)
 xvfb-run -a -s "-screen 0 1600x900x24" /tmp/lc/bin/785 --station bedzin --editor --camera plan --hide-ui --screenshot /tmp/s.png --frames 30
 ```
 Mesa (llvmpipe) daje GL 4.5. Clang nie łapie wszystkich ostrzeżeń `/W4` (np. konwersji): przed oddaniem

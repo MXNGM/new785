@@ -2,6 +2,7 @@
 
 #include "commands.hpp"
 #include "demo_sim.hpp"
+#include "generator_panel.hpp"
 #include "launcher.hpp"
 #include "platform_visuals.hpp"
 #include "prop_visuals.hpp"
@@ -41,7 +42,10 @@ struct LaunchOptions {
     bool ps1 = false;    // hard PS1 effects on (480 lines, vertex snap, unfiltered textures)
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
     bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
+    bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
 };
+
+[[nodiscard]] LaunchOptions parseLaunchOptions(int argc, char** argv);
 
 class App {
 public:
@@ -132,6 +136,7 @@ private:
     bool m_showDashboard = false; // F2 in play mode
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
+    GeneratorPanel m_generator; // 785editor only
     bool m_editorActive = false;
     std::array<char, 260> m_mapPathBuf{};
     std::string m_mapMessage;
