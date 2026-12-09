@@ -274,7 +274,7 @@ def _stem(name):
 
 
 def _find_ref(ref, mat_dir, model_dir, root):
-    ref = _stem(ref)
+    ref = _stem(ref.replace("\\", "/").lstrip("/"))
     for cand in (os.path.join(mat_dir, ref), os.path.join(root, ref) if root else "",
                  os.path.join(root, "textures", ref) if root else "", os.path.join(model_dir, ref)):
         if cand:
@@ -286,7 +286,7 @@ def _find_ref(ref, mat_dir, model_dir, root):
 
 def resolve_material(name, model_dir, root):
     """Material name from TEX0 (or a skin name) -> (diffuse path, normal map path); '' when missing."""
-    name = name.replace("\\", "/").strip()
+    name = name.replace("\\", "/").strip().lstrip("/")
     if not name or name.lower() == "colored":
         return "", ""
     stem = _stem(name)

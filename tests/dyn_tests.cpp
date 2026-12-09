@@ -1,3 +1,4 @@
+#include "te/dyn/fiz_import.hpp"
 #include "te/dyn/train.hpp"
 #include "te/rail/curve_builders.hpp"
 
@@ -525,4 +526,38 @@ TEST_CASE("train: generator excitation lag and the engine power curve soften a l
     MESSAGE("light SM42 after 3 s at full notch: " << hard * 3.6 << " km/h before, " << soft * 3.6 << " km/h now");
     CHECK(soft < 0.6 * hard);
     CHECK(soft > 0.5);
+}
+
+TEST_CASE("fiz import: SM42-like loco and an empty wagon") {
+    const char* loco = "Param. Category=train M=74000 Vmax=90 PWR=590 SandCap=300\n"
+                       "Dimensions: L=14.24 H=4.285 W=3.170 Cx=0.2\n"
+                       "Wheels: D=1.100 Tw=1.435 Axle=Bo'Bo' Ad=2.6 Bd=7.524 // comment\n"
+                       "Brake: BrakeValve=LSt MBF=85.0 MaxBP=4.0 MinCP=7.0 MaxCP=8.0\n"
+                       "Cntrl. BrakeSystem=Pneumatic LocalBrake=PneumaticBrake MCPN=11 BrakeHandle=FV4a ManualBrake=Yes\n"
+                       "Engine: EngineType=DumbDE Ftmax=228000\n";
+    auto l = te::dyn::vehicleDefFromFizText(loco);
+    REQUIRE(l);
+    CHECK(l.value().mass == doctest::Approx(74000.0));
+    CHECK(l.value().axles == 4);
+    CHECK_FALSE(l.value().rigidFrame);
+    CHECK(l.value().axleBase == doctest::Approx(7.524));
+    CHECK(l.value().notches == 11);
+    CHECK(l.value().maxTractiveForce == doctest::Approx(228000.0));
+    CHECK(l.value().maxBrakeForce == doctest::Approx(85000.0));
+    CHECK(l.value().air.driverValve == te::dyn::DriverValve::OerlikonFV4a);
+    CHECK(l.value().air.independentBrake);
+    CHECK(l.value().diesel.present);
+    const char* wagon = "Param. Category=train M=20500 Vmax=100\n"
+                        "Dimensions: L=14.040 H=3.235 W=3.04 Cx=0.1\n"
+                        "Wheels: D=0.92 Tw=1.435 Axle=2'2' Ad=2 Bd=8.5\n"
+                        "Brake: BrakeValve=ESt3AL2HBG300 MBF=144 MaxBP=3.8 TareMaxBP=1.3\n"
+                        "Cntrl. BrakeSystem=Pneumatic LocalBrake=ManualBrake BrakeDelays=GP\n";
+    auto w = te::dyn::vehicleDefFromFizText(wagon);
+    REQUIRE(w);
+    CHECK(w.value().axles == 4);
+    CHECK(w.value().maxTractiveForce == 0.0);
+    CHECK(w.value().maxBrakeForce == doctest::Approx(144000.0 * 1.3 / 3.8));
+    CHECK(w.value().handBrakeForce > 0.0);
+    CHECK(w.value().air.distributor == te::dyn::Distributor::OerlikonESt);
+    CHECK(w.value().air.driverValve == te::dyn::DriverValve::None);
 }

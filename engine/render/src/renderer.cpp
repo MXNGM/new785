@@ -30,9 +30,9 @@ constexpr u32 kChunkAlignInstances = 16;
 // Linear HDR colours of the default look: warm afternoon sun, haze at the horizon, blue zenith.
 constexpr glm::vec3 kSkyColor{0.62f, 0.66f, 0.66f};
 constexpr glm::vec3 kZenithColor{0.20f, 0.38f, 0.66f};
-constexpr glm::vec3 kSunColor{1.08f, 0.88f, 0.66f};
-constexpr glm::vec3 kSkyAmbient{0.30f, 0.35f, 0.44f};
-constexpr glm::vec3 kGroundAmbient{0.20f, 0.18f, 0.14f};
+constexpr glm::vec3 kSunColor{1.12f, 0.90f, 0.62f};
+constexpr glm::vec3 kSkyAmbient{0.34f, 0.35f, 0.38f};
+constexpr glm::vec3 kGroundAmbient{0.25f, 0.20f, 0.13f};
 
 // Must match common.glsl (std140).
 struct FrameConstants {
@@ -274,7 +274,7 @@ Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const fs
     s.debugVertices.reserve(16384);
     s.linearClamp = device.createSampler({.addressU = rhi::AddressMode::ClampToEdge,
                                           .addressV = rhi::AddressMode::ClampToEdge});
-    s.linearRepeat = device.createSampler({.maxAnisotropy = 4.f});
+    s.linearRepeat = device.createSampler({.maxAnisotropy = 16.f});
     // PSX: no texture filtering; mips stay (nearest level) so distant ground does not sparkle.
     s.nearestRepeat = device.createSampler({.minFilter = rhi::Filter::Nearest,
                                             .magFilter = rhi::Filter::Nearest,
@@ -690,11 +690,11 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         fc.sunColor = glm::vec4(kSunColor * m_look.sun, 0.f);
         fc.ambientColor = glm::vec4(kSkyAmbient * m_look.ambient, 0.f);
         fc.groundColor = glm::vec4(kGroundAmbient * m_look.ambient, 0.f);
-        fc.skyColor = glm::vec4(kSkyColor, 0.f);
-        fc.zenithColor = glm::vec4(kZenithColor, 0.f);
+        fc.skyColor = glm::vec4(m_skyHorizon, 0.f);
+        fc.zenithColor = glm::vec4(m_skyZenith, 0.f);
         fc.fog = {m_look.haze, 0.f, 0.f, 0.f};
         const float snap = m_look.vertexSnap ? 1.f : 0.f;
-        fc.psx = {static_cast<float>(w) * snap, static_cast<float>(h) * snap, 0.f, 0.f};
+        fc.psx = {static_cast<float>(w) * snap, static_cast<float>(h) * snap, m_skyTexture.isNull() ? 0.f : 1.f, m_skyTurn};
         std::memcpy(frameAlloc.data, &fc, sizeof(fc));
     }
     const rhi::TransientAllocation zeroOrigin = m_device.allocateTransient(sizeof(glm::vec4));
@@ -705,9 +705,9 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     rhi::RenderPassDesc scene;
     scene.color = s.hdr;
     scene.depth = s.depth;
-    scene.clearColor[0] = kSkyColor.r;
-    scene.clearColor[1] = kSkyColor.g;
-    scene.clearColor[2] = kSkyColor.b;
+    scene.clearColor[0] = m_skyHorizon.r;
+    scene.clearColor[1] = m_skyHorizon.g;
+    scene.clearColor[2] = m_skyHorizon.b;
     scene.debugName = "scene";
     cmd.beginRenderPass(scene);
     cmd.bindUniformBuffer(0, 0, frameAlloc);
@@ -715,6 +715,7 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
 
     // --- Sky gradient ---
     cmd.bindPipeline(s.pipelines[kSky].handle);
+    cmd.bindTexture(0, 2, m_skyTexture.isNull() ? s.whiteTexture : m_skyTexture, s.linearRepeat);
     cmd.draw(3);
     ++m_stats.drawCalls;
 
@@ -860,10 +861,20 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     cmd.bindPipeline(s.pipelines[kTonemap].handle);
     cmd.bindTexture(1, 0, s.hdr, m_look.lines > 0 ? s.nearestClamp : s.linearClamp);
     cmd.bindTexture(1, 2, bloomOn ? s.bloomA : s.blackTexture, s.linearClamp);
-    const rhi::TransientAllocation presentAlloc = m_device.allocateTransient(2 * sizeof(glm::vec4));
+    glm::vec4 sunScreen(0.f);
+    {
+        const glm::vec4 clip = proj * glm::vec4(glm::mat3(view) * m_sunDirection, 0.f);
+        if (clip.w > 1e-4f && bloomOn && m_look.sunRays > 0.f) {
+            const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+            const float edge = glm::clamp(1.5f - glm::max(std::abs(ndc.x), std::abs(ndc.y)), 0.f, 1.f);
+            sunScreen = {ndc.x * 0.5f + 0.5f, ndc.y * 0.5f + 0.5f, m_look.sunRays * edge, static_cast<float>(w) / static_cast<float>(h)};
+        }
+    }
+    const rhi::TransientAllocation presentAlloc = m_device.allocateTransient(4 * sizeof(glm::vec4));
     if (presentAlloc.data) {
-        const std::array<glm::vec4, 2> p{glm::vec4(m_look.colorLevels, m_look.dither, m_look.saturation, m_look.exposure),
-                                         glm::vec4(m_look.bloom, m_look.warmth, m_look.fxaa ? 1.f : 0.f, 0.f)};
+        const std::array<glm::vec4, 4> p{glm::vec4(m_look.colorLevels, m_look.dither, m_look.saturation, m_look.exposure),
+                                         glm::vec4(m_look.bloom, m_look.warmth, m_look.fxaa ? 1.f : 0.f, 0.f), sunScreen,
+                                         glm::vec4(kSunColor * m_look.sun, 0.f)};
         std::memcpy(presentAlloc.data, p.data(), sizeof(p));
         cmd.bindUniformBuffer(1, 1, presentAlloc);
     }

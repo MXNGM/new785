@@ -151,25 +151,34 @@ def main():
         if not d:
             report.append(f"brak tekstury: {n}")
             continue
-        st = n[:-4] if n.lower().endswith((".dds", ".tga", ".png")) else n
+        n2 = n.replace("\\", "/").lstrip("/")
+        st = n2[:-4] if n2.lower().endswith((".dds", ".tga", ".png")) else n2
         side = a.tex_big if max(Image.open(d).size) >= 1024 else a.tex_size
         s0, s1 = ps2_texture(d, os.path.join(out, st + ".dds"), side, a.tex_colors)
         report.append(f"tekstura {n}: {s0[0]}x{s0[1]} -> {s1[0]}x{s1[1]}")
 
     tex0 = {os.path.basename(t).lower() for t in names}
     os.makedirs(os.path.join(out, "skins"))
+    cands = {}
+    if os.path.isdir(os.path.join(src, "skins")):
+        for f in os.listdir(os.path.join(src, "skins")):
+            st, ext = os.path.splitext(f)
+            if ext.lower() == ".dds" and not st.lower().endswith(("_normal", "_summer", "_winter", "_autumn", "_spring")):
+                cands.setdefault(st.lower(), (st, os.path.join(src, "skins", f)))
     for f in sorted(os.listdir(src)):
         st, ext = os.path.splitext(f)
-        if ext.lower() != ".mat" or not st.lower().startswith(stem.lower() + "-") or st.lower() in tex0:
+        if ext.lower() != ".mat" or "," in st or st.lower() in tex0 or st.lower() in cands or st.lower().endswith("_normal"):
             continue
         dif = E.parse_mat(os.path.join(src, f))["diffuse"]
         s = E._find_ref(dif, src, src, root) if dif else ""
-        if not s:
+        if s:
+            cands[st.lower()] = (st, s)
+        else:
             report.append(f"brak skorki: {st}")
-            continue
+    for st, s in sorted(cands.values()):
         rel = "skins/" + st
         s0, s1 = ps2_texture(s, os.path.join(out, rel + ".dds"), a.skin_size, a.skin_colors)
-        with open(os.path.join(out, f), "w", encoding="cp1250", newline="\r\n") as m:
+        with open(os.path.join(out, st + ".mat"), "w", encoding="cp1250", newline="\r\n") as m:
             m.write(f"texture1: {rel}\n")
         report.append(f"skorka {st}: {s0[0]}x{s0[1]} -> {s1[0]}x{s1[1]}")
 

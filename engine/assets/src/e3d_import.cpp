@@ -396,20 +396,6 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
     return model;
 }
 
-E3dSources scanE3dSources(const fs::path& e3dFile) {
-    E3dSources out;
-    auto list = [](const fs::path& dir, std::vector<std::string>& into) {
-        std::error_code ec;
-        for (const auto& e : fs::directory_iterator(dir, ec)) {
-            if (e.is_regular_file() && lower(e.path().extension().string()) == ".dds") into.push_back(e.path().stem().string());
-        }
-        std::sort(into.begin(), into.end());
-    };
-    const fs::path dir = e3dFile.parent_path();
-    list(dir / "skins", out.skins);
-    list(dir / "normals", out.normals);
-    return out;
-}
 
 namespace {
 
@@ -475,6 +461,8 @@ fs::path findRoot(const fs::path& e3dFile) {
 
 fs::path resolveSource(const std::string& rawName, const fs::path& modelDir, const fs::path& root) {
     std::string name = rawName;
+    std::replace(name.begin(), name.end(), '\\', '/');
+    while (!name.empty() && name.front() == '/') name.erase(name.begin());
     if (name.empty() || lower(name) == "colored") return {};
     std::vector<fs::path> bases{modelDir / name};
     if (!root.empty()) {
@@ -766,6 +754,74 @@ void appendModel(Model785& model, Model785&& extra) {
     }
 }
 
+std::vector<std::string> e3dTextureNames(const fs::path& e3dFile) {
+    std::ifstream in(e3dFile, std::ios::binary);
+    const std::vector<u8> d((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<std::string> out;
+    if (d.size() < 8 || std::memcmp(d.data(), "E3D0", 4) != 0) return out;
+    const usize end = std::min<usize>(d.size(), rd<u32>(d, 4));
+    for (usize o = 8; o + 8 <= end;) {
+        const u32 n = rd<u32>(d, o + 4);
+        if (n < 8 || o + n > end) break;
+        if (std::memcmp(d.data() + o, "TEX0", 4) == 0) {
+            std::string cur;
+            for (usize i = o + 8; i < o + n; ++i) {
+                if (d[i] == 0) {
+                    std::replace(cur.begin(), cur.end(), '\\', '/');
+                    out.push_back(lower(cur));
+                    cur.clear();
+                } else {
+                    cur += static_cast<char>(d[i]);
+                }
+            }
+        }
+        o += n;
+    }
+    return out;
+}
+
+fs::path skinSource(const fs::path& dir, const std::string& stem, const fs::path& root) {
+    if (fs::path p = tryDds(dir / "skins" / stem); !p.empty()) return p;
+    if (fs::path p = tryDds(dir / stem); !p.empty()) return p;
+    return resolveSource(stem, dir, root);
+}
+
+} // namespace
+
+E3dSources scanE3dSources(const fs::path& e3dFile) {
+    E3dSources out;
+    std::error_code ec;
+    const fs::path dir = e3dFile.parent_path();
+    std::set<std::string> seen;
+    for (const auto& e : fs::directory_iterator(dir / "skins", ec)) {
+        if (e.is_regular_file() && lower(e.path().extension().string()) == ".dds" && seen.insert(lower(e.path().stem().string())).second)
+            out.skins.push_back(e.path().stem().string());
+    }
+    std::set<std::string> used;
+    for (const std::string& t : e3dTextureNames(e3dFile)) used.insert(fs::path(t).filename().string());
+    const fs::path root = findRoot(e3dFile);
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (!e.is_regular_file() || lower(e.path().extension().string()) != ".mat") continue;
+        const std::string stem = e.path().stem().string();
+        const std::string l = lower(stem);
+        if (stem.find(',') != std::string::npos || used.contains(l) || seen.contains(l)) continue;
+        if (l.ends_with("_normal") || skinSource(dir, stem, root).empty()) continue;
+        seen.insert(l);
+        out.skins.push_back(stem);
+    }
+    const std::string prefix = lower(e3dFile.stem().string()) + "-";
+    std::sort(out.skins.begin(), out.skins.end(), [&](const std::string& a, const std::string& b) {
+        const bool pa = lower(a).starts_with(prefix), pb = lower(b).starts_with(prefix);
+        return pa != pb ? pa : lower(a) < lower(b);
+    });
+    for (const auto& e : fs::directory_iterator(dir / "normals", ec)) {
+        if (e.is_regular_file() && lower(e.path().extension().string()) == ".dds") out.normals.push_back(e.path().stem().string());
+    }
+    std::sort(out.normals.begin(), out.normals.end());
+    return out;
+}
+
+namespace {
 } // namespace
 
 std::vector<std::string> listDds(const fs::path& dir) {
@@ -782,7 +838,8 @@ Result<std::string> addSkins(const fs::path& modelDir, const fs::path& srcDir, c
     std::vector<SkinEntry> list = loadSkinList(modelDir);
     std::string failed;
     for (const SkinEntry& s : skins) {
-        if (!copyDds(srcDir / (s.stem + ".dds"), modelDir / "skins" / (s.stem + ".dds"), true)) {
+        const fs::path src = skinSource(srcDir, s.stem, findRoot(srcDir / "x.e3d"));
+        if (src.empty() || !copyDds(src, modelDir / "skins" / (s.stem + ".dds"), true)) {
             failed += (failed.empty() ? "skin " : ", ") + s.stem;
             continue;
         }
@@ -854,7 +911,7 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
     }
     int skins = 0, normals = 0;
     {
-        auto added = addSkins(o.outDir, srcDir / "skins", o.skins);
+        auto added = addSkins(o.outDir, srcDir, o.skins);
         if (!added) return added.error();
         skins = static_cast<int>(o.skins.size());
         if (!added.value().empty()) missing.insert(added.value());

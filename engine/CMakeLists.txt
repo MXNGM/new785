@@ -63,6 +63,7 @@ te_add_module(dyn
         dyn/src/train.cpp
         dyn/src/train_system.cpp
         dyn/src/vehicle_io.cpp
+        dyn/src/fiz_import.cpp
     DEPS te::rail)
 
 # World data: tile file format (and later terrain, scenery, connectors, streaming).

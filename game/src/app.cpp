@@ -137,6 +137,11 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_assetsDir = assets.value();
+    m_skies = loadSkyList(m_assetsDir);
+    m_skyTextures.assign(m_skies.size(), {});
+    for (int i = 0; i < static_cast<int>(m_skies.size()); ++i) {
+        if (m_skies[static_cast<std::size_t>(i)].name == m_options.sky) selectSky(i);
+    }
     if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) {
         m_audio = std::make_unique<te::audio::AudioEngine>();
         m_ambientSound.load(*m_audio, m_assetsDir);
@@ -414,6 +419,17 @@ void App::setCameraPreset(const std::string& name) {
         m_camera.yaw = 0.785f;
         m_camera.pitch = -0.21f;
     }
+}
+
+void App::selectSky(int index) {
+    if (index < 0 || index >= static_cast<int>(m_skies.size())) {
+        m_sky = -1;
+        m_renderer->setSky({}, {0.62f, 0.66f, 0.66f}, {0.20f, 0.38f, 0.66f});
+        m_renderer->setSunDirection({0.4f, 0.8f, 0.3f});
+        return;
+    }
+    const auto i = static_cast<std::size_t>(index);
+    if (applySky(*m_renderer, m_skies[i], m_skyTextures[i], m_options.skyTurn)) m_sky = index;
 }
 
 void App::saveScreenshot(te::u32 width, te::u32 height) {
@@ -1876,7 +1892,16 @@ void App::drawDebugPanel() {
         look.lines = static_cast<te::u32>(lines);
         lookChanged = true;
     }
+    lookChanged |= ImGui::SliderFloat("Sun rays", &look.sunRays, 0.f, 2.f);
     if (lookChanged) m_renderer->setLook(look);
+    if (ImGui::BeginCombo("Sky", m_sky >= 0 ? m_skies[static_cast<std::size_t>(m_sky)].name.c_str() : "gradient")) {
+        if (ImGui::Selectable("gradient", m_sky < 0)) selectSky(-1);
+        for (int i = 0; i < static_cast<int>(m_skies.size()); ++i) {
+            if (ImGui::Selectable(m_skies[static_cast<std::size_t>(i)].name.c_str(), i == m_sky)) selectSky(i);
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::SliderFloat("Sky turn", &m_options.skyTurn, -180.f, 180.f, "%.0f deg")) selectSky(m_sky);
     if (!rs.shaderError.empty()) {
         ImGui::TextColored({1, 0.3f, 0.3f, 1}, "Shader error: %s", rs.shaderError.c_str());
     }

@@ -1,0 +1,27 @@
+Soft Skies - License
+
+CC0 1.0 Universal (Public Domain Dedication)
+
+To the extent possible under law, Sheetwise Studio has waived all copyright and
+related or neighboring rights to the image files and documents in this pack
+("Soft Skies").
+
+In plain words: you may copy, modify, distribute and use these sky panoramas for
+any purpose, including commercial games, renders, videos and client work,
+without asking permission and without paying anything. Credit is appreciated
+but not required.
+
+The full legal text of CC0 1.0 is here:
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+What is (and is not) inside:
+- Every sky was computed in code written for this pack: colour gradients,
+  noise-based clouds (fBm), seeded star fields, a sun/moon glow and an aurora
+  made from noise. No photos, HDRIs, existing textures or generative image
+  models were used.
+- An AI coding assistant helped write the code that generates the skies, and
+  the text of this file and the README.
+
+No warranty: the pack is provided "as is". Sheetwise Studio makes no warranties
+about the work and disclaims liability for all uses of it, to the fullest
+extent permitted by applicable law.

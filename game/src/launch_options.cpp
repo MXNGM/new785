@@ -40,6 +40,10 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.launcher = true;
         } else if (arg == "--autostart") {
             options.autostart = true;
+        } else if (arg == "--sky" && i + 1 < argc) {
+            options.sky = argv[++i];
+        } else if (arg == "--sky-turn" && hasValue) {
+            options.skyTurn = static_cast<float>(std::atof(argv[++i]));
         } else if (arg == "--ps1") {
             options.ps1 = true;
         } else if (arg == "--hide-ui") {

@@ -90,20 +90,21 @@ struct QualitySettings {
 // The hard PS1 effects (low line count, vertex snapping, unfiltered textures) are options, off by default.
 struct LookSettings {
     // Defaults chosen by the owner in game (2026-12-09).
-    float exposure = 0.829f;
-    float saturation = 0.753f; // 1 = unchanged
-    float sun = 1.003f;        // multiplies the sun colour
+    float exposure = 0.55f;
+    float saturation = 0.992f; // 1 = unchanged
+    float sun = 1.121f;        // multiplies the sun colour
     float ambient = 0.49f;     // multiplies the sky / ground ambient
     float haze = 0.f;          // exponential fog density [1/m]
-    float bloom = 0.183f;      // glow strength (0 = off, saves 5 passes)
-    float bloomThreshold = 0.9f;
-    float warmth = 0.25f;     // colour grade towards warm highlights / cool shadows
+    float bloom = 0.945f;      // glow strength (0 = off, saves 5 passes)
+    float bloomThreshold = 0.466f;
+    float warmth = 0.511f;    // colour grade towards warm highlights / cool shadows
     u32 lines = 0;            // PS1: internal render height (0 = full resolution)
     bool vertexSnap = false;  // PS1: vertices snap to the pixel grid
     bool nearestTextures = false;
     float colorLevels = 32.f; // levels per channel after tonemapping (32 = PS1 15-bit), 0 = off
     float dither = 0.861f;    // ordered dither strength in levels (with colorLevels)
     bool fxaa = true;         // anti-aliasing in the tonemap pass
+    float sunRays = 0.8f;     // light shafts from the sun (radial blur of the glow), 0 = off
 
     [[nodiscard]] static LookSettings ps1() {
         return {.lines = 480, .vertexSnap = true, .nearestTextures = true};
@@ -200,6 +201,14 @@ public:
     [[nodiscard]] const LookSettings& look() const noexcept { return m_look; }
     // World-space macro variation (grey noise), applied to materials with MaterialDesc::macro > 0.
     void setMacroTexture(rhi::TextureHandle texture) { m_macroTexture = texture; }
+    // Equirectangular sky (top row = zenith); null = gradient. Horizon colour is also the fog colour (linear).
+    // turn: the picture is rotated by this many turns about the vertical axis (0..1).
+    void setSky(rhi::TextureHandle texture, const glm::vec3& horizon, const glm::vec3& zenith, float turn = 0.f) {
+        m_skyTexture = texture;
+        m_skyTurn = turn;
+        m_skyHorizon = horizon;
+        m_skyZenith = zenith;
+    }
     [[nodiscard]] const QualitySettings& quality() const noexcept { return m_quality; }
     void setSunDirection(const glm::vec3& towardsSun) { m_sunDirection = glm::normalize(towardsSun); }
     void setShowGrid(bool show) { m_showGrid = show; }
@@ -215,6 +224,10 @@ private:
     LookSettings m_look;
     rhi::TextureHandle m_macroTexture;
     glm::vec3 m_sunDirection{0.4f, 0.8f, 0.3f};
+    rhi::TextureHandle m_skyTexture;
+    float m_skyTurn = 0.f;
+    glm::vec3 m_skyHorizon{0.62f, 0.66f, 0.66f};
+    glm::vec3 m_skyZenith{0.20f, 0.38f, 0.66f};
     bool m_showGrid = true;
     RenderStats m_stats;
 };

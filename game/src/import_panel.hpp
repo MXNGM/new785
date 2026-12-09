@@ -13,6 +13,13 @@
 
 namespace game {
 
+// The vehicle's E3D for a picked .e3d / .mmd / .fiz ("models:" in the .mmd, else the same stem); empty = none.
+[[nodiscard]] std::filesystem::path vehicleE3d(const std::filesystem::path& picked);
+// <vehicleDir>/<name>.veh from the .fiz next to the E3D, unless the .veh exists. Returns a line for the report.
+std::string writeVehicleFromFiz(const std::filesystem::path& e3d, const std::filesystem::path& vehicleDir);
+// All paintings (numbers guessed from the names) and normal maps of the E3D.
+[[nodiscard]] te::assets::E3dImportOptions autoImportOptions(const std::filesystem::path& e3d, const std::filesystem::path& vehicleDir);
+
 class ImportPanel {
 public:
     ImportPanel() = default;
@@ -40,10 +47,16 @@ private:
     void drawNewModel();
     void drawAddSkins();
     static void fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers);
-    void startPs2(const std::string& name);
+    void startPs2(const std::filesystem::path& e3d, const std::string& name, bool manual);
     void finishPs2();
-    void runImport(const std::filesystem::path& e3d, const std::string& name, bool normals);
+    void runImport(const te::assets::E3dImportOptions& o, const std::string& name);
+    [[nodiscard]] te::assets::E3dImportOptions manualOptions(const std::filesystem::path& e3d, const std::string& name, bool normals) const;
+    void drawPs2Options();
+    bool m_ps2Manual = false;
 
+    void drawAuto();
+    bool m_manual = false;
+    char m_autoPath[512] = {};
     bool m_ps2 = false;
     int m_ps2Level = 1;
     int m_ps2Skin = 1;

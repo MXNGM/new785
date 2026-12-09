@@ -20,3 +20,7 @@ Gra szuka assetu po typie i nazwie we wszystkich paczkach (kolejność nazw, pie
 | `baseanim` | `Universal Animation Library[Standard].zip` (Quaternius, tylko `.glb`) | `player_animation`: 43 animacje (chód, bieg, sprint, kucanie, skok, siadanie, interakcja…), szkielet UE (65 kości); `_RM` = z root motion | CC0 |
 | `untamed_nature` | `Untamed_Nature_Free Sounds.zip` (alex_jauk, itch.io / Pixabay) | `ambient`: 10 dźwięków natury MP3 (ptaki, pszczoły, deszcz i burza, ognisko, las) | darmowe także komercyjnie, bez odsprzedaży samych plików; podpis mile widziany (`readme.md`) |
 | `footsteps` | `drive-download-20261209T194925Z-1-001.zip` (od właściciela) | `footstep/<nawierzchnia>/NNN.ogg`: 169 kroków, po ok. 21 na carpet, dirt, floor, gravel, snow, tiles, water, wood | brak pliku licencji, do sprawdzenia |
+
+## soft_skies
+- „Soft Skies” (Sheetwise Studio), CC0 1.0. 11 nieb equirect 2048×1024 → `sky/*.dds` 1024×512 BC1 (`texcook`).
+  `sky/sky.txt`: położenie słońca (odczytane z obrazów) i kolory horyzontu/zenitu (liniowe), dla mgły i światła.

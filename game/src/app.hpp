@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sky.hpp"
 #include "commands.hpp"
 #include "demo_sim.hpp"
 #include "generator_panel.hpp"
@@ -32,6 +33,8 @@ namespace game {
 
 struct LaunchOptions {
     std::string screenshotPath;
+    std::string sky = "sky_day_cumulus"; // assets/pack/*/sky/sky.txt name, "none" = gradient
+    float skyTurn = -80.f;               // degrees, turns the sky and the sun (default: start view lit from behind)
     int screenshotFrame = 60;
     std::string cameraPreset = "origin";
     bool vsync = true;
@@ -124,6 +127,10 @@ private:
     std::unique_ptr<te::platform::Window> m_window;
     std::unique_ptr<te::rhi::Device> m_device;
     std::unique_ptr<te::render::Renderer> m_renderer;
+    std::vector<SkyEntry> m_skies;
+    std::vector<te::rhi::TextureHandle> m_skyTextures;
+    int m_sky = -1;
+    void selectSky(int index);
     std::unique_ptr<te::audio::AudioEngine> m_audio;
     LocoSound m_locoSound;
     AmbientSound m_ambientSound;

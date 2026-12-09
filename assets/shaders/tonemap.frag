@@ -4,7 +4,8 @@
 layout(TE_BINDING(1, 0)) uniform sampler2D uHdr;
 layout(TE_BINDING(1, 2)) uniform sampler2D uBloom;
 // psx: x levels (0 = off), y dither, z saturation, w exposure; grade: x bloom strength, y warmth, z FXAA (1 = on)
-layout(std140, TE_BINDING(1, 1)) uniform Present { vec4 psx; vec4 grade; } present;
+// sun: xy screen uv of the sun, z ray strength (0 = off), w aspect; sunColor: rgb
+layout(std140, TE_BINDING(1, 1)) uniform Present { vec4 psx; vec4 grade; vec4 sun; vec4 sunColor; } present;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 
@@ -53,8 +54,30 @@ vec3 fxaa(vec2 uv) {
     return (lB < lMin || lB > lMax) ? a : b;
 }
 
+// Light shafts: glow (bloom) gathered along the ray towards the sun, strongest near the sun's disc.
+vec3 sunRays(vec2 uv) {
+    if (present.sun.z <= 0.0) return vec3(0.0);
+    const int kSteps = 28;
+    vec2 delta = (present.sun.xy - uv) / float(kSteps);
+    vec2 p = uv;
+    float decay = 1.0, sum = 0.0;
+    for (int i = 0; i < kSteps; ++i) {
+        p += delta;
+        vec2 off = (p - present.sun.xy) * vec2(present.sun.w, 1.0);
+        float near = exp(-dot(off, off) * 6.0);
+        vec3 g = texture(uBloom, p).rgb;
+        sum += dot(g, vec3(0.2126, 0.7152, 0.0722)) * near * decay;
+        decay *= 0.96;
+    }
+    vec2 o = (uv - present.sun.xy) * vec2(present.sun.w, 1.0);
+    float falloff = exp(-dot(o, o) * 1.6);
+    return present.sunColor.rgb * sum / float(kSteps) * falloff * present.sun.z * 5.0;
+}
+
 void main() {
     vec3 c = present.grade.z > 0.5 ? fxaa(vUv) : shade(vUv);
+    vec3 rays = sunRays(vUv) * present.psx.w;
+    c = 1.0 - (1.0 - c) * exp(-rays);
     float levels = present.psx.x;
     if (levels > 1.0) {
         ivec2 px = ivec2(vUv * vec2(textureSize(uHdr, 0)));
