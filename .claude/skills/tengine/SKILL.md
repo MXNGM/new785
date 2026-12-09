@@ -24,7 +24,8 @@ Czytaj tylko `docs/HANDOFF.md` i `docs/roadmap/NOW.md`. Reszta na żądanie:
 | `references/simulation.md`, `rhi.md`, `cpp.md`, `build.md` | fizyka / renderer / styl C++ / build i zrzuty |
 
 ## Roadmapy (`docs/roadmap/`)
-- `NOW.md` = priorytet, robisz od góry. Skończone → 1–3 linie do `DONE.md`, usuń z NOW/T*.
+- `NOW.md` = priorytet, robisz od góry. Skończone → 1–3 linie do `DONE.md`, usuń z listy.
+- **Na koniec każdego zadania (zawsze, także gdy nie chodziło o NOW):** przejrzyj `NOW.md`, `T0`–`T10`, `Tbd.md`, `TbdAudio.md` i `CD.md`; co zrobione, usuń stamtąd i dopisz 1–3 linie do `DONE.md`.
 - Czego nie da się zrobić (brak danych, materiałów, testu) → `CD.md` (co, powód, czego trzeba). Nie wlecz.
 - `Tbd.md` = kiedyś. `T0`–`T10` = kolejne etapy. `docs/ROADMAP.md` = przegląd dla właściciela, aktualizuj tabelę.
 - **Wszystko zwięźle**: punkt = 1–2 linie, bez historii i powtórek.
@@ -36,7 +37,9 @@ Czytaj tylko `docs/HANDOFF.md` i `docs/roadmap/NOW.md`. Reszta na żądanie:
 3. Krok = build bez ostrzeżeń + test albo coś do odpalenia. Na koniec komenda `785.exe`.
 4. Edytuj fragmenty (Edit/sed), nie przepisuj plików. Niepotwierdzone wartości = `ASSUMPTION`.
 5. Gałąź `dev`: commit i push sam. `main` tylko za zgodą. `MXNGM/785mm` i `I:\MaSZyna` tylko do odczytu.
-6. Nowe zależności tylko za zgodą (`references/game.md`).
+6. Nowe zależności śmiało proponuj, gdy pomogą (biblioteka zamiast pisania od zera). Przed dodaniem do
+   `cmake/Dependencies.cmake` podaj: nazwa, wersja, licencja, rozmiar, po co; właściciel sprawdza i zatwierdza
+   (`references/architecture.md`, tabela Zależności).
 
 ## Twarde zasady (szczegóły `references/architecture.md`)
 - Symulacja (`rail/dyn/sim/world`) nie zna renderera. `gl*` tylko w `rhi_gl/`.
@@ -47,5 +50,5 @@ Czytaj tylko `docs/HANDOFF.md` i `docs/roadmap/NOW.md`. Reszta na żądanie:
 ## Przed oddaniem kroku
 - [ ] Build Debug/Release bez ostrzeżeń, testy zielone.
 - [ ] Zasady wyżej zachowane, budżet GPU.
-- [ ] NOW/DONE/CD/DECISIONS zaktualizowane (zwięźle).
+- [ ] Wszystkie listy (NOW, T0–T10, Tbd, TbdAudio, CD) przejrzane: zrobione usunięte i w DONE; DECISIONS zaktualizowane.
 - [ ] Podsumowanie 3–5 linii + komenda do odpalenia.

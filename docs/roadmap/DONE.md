@@ -123,3 +123,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-09: kamera w kabinie z `driver1sitpos`; czerwone lampy świecą na czerwono; światła gasną bez baterii; podświetlenie przyrządów i kontrolki `i-*` z `.mmd` (F3: PODSW, KABINA); wahanie obrotów (dźwięk, obrotomierz).
 - 2026-12-09: suwak FOV w F1; SM42: pozycje -1..-5 nastawnika = hamulec dodatkowy (`brake_notches` w `.veh`, tylko SM42), 11 pozycji jazdy.
 - 2026-12-09: SM42 rozruch: wzbudzenie prądnicy z opóźnieniem (5 s), moc silnika ~ obroty², ograniczenie mocą od 7 km/h (`diesel.excitation_*`, `power_exponent`, `hyperbola_speed_ms`); lekka SM42 po 3 s na pełnej: 8 km/h zamiast 18. Pompy tylko z baterią.
+- 2026-12-09: zasada: na koniec każdego zadania przegląd wszystkich list (NOW, T0–T10, Tbd, TbdAudio, CD) w CLAUDE.md, skillach `tengine`, `handoff`, `commit`.

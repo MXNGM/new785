@@ -7,3 +7,4 @@
 - Dźwięk lokomotywy: odsłuch i strojenie głośności (`game/src/loco_sound.cpp`); sprężarka i kran FV4a (`airsound*` w `.mmd`).
 - Dźwięk pompy paliwa.
 - Pompa oleju: łagodniejszy dźwięk, rozkręca się ok. 0,5 s (teraz włącza się od razu).
+- Brakujące dźwięki MaSzyny (np. `gengwaydetach`), piasecznica (`sand:` w `.mmd`).

@@ -54,12 +54,15 @@ Generator stacji M5: `tools/station_generator/index.html` (rysujesz wielokąt na
 
 ## Zależności
 
+Nowe biblioteki śmiało proponować, ale **właściciel sprawdza każdą przed dodaniem** (nazwa, wersja, licencja,
+rozmiar, po co). Po zgodzie: wiersz w tabeli + `docs/DECISIONS.md`.
+
 | Biblioteka | Do czego | Status |
 |---|---|---|
 | GLFW, glad2, GLM, Dear ImGui, Tracy, doctest | okno, GL, matematyka, UI, profiler, testy | w użyciu |
 | stb, cgltf | tekstury, glTF | w użyciu |
 | Jolt Physics | chodzenie gracza, swobodne obiekty (NIE pociągi) | **zatwierdzona, do dodania w M4** |
-| miniaudio | dźwięk | później, pytać |
+| miniaudio | dźwięk (import pojazdów MaSzyny, `docs/E3D_IMPORT.md`) | zatwierdzona (2026-12-09) |
 | GameNetworkingSockets / ENet | sieć | później, pytać |
 
 Pobieranie: `FetchContent` w `cmake/Dependencies.cmake` z przypiętym tagiem/commitem.
