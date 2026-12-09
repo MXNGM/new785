@@ -35,6 +35,7 @@ using InstanceSetHandle = Handle<InstanceSetTag>;
 struct MaterialDesc {
     rhi::TextureHandle albedo; // null = white
     glm::vec4 baseColor{1.f};  // linear, multiplies the texture
+    float macro = 0.f;         // strength of the world-space macro variation (ground)
 };
 
 // A loaded model: one mesh per material (draw calls = parts).
@@ -59,17 +60,27 @@ struct QualitySettings {
     [[nodiscard]] static QualitySettings forPreset(QualityPreset preset);
 };
 
-// PlayStation 1 look (owner's art direction): low line count with pixelated upscale, vertex
-// snapping, partly affine UVs, nearest texture sampling, 15-bit colour with ordered dither, linear fog.
-struct PsxSettings {
-    bool enabled = true;
-    u32 lines = 480;          // internal render height (0 = use renderScale)
-    bool snap = true;         // vertices snap to the internal pixel grid
-    float affine = 0.35f;     // 0 = perspective-correct UVs, 1 = full PS1 warping
-    float colorLevels = 32.f; // per channel after tonemapping (32 = 15-bit colour), 0 = off
-    float dither = 1.f;       // ordered dither strength in levels
-    float fogStart = 350.f;   // meters
-    float fogEnd = 2600.f;
+// Look of the late PS1 / PS2 era (owner's art direction): warm sun and soft sky ambient lit per vertex,
+// sky gradient with warm haze, muted colours, gentle tonemapping, 15-bit colour with ordered dither.
+// The hard PS1 effects (low line count, vertex snapping, unfiltered textures) are options, off by default.
+struct LookSettings {
+    float exposure = 1.0f;
+    float saturation = 0.82f; // 1 = unchanged
+    float sun = 1.0f;         // multiplies the sun colour
+    float ambient = 1.0f;     // multiplies the sky / ground ambient
+    float haze = 0.00030f;    // exponential fog density [1/m]
+    float bloom = 0.35f;      // glow strength (0 = off, saves 5 passes)
+    float bloomThreshold = 0.9f;
+    float warmth = 0.25f;     // colour grade towards warm highlights / cool shadows
+    u32 lines = 0;            // PS1: internal render height (0 = full resolution)
+    bool vertexSnap = false;  // PS1: vertices snap to the pixel grid
+    bool nearestTextures = false;
+    float colorLevels = 32.f; // levels per channel after tonemapping (32 = PS1 15-bit), 0 = off
+    float dither = 1.f;       // ordered dither strength in levels (with colorLevels)
+
+    [[nodiscard]] static LookSettings ps1() {
+        return {.lines = 480, .vertexSnap = true, .nearestTextures = true};
+    }
 };
 
 struct RenderStats {
@@ -120,8 +131,10 @@ public:
     void pollShaderHotReload();
 
     void setQuality(const QualitySettings& q) { m_quality = q; }
-    void setPsx(const PsxSettings& p) { m_psx = p; }
-    [[nodiscard]] const PsxSettings& psx() const noexcept { return m_psx; }
+    void setLook(const LookSettings& look) { m_look = look; }
+    [[nodiscard]] const LookSettings& look() const noexcept { return m_look; }
+    // World-space macro variation (grey noise), applied to materials with MaterialDesc::macro > 0.
+    void setMacroTexture(rhi::TextureHandle texture) { m_macroTexture = texture; }
     [[nodiscard]] const QualitySettings& quality() const noexcept { return m_quality; }
     void setSunDirection(const glm::vec3& towardsSun) { m_sunDirection = glm::normalize(towardsSun); }
     void setShowGrid(bool show) { m_showGrid = show; }
@@ -134,7 +147,8 @@ private:
     rhi::Device& m_device;
     std::unique_ptr<Impl> m_impl;
     QualitySettings m_quality;
-    PsxSettings m_psx;
+    LookSettings m_look;
+    rhi::TextureHandle m_macroTexture;
     glm::vec3 m_sunDirection{0.4f, 0.8f, 0.3f};
     bool m_showGrid = true;
     RenderStats m_stats;

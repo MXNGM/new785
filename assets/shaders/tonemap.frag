@@ -2,7 +2,9 @@
 #define TE_BINDING(g, s) binding = ((g) * 8 + (s))
 
 layout(TE_BINDING(1, 0)) uniform sampler2D uHdr;
-layout(std140, TE_BINDING(1, 1)) uniform Present { vec4 psx; } present; // x: levels per channel (0 = off), y: dither
+layout(TE_BINDING(1, 2)) uniform sampler2D uBloom;
+// psx: x levels (0 = off), y dither, z saturation, w exposure; grade: x bloom strength, y warmth
+layout(std140, TE_BINDING(1, 1)) uniform Present { vec4 psx; vec4 grade; } present;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 
@@ -20,7 +22,14 @@ float bayer4(ivec2 p) {
 }
 
 void main() {
-    vec3 c = linearToSrgb(aces(texture(uHdr, vUv).rgb * 1.2));
+    vec3 hdr = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * present.grade.x;
+    hdr *= present.psx.w;
+    float luma = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
+    hdr = mix(vec3(luma), hdr, present.psx.z);
+    // Warm highlights, slightly cool shadows (mid-2000s grade).
+    float k = present.grade.y * smoothstep(0.0, 1.0, luma);
+    hdr *= mix(vec3(1.0 - 0.06 * present.grade.y, 1.0, 1.0 + 0.08 * present.grade.y), vec3(1.0 + 0.12 * k, 1.0 + 0.03 * k, 1.0 - 0.10 * k), clamp(luma * 2.0, 0.0, 1.0));
+    vec3 c = linearToSrgb(aces(hdr));
     float levels = present.psx.x;
     if (levels > 1.0) {
         ivec2 px = ivec2(vUv * vec2(textureSize(uHdr, 0)));

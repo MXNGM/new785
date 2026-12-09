@@ -24,6 +24,9 @@ constexpr double kSleeperSpacing = 0.7;
 constexpr float kBallastTop = -0.20f;
 constexpr float kBallastBottom = -0.45f;
 constexpr float kUvPerMeter = 0.5f; // track textures repeat every 2 m
+// bed.dds paints 4 sleepers per repeat, so the bed looks right where the 3D sleepers are culled.
+constexpr int kBedSleepersPerRepeat = 4;
+constexpr double kSleeperDistanceScale = 0.04; // 3D sleepers up to 4% of the draw distance (240 m on High)
 constexpr double kCurveSampleStep = 2.0; // meters between rings on curved segments
 
 struct ProfilePoint {
@@ -33,7 +36,7 @@ struct ProfilePoint {
 // Extrudes an open profile polyline along the curve. Left -> right over the top
 // gives outward normals (-dy, dx).
 void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const glm::dvec3& origin,
-             std::span<const ProfilePoint> profile) {
+             std::span<const ProfilePoint> profile, glm::vec2 uvPerMeter = {kUvPerMeter, kUvPerMeter}) {
     const te::rail::CubicCurve& curve = seg.curve;
     const bool canted = seg.cantStart != 0.0 || seg.cantEnd != 0.0;
     const double len = curve.length();
@@ -42,7 +45,7 @@ void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const
     for (std::size_t j = 0; j + 1 < profile.size(); ++j) {
         const glm::vec2 a(profile[j].x, profile[j].y);
         const glm::vec2 b(profile[j + 1].x, profile[j + 1].y);
-        const float uEnd = uStart + glm::length(b - a) * kUvPerMeter;
+        const float uEnd = uStart + glm::length(b - a) * uvPerMeter.x;
         const glm::vec2 n2 = glm::normalize(glm::vec2(-(b.y - a.y), b.x - a.x));
         const auto base = static_cast<u32>(out.vertices.size());
         for (int i = 0; i <= rings; ++i) {
@@ -60,7 +63,7 @@ void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const
                 p.y += static_cast<float>(std::abs(te::rail::cantAt(seg, s)) * 0.5);
             }
             const glm::vec3 n = right * n2.x + up * n2.y;
-            const float v = static_cast<float>(s) * kUvPerMeter;
+            const float v = static_cast<float>(s) * uvPerMeter.y;
             out.vertices.push_back({p + right * a.x + up * a.y, n, {uStart, v}});
             out.vertices.push_back({p + right * b.x + up * b.y, n, {uEnd, v}});
         }
@@ -105,6 +108,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         m_shared = true;
         m_rail = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/rail.dds", 110, 105, 100)});
         m_ballast = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/ballast.dds", 125, 118, 105)});
+        m_bed = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/bed.dds", 125, 118, 105)});
         m_sleeper = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "track/sleeper.dds", 150, 148, 145)});
     }
     TrackVisualStats& stats = m_stats;
@@ -131,26 +135,33 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         const float sleeperLength = seg.gauge > 1.2 ? 2.6f : 1.5f;
         const float top = sleeperLength * 0.5f + 0.25f;
         const float bottom = top + 0.55f;
-        const ProfilePoint bed[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop},
-                                    {bottom, kBallastBottom}};
-        extrude(ballast, seg, origin, bed);
+        const ProfilePoint slopeL[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}};
+        const ProfilePoint slopeR[] = {{top, kBallastTop}, {bottom, kBallastBottom}};
+        extrude(ballast, seg, origin, slopeL);
+        extrude(ballast, seg, origin, slopeR);
+        // Sleepers centered in each spacing interval, so joints between segments stay even.
+        const double len = seg.curve.length();
+        const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));
+        const double step = len / count;
+        te::render::MeshData bedTop;
+        const ProfilePoint bed[] = {{-top, kBallastTop}, {top, kBallastTop}};
+        extrude(bedTop, seg, origin, bed, {0.5f / top, static_cast<float>(1.0 / (step * kBedSleepersPerRepeat))});
 
-        stats.vertices += static_cast<u32>(rails.vertices.size() + ballast.vertices.size());
+        stats.vertices += static_cast<u32>(rails.vertices.size() + ballast.vertices.size() + bedTop.vertices.size());
         const std::string name = "track" + std::to_string(id);
         const te::render::Instance railInst = at(origin, rgba(215, 210, 205));
         const te::render::Instance ballastInst = at(origin, rgba(235, 228, 215));
         const auto railMesh = renderer.createMesh(rails, name + ".rails", m_rail);
         const auto ballastMesh = renderer.createMesh(ballast, name + ".ballast", m_ballast);
+        const auto bedMesh = renderer.createMesh(bedTop, name + ".bed", m_bed);
         m_meshes.push_back(railMesh);
         m_meshes.push_back(ballastMesh);
+        m_meshes.push_back(bedMesh);
         m_sets.push_back(renderer.createInstanceSet(railMesh, {&railInst, 1}));
         m_sets.push_back(renderer.createInstanceSet(ballastMesh, {&ballastInst, 1}));
-        stats.meshes += 2;
+        m_sets.push_back(renderer.createInstanceSet(bedMesh, {&ballastInst, 1}));
+        stats.meshes += 3;
 
-        // Sleepers centered in each spacing interval, so joints between segments stay even.
-        const double len = seg.curve.length();
-        const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));
-        const double step = len / count;
         for (int i = 0; i < count; ++i) {
             const double s = (i + 0.5) * step;
             const glm::dvec3 t = seg.curve.tangent(s);
@@ -166,7 +177,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         }
     }
     if (!sleepers.empty()) {
-        m_sets.push_back(renderer.createInstanceSet(sleeperMesh, sleepers));
+        m_sets.push_back(renderer.createInstanceSet(sleeperMesh, sleepers, 1024, 64.0, kSleeperDistanceScale));
     }
     stats.sleepers = static_cast<u32>(sleepers.size());
 }

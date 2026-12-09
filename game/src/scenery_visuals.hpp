@@ -37,6 +37,7 @@ private:
     bool m_shared = false;
     te::render::MaterialHandle m_grass;
     te::render::MaterialHandle m_palette;
+    te::render::MaterialHandle m_roads;
     te::render::MaterialHandle m_facades;
     te::render::MaterialHandle m_roofs;
     te::render::MaterialHandle m_fenceMesh;
