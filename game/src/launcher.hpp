@@ -5,6 +5,7 @@
 
 #include "import_panel.hpp"
 
+#include "te/assets/model785.hpp"
 #include "te/dyn/vehicle_def.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/scenario_file.hpp"
@@ -29,6 +30,7 @@ class Launcher {
 public:
     void setStations(std::vector<LauncherStation> stations);
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
+    void setVehicleSkins(const std::map<std::string, std::vector<te::assets::SkinEntry>>* skins) { m_skins = skins; }
     void setScenario(te::world::Scenario scenario);
     // Folder of named configurations (<name>.scn: map, consists, placement), saved and loaded by the player.
     void setConfigDir(std::filesystem::path dir);
@@ -87,6 +89,8 @@ private:
     std::vector<PlacedView> m_placed;
 
     std::vector<std::string> m_draft;
+    std::vector<std::string> m_draftSkins; // parallel to m_draft, "" = default painting
+    const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
     te::i8 m_draftDirection = 1;
     bool m_draftHandbrake = false;
     int m_selected = -1;

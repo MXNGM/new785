@@ -116,3 +116,5 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - M5: generator stacji z OSM (Python i C++ `te::osm`), sceneria (domy, płoty, rekwizyty, strefy drzew), Będzin, Dąbrowa, Wrocław, Majdan, Łowicz.
 - M5.6 kroki 1–3: `785editor.exe`, okno „New station from OSM”, regeneracja przez `.stn.gen`.
 - Pojazdy `.785m`: import E3D w C++ (launcher, `--import-e3d`), SM42 z MaSzyny, reflektory L, pulpit F3, malowania.
+- 2026-12-09: assety w `assets/pack/<paczka>/<typ>/` (`game/src/asset_packs.hpp`); usunięte kępy trawy, krzaki psx, sieć trakcyjna, lampy; krzaki z paczki ×20 na otwartym terenie, drzewa ×10 (chunki 256 m).
+- 2026-12-09: E3D bez dalekich LOD i cienia (koniec z-fightingu); wnętrze `lowpolyinterior` i kabina `cab1model` w `.785m` v2 (grupy części); światła maską per lampa (F3); malowanie per pojazd w launcherze (`v sm42@6d-099`); pulpity F2/F3 kompaktowe.

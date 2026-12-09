@@ -61,18 +61,19 @@ struct ValveNotch {
     te::dyn::ValvePosition position;
     double service;
     const char* name;
+    const char* brief;
 };
 std::span<const ValveNotch> valveNotches(te::dyn::DriverValve type) {
     using enum te::dyn::ValvePosition;
     static constexpr ValveNotch kFV4a[] = {
-        {Lap, 0.0, "Odciecie"},        {Fill, 0.0, "Napelnianie"},    {Running, 0.0, "Jazda"},
-        {Service, 0.0, "Hamowanie 1"}, {Service, 0.25, "Hamowanie 2"}, {Service, 0.5, "Hamowanie 3"},
-        {Service, 0.75, "Hamowanie 4"}, {Service, 1.0, "Hamowanie 5 (pelne)"}, {Emergency, 0.0, "Nagle"}};
-    static constexpr ValveNotch kW[] = {{Lap, 0.0, "Odciecie"},
-                                        {Fill, 0.0, "Napelnianie"},
-                                        {Running, 0.0, "Jazda"},
-                                        {Service, 0.0, "Hamowanie (trzymaj, potem Odciecie)"},
-                                        {Emergency, 0.0, "Nagle"}};
+        {Lap, 0.0, "Odciecie", "Odc"},         {Fill, 0.0, "Napelnianie", "Nap"},   {Running, 0.0, "Jazda", "J"},
+        {Service, 0.0, "Hamowanie 1", "H1"},   {Service, 0.25, "Hamowanie 2", "H2"}, {Service, 0.5, "Hamowanie 3", "H3"},
+        {Service, 0.75, "Hamowanie 4", "H4"},  {Service, 1.0, "Hamowanie 5 (pelne)", "H5"}, {Emergency, 0.0, "Nagle", "N"}};
+    static constexpr ValveNotch kW[] = {{Lap, 0.0, "Odciecie", "Odc"},
+                                        {Fill, 0.0, "Napelnianie", "Nap"},
+                                        {Running, 0.0, "Jazda", "J"},
+                                        {Service, 0.0, "Hamowanie (trzymaj, potem Odciecie)", "H"},
+                                        {Emergency, 0.0, "Nagle", "N"}};
     switch (type) {
     case te::dyn::DriverValve::OerlikonFV4a: return kFV4a;
     case te::dyn::DriverValve::WestinghouseW: return kW;
@@ -197,7 +198,8 @@ bool App::init() {
     }
     setCameraPreset(m_options.cameraPreset);
     setEditorActive(m_options.editor);
-    m_showDebugPanel = !m_options.hideUi && !m_options.editorApp;
+    m_showDebugPanel = !m_options.hideUi && !m_options.editorApp && !m_options.noDebug;
+    m_showDashboard = m_options.dashboard;
     m_launcherActive = m_options.launcher || (m_options.station.empty() && m_options.mapPath.empty() &&
                                               m_options.screenshotPath.empty() && !m_options.editor);
     if (m_launcherActive) initLauncher();
@@ -206,7 +208,7 @@ bool App::init() {
         TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
     }
     m_showCabPanel = m_options.cabPanel;
-    if (m_options.lights != 0) m_commands.push(1, 0, SetLightsCommand{static_cast<te::u8>(m_options.lights)});
+    if (m_options.lights != 0) m_commands.push(1, 0, SetLightsCommand{m_options.lights == 1 ? kLightsDrive : m_options.lights == 2 ? kLightsAllWhite : static_cast<te::u16>(m_options.lights)});
     if (m_options.throttle != 0) {
         m_commands.push(1, 0, SetReverserCommand{static_cast<te::i8>(m_options.throttle > 0 ? 1 : -1)});
         m_commands.push(1, 0, SetThrottleCommand{static_cast<te::i8>(std::abs(m_options.throttle))});
@@ -226,6 +228,7 @@ void App::initLauncher() {
     std::vector<LauncherStation> stations;
     for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
     m_launcher.setVehicles(&m_sim.vehicles());
+    m_launcher.setVehicleSkins(&m_vehicleSkins);
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(std::move(stations));
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
@@ -464,7 +467,8 @@ void App::handleInput() {
         m_commands.push(nextTick, 0, SetSandCommand{held});
     }
     if (m_actions.wasPressed(Action::ToggleLights, in)) {
-        m_commands.push(nextTick, 0, SetLightsCommand{static_cast<te::u8>((m_sim.lightMode() + 1) % 3)});
+        const te::u16 m = m_sim.lightMask();
+        m_commands.push(nextTick, 0, SetLightsCommand{m == kLightsOff ? kLightsDrive : m == kLightsDrive ? kLightsAllWhite : kLightsOff});
     }
     if (m_actions.wasPressed(Action::ReverserForward, in) && ctl.reverser < 1) {
         m_commands.push(nextTick, 0, SetReverserCommand{static_cast<te::i8>(ctl.reverser + 1)});
@@ -760,16 +764,15 @@ void App::submitScene(double alpha) {
         const float height = static_cast<float>(d.height);
         const float floor = d.gauge > 1.2 ? 1.0f : 0.5f;
         m_bodies.push_back({center + glm::dvec3(0.0, floor + height * 0.55, 0.0), dir, &d});
-        if (const te::render::VehicleModel* model = vehicleModel(d.name)) {
+        if (const te::render::VehicleModel* model = vehicleModel(d.name, m_sim.skin(veh.id))) {
             te::render::Instance mi;
             mi.position = center;
             mi.rotation = glm::quatLookAt(glm::vec3(dir) * (veh.reversed ? 1.f : -1.f), glm::vec3(0, 1, 0));
-            te::u32 mask = 0;
-            if (veh.id == m_sim.cabVehicle() && m_sim.lightMode() > 0) {
-                mask = 0b011u | (0b011u << 9); // white 11, 12 at the cab end, red 21, 22 at the other
-                if (m_sim.lightMode() > 1) mask |= 0b100u;
-            }
-            m_renderer->drawVehicleModel(*model, mi, mask);
+            const te::u32 mask = veh.id == m_sim.cabVehicle() ? m_sim.lightMask() : 0u;
+            const glm::dvec3 local = glm::inverse(glm::dquat(mi.rotation)) * (m_camera.position - center);
+            const bool inside = local.x > model->boundsMin.x && local.x < model->boundsMax.x && local.y > model->boundsMin.y &&
+                                local.y < model->boundsMax.y && local.z > model->boundsMin.z && local.z < model->boundsMax.z;
+            m_renderer->drawVehicleModel(*model, mi, mask, inside);
             if (veh.id == m_sim.cabVehicle()) leadCenter = center;
             continue;
         }
@@ -842,13 +845,15 @@ void App::drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::T
     }
 }
 
-const te::render::VehicleModel* App::vehicleModel(const std::string& vehicleName) {
-    const int skin = m_skinChoice.contains(vehicleName) ? m_skinChoice[vehicleName] : 0;
-    const std::string key = vehicleName + "#" + std::to_string(skin);
+const te::render::VehicleModel* App::vehicleModel(const std::string& vehicleName, const std::string& skinStem) {
+    const std::string key = vehicleName + "#" + skinStem;
     auto it = m_vehicleModels.find(key);
     if (it == m_vehicleModels.end()) {
         std::optional<te::render::VehicleModel> loaded;
         if (const auto path = m_modelPaths.find(vehicleName); path != m_modelPaths.end()) {
+            const auto skins = te::assets::loadSkinList(path->second.parent_path());
+            const auto found = std::find_if(skins.begin(), skins.end(), [&](const te::assets::SkinEntry& e) { return e.stem == skinStem; });
+            const auto skin = found == skins.end() ? 0 : found - skins.begin();
             auto model = m_renderer->loadVehicleModel(path->second, static_cast<te::usize>(skin));
             if (model) {
                 loaded = std::move(model).value();
@@ -881,7 +886,10 @@ void App::loadVehicles() {
             continue;
         }
         const std::filesystem::path model = file.parent_path() / "model" / "model.785m";
-        if (std::filesystem::is_regular_file(model)) m_modelPaths[def.value().name] = model;
+        if (std::filesystem::is_regular_file(model)) {
+            m_modelPaths[def.value().name] = model;
+            m_vehicleSkins[file.stem().string()] = te::assets::loadSkinList(model.parent_path());
+        }
         defs.emplace_back(file.stem().string(), std::move(def).value());
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
@@ -949,121 +957,142 @@ void App::rebuildMinimap() {
     }
 }
 
+namespace {
+
+// Compact panel style: small frames, tight spacing.
+struct CompactStyle {
+    CompactStyle() {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5.f, 2.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {3.f, 3.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {7.f, 6.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 4.f);
+    }
+    ~CompactStyle() { ImGui::PopStyleVar(5); }
+    CompactStyle(const CompactStyle&) = delete;
+    CompactStyle& operator=(const CompactStyle&) = delete;
+};
+
+constexpr ImGuiWindowFlags kPanelFlags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse;
+constexpr float kKey = 30.f; // square-ish button width
+
+// Small toggle-looking button; `tone` 0 green, 1 white lamp, 2 red lamp.
+bool keyButton(const char* label, bool on, float width = kKey, int tone = 0) {
+    static constexpr ImVec4 kOn[] = {{0.20f, 0.60f, 0.30f, 1.f}, {0.85f, 0.85f, 0.75f, 1.f}, {0.80f, 0.15f, 0.12f, 1.f}};
+    ImGui::PushStyleColor(ImGuiCol_Button, on ? kOn[tone] : ImVec4(0.22f, 0.22f, 0.25f, 1.f));
+    ImGui::PushStyleColor(ImGuiCol_Text, on && tone == 1 ? ImVec4(0.05f, 0.05f, 0.05f, 1.f) : ImVec4(0.92f, 0.92f, 0.92f, 1.f));
+    const bool pressed = ImGui::Button(label, {width, 0.f});
+    ImGui::PopStyleColor(2);
+    return pressed;
+}
+
+void label(const char* text) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", text);
+    ImGui::SameLine(58.f);
+}
+
+void miniBar(const char* name, double value, double max, const char* text, ImVec4 color) {
+    label(name);
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
+    ImGui::ProgressBar(static_cast<float>(std::clamp(value / max, 0.0, 1.0)), {140.f, 0.f}, text);
+    ImGui::PopStyleColor();
+}
+
+} // namespace
+
 void App::drawDieselPanel(const te::dyn::Train& train) {
+    (void)train;
     const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
     if (!cab || !cab->def.diesel.present) return;
     const te::dyn::DieselDef& def = cab->def.diesel;
     const te::dyn::DieselState& d = cab->diesel;
     const te::TickIndex next = m_sim.currentTick() + 1;
-    ImGui::SeparatorText("Silnik SM42");
-    auto toggle = [&](const char* label, bool on, LocoSwitch which) {
-        if (ImGui::Checkbox(label, &on)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, on});
+    label("Silnik");
+    auto toggle = [&](const char* text, bool on, LocoSwitch which) {
+        if (keyButton(text, on, 0.f)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, !on});
         ImGui::SameLine();
     };
-    toggle("bateria", d.batteryOn, LocoSwitch::Battery);
-    toggle("pompa paliwa", d.fuelPumpOn, LocoSwitch::FuelPump);
-    toggle("pompa oleju", d.oilPumpOn, LocoSwitch::OilPump);
-    toggle("czuwak", d.vigilanceOn, LocoSwitch::Vigilance);
-    ImGui::Button("ROZRUCH (trzymaj)");
+    toggle("BAT", d.batteryOn, LocoSwitch::Battery);
+    toggle("PAL", d.fuelPumpOn, LocoSwitch::FuelPump);
+    toggle("OLEJ", d.oilPumpOn, LocoSwitch::OilPump);
+    toggle("SHP", d.vigilanceOn, LocoSwitch::Vigilance);
+    keyButton("START", d.starterHeld, 0.f);
     const bool starter = ImGui::IsItemActive();
     if (starter != d.starterHeld) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Starter, starter});
     ImGui::SameLine();
-    ImGui::Button("STOP (trzymaj)");
+    keyButton("STOP", d.stopHeld, 0.f);
     const bool stop = ImGui::IsItemActive();
     if (stop != d.stopHeld) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, stop});
     ImGui::SameLine();
-    if (ImGui::Button("Autostart")) m_commands.push(next, 0, AutostartCommand{cab->id});
+    if (keyButton("AUTO", false, 0.f)) m_commands.push(next, 0, AutostartCommand{cab->id});
     if (d.vigilanceOn) {
         ImGui::SameLine();
-        if (ImGui::Button("CZUWAK (Spacja)")) m_commands.push(next, 0, VigilanceCommand{cab->id});
-        if (d.vigilanceTripped) {
-            ImGui::TextColored({1.0f, 0.3f, 0.2f, 1.0f}, "CZUWAK: hamowanie nagle! Zatrzymaj sie i nacisnij czuwak");
-        } else if (d.vigilanceWarn) {
-            ImGui::TextColored({1.0f, 0.8f, 0.2f, 1.0f}, "CZUWAK: nacisnij!");
-        }
+        const bool warn = d.vigilanceWarn || d.vigilanceTripped;
+        ImGui::PushStyleColor(ImGuiCol_Button, warn ? ImVec4(0.85f, 0.55f, 0.1f, 1.f) : ImVec4(0.22f, 0.22f, 0.25f, 1.f));
+        if (ImGui::Button("CZUWAK")) m_commands.push(next, 0, VigilanceCommand{cab->id});
+        ImGui::PopStyleColor();
     }
-    static constexpr const char* kStop[] = {"", "zgaszony", "BRAK PALIWA", "NISKIE CISNIENIE OLEJU", "PRZEGRZANIE", ""};
-    ImGui::Text("silnik: %s   %.0f obr/min   paliwo %.1f bar   olej %.1f bar   akumulator %.0f %%",
-                d.running ? "PRACUJE" : (d.cranking ? "ROZRUCH" : "stoi"), d.rpm, d.fuelPressure, d.oilPressure,
-                d.charge * 100.0);
+    static constexpr const char* kStop[] = {"", "zgaszony", "brak paliwa", "cisn. oleju", "przegrzanie", "zdlawiony"};
     const bool hot = d.coolant >= def.coolantWarn;
-    ImGui::TextColored(hot ? ImVec4{1.0f, 0.4f, 0.2f, 1.0f} : ImVec4{0.8f, 0.8f, 0.8f, 1.0f},
-                       "woda %.0f C%s%s   olej %.0f C   silniki trakcyjne %.0f C%s   paliwo %.0f l (%.0f l/h)",
-                       d.coolant, d.fan ? " (went.)" : "", d.shutters ? " (zaluz.)" : "", d.oil, d.motorTemp,
-                       d.motorTripped ? " PRZECIAZENIE" : "", d.fuel, d.fuelRate);
-    if (!d.running && !d.cranking && d.lastStop != te::dyn::DieselStop::None) {
-        ImGui::TextColored({1.0f, 0.4f, 0.2f, 1.0f}, "silnik zatrzymany: %s", kStop[static_cast<int>(d.lastStop)]);
+    ImGui::TextDisabled("%s %.0f obr   woda %.0f C   olej %.1f bar   aku %.0f%%   paliwo %.0f l",
+                        d.running ? "pracuje" : (d.cranking ? "rozruch" : "stoi"), d.rpm, d.coolant, d.oilPressure,
+                        d.charge * 100.0, d.fuel);
+    if (hot) ImGui::TextColored({1.f, 0.45f, 0.2f, 1.f}, "silnik przegrzany");
+    if (d.vigilanceTripped) ImGui::TextColored({1.f, 0.3f, 0.2f, 1.f}, "CZUWAK: hamowanie nagle");
+    if (d.motorTripped) ImGui::TextColored({1.f, 0.3f, 0.2f, 1.f}, "silniki trakcyjne przeciazone");
+    if (!d.running && !d.cranking && d.lastStop != te::dyn::DieselStop::None && d.lastStop != te::dyn::DieselStop::Commanded) {
+        ImGui::TextColored({1.f, 0.4f, 0.2f, 1.f}, "stop: %s", kStop[static_cast<int>(d.lastStop)]);
     }
-    (void)train;
 }
 
-// Live view of the loco controls (F2 in play mode): throttle, reverser, brake valves and pressures.
+// Read-only gauges of the driven loco (F2 in play mode).
 void App::drawCabDashboard() {
     if (!m_showDashboard || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) return;
     const te::dyn::Train& train = m_sim.train();
     const te::dyn::TrainControls& c = train.controls;
     const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
     const te::dyn::AirState& air = cab ? cab->air : train.vehicles.front().air;
-    ImGui::SetNextWindowPos({10.f, ImGui::GetIO().DisplaySize.y - 330.f}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize({300.f, 300.f}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(0.8f);
-    if (!ImGui::Begin("Pulpit (F2)", &m_showDashboard, ImGuiWindowFlags_NoCollapse)) {
+    const CompactStyle style;
+    ImGui::SetNextWindowPos({10.f, ImGui::GetIO().DisplaySize.y - 220.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.75f);
+    if (!ImGui::Begin("Wskazniki (F2)", &m_showDashboard, kPanelFlags)) {
         ImGui::End();
         return;
     }
     {
         char speed[32];
-        std::snprintf(speed, sizeof(speed), "%5.1f km/h", std::abs(train.speed()) * 3.6);
+        std::snprintf(speed, sizeof(speed), "%3.0f km/h", std::abs(train.speed()) * 3.6);
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), 30.f, at, IM_COL32(255, 255, 255, 255), speed);
-        ImGui::Dummy({10.f, 34.f});
+        ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), 24.f, at, IM_COL32(255, 255, 255, 255), speed);
+        static constexpr const char* kRev[] = {"T", "0", "P"};
+        ImGui::Dummy({120.f, 26.f});
+        ImGui::SameLine();
+        ImGui::TextColored({0.4f, 0.9f, 0.5f, 1.f}, "%s", kRev[std::clamp<int>(c.reverser, -1, 1) + 1]);
     }
-
-    auto bar = [](const char* label, double value, double max, const char* text, ImVec4 color) {
-        ImGui::TextUnformatted(label);
-        ImGui::SameLine(110.f);
-        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
-        ImGui::ProgressBar(static_cast<float>(std::clamp(value / max, 0.0, 1.0)), {-1.f, 0.f}, text);
-        ImGui::PopStyleColor();
-    };
-    char buf[64];
+    char buf[48];
     std::snprintf(buf, sizeof(buf), "%d / %d", c.notch, train.maxNotch());
-    bar("Nastawnik", c.notch, std::max(1, train.maxNotch()), buf, {0.95f, 0.6f, 0.15f, 1.f});
-
-    ImGui::TextUnformatted("Nawrotnik");
-    static constexpr const char* kRev[] = {"T", "0", "P"};
-    for (int r = -1; r <= 1; ++r) {
-        ImGui::SameLine(r == -1 ? 110.f : 0.f);
-        const bool on = c.reverser == r;
-        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.2f, 0.65f, 0.3f, 1.f) : ImVec4(0.25f, 0.25f, 0.28f, 1.f));
-        ImGui::Button(kRev[r + 1], {44.f, 0.f});
-        ImGui::PopStyleColor();
-    }
-
+    miniBar("Nast.", c.notch, std::max(1, train.maxNotch()), buf, {0.95f, 0.6f, 0.15f, 1.f});
     const auto notches = valveNotches(cabValve(train));
-    const char* valveName = notches.empty() ? "-" : notches[static_cast<std::size_t>(currentNotch(notches, c.air))].name;
-    ImGui::TextUnformatted("Kran zespol.");
-    ImGui::SameLine(110.f);
-    ImGui::TextUnformatted(valveName);
+    label("Kran");
+    ImGui::TextUnformatted(notches.empty() ? "-" : notches[static_cast<std::size_t>(currentNotch(notches, c.air))].name);
     std::snprintf(buf, sizeof(buf), "%.0f %%", c.air.independent * 100.0);
-    bar("Kran pomocn.", c.air.independent, 1.0, buf, {0.4f, 0.6f, 0.95f, 1.f});
-
-    ImGui::Separator();
-    std::snprintf(buf, sizeof(buf), "%.2f bar%s", air.main, air.compressorOn ? " (sprez.)" : "");
-    bar("ZG", air.main, 10.0, buf, {0.6f, 0.6f, 0.65f, 1.f});
-    std::snprintf(buf, sizeof(buf), "%.2f bar", air.pipe);
-    bar("PG", air.pipe, 6.0, buf, {0.3f, 0.8f, 0.4f, 1.f});
-    std::snprintf(buf, sizeof(buf), "%.2f bar", air.brakeCylinder());
-    bar("CH", air.brakeCylinder(), 4.0, buf, {0.9f, 0.3f, 0.25f, 1.f});
+    miniBar("Pomoc.", c.air.independent, 1.0, buf, {0.4f, 0.6f, 0.95f, 1.f});
+    std::snprintf(buf, sizeof(buf), "%.2f%s", air.main, air.compressorOn ? " spr" : "");
+    miniBar("ZG", air.main, 10.0, buf, {0.6f, 0.6f, 0.65f, 1.f});
+    std::snprintf(buf, sizeof(buf), "%.2f", air.pipe);
+    miniBar("PG", air.pipe, 6.0, buf, {0.3f, 0.8f, 0.4f, 1.f});
+    std::snprintf(buf, sizeof(buf), "%.2f", air.brakeCylinder());
+    miniBar("CH", air.brakeCylinder(), 4.0, buf, {0.9f, 0.3f, 0.25f, 1.f});
     if (cab && cab->def.diesel.present) {
-        std::snprintf(buf, sizeof(buf), "%.0f obr/min%s", cab->diesel.rpm, cab->diesel.running ? "" : " (stoi)");
-        bar("Silnik", cab->diesel.rpm, 1000.0, buf, {0.85f, 0.75f, 0.3f, 1.f});
+        std::snprintf(buf, sizeof(buf), "%.0f", cab->diesel.rpm);
+        miniBar("Obroty", cab->diesel.rpm, 1000.0, buf, {0.85f, 0.75f, 0.3f, 1.f});
     }
-    if (c.air.releaser || c.sand) ImGui::TextColored({1.f, 0.7f, 0.2f, 1.f}, "%s%s", c.air.releaser ? "ODLUZNIACZ  " : "", c.sand ? "PIASEK" : "");
+    if (c.air.releaser || c.sand) ImGui::TextColored({1.f, 0.7f, 0.2f, 1.f}, "%s%s", c.air.releaser ? "ODLUZN. " : "", c.sand ? "PIASEK" : "");
     ImGui::End();
 }
 
-// Clickable control desk of the driven loco (F3 in play mode). F2 stays the read-only gauges.
+// Clickable control desk of the driven loco (F3 in play mode).
 void App::drawCabPanel() {
     if (!m_showCabPanel || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) {
         m_panelReleaser = m_panelSand = false;
@@ -1074,100 +1103,89 @@ void App::drawCabPanel() {
     const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
     if (!cab) return;
     const te::TickIndex next = m_sim.currentTick() + 1;
-    ImGui::SetNextWindowPos({330.f, ImGui::GetIO().DisplaySize.y - 560.f}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize({700.f, 540.f}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(0.88f);
-    if (!ImGui::Begin("Pulpit lokomotywy (F3)", &m_showCabPanel, ImGuiWindowFlags_NoCollapse)) {
+    const CompactStyle style;
+    ImGui::SetNextWindowPos({330.f, ImGui::GetIO().DisplaySize.y - 240.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.8f);
+    if (!ImGui::Begin("Pulpit (F3)", &m_showCabPanel, kPanelFlags)) {
         ImGui::End();
         return;
     }
-    auto lit = [](bool on) {
-        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.2f, 0.65f, 0.3f, 1.f) : ImVec4(0.25f, 0.25f, 0.28f, 1.f));
-    };
-    ImGui::Text("%5.1f km/h", std::abs(train.speed()) * 3.6);
 
-    ImGui::SeparatorText("Jazda");
-    int notch = c.notch;
-    ImGui::SetNextItemWidth(260.f);
-    if (ImGui::SliderInt("Nastawnik", &notch, 0, std::max(1, train.maxNotch()))) {
-        m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(notch)});
-    }
-    ImGui::TextUnformatted("Nawrotnik");
-    static constexpr const char* kRev[] = {"Tyl", "0", "Przod"};
+    label("Nast.");
+    if (keyButton("-", false)) m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(std::max(0, c.notch - 1))});
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("%2d/%d", c.notch, train.maxNotch());
+    ImGui::SameLine();
+    if (keyButton("+", false)) m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(std::min(train.maxNotch(), c.notch + 1))});
+    ImGui::SameLine(0.f, 14.f);
+    static constexpr const char* kRev[] = {"T", "0", "P"};
     for (int r = -1; r <= 1; ++r) {
+        if (keyButton(kRev[r + 1], c.reverser == r, 24.f)) m_commands.push(next, 0, SetReverserCommand{static_cast<te::i8>(r)});
         ImGui::SameLine();
-        lit(c.reverser == r);
-        if (ImGui::Button(kRev[r + 1], {64.f, 0.f})) m_commands.push(next, 0, SetReverserCommand{static_cast<te::i8>(r)});
-        ImGui::PopStyleColor();
     }
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text(" %3.0f km/h", std::abs(train.speed()) * 3.6);
 
-    ImGui::SeparatorText("Hamulce");
     const auto notches = valveNotches(cabValve(train));
     if (!notches.empty()) {
+        label("Kran");
         const int cur = currentNotch(notches, c.air);
-        ImGui::TextUnformatted("Kran zasadniczy");
         for (int i = 0; i < static_cast<int>(notches.size()); ++i) {
-            lit(i == cur);
-            if (ImGui::Button(notches[static_cast<std::size_t>(i)].name)) {
-                const ValveNotch& n = notches[static_cast<std::size_t>(i)];
-                m_commands.push(next, 0,
-                                SetBrakeValveCommand{static_cast<te::u8>(n.position),
-                                                     static_cast<te::u8>(std::lround(n.service * 100.0))});
+            const ValveNotch& n = notches[static_cast<std::size_t>(i)];
+            if (keyButton(n.brief, i == cur, 0.f, n.position == te::dyn::ValvePosition::Emergency ? 2 : 0)) {
+                m_commands.push(next, 0, SetBrakeValveCommand{static_cast<te::u8>(n.position), static_cast<te::u8>(std::lround(n.service * 100.0))});
             }
-            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", n.name);
             if (i + 1 < static_cast<int>(notches.size())) ImGui::SameLine();
         }
     }
+    label("Pomoc.");
     int indep = static_cast<int>(std::lround(c.air.independent * 100.0));
-    ImGui::SetNextItemWidth(260.f);
-    if (ImGui::SliderInt("Kran pomocniczy %", &indep, 0, 100)) {
-        m_commands.push(next, 0, SetIndependentBrakeCommand{static_cast<te::u8>(indep)});
-    }
-    ImGui::Button("Odluzniacz (trzymaj)");
+    ImGui::SetNextItemWidth(110.f);
+    if (ImGui::SliderInt("##indep", &indep, 0, 100, "%d%%")) m_commands.push(next, 0, SetIndependentBrakeCommand{static_cast<te::u8>(indep)});
+    ImGui::SameLine();
+    keyButton("ODL", c.air.releaser, 0.f);
     m_panelReleaser = ImGui::IsItemActive();
     ImGui::SameLine();
-    ImGui::Button("Piasek (trzymaj)");
+    keyButton("PIAS", c.sand, 0.f);
     m_panelSand = ImGui::IsItemActive();
     ImGui::SameLine();
-    lit(cab->handbrakeOn);
-    if (ImGui::Button(cab->handbrakeOn ? "Hamulec reczny: ZACIAGNIETY" : "Hamulec reczny: luzny")) {
-        m_commands.push(next, 0, HandbrakeCommand{cab->id, !cab->handbrakeOn});
-    }
-    ImGui::PopStyleColor();
-
-    if (const auto path = m_modelPaths.find(cab->def.name); path != m_modelPaths.end()) {
-        const std::vector<te::assets::SkinEntry> skins = te::assets::loadSkinList(path->second.parent_path());
-        if (!skins.empty()) {
-            ImGui::SeparatorText("Malowanie");
-            int& choice = m_skinChoice[cab->def.name];
-            choice = std::clamp(choice, 0, static_cast<int>(skins.size()) - 1);
-            const te::assets::SkinEntry& cur = skins[static_cast<std::size_t>(choice)];
-            ImGui::SetNextItemWidth(260.f);
-            if (ImGui::BeginCombo("##skin", (cur.number.empty() ? cur.stem : cur.number + "  (" + cur.stem + ")").c_str())) {
-                for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
-                    const te::assets::SkinEntry& e = skins[static_cast<std::size_t>(i)];
-                    if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  (" + e.stem + ")").c_str(), i == choice)) choice = i;
-                }
-                ImGui::EndCombo();
-            }
-        }
-    }
-
-    ImGui::SeparatorText("Swiatla");
-    static constexpr const char* kLights[] = {"Wylaczone", "2 dolne + czerwone z tylu", "3 biale"};
-    for (int m = 0; m < 3; ++m) {
-        if (m > 0) ImGui::SameLine();
-        lit(m_sim.lightMode() == m);
-        if (ImGui::Button(kLights[m])) m_commands.push(next, 0, SetLightsCommand{static_cast<te::u8>(m)});
-        ImGui::PopStyleColor();
-    }
+    if (keyButton("RECZNY", cab->handbrakeOn, 0.f, cab->handbrakeOn ? 2 : 0)) m_commands.push(next, 0, HandbrakeCommand{cab->id, !cab->handbrakeOn});
 
     drawDieselPanel(train);
 
+    // Lamps: one key each, end 1 then end 2; white L P G (headlamps), red L P (end signals).
+    const te::u16 mask = m_sim.lightMask();
+    auto lamp = [&](const char* text, int bit, int tone) {
+        ImGui::PushID(bit);
+        const bool on = (mask >> bit & 1u) != 0;
+        if (keyButton(text, on, 22.f, tone)) m_commands.push(next, 0, SetLightsCommand{static_cast<te::u16>(mask ^ (1u << bit))});
+        ImGui::PopID();
+        ImGui::SameLine();
+    };
+    for (int end = 0; end < 2; ++end) {
+        label(end == 0 ? "Kab. 1" : "Kab. 2");
+        lamp("L", end * 3 + 0, 1);
+        lamp("G", end * 3 + 2, 1);
+        lamp("P", end * 3 + 1, 1);
+        ImGui::Dummy({6.f, 0.f});
+        ImGui::SameLine();
+        lamp("L", 6 + end * 3 + 0, 2);
+        lamp("P", 6 + end * 3 + 1, 2);
+        if (end == 0) {
+            ImGui::Dummy({6.f, 0.f});
+            ImGui::SameLine();
+            if (keyButton("0", mask == kLightsOff, 22.f)) m_commands.push(next, 0, SetLightsCommand{kLightsOff});
+            ImGui::SameLine();
+            if (keyButton("Pc1", mask == kLightsDrive, 0.f)) m_commands.push(next, 0, SetLightsCommand{kLightsDrive});
+            ImGui::SameLine();
+        }
+        ImGui::NewLine();
+    }
+
     const te::dyn::AirState& air = cab->air;
-    ImGui::SeparatorText("Manometry");
-    ImGui::Text("ZG %.2f bar%s   PG %.2f bar   CH %.2f bar", air.main, air.compressorOn ? " (sprez.)" : "", air.pipe,
-                air.brakeCylinder());
+    ImGui::TextDisabled("ZG %.2f%s  PG %.2f  CH %.2f bar", air.main, air.compressorOn ? "*" : "", air.pipe, air.brakeCylinder());
     ImGui::End();
 }
 

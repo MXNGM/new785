@@ -767,7 +767,7 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
     u32 count = 0;
     for (std::size_t m = 0; m < trees.size(); ++m) {
         if (trees[m].empty()) continue;
-        sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 1024, 64.0, kTreeDistanceScale));
+        sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 8192, 256.0, kTreeDistanceScale));
         count += static_cast<u32>(trees[m].size());
     }
     return count;

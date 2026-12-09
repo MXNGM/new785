@@ -481,7 +481,7 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
     out.boundsMin = data.value().boundsMin;
     out.boundsMax = data.value().boundsMax;
     for (const assets::Model785Part& p : data.value().parts) {
-        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant});
+        out.parts.push_back({createMesh(p.mesh, p.name, materials[p.material]), p.light, p.variant, p.group});
     }
     return out;
 }

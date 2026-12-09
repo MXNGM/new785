@@ -20,12 +20,14 @@ struct Model785Material {
 
 constexpr i8 kNoLight = -1;
 constexpr u8 kAlways = 0, kWhenOn = 1, kWhenOff = 2;
+constexpr u8 kExterior = 0, kInterior = 1, kCab = 2; // kInterior: low-poly, seen from outside; kCab: driver view
 
 struct Model785Part {
     std::string name;
     u32 material = 0;
     i8 light = kNoLight; // 0..5 headlamp <end><pos>, 6..11 end signal <end><pos>
     u8 variant = kAlways;
+    u8 group = kExterior;
     MeshData mesh;
 };
 

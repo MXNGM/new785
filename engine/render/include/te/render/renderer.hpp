@@ -50,6 +50,7 @@ struct VehicleModel {
         MeshHandle mesh;
         i8 light = -1;
         u8 variant = 0;
+        u8 group = 0;
     };
     std::vector<Part> parts;
     glm::vec3 boundsMin{0.f};
@@ -140,8 +141,10 @@ public:
     }
     // Lamp parts draw their _on variant when the bit is set in lightMask, else their _off variant.
     // Other on/off pairs (couplers, hoses) show the _off variant.
-    void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask) {
+    // cabView draws the driver's cab (group 2) instead of the low-poly interior (group 1).
+    void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask, bool cabView = false) {
         for (const VehicleModel::Part& p : model.parts) {
+            if (p.group == (cabView ? 1 : 2)) continue;
             const bool on = p.light >= 0 && ((lightMask >> p.light) & 1u) != 0;
             if (p.variant == 1 && !on) continue;
             if (p.variant == 2 && on) continue;

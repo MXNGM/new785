@@ -35,10 +35,12 @@ struct SetRailConditionCommand {
 struct SetNarrowLocoCommand {
     te::u8 loco = 0;
 };
-// Headlamps of the driven loco: 0 off, 1 two lower white at the front (red at the rear), 2 all three.
+// Lamps of the driven loco, one bit each (model785.hpp: 0..2 headlamps of end 1 left, right, top; 3..5 end 2;
+// 6..8 red end signals of end 1; 9..11 end 2).
 struct SetLightsCommand {
-    te::u8 mode = 0;
+    te::u16 mask = 0;
 };
+inline constexpr te::u16 kLightsOff = 0, kLightsDrive = 0b011u | (0b011u << 9), kLightsAllWhite = 0b111u;
 struct SetReverserCommand {
     te::i8 direction = 0; // +1 forward (towards the loco end), 0 neutral, -1 backward
 };

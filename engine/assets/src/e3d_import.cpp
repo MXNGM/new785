@@ -26,7 +26,9 @@ struct Sub {
     u32 flags = 0;
     glm::vec4 diffuse{1.f};
     float selfIllum = -1.f;
+    float minDist2 = 0.f;
     i32 parent = -1;
+    bool skip = false;
 };
 
 float halfToFloat(u16 h) {
@@ -106,7 +108,7 @@ std::string safeName(std::string s) {
 
 } // namespace
 
-Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve) {
+Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& resolve, u8 group) {
     if (data.size() < 8 || std::memcmp(data.data(), "E3D0", 4) != 0) return Error{"not an E3D file"};
     const usize end = std::min<usize>(data.size(), rd<u32>(data, 4));
     std::map<std::string, std::span<const u8>> chunks;
@@ -193,6 +195,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
         s.firstVertex = rd<i32>(subBlob, o + 32);
         s.material = rd<i32>(subBlob, o + 36);
         s.selfIllum = rd<float>(subBlob, o + 44);
+        s.minDist2 = rd<float>(subBlob, o + 120);
         for (int c = 0; c < 4; ++c) s.diffuse[c] = rd<float>(subBlob, o + 64 + c * 4);
         s.indexCount = rd<i32>(subBlob, o + 156);
         s.firstIndex = rd<i32>(subBlob, o + 160);
@@ -207,6 +210,8 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
             Sub& s = subs[static_cast<usize>(i)];
             seen[static_cast<usize>(i)] = 1;
             s.parent = parent;
+            const std::string nm = s.name >= 0 && static_cast<usize>(s.name) < names.size() ? lower(names[static_cast<usize>(s.name)]) : "";
+            s.skip = (parent >= 0 && subs[static_cast<usize>(parent)].skip) || s.minDist2 > 0.f || nm == "cien";
             const glm::mat4 local = s.matrix >= 0 && static_cast<usize>(s.matrix) < matrices.size()
                                         ? matrices[static_cast<usize>(s.matrix)]
                                         : glm::mat4(1.f);
@@ -246,7 +251,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
 
     for (const i32 si : order) {
         const Sub& s = subs[static_cast<usize>(si)];
-        if (s.type != 4 || s.vertexCount <= 0 || s.firstVertex < 0 ||
+        if (s.skip || s.type != 4 || s.vertexCount <= 0 || s.firstVertex < 0 ||
             static_cast<usize>(s.firstVertex) + static_cast<usize>(s.vertexCount) > verts.size()) {
             continue;
         }
@@ -265,6 +270,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
             p.material = mat;
             p.light = li.light;
             p.variant = li.variant;
+            p.group = group;
             it = partIds.emplace(pk, static_cast<u32>(model.parts.size())).first;
             model.parts.push_back(std::move(p));
         }
@@ -486,6 +492,29 @@ int copySounds(const fs::path& e3dFile, const fs::path& srcDir, const fs::path& 
     return copied;
 }
 
+// First value after `key:` in <stem>.mmd (case-insensitive), "" when absent.
+std::string mmdValue(const fs::path& e3dFile, const std::string& key) {
+    fs::path mmd = e3dFile;
+    mmd.replace_extension(".mmd");
+    std::ifstream in(mmd, std::ios::binary);
+    std::string tok, prev;
+    while (in >> tok) {
+        if (lower(prev) == key + ":") return tok;
+        prev = tok;
+    }
+    return {};
+}
+
+// Appends `extra` (materials re-indexed) to `model`.
+void appendModel(Model785& model, Model785&& extra) {
+    const u32 base = static_cast<u32>(model.materials.size());
+    for (Model785Material& m : extra.materials) model.materials.push_back(std::move(m));
+    for (Model785Part& p : extra.parts) {
+        p.material += base;
+        model.parts.push_back(std::move(p));
+    }
+}
+
 } // namespace
 
 std::vector<std::string> listDds(const fs::path& dir) {
@@ -539,6 +568,25 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
     };
     auto model = convertE3d(bytes, resolver);
     if (!model) return model.error();
+    int extras = 0;
+    for (const auto& [key, group] : {std::pair<std::string, u8>{"lowpolyinterior", kInterior}, {"cab1model", kCab}}) {
+        std::string file = mmdValue(o.e3dFile, key);
+        if (file.empty() || lower(file) == "none") continue;
+        fs::path path = srcDir / fs::path(file).replace_extension(".e3d");
+        std::ifstream ein(path, std::ios::binary);
+        if (!ein) {
+            missing.insert(key + " " + path.filename().string());
+            continue;
+        }
+        const std::vector<u8> eb((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
+        auto extra = convertE3d(eb, resolver, group);
+        if (!extra) {
+            missing.insert(key + ": " + extra.error().message);
+            continue;
+        }
+        appendModel(model.value(), std::move(extra).value());
+        ++extras;
+    }
     int skins = 0, normals = 0;
     {
         auto added = addSkins(o.outDir, srcDir / "skins", o.skins);
@@ -555,7 +603,7 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
     usize tris = 0;
     for (const Model785Part& p : model.value().parts) tris += p.mesh.indices.size() / 3;
     report = std::to_string(model.value().parts.size()) + " parts, " + std::to_string(tris) + " triangles, " +
-             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds";
+             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds, " + std::to_string(extras) + " interior/cab models";
     int shown = 0;
     for (const std::string& m : missing) {
         if (++shown > 12) {

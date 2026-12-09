@@ -66,3 +66,17 @@ TEST_CASE("scenario: missing or wrong version is an error") {
     CHECK_FALSE(parseScenario("scenario 1\nconsist 0 1 1\nv a\n").ok());
     CHECK_FALSE(parseScenario("scenario 1\nstation x\nconsist 0 1 1\n").ok());
 }
+
+TEST_CASE("scenario: vehicle paintings round-trip") {
+    auto r = parseScenario("scenario 1\nstation x\nconsist 0 1 1\nv sm42@6d-099 eaos\n");
+    REQUIRE(r.ok());
+    const auto& c = r.value().consists[0];
+    REQUIRE(c.vehicles.size() == 2);
+    CHECK(c.vehicles[0] == "sm42");
+    CHECK(c.skins[0] == "6d-099");
+    CHECK(c.skins[1].empty());
+    auto back = parseScenario(formatScenario(r.value()));
+    REQUIRE(back.ok());
+    CHECK(back.value().consists[0].skins[0] == "6d-099");
+    CHECK_FALSE(parseScenario("scenario 1\nstation x\nconsist 0 1 1\nv @x\n").ok());
+}

@@ -114,5 +114,5 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Usunięte stare pojazdy (Lxd2, WLs150, wagony 785, 2 wagony 1435); zostały SM42 i jeden wagon `430wa`. Wbudowane definicje w C++ zostają dla testów, gra rejestruje z nich tylko `sm42`. Tory 785 mm nie mają teraz pociągu | prośba właściciela |
 | 2026-12-09 | Reflektory: klawisz L (komenda `SetLightsCommand`): 0 wyłączone, 1 dwa dolne białe z przodu + czerwone z tyłu, 2 trzy białe. Części `headlampEP_on/_off`, `endsignalEP_on` z E3D, świecą jako emissive (bez światła dynamicznego, `--lights N` do zrzutów) | prośba właściciela |
 | 2026-12-09 | Roadmapy od nowa: `NOW.md`, `T0`–`T10`, `Tbd.md`, `CD.md`, `DONE.md` (zamiast M*.md, M+.md, BACKLOG.md); zwięźle | decyzja właściciela |
-| 2026-12-09 | miniaudio dołączone do dźwięku pojazdów | polecenie właściciela („import lokomotywy wraz z dźwiękiem”) |
+| 2026-12-09 | miniaudio (dźwięk pojazdów) zatwierdzone | zgoda właściciela |
 | 2026-12-09 | Usunięte z gry: kępy trawy, krzaki z `psx_models`, sieć trakcyjna, lampy peronowe; gęstość krzaków ×20, drzew ×10 | decyzja właściciela (styl PSX) |

@@ -17,7 +17,8 @@ namespace te::assets {
 // Maps a texture name from the E3D (e.g. "tabor/coupler") to a path relative to the output model; "" = none.
 using E3dTextureResolver = std::function<std::string(const std::string& name)>;
 
-[[nodiscard]] Result<Model785> convertE3d(std::span<const u8> e3d, const E3dTextureResolver& resolve);
+// Far LOD submodels (min distance > 0) and the drop shadow ("cien") are skipped; parts get `group`.
+[[nodiscard]] Result<Model785> convertE3d(std::span<const u8> e3d, const E3dTextureResolver& resolve, u8 group = kExterior);
 
 struct E3dSources {
     std::vector<std::string> skins;   // file stems found in <e3d dir>/skins

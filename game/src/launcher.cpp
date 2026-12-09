@@ -307,7 +307,10 @@ void Launcher::drawLibrary() {
         for (const auto& [id, def] : *m_vehicles) {
             if (def.powered() != locos || std::abs(def.gauge - g) > 0.01) continue;
             ImGui::PushID(id.c_str());
-            if (ImGui::SmallButton("+")) m_draft.push_back(id);
+            if (ImGui::SmallButton("+")) {
+                m_draft.push_back(id);
+                m_draftSkins.resize(m_draft.size());
+            }
             ImGui::SameLine();
             ImGui::Text("%s  (%.1f m, %.0f t)", def.name.empty() ? id.c_str() : def.name.c_str(), def.length, def.mass / 1000.0);
             ImGui::PopID();
@@ -341,17 +344,40 @@ void Launcher::drawConsistBuilder() {
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::Text("%zu. %s", i + 1, m_draft[i].c_str());
+        m_draftSkins.resize(m_draft.size());
+        if (const auto sk = m_skins ? m_skins->find(m_draft[i]) : decltype(m_skins->end()){}; m_skins && sk != m_skins->end() && !sk->second.empty()) {
+            ImGui::SameLine();
+            std::string& chosen = m_draftSkins[i];
+            const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == chosen; });
+            const te::assets::SkinEntry& shown = cur == sk->second.end() ? sk->second.front() : *cur;
+            ImGui::SetNextItemWidth(110.f);
+            if (ImGui::BeginCombo("##skin", shown.number.empty() ? shown.stem.c_str() : shown.number.c_str())) {
+                for (const te::assets::SkinEntry& e : sk->second) {
+                    if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  " + e.stem).c_str(), &e == &shown)) chosen = e.stem;
+                }
+                ImGui::EndCombo();
+            }
+        }
         ImGui::PopID();
     }
-    if (remove >= 0) m_draft.erase(m_draft.begin() + remove);
-    if (up > 0) std::swap(m_draft[static_cast<std::size_t>(up)], m_draft[static_cast<std::size_t>(up - 1)]);
+    if (remove >= 0) {
+        m_draft.erase(m_draft.begin() + remove);
+        m_draftSkins.erase(m_draftSkins.begin() + remove);
+    }
+    if (up > 0) {
+        std::swap(m_draft[static_cast<std::size_t>(up)], m_draft[static_cast<std::size_t>(up - 1)]);
+        std::swap(m_draftSkins[static_cast<std::size_t>(up)], m_draftSkins[static_cast<std::size_t>(up - 1)]);
+    }
     if (!m_draft.empty()) {
         ImGui::Text("%zu poj., %.1f m, %.0f t", m_draft.size(), length, mass / 1000.0);
         if (ImGui::Button(m_draftDirection > 0 ? "Kierunek: +" : "Kierunek: -")) m_draftDirection = static_cast<te::i8>(-m_draftDirection);
         ImGui::SameLine();
         ImGui::Checkbox("hamulec reczny", &m_draftHandbrake);
         ImGui::SameLine();
-        if (ImGui::Button("Wyczysc")) m_draft.clear();
+        if (ImGui::Button("Wyczysc")) {
+            m_draft.clear();
+            m_draftSkins.clear();
+        }
         ImGui::TextDisabled("Kliknij tor na mapie, zeby postawic (czolo w punkcie).");
     }
 }
@@ -478,7 +504,7 @@ void Launcher::drawMap() {
             const glm::vec2 p = toScreen(xz(m_track.worldPosition(m_hover)));
             dl->AddCircle({p.x, p.y}, 6.f, kHoverColor, 0, 2.f);
             if (!m_draft.empty()) {
-                te::world::ScenarioConsist preview{m_hover, m_draft, false, m_draftHandbrake};
+                te::world::ScenarioConsist preview{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake};
                 const PlacedView view = layout(preview);
                 for (const VehicleSpan& v : view.vehicles) {
                     const glm::vec2 a = toScreen(v.a), b = toScreen(v.b);
@@ -494,7 +520,7 @@ void Launcher::drawMap() {
     }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (m_hoverValid && !m_draft.empty()) {
-            te::world::ScenarioConsist c{m_hover, m_draft, false, m_draftHandbrake};
+            te::world::ScenarioConsist c{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake};
             const std::string err = validate(c, m_placed.size());
             if (err.empty()) {
                 const bool powered = std::any_of(m_draft.begin(), m_draft.end(), [&](const std::string& id) {

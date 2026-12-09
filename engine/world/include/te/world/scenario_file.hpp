@@ -5,7 +5,8 @@
 //   scenario 1                         format version (first record)
 //   station <stem>                     station file stem (mods/stations/**/<stem>.stn)
 //   consist <segment> <s> <dir> [player] [handbrake]   front vehicle centre on a segment, dir 1|-1
-//   v <id> <id> ...                    vehicles of the last consist, front first (ids = .veh stems)
+//   v <id>[@skin] <id> ...             vehicles of the last consist, front first (ids = .veh stems,
+//                                      skin = painting stem from model/skins.txt, default = first)
 // Segment ids are those of the station as built by the game (stable for an unchanged .stn).
 
 #include "te/core/result.hpp"
@@ -21,6 +22,7 @@ namespace te::world {
 struct ScenarioConsist {
     rail::TrackPosition front;
     std::vector<std::string> vehicles;
+    std::vector<std::string> skins; // per vehicle, "" = default; may be shorter than vehicles
     bool player = false;
     bool handbrake = false;
 };

@@ -9,7 +9,7 @@ namespace te::assets {
 
 namespace {
 constexpr u32 kMagic = 0x4d353837; // "785M"
-constexpr u32 kVersion = 1;
+constexpr u32 kVersion = 2;
 } // namespace
 
 std::vector<u8> encodeModel785(const Model785& model) {
@@ -34,6 +34,7 @@ std::vector<u8> encodeModel785(const Model785& model) {
         w.write(p.material);
         w.write(p.light);
         w.write(p.variant);
+        w.write(p.group);
         w.write(static_cast<u32>(p.mesh.vertices.size()));
         for (const MeshVertex& v : p.mesh.vertices) {
             for (int i = 0; i < 3; ++i) w.write(v.position[i]);
@@ -50,7 +51,8 @@ std::vector<u8> encodeModel785(const Model785& model) {
 Result<Model785> decodeModel785(std::span<const u8> bytes) {
     ByteReader r(bytes);
     if (r.read<u32>() != kMagic) return Error{"not a 785M model"};
-    if (r.read<u32>() != kVersion) return Error{"unsupported 785M version"};
+    const u32 version = r.read<u32>();
+    if (version < 1 || version > kVersion) return Error{"unsupported 785M version"};
     Model785 m;
     for (int i = 0; i < 3; ++i) m.boundsMin[i] = r.read<float>();
     for (int i = 0; i < 3; ++i) m.boundsMax[i] = r.read<float>();
@@ -73,6 +75,7 @@ Result<Model785> decodeModel785(std::span<const u8> bytes) {
         p.material = r.read<u32>();
         p.light = r.read<i8>();
         p.variant = r.read<u8>();
+        if (version >= 2) p.group = r.read<u8>();
         const u32 vc = r.read<u32>();
         if (vc > r.remaining() / 32) return Error{"785M: truncated vertices"};
         p.mesh.vertices.resize(vc);

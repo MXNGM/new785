@@ -176,6 +176,7 @@ bool DemoSim::placeScenario(std::string& error) {
         double from, to;
     };
     std::vector<std::vector<Span>> placed;
+    m_skins.clear();
     m_trains.clear();
     m_driver = {};
     te::u32 fallback = 0;
@@ -239,6 +240,9 @@ bool DemoSim::placeScenario(std::string& error) {
         const auto poweredIndex = static_cast<te::u32>(powered - train.vehicles.begin());
         const bool hasPowered = powered != train.vehicles.end();
         const te::u32 first = m_trains.add(std::move(train));
+        for (std::size_t k = 0; k < c.skins.size() && k < c.vehicles.size(); ++k) {
+            if (!c.skins[k].empty()) m_skins[first + static_cast<te::u32>(k)] = c.skins[k];
+        }
         if (!hasPowered) continue;
         if (c.player && !playerFound) {
             m_driver.vehicle = first + poweredIndex;
@@ -272,7 +276,7 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 } else if constexpr (std::is_same_v<T, SetSandCommand>) {
                     m_driver.controls.sand = cmd.held;
                 } else if constexpr (std::is_same_v<T, SetLightsCommand>) {
-                    m_lightMode = std::min<te::u8>(cmd.mode, 2);
+                    m_lightMask = static_cast<te::u16>(cmd.mask & 0x0fffu);
                 } else if constexpr (std::is_same_v<T, SetRailConditionCommand>) {
                     static constexpr double kFactor[] = {1.0, 0.6, 0.3};
                     m_railCondition = std::min<te::u8>(cmd.condition, 2);

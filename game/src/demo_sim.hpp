@@ -48,7 +48,13 @@ public:
     void setConsists(std::vector<std::string> train, std::vector<std::string> cut);
     [[nodiscard]] const std::string& narrowLoco() const noexcept { return m_narrowLoco; }
     [[nodiscard]] te::u8 railCondition() const noexcept { return m_railCondition; }
-    [[nodiscard]] te::u8 lightMode() const noexcept { return m_lightMode; }
+    [[nodiscard]] te::u16 lightMask() const noexcept { return m_lightMask; }
+    // Painting stem of a vehicle (from the scenario), "" = the model's default.
+    [[nodiscard]] const std::string& skin(te::u32 vehicle) const {
+        static const std::string kNone;
+        const auto it = m_skins.find(vehicle);
+        return it == m_skins.end() ? kNone : it->second;
+    }
     [[nodiscard]] const std::map<std::string, te::dyn::VehicleDef>& vehicles() const noexcept { return m_vehicles; }
 
     [[nodiscard]] te::TickIndex currentTick() const noexcept { return m_tick; }
@@ -117,7 +123,8 @@ private:
     std::vector<std::string> m_trainIds;
     std::vector<std::string> m_cutIds;
     te::u8 m_railCondition = 0;
-    te::u8 m_lightMode = 0;
+    te::u16 m_lightMask = 0;
+    std::map<te::u32, std::string> m_skins;
 
     te::TickIndex m_tick = 0;
     te::rail::TrackNetwork m_track;

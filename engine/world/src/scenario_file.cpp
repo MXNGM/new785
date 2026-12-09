@@ -50,7 +50,14 @@ Result<Scenario> parseScenario(std::string_view text) {
         } else if (kind == "v") {
             ok = !out.consists.empty();
             std::size_t added = 0;
-            for (std::string id; ok && ss >> id; ++added) out.consists.back().vehicles.push_back(id);
+            for (std::string id; ok && ss >> id; ++added) {
+                ScenarioConsist& c = out.consists.back();
+                const auto at = id.find('@');
+                c.skins.resize(c.vehicles.size());
+                c.skins.push_back(at == std::string::npos ? std::string{} : id.substr(at + 1));
+                c.vehicles.push_back(id.substr(0, at));
+                ok = !c.vehicles.back().empty();
+            }
             ok = ok && added > 0;
         } else {
             ok = false;
@@ -73,7 +80,10 @@ std::string formatScenario(const Scenario& scenario) {
         if (c.player) out += " player";
         if (c.handbrake) out += " handbrake";
         out += "\nv";
-        for (const std::string& id : c.vehicles) out += ' ' + id;
+        for (std::size_t i = 0; i < c.vehicles.size(); ++i) {
+            out += ' ' + c.vehicles[i];
+            if (i < c.skins.size() && !c.skins[i].empty()) out += '@' + c.skins[i];
+        }
         out += '\n';
     }
     return out;

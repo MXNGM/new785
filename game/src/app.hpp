@@ -34,6 +34,8 @@ struct LaunchOptions {
     bool vsync = true;
     int throttle = 0; // initial notch (tests/screenshots)
     bool cabPanel = false; // open the F3 panel at start (screenshots)
+    bool dashboard = false; // open the F2 gauges at start
+    bool noDebug = false;   // hide the F1 debug panel at start
     int lights = 0;   // initial headlamp mode 0..2 (tests/screenshots)
     std::string mapPath; // empty = assets/maps/test.785t if present, else the demo track
     bool editor = false; // start in editor mode
@@ -131,8 +133,8 @@ private:
     // Vehicle models by vehicle name: path of assets/mods/vehicles/<id>/model/model.785m, loaded on first use.
     std::map<std::string, std::filesystem::path> m_modelPaths;
     std::map<std::string, std::optional<te::render::VehicleModel>> m_vehicleModels;
-    [[nodiscard]] const te::render::VehicleModel* vehicleModel(const std::string& vehicleName);
-    std::map<std::string, int> m_skinChoice; // vehicle name -> painting index (cosmetic, per game session)
+    [[nodiscard]] const te::render::VehicleModel* vehicleModel(const std::string& vehicleName, const std::string& skin);
+    std::map<std::string, std::vector<te::assets::SkinEntry>> m_vehicleSkins; // .veh stem -> paintings (launcher)
     std::filesystem::path m_assetsDir;
     TrackVisuals m_trackVisuals;
     // Static scenery of the loaded station (not simulation state); connectors refer to its track ids.
