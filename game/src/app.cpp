@@ -129,7 +129,7 @@ bool App::init() {
         return false;
     }
     m_renderer = std::move(renderer).value();
-    if (m_options.noPsx) m_renderer->setPsx({.enabled = false});
+    if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_assetsDir = assets.value();
     loadVehicles();
     loadTurnouts();
@@ -1274,22 +1274,25 @@ void App::drawDebugPanel() {
     if (ImGui::Combo("Quality", &preset, presets, 4)) {
         m_renderer->setQuality(te::render::QualitySettings::forPreset(static_cast<te::render::QualityPreset>(preset)));
     }
-    te::render::PsxSettings psx = m_renderer->psx();
-    bool psxChanged = ImGui::Checkbox("PSX look", &psx.enabled);
-    if (psx.enabled) {
-        int lines = static_cast<int>(psx.lines);
-        if (ImGui::SliderInt("PSX lines", &lines, 0, 1080)) {
-            psx.lines = static_cast<te::u32>(lines);
-            psxChanged = true;
-        }
-        psxChanged |= ImGui::Checkbox("Vertex snap", &psx.snap);
-        psxChanged |= ImGui::SliderFloat("Affine UV", &psx.affine, 0.f, 1.f);
-        psxChanged |= ImGui::SliderFloat("Color levels", &psx.colorLevels, 0.f, 256.f, "%.0f");
-        psxChanged |= ImGui::SliderFloat("Dither", &psx.dither, 0.f, 2.f);
-        psxChanged |= ImGui::SliderFloat("Fog start", &psx.fogStart, 0.f, 3000.f, "%.0f m");
-        psxChanged |= ImGui::SliderFloat("Fog end", &psx.fogEnd, 100.f, 12000.f, "%.0f m");
+    te::render::LookSettings look = m_renderer->look();
+    bool lookChanged = ImGui::SliderFloat("Exposure", &look.exposure, 0.3f, 2.f);
+    lookChanged |= ImGui::SliderFloat("Saturation", &look.saturation, 0.f, 1.5f);
+    lookChanged |= ImGui::SliderFloat("Sun", &look.sun, 0.f, 2.f);
+    lookChanged |= ImGui::SliderFloat("Ambient", &look.ambient, 0.f, 2.f);
+    lookChanged |= ImGui::SliderFloat("Haze", &look.haze, 0.f, 0.002f, "%.5f");
+    lookChanged |= ImGui::SliderFloat("Bloom", &look.bloom, 0.f, 1.5f);
+    lookChanged |= ImGui::SliderFloat("Bloom threshold", &look.bloomThreshold, 0.2f, 3.f);
+    lookChanged |= ImGui::SliderFloat("Warmth", &look.warmth, 0.f, 1.f);
+    lookChanged |= ImGui::SliderFloat("Color levels", &look.colorLevels, 0.f, 256.f, "%.0f");
+    lookChanged |= ImGui::SliderFloat("Dither", &look.dither, 0.f, 2.f);
+    lookChanged |= ImGui::Checkbox("Vertex snap (PS1)", &look.vertexSnap);
+    lookChanged |= ImGui::Checkbox("Unfiltered textures (PS1)", &look.nearestTextures);
+    int lines = static_cast<int>(look.lines);
+    if (ImGui::SliderInt("Render lines (0 = full)", &lines, 0, 1080)) {
+        look.lines = static_cast<te::u32>(lines);
+        lookChanged = true;
     }
-    if (psxChanged) m_renderer->setPsx(psx);
+    if (lookChanged) m_renderer->setLook(look);
     if (!rs.shaderError.empty()) {
         ImGui::TextColored({1, 0.3f, 0.3f, 1}, "Shader error: %s", rs.shaderError.c_str());
     }

@@ -223,6 +223,10 @@ void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, 
     }
 }
 
+// roads.dds: rows 0..63 a two-lane road, 64..127 a four-lane one; lanes run along u.
+constexpr double kFourLaneWidth = 8.0; // OSM primary and wider
+constexpr double kTwoLaneWidth = 5.0;  // narrower ways get plain asphalt (a strip without markings)
+
 void addRoad(ChunkedMeshes& chunks, const te::world::Road& road) {
     std::vector<glm::dvec2> pts;
     for (const Point2& p : road.points) {
@@ -249,15 +253,30 @@ void addRoad(ChunkedMeshes& chunks, const te::world::Road& road) {
         offsets[i] = miter * (half / std::max(glm::dot(miter, n1), 0.35));
     }
     const glm::vec3 up(0.f, 1.f, 0.f);
-    const glm::vec2 uv = paletteUv(kAsphalt);
+    const float inset = 0.5f / 128.f;
+    float vLeft = 0.5f + inset, vRight = 1.f - inset; // four lanes
+    double metersPerU = road.width;
+    if (road.width < kTwoLaneWidth) {
+        vLeft = 0.06f;
+        vRight = 0.2f;
+        metersPerU = 2.0 * road.width / 0.14;
+    } else if (road.width < kFourLaneWidth) {
+        vLeft = inset;
+        vRight = 0.5f - inset;
+        metersPerU = 2.0 * road.width;
+    }
     auto at = [&](const glm::dvec2& p) { return relative({p.x, p.y}, kRoadY, origin); };
+    double along = 0.0;
     for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
         const glm::vec3 l0 = at(pts[i] + offsets[i]);
         const glm::vec3 r0 = at(pts[i] - offsets[i]);
         const glm::vec3 l1 = at(pts[i + 1] + offsets[i + 1]);
         const glm::vec3 r1 = at(pts[i + 1] - offsets[i + 1]);
-        addTriangle(mesh, l0, r0, r1, up, uv, uv, uv);
-        addTriangle(mesh, l0, r1, l1, up, uv, uv, uv);
+        const auto u0 = static_cast<float>(along / metersPerU);
+        along += glm::length(pts[i + 1] - pts[i]);
+        const auto u1 = static_cast<float>(along / metersPerU);
+        addTriangle(mesh, l0, r0, r1, up, {u0, vLeft}, {u0, vRight}, {u1, vRight});
+        addTriangle(mesh, l0, r1, l1, up, {u0, vLeft}, {u1, vRight}, {u1, vLeft});
     }
 }
 
@@ -357,8 +376,10 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     if (!grass) TE_LOG_WARN("app", "{} (using plain green)", grass.error().message);
     const te::rhi::TextureHandle grassTex = renderer.createTexture(
         grass ? grass.value() : te::assets::solidColorTexture(72, 104, 44), "grass");
-    m_grass = renderer.createMaterial({.albedo = grassTex});
+    m_grass = renderer.createMaterial({.albedo = grassTex, .macro = 1.f});
     m_palette = renderer.createMaterial({.albedo = renderer.createTexture(paletteTexture(), "scenery_palette")});
+    m_roads = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "roads.dds", 80, 80, 78)});
+    renderer.setMacroTexture(loadSceneryTexture(renderer, assetsDir, "noise.dds", 128, 128, 128));
     m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/facades.dds", 200, 190, 175)});
     m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "buildings/roofs.dds", 90, 88, 85)});
     const std::filesystem::path treesPath = assetsDir / "mods" / "scenery" / "trees" / "trees.txt";
@@ -418,7 +439,7 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
 
     ChunkedMeshes built;
     for (const te::world::Road& r : scenery.roads) addRoad(built, r);
-    built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "roads"); });
+    built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roads, "roads"); });
 
     ChunkedMeshes walls;
     ChunkedMeshes roofs;

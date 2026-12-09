@@ -46,11 +46,11 @@ def main():
         for x in range(SIZE):
             n = sum(layer[y][x] * w for layer, w in layers)
             blade = rnd.random() * 0.25 - 0.125
-            light = 0.7 + 0.6 * n + blade
+            light = 0.72 + 0.5 * n + blade
             d = max(0.0, dry[y][x] - 0.55) * 1.6
-            r = (62 + 60 * d) * light
-            g = (98 + 20 * d) * light
-            b = (38 + 10 * d) * light
+            r = (66 + 55 * d) * light
+            g = (84 + 18 * d) * light
+            b = (48 + 8 * d) * light
             rows += bytes(max(0, min(255, int(c))) for c in (r, g, b))
     png = b"\x89PNG\r\n\x1a\n"
     for tag, data in ((b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0)),

@@ -26,7 +26,12 @@ constexpr rhi::Format kDepthFormat = rhi::Format::D32F;
 // Chunks start at a multiple of 16 instances (16 * 48 B = 768 B) so storage
 // buffer offsets satisfy any alignment up to 256 B.
 constexpr u32 kChunkAlignInstances = 16;
-constexpr glm::vec3 kSkyColor{0.55f, 0.68f, 0.85f};
+// Linear HDR colours of the default look: warm afternoon sun, haze at the horizon, blue zenith.
+constexpr glm::vec3 kSkyColor{0.62f, 0.66f, 0.66f};
+constexpr glm::vec3 kZenithColor{0.20f, 0.38f, 0.66f};
+constexpr glm::vec3 kSunColor{1.05f, 0.92f, 0.74f};
+constexpr glm::vec3 kSkyAmbient{0.30f, 0.35f, 0.44f};
+constexpr glm::vec3 kGroundAmbient{0.20f, 0.18f, 0.14f};
 
 // Must match common.glsl (std140).
 struct FrameConstants {
@@ -39,9 +44,11 @@ struct FrameConstants {
     glm::vec4 ambientColor;
     glm::vec4 skyColor;
     glm::vec4 fog; // x: density, y: linear start, z: linear end (0 = exponential)
-    glm::vec4 psx; // xy: vertex snap grid in pixels (0 = off), z: affine UV amount
+    glm::vec4 psx;          // xy: vertex snap grid in pixels (0 = off)
+    glm::vec4 groundColor;  // ambient from below
+    glm::vec4 zenithColor;  // sky gradient top; skyColor is the horizon / haze
 };
-static_assert(sizeof(FrameConstants) == 3 * 64 + 7 * 16);
+static_assert(sizeof(FrameConstants) == 3 * 64 + 9 * 16);
 
 // Must match mesh.vert (std430).
 struct GpuInstance {
@@ -138,7 +145,7 @@ bool sphereVisible(const std::array<Plane, 5>& planes, const glm::vec3& c, float
     return true;
 }
 
-enum PipelineId : u32 { kMesh, kGrid, kDebugLines, kTonemap, kPipelineCount };
+enum PipelineId : u32 { kMesh, kSky, kGrid, kDebugLines, kBloomDown, kBloomBlur, kTonemap, kPipelineCount };
 
 } // namespace
 
@@ -162,7 +169,7 @@ struct Renderer::Impl {
     };
     struct Material {
         rhi::TextureHandle albedo;
-        rhi::BufferHandle params; // vec4 baseColor
+        rhi::BufferHandle params; // vec4 baseColor, vec4 (macro, 0, 0, 0)
     };
     struct Chunk {
         glm::dvec3 center;
@@ -197,6 +204,7 @@ struct Renderer::Impl {
     std::vector<rhi::TextureHandle> ownedTextures;
     std::unordered_map<std::string, rhi::TextureHandle> textureCache;
     rhi::TextureHandle whiteTexture;
+    rhi::TextureHandle blackTexture;
     MaterialHandle defaultMaterial;
     rhi::SamplerHandle linearRepeat;
     rhi::SamplerHandle nearestRepeat;
@@ -210,12 +218,14 @@ struct Renderer::Impl {
         const Material* m = materials.get(handle);
         if (!m) return;
         list.bindTexture(1, 0, m->albedo, materialSampler);
-        list.bindUniformBuffer(1, 1, m->params, 0, sizeof(glm::vec4));
+        list.bindUniformBuffer(1, 1, m->params, 0, 2 * sizeof(glm::vec4));
         current = handle;
     }
     HandlePool<InstanceSet, InstanceSetTag> sets{64};
 
     rhi::TextureHandle hdr;
+    rhi::TextureHandle bloomA; // quarter resolution
+    rhi::TextureHandle bloomB;
     rhi::TextureHandle depth;
     u32 targetWidth = 0;
     u32 targetHeight = 0;
@@ -240,6 +250,8 @@ Renderer::~Renderer() {
     s.sets.forEach([&](auto, Impl::InstanceSet& set) { m_device.destroyBuffer(set.instances); });
     m_device.destroyTexture(s.hdr);
     m_device.destroyTexture(s.depth);
+    m_device.destroyTexture(s.bloomA);
+    m_device.destroyTexture(s.bloomB);
     m_device.destroySampler(s.linearClamp);
     m_device.destroySampler(s.linearRepeat);
     m_device.destroySampler(s.nearestRepeat);
@@ -270,6 +282,7 @@ Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const fs
                                            .addressV = rhi::AddressMode::ClampToEdge});
     s.materialSampler = s.linearRepeat;
     s.whiteTexture = r->createTexture(assets::solidColorTexture(255, 255, 255), "white");
+    s.blackTexture = r->createTexture(assets::solidColorTexture(0, 0, 0), "black");
     s.defaultMaterial = r->createMaterial({});
 
     using rhi::Format;
@@ -279,6 +292,13 @@ Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const fs
     mesh.vertexLayout.attributes = {
         {0, 0, Format::RGB32F, 0}, {1, 0, Format::RGB10A2_SNORM, 12}, {2, 0, Format::RG16F, 16}};
     s.pipelines[kMesh] = {"mesh.vert", "mesh.frag", mesh, {}};
+
+    rhi::PipelineDesc sky;
+    sky.debugName = "sky";
+    sky.cullMode = rhi::CullMode::None;
+    sky.depthTest = false;
+    sky.depthWrite = false;
+    s.pipelines[kSky] = {"sky.vert", "sky.frag", sky, {}};
 
     rhi::PipelineDesc grid;
     grid.debugName = "grid";
@@ -296,6 +316,15 @@ Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const fs
     lines.vertexLayout.buffers = {{sizeof(DebugVertex), false}};
     lines.vertexLayout.attributes = {{0, 0, Format::RGB32F, 0}, {1, 0, Format::RGBA8_UNORM, 12}};
     s.pipelines[kDebugLines] = {"debug_line.vert", "debug_line.frag", lines, {}};
+
+    rhi::PipelineDesc bloom;
+    bloom.debugName = "bloom";
+    bloom.cullMode = rhi::CullMode::None;
+    bloom.depthTest = false;
+    bloom.depthWrite = false;
+    bloom.depthFormat = Format::Unknown;
+    s.pipelines[kBloomDown] = {"fullscreen.vert", "bloom_down.frag", bloom, {}};
+    s.pipelines[kBloomBlur] = {"fullscreen.vert", "bloom_blur.frag", bloom, {}};
 
     rhi::PipelineDesc tonemap;
     tonemap.debugName = "tonemap";
@@ -376,8 +405,9 @@ rhi::TextureHandle Renderer::createTexture(const assets::TextureData& data, cons
 MaterialHandle Renderer::createMaterial(const MaterialDesc& desc) {
     Impl::Material m;
     m.albedo = desc.albedo.isNull() ? m_impl->whiteTexture : desc.albedo;
+    const std::array<glm::vec4, 2> params{desc.baseColor, glm::vec4(desc.macro, 0.f, 0.f, 0.f)};
     m.params = m_device.createBuffer(
-        {.size = sizeof(glm::vec4), .usage = rhi::BufferUsage::Uniform, .initialData = &desc.baseColor,
+        {.size = sizeof(params), .usage = rhi::BufferUsage::Uniform, .initialData = params.data(),
          .debugName = "material"});
     return m_impl->materials.create(m);
 }
@@ -548,15 +578,19 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     // Internal render targets (scaled by quality; PSX mode renders a fixed low line count).
     u32 w = std::max(1u, static_cast<u32>(static_cast<float>(width) * m_quality.renderScale));
     u32 h = std::max(1u, static_cast<u32>(static_cast<float>(height) * m_quality.renderScale));
-    if (m_psx.enabled && m_psx.lines > 0 && m_psx.lines < height) {
-        h = m_psx.lines;
+    if (m_look.lines > 0 && m_look.lines < height) {
+        h = m_look.lines;
         w = std::max(1u, static_cast<u32>(static_cast<u64>(width) * h / height));
     }
-    s.materialSampler = m_psx.enabled ? s.nearestRepeat : s.linearRepeat;
+    s.materialSampler = m_look.nearestTextures ? s.nearestRepeat : s.linearRepeat;
     if (w != s.targetWidth || h != s.targetHeight) {
         m_device.destroyTexture(s.hdr);
         m_device.destroyTexture(s.depth);
+        m_device.destroyTexture(s.bloomA);
+        m_device.destroyTexture(s.bloomB);
         s.hdr = m_device.createTexture({w, h, 1, kHdrFormat, true, "hdr"});
+        s.bloomA = m_device.createTexture({std::max(1u, w / 4), std::max(1u, h / 4), 1, kHdrFormat, true, "bloom_a"});
+        s.bloomB = m_device.createTexture({std::max(1u, w / 4), std::max(1u, h / 4), 1, kHdrFormat, true, "bloom_b"});
         s.depth = m_device.createTexture({w, h, 1, kDepthFormat, true, "depth"});
         s.targetWidth = w;
         s.targetHeight = h;
@@ -584,16 +618,14 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         fc.proj = proj;
         fc.gridOrigin = {wrap(camera.position.x), static_cast<float>(camera.position.y), wrap(camera.position.z), 0.f};
         fc.sunDirection = glm::vec4(m_sunDirection, 0.f);
-        fc.sunColor = {1.0f, 0.95f, 0.85f, 0.f};
-        fc.ambientColor = {0.35f, 0.40f, 0.48f, 0.f};
+        fc.sunColor = glm::vec4(kSunColor * m_look.sun, 0.f);
+        fc.ambientColor = glm::vec4(kSkyAmbient * m_look.ambient, 0.f);
+        fc.groundColor = glm::vec4(kGroundAmbient * m_look.ambient, 0.f);
         fc.skyColor = glm::vec4(kSkyColor, 0.f);
-        fc.fog = {0.00015f, 0.f, 0.f, 0.f};
-        fc.psx = glm::vec4(0.f);
-        if (m_psx.enabled) {
-            fc.fog = {0.f, m_psx.fogStart, m_psx.fogEnd, 0.f};
-            const float snap = m_psx.snap ? 1.f : 0.f;
-            fc.psx = {static_cast<float>(w) * snap, static_cast<float>(h) * snap, m_psx.affine, 0.f};
-        }
+        fc.zenithColor = glm::vec4(kZenithColor, 0.f);
+        fc.fog = {m_look.haze, 0.f, 0.f, 0.f};
+        const float snap = m_look.vertexSnap ? 1.f : 0.f;
+        fc.psx = {static_cast<float>(w) * snap, static_cast<float>(h) * snap, 0.f, 0.f};
         std::memcpy(frameAlloc.data, &fc, sizeof(fc));
     }
     const rhi::TransientAllocation zeroOrigin = m_device.allocateTransient(sizeof(glm::vec4));
@@ -610,6 +642,12 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     scene.debugName = "scene";
     cmd.beginRenderPass(scene);
     cmd.bindUniformBuffer(0, 0, frameAlloc);
+    cmd.bindTexture(0, 1, m_macroTexture.isNull() ? s.whiteTexture : m_macroTexture, s.linearRepeat);
+
+    // --- Sky gradient ---
+    cmd.bindPipeline(s.pipelines[kSky].handle);
+    cmd.draw(3);
+    ++m_stats.drawCalls;
 
     // --- Static instance sets ---
     cmd.pushDebugGroup("instance sets");
@@ -710,17 +748,48 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     }
     cmd.endRenderPass();
 
+    // --- Bloom (mid-2000s glow): bright pass to quarter resolution, separable blur ---
+    const bool bloomOn = m_look.bloom > 0.f;
+    if (bloomOn) {
+        auto pass = [&](rhi::TextureHandle target, PipelineId pipeline, rhi::TextureHandle source, glm::vec4 params,
+                        const char* name) {
+            rhi::RenderPassDesc d;
+            d.color = target;
+            d.colorLoad = rhi::LoadOp::DontCare;
+            d.debugName = name;
+            cmd.beginRenderPass(d);
+            cmd.bindPipeline(s.pipelines[pipeline].handle);
+            cmd.bindTexture(1, 0, source, s.linearClamp);
+            const rhi::TransientAllocation a = m_device.allocateTransient(sizeof(glm::vec4));
+            if (a.data) {
+                std::memcpy(a.data, &params, sizeof(params));
+                cmd.bindUniformBuffer(1, 1, a);
+            }
+            cmd.draw(3);
+            ++m_stats.drawCalls;
+            cmd.endRenderPass();
+        };
+        const glm::vec2 texel(4.f / static_cast<float>(w), 4.f / static_cast<float>(h));
+        pass(s.bloomA, kBloomDown, s.hdr, {1.f / static_cast<float>(w), 1.f / static_cast<float>(h), m_look.bloomThreshold, 0.f}, "bloom_down");
+        for (int i = 0; i < 2; ++i) {
+            pass(s.bloomB, kBloomBlur, s.bloomA, {texel.x * (1.f + i), 0.f, 0.f, 0.f}, "bloom_blur_h");
+            pass(s.bloomA, kBloomBlur, s.bloomB, {0.f, texel.y * (1.f + i), 0.f, 0.f}, "bloom_blur_v");
+        }
+    }
+
     // --- Tonemap to backbuffer ---
     rhi::RenderPassDesc present;
     present.colorLoad = rhi::LoadOp::DontCare;
     present.debugName = "tonemap";
     cmd.beginRenderPass(present);
     cmd.bindPipeline(s.pipelines[kTonemap].handle);
-    cmd.bindTexture(1, 0, s.hdr, m_psx.enabled ? s.nearestClamp : s.linearClamp);
-    const rhi::TransientAllocation presentAlloc = m_device.allocateTransient(sizeof(glm::vec4));
+    cmd.bindTexture(1, 0, s.hdr, m_look.lines > 0 ? s.nearestClamp : s.linearClamp);
+    cmd.bindTexture(1, 2, bloomOn ? s.bloomA : s.blackTexture, s.linearClamp);
+    const rhi::TransientAllocation presentAlloc = m_device.allocateTransient(2 * sizeof(glm::vec4));
     if (presentAlloc.data) {
-        const glm::vec4 p = m_psx.enabled ? glm::vec4(m_psx.colorLevels, m_psx.dither, 0.f, 0.f) : glm::vec4(0.f);
-        std::memcpy(presentAlloc.data, &p, sizeof(p));
+        const std::array<glm::vec4, 2> p{glm::vec4(m_look.colorLevels, m_look.dither, m_look.saturation, m_look.exposure),
+                                         glm::vec4(m_look.bloom, m_look.warmth, 0.f, 0.f)};
+        std::memcpy(presentAlloc.data, p.data(), sizeof(p));
         cmd.bindUniformBuffer(1, 1, presentAlloc);
     }
     cmd.draw(3);

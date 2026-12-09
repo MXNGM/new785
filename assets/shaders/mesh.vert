@@ -14,11 +14,11 @@ struct Instance {
 layout(std430, TE_BINDING(2, 0)) readonly buffer Instances { Instance instances[]; };
 layout(std140, TE_BINDING(2, 1)) uniform DrawData { vec4 chunkOrigin; } draw; // camera-relative
 
-// PSX look: Gouraud lighting and fog per vertex, UVs partly affine (no perspective correction).
+// Gouraud lighting and haze per vertex, like the PS1/PS2 did.
 layout(location = 0) out vec3 vLight;
 layout(location = 1) out float vFog;
 layout(location = 2) out vec2 vUv;
-layout(location = 3) noperspective out vec2 vUvAffine;
+layout(location = 3) out vec2 vWorld; // xz, exact modulo 1000 m (macro noise periods divide 1000)
 
 vec3 rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -26,13 +26,10 @@ void main() {
     Instance inst = instances[gl_InstanceID];
     vec3 rel = draw.chunkOrigin.xyz + inst.position.xyz + rotate(inst.rotation, aPosition * inst.scale);
     vec3 n = normalize(rotate(inst.rotation, aNormal.xyz / inst.scale));
-    float ndl = max(dot(n, frame.sunDirection.xyz), 0.0);
-    float hemi = 0.5 + 0.5 * n.y;
     vec3 tint = unpackUnorm4x8(inst.color).rgb;
-    tint *= tint; // instance color is sRGB-ish: approx to linear
-    vLight = tint * (frame.sunColor.rgb * ndl + frame.ambientColor.rgb * hemi);
+    vLight = tint * tint * vertexLight(n); // instance color is sRGB-ish: approx to linear
     vFog = fogAmount(length(rel));
     vUv = aUv;
-    vUvAffine = aUv;
+    vWorld = frame.gridOrigin.xz + rel.xz;
     gl_Position = psxSnap(frame.viewProj * vec4(rel, 1.0));
 }

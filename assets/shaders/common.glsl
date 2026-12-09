@@ -11,16 +11,24 @@ layout(std140, TE_BINDING(0, 0)) uniform FrameConstants {
     vec4 sunColor;
     vec4 ambientColor;
     vec4 skyColor;
-    vec4 fog;          // x: density, y: linear start, z: linear end (0 = exponential)
-    vec4 psx;          // x, y: vertex snap grid in pixels (0 = off), z: affine UV amount 0..1
+    vec4 fog;          // x: haze density [1/m]
+    vec4 psx;          // x, y: vertex snap grid in pixels (0 = off)
+    vec4 groundColor;  // ambient from below
+    vec4 zenithColor;  // sky gradient top; skyColor is the horizon haze
 } frame;
 
-float fogAmount(float distance) {
-    if (frame.fog.z > 0.0) return clamp((distance - frame.fog.y) / (frame.fog.z - frame.fog.y), 0.0, 1.0);
-    return clamp(1.0 - exp(-distance * frame.fog.x), 0.0, 1.0);
-}
+layout(TE_BINDING(0, 1)) uniform sampler2D uMacro; // world-space grey noise (ground variation)
+
+float fogAmount(float distance) { return clamp(1.0 - exp(-distance * frame.fog.x), 0.0, 1.0); }
 
 vec3 applyFog(vec3 color, float distance) { return mix(color, frame.skyColor.rgb, fogAmount(distance)); }
+
+// PS1/PS2-style lighting, evaluated per vertex (Gouraud): warm sun, sky ambient from above, bounce from below.
+vec3 vertexLight(vec3 n) {
+    float ndl = max(dot(n, frame.sunDirection.xyz), 0.0);
+    float up = 0.5 + 0.5 * n.y;
+    return frame.sunColor.rgb * ndl + mix(frame.groundColor.rgb, frame.ambientColor.rgb, up);
+}
 
 // PS1 GTE: screen positions are whole pixels, so vertices wobble as the camera moves.
 vec4 psxSnap(vec4 clip) {
