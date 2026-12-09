@@ -19,5 +19,8 @@ disable-model-invocation: true
    - plik bieżącego etapu wskazany w HANDOFF (`docs/roadmap/M*.md`) i `docs/roadmap/M+.md`
    - końcówka `docs/DECISIONS.md` (ostatnie ~20 wierszy)
    - inne `.md`, które zmieniły się w tym pullu (`git diff --name-only ORIG_HEAD..HEAD -- '*.md'`)
-5. Jeśli przyszły nowe pliki `.cpp` albo zmiany w `CMakeLists.txt`, przypomnij: `cmake --preset windows`.
-6. Zakończ 3–5 linijkami po polsku: co nowego, bieżący etap, następny krok, komenda do odpalenia 785.exe.
+5. Jeśli był pull (są nowe commity), zbuduj od razu, żeby `bar` startował bez czekania:
+   `powershell -NoProfile -ExecutionPolicy Bypass -File bar.ps1 --no-run` w tle (`run_in_background`), przed
+   czytaniem dokumentów. Jeśli `785.exe` działa, `bar.ps1` sam odmówi: powiedz, żeby go zamknąć. Błąd builda
+   pokaż dokładnym tekstem. Pull bez nowych commitów: pomiń build (`bar` sam wykrywa zmiany).
+6. Zakończ 3–5 linijkami po polsku: co nowego, bieżący etap, następny krok, wynik builda i komenda `bar`.

@@ -3,12 +3,15 @@
 #   bar game --station czestochowa --editor            extra arguments go to 785.exe
 #   bar editor                station editor with the OSM generator (785editor.exe), e.g. bar editor --station bedzin
 #   bar --rebuild ...         build anyway             bar --debug ...         Debug instead of RelWithDebInfo
+#   bar --no-run              build only, do not start 785.exe (used by /pull)
 $Mode = "game"
 $Force = $false
 $DebugBuild = $false
+$NoRun = $false
 $Rest = @()
 foreach ($a in $args) {
     if ($a -eq "--rebuild") { $Force = $true }
+    elseif ($a -eq "--no-run") { $NoRun = $true }
     elseif ($a -eq "--debug") { $DebugBuild = $true }
     elseif (($a -eq "game" -or $a -eq "launcher" -or $a -eq "editor") -and $Rest.Count -eq 0) { $Mode = $a }
     else { $Rest += $a }
@@ -52,6 +55,8 @@ if ($build) {
 } else {
     Write-Host "up to date: $exe"
 }
+
+if ($NoRun) { exit 0 }
 
 $runArgs = switch ($Mode) {
     "launcher" { @("--launcher") }
