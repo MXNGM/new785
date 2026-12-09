@@ -1,7 +1,8 @@
 # Paczki assetów
 
 `assets/pack/<paczka>/<typ>/<plik>`. Typy: `tree`, `bush`, `grass` (źdźbła), `grass_texture` (podłoże),
-`tiling_texture` (ściany, dachy), `texture` (drogi, perony, tor, szum), `prop`, `fence`, `model`.
+`tiling_texture` (ściany, dachy), `texture` (drogi, perony, tor, szum), `prop`, `fence`, `model`,
+`player_character` (postacie gracza ze szkieletem), `player_animation` (animacje postaci), `ambient` (dźwięki otoczenia), `footstep` (kroki, podfolder = nawierzchnia).
 Gra szuka assetu po typie i nazwie we wszystkich paczkach (kolejność nazw, pierwszy wygrywa: `game/src/asset_packs.hpp`).
 
 | Paczka | Źródło (Downloads) | Zawartość | Licencja |
@@ -15,3 +16,7 @@ Gra szuka assetu po typie i nazwie we wszystkich paczkach (kolejność nazw, pie
 | `fences` | `all_fences.zip` (`tools/prop_pack.py`) | płoty | do sprawdzenia |
 | `sbs_noise` | `SBS - Noise Texture Pack - 128x128.rar` (Perlin_02) | szum makro | CC0 |
 | `humanoid` | `Base Humanoid Mesh.zip` | postać gracza (FBX, T6) | do sprawdzenia |
+| `baseplayer` | `Characters_psx_1.2.zip` (tylko `Models/Rig` + `Textures`) | `player_character`: 138 postaci PSX (Male, Female, Killer_M), FBX, szkielet Mixamo (33 kości), ok. 870 trójkątów, tekstury PNG | brak pliku licencji, do sprawdzenia |
+| `baseanim` | `Universal Animation Library[Standard].zip` (Quaternius, tylko `.glb`) | `player_animation`: 43 animacje (chód, bieg, sprint, kucanie, skok, siadanie, interakcja…), szkielet UE (65 kości); `_RM` = z root motion | CC0 |
+| `untamed_nature` | `Untamed_Nature_Free Sounds.zip` (alex_jauk, itch.io / Pixabay) | `ambient`: 10 dźwięków natury MP3 (ptaki, pszczoły, deszcz i burza, ognisko, las) | darmowe także komercyjnie, bez odsprzedaży samych plików; podpis mile widziany (`readme.md`) |
+| `footsteps` | `drive-download-20261209T194925Z-1-001.zip` (od właściciela) | `footstep/<nawierzchnia>/NNN.ogg`: 169 kroków, po ok. 21 na carpet, dirt, floor, gravel, snow, tiles, water, wood | brak pliku licencji, do sprawdzenia |

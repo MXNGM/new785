@@ -100,7 +100,6 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Płoty: modele w `mods/scenery/fences/` (`fences.txt`: rodzaj → model), pakowane `tools/prop_pack.py <x.glb ...> --out assets/mods/scenery/fences`.
 - Płoty w edytorze: narzędzie „=” (łamana, rodzaj z listy, usuwanie).
 - Strefy roślinności (`veg`): drzewa liczy `game/src/vegetation.cpp` z hasha; edytor narzędzie „-”, „Save station (.stn)” w panelu edytora.
-- Stacje: też `majdan_krolewski` (z Podlaskiem) i `lowicz_przedmiescie` (wielokąty w `assets/osm/`, Wrocław jak wyżej z `--origin`).
 - Launcher: sekcja „Konfiguracje” (zapis/wczytanie `mods/scenarios/configs/<nazwa>.scn`).
 - **M5.6 (w toku):** edytor osobno: `785editor.exe` (`bar editor`, `editor/main.cpp`, biblioteka `game785_common`),
   okno „New station from OSM” (`game/src/generator_panel.*`), generator w C++ `te::osm` (`engine/osm`) i narzędzie
