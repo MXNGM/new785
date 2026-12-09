@@ -8,6 +8,9 @@ Outputs (small, 15-bit colour like the PS1):
   buildings/roofs.png    64x64 flat roof (darkened concrete)
   platforms/top.png      64x64 tiles (2 m), platforms/edge.png 32x32 tactile strip, platforms/side.png 32x32 concrete
   track/ballast.png      32x32 gravel, track/sleeper.png 64x16 concrete sleeper, track/rail.png 16x16 steel
+  track/bed.png          64x64 top of the ballast bed with 4 sleepers painted in (seen from afar)
+  roads.png              128x128: rows 0..63 two-lane road (top half of --road), 64..127 four-lane road
+  noise.png              128x128 grey macro noise for the ground (--noise, Screaming Brain Studios, CC0)
 """
 import argparse
 import os
@@ -63,6 +66,8 @@ def main():
     ap.add_argument("--buildings", required=True)
     ap.add_argument("--metro", required=True)
     ap.add_argument("--urban", required=True)
+    ap.add_argument("--road", required=True, help="four-lane road texture (lanes run left to right)")
+    ap.add_argument("--noise", required=True, help="tileable grey noise, e.g. SBS Perlin_02-128x128.png")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     metro = os.path.join(a.metro, "Textures")
@@ -86,6 +91,28 @@ def main():
     save(seamless(fit(rails, (32, 32), (40, 0, 80, 40))), a.out, "track/ballast.png")
     save(fit(rails.crop((157, 52, 166, 222)).transpose(Image.ROTATE_90), (64, 16)), a.out, "track/sleeper.png")
     save(fit(Image.open(os.path.join(metro, "metal_01.jpg")), (16, 16)), a.out, "track/rail.png")
+
+    # Bed top: u across (3.1 m, sleeper 2.6 m centred), v along 4 sleeper spacings, one sleeper per quarter.
+    gravel = seamless(fit(rails, (32, 32), (40, 0, 80, 40)))
+    bed = Image.new("RGB", (64, 64))
+    for ty in range(2):
+        for tx in range(2):
+            bed.paste(gravel, (tx * 32, ty * 32))
+    sleeper = fit(rails.crop((157, 52, 166, 222)).transpose(Image.ROTATE_90), (54, 5))
+    for k in range(4):
+        bed.paste(sleeper, (5, k * 16 + 6))
+    save(bed, a.out, "track/bed.png")
+
+    road = Image.open(a.road).convert("RGB")
+    w, h = road.size
+    roads = Image.new("RGB", (128, 128))
+    roads.paste(fit(road, (128, 64), (0, 0, w, h // 2)), (0, 0))
+    roads.paste(fit(road, (128, 64)), (0, 64))
+    save(roads, a.out, "roads.png")
+    noise = Image.open(a.noise).convert("L").resize((128, 128), Image.LANCZOS)
+    path = os.path.join(a.out, "noise.png")
+    noise.save(path)
+    print(path)
 
 
 if __name__ == "__main__":

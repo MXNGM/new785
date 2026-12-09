@@ -30,6 +30,7 @@ private:
     bool m_shared = false;
     te::render::MaterialHandle m_rail;
     te::render::MaterialHandle m_ballast;
+    te::render::MaterialHandle m_bed;
     te::render::MaterialHandle m_sleeper;
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;

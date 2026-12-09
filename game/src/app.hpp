@@ -37,7 +37,7 @@ struct LaunchOptions {
     std::string loco;            // narrow-gauge player loco: lxd2 (default) | wls150
     bool autostart = false; // diesel loco engine running at once
     bool hideUi = false; // start with the debug panel hidden (screenshots)
-    bool noPsx = false;  // modern look (filtered textures, full resolution) for comparison
+    bool ps1 = false;    // hard PS1 effects on (480 lines, vertex snap, unfiltered textures)
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
     bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
 };
