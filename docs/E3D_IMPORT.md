@@ -326,3 +326,111 @@ upload spakowanych wierzchołków, wnętrze low-poly.
   Decimacja to osobny temat (M+).
 - Rozmiar tekstur 128 vs 256 dla pojazdów: decyzja właściciela.
 - Licencja modeli MaSzyny przy publikacji modów.
+
+---
+
+## 7. Pliki pojazdu MaSzyny: `.mat`, `.mmd`, `.fiz`
+
+Folder pojazdu (np. `dynamic/pkp/sm42_v1/`) to nie tylko `.e3d`. Role plików:
+
+| Plik | Co opisuje | Kto u nas czyta |
+|---|---|---|
+| `.e3d` / `.t3d` | geometria (binarna / tekstowa) | dodatek Blendera, translator |
+| `.mat` | materiał: jakie tekstury nałożyć | dodatek Blendera, translator |
+| `.mmd` | jak złożyć pojazd: modele, animacje, kabina, dźwięki | translator (część), później kabina/dźwięk |
+| `.fiz` | fizyka: masa, wymiary, koła, hamulce, silnik | narzędzie `.fiz → .veh` (do zrobienia) |
+| `.inc` | wspólne kawałki wstawiane przez `include` | wszystkie powyższe |
+| `skins/`, `normals/` | DDS skórek i normalmap | przez `.mat` |
+
+Wszystkie są tekstowe, kodowanie cp1250, komentarze `//`. Ścieżki bez rozszerzenia,
+z `\` albo `/`.
+
+### 7.1 `.mat`: materiał
+Mały plik `klucz: wartość`. Każdy numer lokomotywy ma własny (`6d-099.mat`, `6d-1076.mat` …):
+```
+texture1: skins/6d-1076
+texture2: normals/6d-1076_normal
+```
+| Klucz | Znaczenie |
+|---|---|
+| `texture1:` / `texture_diffuse:` | tekstura koloru |
+| `texture2:` / `texture_normalmap:` | normalmapa |
+| `shader:` | shader MaSzyny (np. `normalmap`), pomijamy |
+| `param_specular:` itp. | parametry shadera, pomijamy (PSX) |
+| `winter: { ... }` (też `spring/summer/autumn`) | wariant na porę roku; bierzemy wpisy spoza bloków |
+| `opacity:` | faza przezroczystości (jeśli jest); zob. § 2.3 |
+
+Ścieżka w `.mat` może być względem folderu `.mat`, katalogu MaSzyny albo `textures/` (§ 2.3).
+Normalmapy MaSzyny to DDS (DXT5); w części map tylko kanały R i G mają sens (B stałe ≈ 0.5, w A maska
+połysku), więc Z trzeba odtworzyć: `z = sqrt(max(0, 1 − x² − y²))`, gdzie `x = 2R − 1` i `y = 2G − 1`.
+DDS normalmap też są zapisane do góry nogami, jak tekstury koloru.
+
+**Lista skórek** = pliki `.mat` w folderze pojazdu, których nazwy nie ma w `TEX0` modelu (to nie są
+materiały stałe). Numer do wyświetlania to nazwa bez prefiksu modelu: `6d-1076` → `1076`
+(`list_skins`, `skin_label` w `tools/blender/io_import_e3d.py`).
+
+### 7.2 `.mmd`: złożenie pojazdu
+Sekcje `nazwa:` … `endnazwa` (wielkość liter bez znaczenia). Przykład `6d.mmd`:
+```
+models: 6d.t3d                       główny model (gra bierze 6d.e3d, jeśli jest)
+animations: 4 0 0 4 2 0 -1           liczby animowanych elementów (koła, wózki, pantografy, ...)
+lowpolyinterior: 6d_interior.t3d     uproszczone wnętrze widoczne z zewnątrz
+animwheelprefix: wheel0              submodele "wheel0..." = koła do kręcenia
+attachments: { components/(p3) }     doczepiane części
+endmodels
+
+locations:
+ tractionmotors: -3.736 3.788 end    pozycje silników wzdłuż pojazdu [m]
+ bogies: -3.736 3.788 end            pozycje czopów wózków [m]
+endlocations
+
+sounds:  ... endsounds               dźwięki zewnętrzne (silnik po obrotach, łuki, pompa)
+```
+Część kabinowa (w tym samym pliku albo w `.mmd.inc`):
+```
+cab1model: 6d_kabina.t3d             model kabiny 1 (cab2 = druga strona, cab0 = brak)
+driver1pos: ...  driver1sitpos: ...  pozycja maszynisty stojąc / siedząc
+brakectrl: { zasadniczy rot -0.072 0 0.1  sound0: ... }
+dirkey:    { kier rot -0.09 0.01 0.1 ... }
+fuse_bt:   { tylczerwprawy01 rot -0.2 0 0.1 soundinc: ... sounddec: ... }
+compressor: cyl02 rot 0.4576 0 0.1   wskaźnik/manometr
+```
+Wpis kontrolki: `<funkcja>: <submodel kabiny> <rot|mov> <krok> <offset> <prędkość>`.
+`rot` = obrót (krok na pozycję), `mov` = przesunięcie. `sound…` to dźwięki przełączania.
+To gotowa mapa „która część modelu kabiny to który przełącznik” do klikania w 3D (później).
+
+Co bierze translator już teraz: `models`, `lowpolyinterior`, `animwheelprefix`, `locations: bogies`
+(pozycje wózków do ich obrotu w łuku). Reszta (kabina, dźwięki) to M+.
+
+### 7.3 `.fiz`: fizyka
+Linie `Sekcja: klucz=wartość ...` (część sekcji z kropką zamiast dwukropka: `Param.`, `Cntrl.`),
+potem tabele zakończone `END-...`. Parametry `(p1)`, `(p2)` podstawia `include`:
+```
+include 6d.fiz.inc  74000 // M   4.0 // MaxBP   end     -> (p1)=74000, (p2)=4.0
+```
+Najważniejsze dla nas (SM42, `6d.fiz.inc`):
+| Sekcja / klucz | Znaczenie | Jednostka | → `.veh` |
+|---|---|---|---|
+| `Param. M` | masa | kg | `mass_t` (/1000) |
+| `Param. Vmax` | prędkość maks. | km/h | `max_speed_kmh` |
+| `Param. PWR` | moc | kW | `max_power_kw` (ASSUMPTION: moc silnika, nie na obwodzie) |
+| `Param. SandCap` | zapas piasku | kg | (`sander = 1` gdy > 0) |
+| `Dimensions: L W H` | długość, szerokość, wysokość | m | `length_m`, `width_m`, `height_m` |
+| `Dimensions: Cx` | opór aerodynamiczny | – | `drag_area_m2` ≈ Cx·W·H (ASSUMPTION) |
+| `Wheels: D` | średnica koła | m | (nowy klucz, do obrotu kół) |
+| `Wheels: Tw` | rozstaw | m | `gauge_m` |
+| `Wheels: Axle` | układ osi (`Bo'Bo'`) | – | `axles`, `rigid_frame` |
+| `Wheels: Bd` | rozstaw czopów wózków | m | `axle_base_m` |
+| `Wheels: Rmin` | min. promień łuku | m | – |
+| `Brake: MBF`, `MaxBP`, `BCN`, `BCR`, `BCD` | siła hamowania, max ciśnienie w cylindrze, liczba / średnica cylindrów | kN, bar, – , m | `max_brake_force_kn`, `air.max_cylinder_bar` |
+| `Brake: BrakeValve` | rozrząd (`LSt`, `ESt3`…) | – | `air.distributor` |
+| `Cntrl. BrakeHandle`, `LocBrakeHandle` | zawór maszynisty (`FV4a`) / pomocniczy | – | `air.driver_valve` |
+| `Cntrl. MCPN` | liczba pozycji nastawnika | – | `notches` |
+| `Engine: Ftmax` | maks. siła pociągowa | N | `max_tractive_force_kn` (/1000) |
+| `Engine: EngineType` | typ napędu (`DumbDE`, `ElectricSeriesMotor`…) | – | – |
+| `BuffCoupl.` | zderzaki i sprzęg (sztywności, siły) | N/m, N | później (sprzęganie) |
+| `WWList`, `MotorParamTable` | charakterystyki silnika na pozycjach | tabela | później |
+
+Pierwsze dane do `.veh` można więc wyciągnąć automatycznie (narzędzie `tools/fiz_to_veh.py`, do
+zrobienia; do `docs/roadmap/M+.md`). Wartości trzeba porównać z naszymi źródłami (skill `tabor`),
+bo `.fiz` to dane gry, nie dokumentacja. Rozbieżności oznaczać `ASSUMPTION`.

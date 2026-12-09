@@ -33,6 +33,7 @@ struct LaunchOptions {
     std::string cameraPreset = "origin";
     bool vsync = true;
     int throttle = 0; // initial notch (tests/screenshots)
+    bool cabPanel = false; // open the F3 panel at start (screenshots)
     int lights = 0;   // initial headlamp mode 0..2 (tests/screenshots)
     std::string mapPath; // empty = assets/maps/test.785t if present, else the demo track
     bool editor = false; // start in editor mode
@@ -109,6 +110,7 @@ private:
     void rebuildMinimap();
     void drawMinimap();
     void drawCabDashboard();
+    void drawCabPanel();
     void drawDebugPanel();
     void updateStats(double frameSeconds, double tickMs, te::u32 ticks);
 
@@ -130,6 +132,7 @@ private:
     std::map<std::string, std::filesystem::path> m_modelPaths;
     std::map<std::string, std::optional<te::render::VehicleModel>> m_vehicleModels;
     [[nodiscard]] const te::render::VehicleModel* vehicleModel(const std::string& vehicleName);
+    std::map<std::string, int> m_skinChoice; // vehicle name -> painting index (cosmetic, per game session)
     std::filesystem::path m_assetsDir;
     TrackVisuals m_trackVisuals;
     // Static scenery of the loaded station (not simulation state); connectors refer to its track ids.
@@ -142,6 +145,9 @@ private:
     te::u64 m_zoneVersionSeen = 0;
     te::u64 m_fenceVersionSeen = 0;
     bool m_showDashboard = false; // F2 in play mode
+    bool m_showCabPanel = false;  // F3 in play mode: clickable loco controls
+    bool m_panelReleaser = false; // held by the F3 buttons (OR-ed with the keys)
+    bool m_panelSand = false;
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     GeneratorPanel m_generator; // 785editor only

@@ -425,6 +425,69 @@ bool copyDds(const fs::path& from, const fs::path& to, bool decode) {
 
 } // namespace
 
+namespace {
+
+// Sound files named in <stem>.mmd and the .inc files next to it, copied to outDir/sounds (the source is only read).
+int copySounds(const fs::path& e3dFile, const fs::path& srcDir, const fs::path& root, const fs::path& outDir,
+               std::set<std::string>& missing) {
+    std::vector<fs::path> texts;
+    fs::path mmd = e3dFile;
+    mmd.replace_extension(".mmd");
+    std::error_code ec;
+    if (fs::is_regular_file(mmd, ec)) texts.push_back(mmd);
+    for (const auto& e : fs::directory_iterator(srcDir, ec)) {
+        if (e.is_regular_file() && lower(e.path().extension().string()) == ".inc") texts.push_back(e.path());
+    }
+    std::set<std::string> names;
+    for (const fs::path& t : texts) {
+        std::ifstream in(t, std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::string cur;
+        auto flush = [&] {
+            const std::string l = lower(cur);
+            if (l.size() > 4 && (l.ends_with(".wav") || l.ends_with(".ogg"))) {
+                std::string n = cur;
+                std::replace(n.begin(), n.end(), '\\', '/');
+                names.insert(n);
+            }
+            cur.clear();
+        };
+        for (char c : text) {
+            if (std::isspace(static_cast<unsigned char>(c)) || c == '{' || c == '}' || c == '"' || c == ',') flush();
+            else cur += c;
+        }
+        flush();
+    }
+    // MaSzyna looks a sound up by name with any extension (.wav in the .mmd, .ogg on disk), so index by stem.
+    std::map<std::string, fs::path> index;
+    auto indexDir = [&](const fs::path& dir) {
+        if (dir.empty()) return;
+        for (auto it = fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied, ec);
+             it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            if (!it->is_regular_file()) continue;
+            const std::string ext = lower(it->path().extension().string());
+            if (ext == ".wav" || ext == ".ogg") index.emplace(lower(it->path().stem().string()), it->path());
+        }
+    };
+    indexDir(srcDir);
+    if (!root.empty()) indexDir(root / "sounds");
+    int copied = 0;
+    for (const std::string& n : names) {
+        const auto found = index.find(lower(fs::path(n).stem().string()));
+        if (found == index.end()) {
+            missing.insert("sound " + n);
+            continue;
+        }
+        fs::create_directories(outDir / "sounds", ec);
+        fs::copy_file(found->second, outDir / "sounds" / found->second.filename(), fs::copy_options::overwrite_existing, ec);
+        if (!ec) ++copied;
+    }
+    return copied;
+}
+
+} // namespace
+
 std::vector<std::string> listDds(const fs::path& dir) {
     std::vector<std::string> out;
     std::error_code ec;
@@ -487,12 +550,20 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         if (copyDds(srcDir / "normals" / (s + ".dds"), o.outDir / "normals" / (s + ".dds"), false)) ++normals;
         else missing.insert("normal " + s);
     }
+    const int sounds = copySounds(o.e3dFile, srcDir, root, o.outDir, missing);
     if (auto r = saveModel785(o.outDir / "model.785m", model.value()); !r) return r.error();
     usize tris = 0;
     for (const Model785Part& p : model.value().parts) tris += p.mesh.indices.size() / 3;
     report = std::to_string(model.value().parts.size()) + " parts, " + std::to_string(tris) + " triangles, " +
-             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps";
-    for (const std::string& m : missing) report += "\nmissing: " + m;
+             std::to_string(copied) + " textures, " + std::to_string(skins) + " skins, " + std::to_string(normals) + " normal maps, " + std::to_string(sounds) + " sounds";
+    int shown = 0;
+    for (const std::string& m : missing) {
+        if (++shown > 12) {
+            report += "\n... and " + std::to_string(missing.size() - 12) + " more missing";
+            break;
+        }
+        report += "\nmissing: " + m;
+    }
     return report;
 }
 

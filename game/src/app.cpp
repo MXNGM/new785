@@ -1,4 +1,6 @@
 #include "app.hpp"
+
+#include "te/assets/model785.hpp"
 #include "tool_launch.hpp"
 #include "vegetation.hpp"
 
@@ -203,6 +205,7 @@ bool App::init() {
     if (!m_options.loco.empty() && m_options.loco != "sm42") {
         TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
     }
+    m_showCabPanel = m_options.cabPanel;
     if (m_options.lights != 0) m_commands.push(1, 0, SetLightsCommand{static_cast<te::u8>(m_options.lights)});
     if (m_options.throttle != 0) {
         m_commands.push(1, 0, SetReverserCommand{static_cast<te::i8>(m_options.throttle > 0 ? 1 : -1)});
@@ -454,10 +457,10 @@ void App::handleInput() {
     if (m_actions.wasPressed(Action::IndependentLess, in)) {
         m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::max(indep - 25, 0))});
     }
-    if (const bool held = m_actions.isDown(Action::Releaser, in); held != ctl.air.releaser) {
+    if (const bool held = m_actions.isDown(Action::Releaser, in) || m_panelReleaser; held != ctl.air.releaser) {
         m_commands.push(nextTick, 0, SetReleaserCommand{held});
     }
-    if (const bool held = m_actions.isDown(Action::Sand, in); held != ctl.sand) {
+    if (const bool held = m_actions.isDown(Action::Sand, in) || m_panelSand; held != ctl.sand) {
         m_commands.push(nextTick, 0, SetSandCommand{held});
     }
     if (m_actions.wasPressed(Action::ToggleLights, in)) {
@@ -503,6 +506,7 @@ void App::handleInput() {
         m_showDebugPanel = !m_showDebugPanel;
     }
     if (!m_editorActive && in.wasPressed(Key::F2)) m_showDashboard = !m_showDashboard;
+    if (!m_editorActive && in.wasPressed(Key::F3)) m_showCabPanel = !m_showCabPanel;
     if (m_editorActive) {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
@@ -848,18 +852,20 @@ void App::drawRunningGear(const te::rail::TrackNetwork& track, const te::rail::T
 }
 
 const te::render::VehicleModel* App::vehicleModel(const std::string& vehicleName) {
-    auto it = m_vehicleModels.find(vehicleName);
+    const int skin = m_skinChoice.contains(vehicleName) ? m_skinChoice[vehicleName] : 0;
+    const std::string key = vehicleName + "#" + std::to_string(skin);
+    auto it = m_vehicleModels.find(key);
     if (it == m_vehicleModels.end()) {
         std::optional<te::render::VehicleModel> loaded;
         if (const auto path = m_modelPaths.find(vehicleName); path != m_modelPaths.end()) {
-            auto model = m_renderer->loadVehicleModel(path->second);
+            auto model = m_renderer->loadVehicleModel(path->second, static_cast<te::usize>(skin));
             if (model) {
                 loaded = std::move(model).value();
             } else {
                 TE_LOG_ERROR("app", "{}", model.error().message);
             }
         }
-        it = m_vehicleModels.emplace(vehicleName, std::move(loaded)).first;
+        it = m_vehicleModels.emplace(key, std::move(loaded)).first;
     }
     return it->second ? &*it->second : nullptr;
 }
@@ -1063,6 +1069,114 @@ void App::drawCabDashboard() {
         bar("Silnik", cab->diesel.rpm, 1000.0, buf, {0.85f, 0.75f, 0.3f, 1.f});
     }
     if (c.air.releaser || c.sand) ImGui::TextColored({1.f, 0.7f, 0.2f, 1.f}, "%s%s", c.air.releaser ? "ODLUZNIACZ  " : "", c.sand ? "PIASEK" : "");
+    ImGui::End();
+}
+
+// Clickable control desk of the driven loco (F3 in play mode). F2 stays the read-only gauges.
+void App::drawCabPanel() {
+    if (!m_showCabPanel || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) {
+        m_panelReleaser = m_panelSand = false;
+        return;
+    }
+    const te::dyn::Train& train = m_sim.train();
+    const te::dyn::TrainControls& c = train.controls;
+    const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
+    if (!cab) return;
+    const te::TickIndex next = m_sim.currentTick() + 1;
+    ImGui::SetNextWindowPos({330.f, ImGui::GetIO().DisplaySize.y - 560.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({700.f, 540.f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    if (!ImGui::Begin("Pulpit lokomotywy (F3)", &m_showCabPanel, ImGuiWindowFlags_NoCollapse)) {
+        ImGui::End();
+        return;
+    }
+    auto lit = [](bool on) {
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.2f, 0.65f, 0.3f, 1.f) : ImVec4(0.25f, 0.25f, 0.28f, 1.f));
+    };
+    ImGui::Text("%5.1f km/h", std::abs(train.speed()) * 3.6);
+
+    ImGui::SeparatorText("Jazda");
+    int notch = c.notch;
+    ImGui::SetNextItemWidth(260.f);
+    if (ImGui::SliderInt("Nastawnik", &notch, 0, std::max(1, train.maxNotch()))) {
+        m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(notch)});
+    }
+    ImGui::TextUnformatted("Nawrotnik");
+    static constexpr const char* kRev[] = {"Tyl", "0", "Przod"};
+    for (int r = -1; r <= 1; ++r) {
+        ImGui::SameLine();
+        lit(c.reverser == r);
+        if (ImGui::Button(kRev[r + 1], {64.f, 0.f})) m_commands.push(next, 0, SetReverserCommand{static_cast<te::i8>(r)});
+        ImGui::PopStyleColor();
+    }
+
+    ImGui::SeparatorText("Hamulce");
+    const auto notches = valveNotches(cabValve(train));
+    if (!notches.empty()) {
+        const int cur = currentNotch(notches, c.air);
+        ImGui::TextUnformatted("Kran zasadniczy");
+        for (int i = 0; i < static_cast<int>(notches.size()); ++i) {
+            lit(i == cur);
+            if (ImGui::Button(notches[static_cast<std::size_t>(i)].name)) {
+                const ValveNotch& n = notches[static_cast<std::size_t>(i)];
+                m_commands.push(next, 0,
+                                SetBrakeValveCommand{static_cast<te::u8>(n.position),
+                                                     static_cast<te::u8>(std::lround(n.service * 100.0))});
+            }
+            ImGui::PopStyleColor();
+            if (i + 1 < static_cast<int>(notches.size())) ImGui::SameLine();
+        }
+    }
+    int indep = static_cast<int>(std::lround(c.air.independent * 100.0));
+    ImGui::SetNextItemWidth(260.f);
+    if (ImGui::SliderInt("Kran pomocniczy %", &indep, 0, 100)) {
+        m_commands.push(next, 0, SetIndependentBrakeCommand{static_cast<te::u8>(indep)});
+    }
+    ImGui::Button("Odluzniacz (trzymaj)");
+    m_panelReleaser = ImGui::IsItemActive();
+    ImGui::SameLine();
+    ImGui::Button("Piasek (trzymaj)");
+    m_panelSand = ImGui::IsItemActive();
+    ImGui::SameLine();
+    lit(cab->handbrakeOn);
+    if (ImGui::Button(cab->handbrakeOn ? "Hamulec reczny: ZACIAGNIETY" : "Hamulec reczny: luzny")) {
+        m_commands.push(next, 0, HandbrakeCommand{cab->id, !cab->handbrakeOn});
+    }
+    ImGui::PopStyleColor();
+
+    if (const auto path = m_modelPaths.find(cab->def.name); path != m_modelPaths.end()) {
+        const std::vector<te::assets::SkinEntry> skins = te::assets::loadSkinList(path->second.parent_path());
+        if (!skins.empty()) {
+            ImGui::SeparatorText("Malowanie");
+            int& choice = m_skinChoice[cab->def.name];
+            choice = std::clamp(choice, 0, static_cast<int>(skins.size()) - 1);
+            const te::assets::SkinEntry& cur = skins[static_cast<std::size_t>(choice)];
+            ImGui::SetNextItemWidth(260.f);
+            if (ImGui::BeginCombo("##skin", (cur.number.empty() ? cur.stem : cur.number + "  (" + cur.stem + ")").c_str())) {
+                for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
+                    const te::assets::SkinEntry& e = skins[static_cast<std::size_t>(i)];
+                    if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  (" + e.stem + ")").c_str(), i == choice)) choice = i;
+                }
+                ImGui::EndCombo();
+            }
+        }
+    }
+
+    ImGui::SeparatorText("Swiatla");
+    static constexpr const char* kLights[] = {"Wylaczone", "2 dolne + czerwone z tylu", "3 biale"};
+    for (int m = 0; m < 3; ++m) {
+        if (m > 0) ImGui::SameLine();
+        lit(m_sim.lightMode() == m);
+        if (ImGui::Button(kLights[m])) m_commands.push(next, 0, SetLightsCommand{static_cast<te::u8>(m)});
+        ImGui::PopStyleColor();
+    }
+
+    drawDieselPanel(train);
+
+    const te::dyn::AirState& air = cab->air;
+    ImGui::SeparatorText("Manometry");
+    ImGui::Text("ZG %.2f bar%s   PG %.2f bar   CH %.2f bar", air.main, air.compressorOn ? " (sprez.)" : "", air.pipe,
+                air.brakeCylinder());
     ImGui::End();
 }
 
@@ -1768,6 +1882,7 @@ int App::run() {
         drawWorldLabels();
         drawMinimap();
         drawCabDashboard();
+        drawCabPanel();
         drawDebugPanel();
         drawEditorWindow();
         if (m_options.editorApp) {

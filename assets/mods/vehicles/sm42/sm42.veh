@@ -5,14 +5,14 @@ mass_t = 74  # incl. load
 length_m = 14.24  # over buffers
 width_m = 3.17
 height_m = 3.3  # body above the floor
-axle_base_m = 7.5  # outer axles / bogie pivots
+axle_base_m = 7.524  # outer axles / bogie pivots
 gauge_m = 1.435
 rolling_resistance_n_per_t = 25
-drag_area_m2 = 8  # Cd * frontal area
-max_brake_force_kn = 94.3722  # at max cylinder pressure
+drag_area_m2 = 2.72  # Cd * frontal area
+max_brake_force_kn = 85  # at max cylinder pressure
 hand_brake_force_kn = 58.0752  # 0 = no hand brake
 notches = 11  # 0 = unpowered
-max_tractive_force_kn = 245  # starting
+max_tractive_force_kn = 228  # starting
 max_power_kw = 470.4  # at the rail
 max_speed_kmh = 90
 adhesion_mass_t = 74
@@ -26,7 +26,7 @@ air.pipe_l_per_m = 0.8
 air.aux_l = 100  # ZP
 air.cylinder_l = 15  # CH incl. piping
 air.control_l = 9  # ZS (ESt)
-air.max_cylinder_bar = 3.8
+air.max_cylinder_bar = 4 
 air.apply_s = 4  # CH to 95 %
 air.release_s = 17  # CH to 0.4 bar
 air.leak = 0.002  # L/s per bar

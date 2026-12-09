@@ -18,6 +18,8 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.screenshotFrame = std::atoi(argv[++i]);
         } else if (arg == "--throttle" && hasValue) {
             options.throttle = std::atoi(argv[++i]);
+        } else if (arg == "--cab-panel") {
+            options.cabPanel = true;
         } else if (arg == "--lights" && hasValue) {
             options.lights = std::atoi(argv[++i]);
         } else if (arg == "--map" && hasValue) {

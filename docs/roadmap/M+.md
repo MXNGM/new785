@@ -100,6 +100,8 @@ sprawdź, czy coś stąd do niego pasuje. Zrobione wpisy usuwaj (historia jest w
 - Paczki szumów SBS (CC0): w repo tylko `scenery/noise.dds` (Perlin_02); reszta paczki poza repo.
 - Pojazdy `.785m`: tekstury malowań są 2048x2048 BC3 (5,5 MB każda), do zmniejszenia pod PSX/GTX 960 (128–256 px).
 - Pojazdy `.785m`: brak animacji (koła, wózki, sprzęgi `coupler*_on/_off`, węże `pneumatic*`: rysowany jest wariant `_off`), brak LOD, mapy normalnych tylko kopiowane, brak wyboru malowania w launcherze (używane pierwsze z `skins.txt`), kabina `*_kabina.e3d` i wnętrze nieimportowane.
-- Pulpit F3 (przyciski i przełączniki lokomotywy, F2 zostaje) i fizyka SM42 z `6d.fiz` (MaSzyna): do zrobienia w następnym etapie.
+- Fizyka z `.fiz` (MaSzyna): ręcznie poprawiony `sm42.veh` (siła pociągowa 228 kN, MBF 85 kN, MaxBP 4 bar, Bd 7.524, Cx 0.2·W·H); brak automatycznego `.fiz` → `.veh`, nieużyte: tabele `WWList`/`MotorParamTable`, `BuffCoupl`, wysokość 4.285 m, średnica koła 1.1 m.
+- Dźwięki skopiowane do `model/sounds/` (z `.mmd`/`.inc`), gra ich jeszcze nie odtwarza (brak biblioteki audio).
+- F3: tylko sterowanie lokomotywą; kliknięcia w model kabiny 3D (`*_kabina.e3d`) to osobny etap. Wybór malowania jest tylko kosmetyczny (nie w komendach/sieci).
 - Światła pojazdu bez oświetlenia terenu (tylko świecące części); sygnały górne i inne konfiguracje świateł (Pc1, Pc2, manewrowe).
 - Licencja modeli MaSzyny przed publikacją modów.
