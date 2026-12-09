@@ -1,5 +1,7 @@
 #include "scenery_visuals.hpp"
 
+#include "tree_models.hpp"
+
 #include "te/assets/texture_data.hpp"
 #include "te/core/log.hpp"
 
@@ -28,6 +30,7 @@ constexpr double kChunkSize = 256.0;
 constexpr double kUvCell = 64.0;     // grass UV restarts every cell (half-float UVs stay precise)
 constexpr double kUvPerMeter = 0.25; // grass texture repeats every 4 m
 constexpr double kTreeDistanceScale = 0.5;
+constexpr u32 kTreeSeed = 785; // fixed: the same trees on every load
 constexpr double kTwoPi = 6.283185307179586;
 
 // One texel per colour: trees, walls and roofs share one material and one texture.
@@ -327,8 +330,23 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
         grass ? grass.value() : te::assets::solidColorTexture(72, 104, 44), "grass");
     m_grass = renderer.createMaterial({.albedo = grassTex});
     m_palette = renderer.createMaterial({.albedo = renderer.createTexture(paletteTexture(), "scenery_palette")});
-    for (int v = 0; v < te::world::kTreeVariants; ++v) {
-        m_treeMeshes[static_cast<std::size_t>(v)] = renderer.createMesh(treeMesh(v), "tree" + std::to_string(v), m_palette);
+    const std::filesystem::path treesPath = assetsDir / "mods" / "scenery" / "trees" / "trees.txt";
+    auto models = loadTreeModels(treesPath);
+    auto atlas = models ? te::assets::loadDds(models.value().texture) : te::Result<te::assets::TextureData>(models.error());
+    if (models && atlas) {
+        m_treeAtlas = renderer.createMaterial({.albedo = renderer.createTexture(atlas.value(), "trees")});
+        for (const TreeModel& m : models.value().models) {
+            const auto kind = static_cast<std::size_t>(std::min(m.kind, te::world::kTreeVariants - 1));
+            m_treesByKind[kind].push_back(static_cast<u32>(m_treeMeshes.size()));
+            m_treeMeshes.push_back(renderer.createMesh(m.mesh, m.name, m_treeAtlas));
+        }
+    } else {
+        TE_LOG_WARN("app", "{} (using simple trees)", models ? atlas.error().message : models.error().message);
+    }
+    for (std::size_t v = 0; v < m_treesByKind.size(); ++v) {
+        if (!m_treesByKind[v].empty()) continue;
+        m_treesByKind[v].push_back(static_cast<u32>(m_treeMeshes.size()));
+        m_treeMeshes.push_back(renderer.createMesh(treeMesh(static_cast<int>(v)), "tree" + std::to_string(v), m_palette));
     }
 }
 
@@ -378,21 +396,25 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         if (addConnectorStrip(strip, origin, track, c)) upload(strip, origin, m_palette, "connector");
     }
 
-    std::array<std::vector<te::render::Instance>, te::world::kTreeVariants> trees;
+    std::vector<std::vector<te::render::Instance>> trees(m_treeMeshes.size());
     for (const te::world::Tree& t : scenery.trees) {
-        const u32 h = hashPoint(t.x, t.z);
+        const u32 h = hashPoint(t.x, t.z) ^ kTreeSeed * 0x9e3779b9u;
+        const u32 h2 = hashPoint(t.z + 0.37, t.x - 0.71) ^ kTreeSeed;
+        const auto& kind = m_treesByKind[std::min<std::size_t>(t.variant, m_treesByKind.size() - 1)];
         te::render::Instance inst;
         inst.position = {t.x, kGroundY, t.z};
         inst.rotation = glm::angleAxis(unit(h) * static_cast<float>(kTwoPi), glm::vec3(0.f, 1.f, 0.f));
-        inst.scale = glm::vec3(0.8f + 0.45f * unit(h >> 16));
-        const auto shade = static_cast<u8>(215 + (h >> 8) % 41u);
+        const float size = 0.75f + 0.5f * unit(h >> 16);
+        const float stretch = 0.9f + 0.2f * unit(h2 >> 16); // a bit taller or wider
+        inst.scale = glm::vec3(size, size * stretch, size);
+        const auto shade = static_cast<u8>(210 + (h2 & 0xffffu) % 46u);
         inst.color = te::render::rgba(shade, shade, shade);
-        trees[std::min<std::size_t>(t.variant, trees.size() - 1)].push_back(inst);
+        trees[kind[(h2 >> 5) % kind.size()]].push_back(inst);
     }
-    for (std::size_t v = 0; v < trees.size(); ++v) {
-        if (trees[v].empty()) continue;
-        m_sets.push_back(renderer.createInstanceSet(m_treeMeshes[v], trees[v], 1024, 64.0, kTreeDistanceScale));
-        m_stats.trees += static_cast<u32>(trees[v].size());
+    for (std::size_t m = 0; m < trees.size(); ++m) {
+        if (trees[m].empty()) continue;
+        m_sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 1024, 64.0, kTreeDistanceScale));
+        m_stats.trees += static_cast<u32>(trees[m].size());
     }
     TE_LOG_INFO("app", "scenery: {} meshes, {} triangles, {} trees, {} connectors", m_stats.meshes, m_stats.triangles,
                 m_stats.trees, connectors.size());

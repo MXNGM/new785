@@ -227,6 +227,7 @@ enum class Action : te::u16 {
     ToggleSwitchAhead,
     ToggleFollowCamera,
     ToggleMinimap,
+    ToggleTrackLabels,
     ToggleEditor,
 };
 

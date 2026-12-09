@@ -80,3 +80,7 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | **Styl graficzny gry: PSX** (wygląd jak gry z PlayStation 1): low-poly, tekstury małej rozdzielczości (≤ 128 px, trawa 64 px), proste kolory, bez efektów postprocessu typu bloom/SSAO | decyzja właściciela; tanie w budżecie GTX 960 |
 | 2026-12-09 | Edytor stacji będzie osobnym programem (`785editor`), z generatorem OSM w środku (M5.6); gra tylko wczytuje stacje | decyzja właściciela; plan w `roadmap/M5.6-edytor-osobno.md` |
 | 2026-12-09 | Generator stacji w edytorze (M5.6) przepisany na C++; `tools/station_gen.py` zostaje jako wzorzec i test porównawczy | decyzja właściciela: edytor ma działać bez Pythona |
+| 2026-12-09 | Drzewa scenerii z paczki `tree_pack_1.1` (28 letnich modeli: pień + krzyżowe karty z alfą) w jednym atlasie BC3 1024×512 (`mods/scenery/trees/`, `tools/tree_pack.py`, własny tekstowy `trees.txt`); model, obrót, rozmiar i odcień z pozycji i stałego seedu 785 w grze | decyzja właściciela: „losowo, ale co wczytanie tak samo”; bez nowej zależności (FBX i PNG czytane w Pythonie), jeden materiał na wszystkie drzewa |
+| 2026-12-09 | `mesh.frag`: alpha-test (`a < 0.5` → discard) dla kart drzew | najtańsza przezroczystość bez sortowania, pasuje do PSX |
+| 2026-12-09 | Usunięte testowe pole 202 500 zielonych klocków i presety kamery `boxes`/`far` | zasłaniały stacje (decyzja właściciela) |
+| 2026-12-09 | Klawisz N: numery torów i rozjazdów w trybie gry (domyślnie ukryte, w edytorze zawsze); M: mapa po kolei pusto → minimapa → pełna mapa | prośba właściciela |
