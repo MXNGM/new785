@@ -4,6 +4,7 @@
 #include "demo_sim.hpp"
 #include "generator_panel.hpp"
 #include "launcher.hpp"
+#include "ambient_sound.hpp"
 #include "loco_sound.hpp"
 #include "platform_visuals.hpp"
 #include "prop_visuals.hpp"
@@ -125,6 +126,7 @@ private:
     std::unique_ptr<te::render::Renderer> m_renderer;
     std::unique_ptr<te::audio::AudioEngine> m_audio;
     LocoSound m_locoSound;
+    AmbientSound m_ambientSound;
     void updateSound();
     void handleCabMouse(te::TickIndex next);
     const te::render::VehicleModel* m_cabModel = nullptr; // driven loco as drawn last frame (cab picking)
@@ -136,6 +138,12 @@ private:
     double m_frameSeconds = 0.0;
     [[nodiscard]] double shownRpm(const te::dyn::TrainVehicle& veh) const;
     void cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, te::assets::kCtlCount>& out) const;
+    void animateCabControls(te::u32 vehicle, std::array<float, te::assets::kCtlCount>& controls);
+    std::array<float, te::assets::kCtlCount> m_cabShown{};
+    te::u32 m_cabShownVehicle = ~0u;
+    double m_haslerClock = 0.0;
+    float m_haslerSpeed = 0.f;
+    bool m_haslerTick = false;
     std::unique_ptr<te::debugui::DebugUi> m_ui;
     te::platform::ActionMap m_actions;
 

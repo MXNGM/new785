@@ -30,7 +30,7 @@ constexpr u32 kChunkAlignInstances = 16;
 // Linear HDR colours of the default look: warm afternoon sun, haze at the horizon, blue zenith.
 constexpr glm::vec3 kSkyColor{0.62f, 0.66f, 0.66f};
 constexpr glm::vec3 kZenithColor{0.20f, 0.38f, 0.66f};
-constexpr glm::vec3 kSunColor{1.05f, 0.92f, 0.74f};
+constexpr glm::vec3 kSunColor{1.08f, 0.88f, 0.66f};
 constexpr glm::vec3 kSkyAmbient{0.30f, 0.35f, 0.44f};
 constexpr glm::vec3 kGroundAmbient{0.20f, 0.18f, 0.14f};
 

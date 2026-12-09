@@ -46,9 +46,22 @@ Result<SoundId> AudioEngine::load(const std::filesystem::path& path, bool loop) 
     return static_cast<SoundId>(m_impl->sounds.size() - 1);
 }
 
+void AudioEngine::unload(SoundId id) {
+    if (ma_sound* s = m_impl->get(id)) {
+        ma_sound_uninit(s);
+        m_impl->sounds[id].reset();
+    }
+}
+
 void AudioEngine::unloadAll() {
-    for (auto& s : m_impl->sounds) ma_sound_uninit(s.get());
+    for (auto& s : m_impl->sounds) {
+        if (s) ma_sound_uninit(s.get());
+    }
     m_impl->sounds.clear();
+}
+
+void AudioEngine::setSpatial(SoundId id, bool spatial) {
+    if (ma_sound* s = m_impl->get(id)) ma_sound_set_spatialization_enabled(s, spatial ? MA_TRUE : MA_FALSE);
 }
 
 void AudioEngine::play(SoundId id) {

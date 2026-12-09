@@ -137,7 +137,10 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_assetsDir = assets.value();
-    if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) m_audio = std::make_unique<te::audio::AudioEngine>();
+    if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) {
+        m_audio = std::make_unique<te::audio::AudioEngine>();
+        m_ambientSound.load(*m_audio, m_assetsDir);
+    }
     loadVehicles();
     loadTurnouts();
     scanStations();
@@ -811,8 +814,39 @@ void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, t
     for (int b = 0; b < 12; ++b) out[static_cast<std::size_t>(kCtlLamp + b)] = (m_sim.lightMask() >> b & 1u) != 0 ? 1.f : 0.f;
 }
 
+void App::animateCabControls(te::u32 vehicle, std::array<float, te::assets::kCtlCount>& c) {
+    using namespace te::assets;
+    const float dt = static_cast<float>(std::min(m_frameSeconds, 0.1));
+    if (vehicle != m_cabShownVehicle) {
+        m_cabShownVehicle = vehicle;
+        m_cabShown = c;
+        m_haslerSpeed = c[kCtlSpeed];
+        m_haslerClock = 0.0;
+        return;
+    }
+    m_haslerClock += dt;
+    if (m_haslerClock >= 0.25) {
+        m_haslerClock = std::fmod(m_haslerClock, 0.25);
+        if (c[kCtlSpeed] > 0.3f || m_haslerSpeed > 0.3f) m_haslerTick = true;
+        m_haslerSpeed = c[kCtlSpeed];
+    }
+    c[kCtlSpeed] = m_haslerSpeed;
+    for (std::size_t i = 0; i < c.size(); ++i) {
+        if (i == kCtlWheel || i == kCtlMotorOverload || i == kCtlVigilanceWarn || i == kCtlCabSignal) {
+            m_cabShown[i] = c[i];
+            continue;
+        }
+        const bool gauge = i == kCtlBrakeCylinder || i == kCtlBrakePipe || i == kCtlMainReservoir || i == kCtlEngineRevs ||
+                           i == kCtlOilPressure;
+        const float rate = i == kCtlSpeed ? 30.f : gauge ? 5.f : 11.f;
+        m_cabShown[i] += (c[i] - m_cabShown[i]) * (1.f - std::exp(-rate * dt));
+        c[i] = m_cabShown[i];
+    }
+}
+
 void App::updateSound() {
     if (!m_audio || !m_audio->ok()) return;
+    m_ambientSound.update(*m_audio, {m_camera.position.x, m_camera.position.z}, m_cabCamera && m_followTrain, m_frameSeconds);
     const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
     const auto model = cab ? m_modelPaths.find(cab->def.name) : m_modelPaths.end();
     const std::filesystem::path dir = model != m_modelPaths.end() ? model->second.parent_path() : std::filesystem::path{};
@@ -833,6 +867,10 @@ void App::updateSound() {
     s.speed = std::abs(cab->v);
     s.brake = cab->brake;
     s.horn = m_sim.horn();
+    s.speedKmh = m_haslerSpeed;
+    s.haslerTick = m_haslerTick;
+    m_haslerTick = false;
+    if (m_cabEye) s.cabOffset = glm::vec3(*m_cabEye - m_camera.position);
     m_locoSound.update(*m_audio, s, glm::vec3(m_sim.track().worldPosition(cab->pos) - m_camera.position));
 }
 
@@ -866,6 +904,11 @@ void App::submitScene(double alpha) {
         const auto bushes = zoneBushes(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
         trees.insert(trees.end(), bushes.begin(), bushes.end());
         m_sceneryVisuals.rebuildZoneTrees(*m_renderer, trees, m_assetsDir);
+        std::vector<glm::dvec2> near;
+        near.reserve(trees.size() + m_scenery.trees.size());
+        for (const te::world::Tree& t : trees) near.emplace_back(t.x, t.z);
+        for (const te::world::Tree& t : m_scenery.trees) near.emplace_back(t.x, t.z);
+        m_ambientSound.setTrees(near);
     }
 
     if (m_editorActive) {
@@ -950,6 +993,7 @@ void App::submitScene(double alpha) {
             std::array<float, te::assets::kCtlCount> controls{};
             if (veh.id == m_sim.cabVehicle()) {
                 cabControlValues(veh, controls);
+                animateCabControls(veh.id, controls);
                 m_cabModel = model;
                 m_cabPosition = center;
                 m_cabRotation = mi.rotation;

@@ -27,6 +27,7 @@ public:
     [[nodiscard]] bool ok() const noexcept;
     // Loads and decodes a file (wav, ogg, mp3, flac). The sound is stopped until play().
     [[nodiscard]] Result<SoundId> load(const std::filesystem::path& path, bool loop);
+    void unload(SoundId id);
     void unloadAll();
 
     void play(SoundId id);           // from the start
@@ -35,6 +36,7 @@ public:
     void setVolume(SoundId id, float volume);
     void setPitch(SoundId id, float pitch);
     void setPosition(SoundId id, const glm::vec3& position); // metres, listener space origin
+    void setSpatial(SoundId id, bool spatial);                // false: no position, plays at the listener
     void setListener(const glm::vec3& forward, const glm::vec3& up);
     void setMasterVolume(float volume);
 

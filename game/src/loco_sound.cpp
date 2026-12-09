@@ -2,6 +2,8 @@
 
 #include "te/core/log.hpp"
 
+#include <glm/geometric.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -11,7 +13,7 @@
 namespace game {
 
 void LocoSound::clear(te::audio::AudioEngine& audio) {
-    audio.unloadAll();
+    for (const Id id : m_all) audio.unload(id);
     *this = LocoSound{};
 }
 
@@ -40,6 +42,10 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             if (const Id id = get(b, true); id != kNone) m_engine.emplace_back(std::atof(a.c_str()), id);
         } else if (kind == "brake" && !b.empty()) {
             if (const Id id = get(b, true); id != kNone) m_brake.emplace_back(std::atof(a.c_str()), id);
+        } else if (kind == "tacho" && !b.empty()) {
+            if (const Id id = get(b, true); id != kNone) m_tacho.emplace_back(std::atof(a.c_str()), id);
+        } else if (kind == "tick") {
+            m_tick = get(a, false);
         } else if (kind == "engine_stop") {
             m_engineStop = get(a, false);
         } else if (kind == "turbo") {
@@ -58,6 +64,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
     }
     std::sort(m_engine.begin(), m_engine.end());
     std::sort(m_brake.begin(), m_brake.end());
+    std::sort(m_tacho.begin(), m_tacho.end());
     TE_LOG_INFO("audio", "{}: {} sounds", (modelDir / "sounds.txt").string(), m_all.size());
 }
 
@@ -129,6 +136,18 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
         }
     }
     m_hornOn = s.horn;
+
+    const float cabNear = std::clamp(1.f - (glm::length(s.cabOffset) - 1.5f) / 4.f, 0.f, 1.f);
+    if (s.haslerTick && m_tick != kNone && cabNear > 0.f) {
+        audio.setVolume(m_tick, 0.65f * cabNear);
+        audio.setPosition(m_tick, s.cabOffset);
+        audio.play(m_tick);
+    }
+    Id clock = kNone;
+    for (const auto& [v, id] : m_tacho) {
+        if (s.speedKmh >= v) clock = id;
+    }
+    for (const auto& [v, id] : m_tacho) loop(audio, id, id == clock ? 0.35f * cabNear : 0.f, 1.f, s.cabOffset);
 }
 
 } // namespace game

@@ -15,6 +15,7 @@ add_library(game785_common STATIC
     src/prop_visuals.cpp
     src/vegetation.cpp
     src/loco_sound.cpp
+    src/ambient_sound.cpp
     src/tree_impostor.cpp
     src/track_editor.cpp)
 target_include_directories(game785_common PUBLIC src)

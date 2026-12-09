@@ -11,5 +11,3 @@
 - Mapa wysokości (NMT), nasypy i przekopy.
 - Płoty: bramy, słupki, narożniki; drzewa stref omijają płoty i rekwizyty.
 - Mody etap 2 (paczki modeli) i 3 (skrypty).
-- **Dźwięki otoczenia**: ambient z `assets/pack/untamed_nature/ambient/` (ptaki, las, deszcz,
-  burza): pętle z przenikaniem według pory dnia, pogody i otoczenia (las vs stacja), ciszej w kabinie.

@@ -128,3 +128,6 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-09: E3D: koła kręcą się wg przejechanej drogi (`animwheelprefix`), części z zakresem odległości jak w MaSzynie (LOD zamiast pomijania, `.785m` v5); kabina: kółko myszy na nastawniku/kranie/nawrotniku, klik przełączników, przytrzymanie START/STOP/czuwaka/syreny/odluźniacza (przyciski się wciskają).
 - 2026-12-09: SM42 6d przerobiony na PS1/PS2 (poza repo: `C:\Users\hamax\Desktop\QC\sm42_6d_ps2`): mniej trójkątów (nadwozie 22,5k→14,7k, kabina 41k→21k), tekstury 256/128 px z paletą 256 kolorów, bez normalmap; narzędzie w `_narzedzie/`.
 - 2026-12-09: kompresor `tools/ps2_vehicle/ps2_vehicle.py` (E3D MaSzyny → PS1/PS2: decymacja QEM z zachowaniem UV, tekstury 128/256 px z paletą, skórki 512 px w pełnym kolorze, bez normalmap); SM42 6d: nadwozie 22,5k→10,9k, kabina 41k→15k trójkątów.
+- 2026-12-09: Kabina: kontrolki i wskazówki przesuwają się płynnie (`App::animateCabControls`); Hasler odświeża się co 0,25 s, cyka (`tick`, `tacho` w `sounds.txt`).
+- 2026-12-09: Czerwone lampy końcowe świecą na czerwono (shader nie rozjaśnia już do bieli); słońce lekko pomarańczowe.
+- 2026-12-09: Dźwięki otoczenia (`game/src/ambient_sound.cpp`, `pack/*/ambient/ambient.txt`): las vs otwarta przestrzeń wg drzew w 60 m, ciszej w kabinie.

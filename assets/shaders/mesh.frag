@@ -33,6 +33,7 @@ void main() {
     vec3 albedo = tex.rgb * material.baseColor.rgb;
     if (material.params.x > 0.0) albedo *= macroTint(material.params.x);
     bool glow = material.params.y > 0.0;
-    vec3 lit = glow ? max(albedo, vec3(0.9)) * 1.6 : albedo * vLight;
+    float peak = max(max(albedo.r, albedo.g), albedo.b);
+    vec3 lit = glow ? (peak > 0.02 ? albedo / peak : vec3(1.0)) * 1.6 : albedo * vLight;
     outColor = vec4(mix(lit, frame.skyColor.rgb, glow ? 0.0 : vFog), 1.0);
 }

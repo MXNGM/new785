@@ -8,3 +8,4 @@
 - Dźwięk pompy paliwa.
 - Pompa oleju: łagodniejszy dźwięk, rozkręca się ok. 0,5 s (teraz włącza się od razu).
 - Brakujące dźwięki MaSzyny (np. `gengwaydetach`), piasecznica (`sand:` w `.mmd`).
+- Ambient: deszcz/burza (`rain_and_thunder`, `gentle_rain_forest`) i pora dnia, gdy gra będzie miała pogodę i zegar.

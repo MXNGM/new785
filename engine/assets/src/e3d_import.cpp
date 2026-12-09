@@ -666,6 +666,19 @@ int writeSoundList(const fs::path& e3dFile, const fs::path& outDir) {
                     if (const std::string f = file(v); !f.empty()) emit("brake " + k.substr(5) + " " + f);
                 }
             }
+        } else if (name == "tachoclock") {
+            for (const auto& [k, v] : kv) {
+                if (k.size() > 5 && k.starts_with("sound") && std::isdigit(static_cast<unsigned char>(k[5]))) {
+                    if (const std::string f = file(v); !f.empty()) emit("tacho " + k.substr(5) + " " + f);
+                }
+            }
+        } else if (name == "tachometer") {
+            for (usize k = i + 1; k + 3 < t.size() && k < i + 16; ++k) {
+                if (lower(t[k]) != "soundinc:") continue;
+                const std::string f = t[k + 1] == "{" ? file(t[k + 3]) : file(t[k + 1]);
+                if (!f.empty()) emit("tick " + f);
+                break;
+            }
         } else if (name == "horn1") {
             const std::string a = file(kv["soundbegin"]), b = file(kv["soundmain"]), c = file(kv["soundend"]);
             if (!b.empty()) emit("horn " + (a.empty() ? "-" : a) + " " + b + " " + (c.empty() ? "-" : c));
