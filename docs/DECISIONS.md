@@ -78,3 +78,4 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | Strona do rysowania wielokąta (`tools/station_generator/index.html`) bez Leaflet: własna mapa w czystym JS na kafelkach OSM | bez nowej zależności |
 | 2026-12-09 | Wielokąty testowych stacji i surowe dane OSM w `assets/osm/` (`*.geojson`, `*.json.gz`); Będzin i Dąbrowa Górnicza mają wspólną krawędź na lon 19.163, więc ich złącza leżą w tym samym miejscu | test M5 „złącza na wspólnym szlaku pasują”, powtarzalne generowanie |
 | 2026-12-09 | **Styl graficzny gry: PSX** (wygląd jak gry z PlayStation 1): low-poly, tekstury małej rozdzielczości (≤ 128 px, trawa 64 px), proste kolory, bez efektów postprocessu typu bloom/SSAO | decyzja właściciela; tanie w budżecie GTX 960 |
+| 2026-12-09 | Edytor stacji będzie osobnym programem (`785editor`), z generatorem OSM w środku (M5.6); gra tylko wczytuje stacje | decyzja właściciela; plan w `roadmap/M5.6-edytor-osobno.md` |

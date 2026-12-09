@@ -85,4 +85,4 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Testy Python: `python -m unittest discover -s tests -p "test_*.py"`.
 - `--station bedzin` ładuje teraz wygenerowany Będzin; ręczny Będzin Łagisza to `--station bedzin_lagisza`.
 - Styl graficzny: PSX (decyzja właściciela). Łazy usunięte z planów.
-- Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.5 (malowanie podłoża) albo M6.
+- Następny krok: sprawdzić M5 w grze na Windows (wygląd, 60 FPS, Tracy), potem M5.6 (edytor jako osobny program z generatorem) i M5.5 (malowanie podłoża), potem M6.

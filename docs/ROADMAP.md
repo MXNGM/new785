@@ -15,6 +15,7 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 | M4.5 | Launcher (tymczasowy): wybór mapy, składanie składów, stawianie na torach, „Graj” | 🟨 kroki 1–5 ✅, do sprawdzenia w grze | `roadmap/M4.5-launcher.md` |
 | M5 | Generator stacji z OSM: tory, perony, trawa, lasy, budynki, drogi, złącza | 🟨 generator i sceneria ✅, do sprawdzenia w grze na Windows | `roadmap/M5-generator-stacji.md` |
 | M5.5 | Malowanie podłoża w edytorze: piasek, trawa, kamień, asfalt | ⬜ | `roadmap/M5.5-malowanie-podloza.md` |
+| M5.6 | Edytor jako osobny program, z generatorem stacji z OSM w środku | ⬜ | `roadmap/M5.6-edytor-osobno.md` |
 | M6 | Świat z kafli: łączenie stacji, menu główne, kreator świata, zapis gry | ⬜ | `roadmap/M6-swiat-z-kafli.md` |
 | M7 | Gracz i kabina: chodzenie, wsiadanie, prosta kabina SM42 z przełącznikami | ⬜ | `roadmap/M7-gracz-i-kabina.md` |
 | M8 | GUI gry: ładne menu, pauza, ustawienia grafiki | ⬜ | `roadmap/M8-gui.md` |
@@ -54,6 +55,11 @@ Status: ⬜ nie zaczęty · 🟨 w trakcie · ✅ zrobiony
 ## M5.5: Malowanie podłoża ⬜
 - W edytorze malujesz pędzlem materiał podłoża: piasek, trawa, kamień, asfalt.
 - Zapisuje się w stacji, generator z OSM daje tylko punkt startu (trawa, asfalt dróg).
+
+## M5.6: Edytor osobno ⬜
+- Edytor stacji to osobny program (`785editor.exe`), nie tryb w grze.
+- W nim generujesz stację z OSM (mapa, wielokąt, „Generuj”) i od razu ją poprawiasz, potem zapisujesz `.stn`.
+- Gra tylko wczytuje gotowe stacje.
 
 ## M6: Świat z kafli ⬜
 - Kafel to stacja z kawałkiem szlaku. Stacje spinasz złączami, a pociąg przejeżdża przez złącze
