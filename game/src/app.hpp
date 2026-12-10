@@ -201,6 +201,7 @@ private:
     bool m_panelReleaser = false; // held by the F3 buttons (OR-ed with the keys)
     bool m_panelSand = false;
     bool m_panelHorn = false;
+    bool m_panelHornHigh = false;
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     GeneratorPanel m_generator; // 785editor only

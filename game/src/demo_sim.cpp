@@ -296,7 +296,7 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     m_instrumentLight = cmd.instruments;
                     m_cabLight = cmd.cab;
                 } else if constexpr (std::is_same_v<T, SetHornCommand>) {
-                    m_horn = cmd.held;
+                    m_horn = cmd.tones;
                 } else if constexpr (std::is_same_v<T, SetSandCommand>) {
                     m_driver.controls.sand = cmd.held;
                 } else if constexpr (std::is_same_v<T, SetLightsCommand>) {

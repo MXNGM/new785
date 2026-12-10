@@ -29,7 +29,7 @@ struct SetCabLightsCommand {
     bool cab = false;
 };
 struct SetHornCommand {
-    bool held = false;
+    te::u8 tones = 0; // bit 0 low (horn1), bit 1 high (horn2)
 };
 struct SetSandCommand {
     bool held = false; // piasecznica
@@ -254,6 +254,7 @@ enum class Action : te::u16 {
     Releaser,
     Sand,
     Horn,
+    HornHigh,
     ToggleLights,
     BrakeRunning,
     EmergencyBrake,

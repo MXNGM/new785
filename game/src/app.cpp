@@ -144,6 +144,7 @@ bool App::init() {
     }
     if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) {
         m_audio = std::make_unique<te::audio::AudioEngine>();
+        m_audio->setMasterVolume(0.45f); // ASSUMPTION: headroom, many loops at once clipped
         m_ambientSound.load(*m_audio, m_assetsDir);
     }
     loadVehicles();
@@ -166,6 +167,7 @@ bool App::init() {
     m_actions.bind(Action::Sand, Key::X);
     m_actions.bind(Action::ToggleLights, Key::L);
     m_actions.bind(Action::Horn, Key::H);
+    m_actions.bind(Action::HornHigh, Key::J);
     m_actions.bind(Action::Sand, Key::Kp0);
     // Numpad (NumLock on): 9/3 main brake valve towards release / braking, 6 back to Jazda,
     // 7/1 independent brake off / on, 4 releaser (held), +/- controller.
@@ -643,8 +645,11 @@ void App::handleInput() {
         m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::max(indep - 25, 0))});
     }
     handleCabMouse(nextTick);
-    if (const bool held = m_actions.isDown(Action::Horn, in) || m_panelHorn || m_cabHold == te::assets::kCtlHorn; held != m_sim.horn()) {
-        m_commands.push(nextTick, 0, SetHornCommand{held});
+    {
+        const bool low = m_actions.isDown(Action::Horn, in) || m_panelHorn || m_cabHold == te::assets::kCtlHorn;
+        const bool high = m_actions.isDown(Action::HornHigh, in) || m_panelHornHigh;
+        const auto tones = static_cast<te::u8>((low ? 1 : 0) | (high ? 2 : 0));
+        if (tones != m_sim.hornTones()) m_commands.push(nextTick, 0, SetHornCommand{tones});
     }
     if (const bool held = m_actions.isDown(Action::Releaser, in) || m_panelReleaser || m_cabHold == te::assets::kCtlReleaser; held != ctl.air.releaser) {
         m_commands.push(nextTick, 0, SetReleaserCommand{held});
@@ -1050,7 +1055,9 @@ void App::updateSound() {
     s.load = cab->diesel.output * m_sim.train().controls.notch / std::max(1, m_sim.train().maxNotch());
     s.speed = std::abs(cab->v);
     s.brake = cab->brake;
-    s.horn = m_sim.horn();
+    s.horn = (m_sim.hornTones() & 1) != 0;
+    s.hornHigh = (m_sim.hornTones() & 2) != 0;
+    s.inCab = m_cabCamera && m_followTrain;
     s.speedKmh = m_haslerSpeed;
     s.haslerTick = m_haslerTick;
     m_haslerTick = false;
@@ -1550,7 +1557,7 @@ void App::drawCabDashboard() {
 // Clickable control desk of the driven loco (F3 in play mode).
 void App::drawCabPanel() {
     if (!m_showCabPanel || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) {
-        m_panelReleaser = m_panelSand = m_panelHorn = false;
+        m_panelReleaser = m_panelSand = m_panelHorn = m_panelHornHigh = false;
         return;
     }
     const te::dyn::Train& train = m_sim.train();
@@ -1612,8 +1619,11 @@ void App::drawCabPanel() {
     ImGui::SameLine();
     if (keyButton("KABINA", m_sim.cabLight(), 0.f)) m_commands.push(next, 0, SetCabLightsCommand{m_sim.instrumentLight(), !m_sim.cabLight()});
     ImGui::SameLine();
-    keyButton("SYRENA", m_sim.horn(), 0.f);
+    keyButton("SYRENA N", (m_sim.hornTones() & 1) != 0, 0.f);
     m_panelHorn = ImGui::IsItemActive();
+    ImGui::SameLine();
+    keyButton("SYRENA W", (m_sim.hornTones() & 2) != 0, 0.f);
+    m_panelHornHigh = ImGui::IsItemActive();
 
     drawDieselPanel(train);
 

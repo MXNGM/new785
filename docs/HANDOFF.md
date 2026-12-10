@@ -134,7 +134,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   (-1..-5 = hamulec dodatkowy), rozruch z opóźnieniem wzbudzenia i krzywą mocy (`diesel.excitation_*`, `power_exponent`, `hyperbola_speed_ms`);
   impostory drzew od 200 m (`game/src/tree_impostor.cpp`, `Renderer::setInstanceSetCellRange`), FXAA, suwak FOV (F1).
 - Po zmianie importera przeimportować SM42: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
-- Flagi: `--no-debug`, `--dashboard`, `--cab-panel`, `--lights N` (1 = Pc1, 2 = 3 białe, >2 = maska), `--mute`, `--camera cab`. Syrena: H.
+- Flagi: `--no-debug`, `--dashboard`, `--cab-panel`, `--lights N` (1 = Pc1, 2 = 3 białe, >2 = maska), `--mute`, `--camera cab`. Syrena: H (niski ton, `horn1`), J (wysoki, `horn2`).
 - Testy: `te_tests` 80/80, Python 12/12, build bez ostrzeżeń.
 - Niesprawdzone w grze: ruch kół, LOD części z daleka, kierunek obrotu kontrolek, odsłuch dźwięków, wydajność na GTX 960.
 - Nieśledzone (właściciela): `assets/pack/{baseanim,baseplayer,footsteps,untamed_nature}/`, `docs/img/`; nie commitować bez polecenia.
@@ -177,3 +177,5 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   `brake:` (pisk), sprzęg/węże, `horn1|horn2` (+`soundset`), `soundinc/sounddec/soundN` kontrolek (`ctl`/`ctlpos` = id `kCtl*`).
   Format w `game/src/loco_sound.hpp`. Przeliczenie samych dźwięków: `785.exe --import-sounds <plik.mmd> <pojazd>/model`
   (zrobione dla sm42, ST44, 303d). Głośności `ASSUMPTION`, czekają na odsłuch (TbdAudio). Ambient bez `calm_nature_sounds` (woda).
+- Głośność (2026-12-10, po odsłuchu właściciela): master 0,45 (trzaski), przełączniki 0,15, dźwignie 0,12, syk ~0,35, w kabinie silnik/jazda ×0,35;
+  pętle narastają/gasną w 0,5 s (`LocoSound::loop`, `fade`). Odluźniacz `kReleaser` 2 → 10 (zwalnia loko w ~1–2 s).

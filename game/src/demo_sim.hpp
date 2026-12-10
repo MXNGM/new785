@@ -52,7 +52,8 @@ public:
     [[nodiscard]] const std::string& narrowLoco() const noexcept { return m_narrowLoco; }
     [[nodiscard]] te::u8 railCondition() const noexcept { return m_railCondition; }
     [[nodiscard]] te::u16 lightMask() const noexcept { return m_lightMask; }
-    [[nodiscard]] bool horn() const noexcept { return m_horn; }
+    [[nodiscard]] bool horn() const noexcept { return m_horn != 0; }
+    [[nodiscard]] te::u8 hornTones() const noexcept { return m_horn; }
     [[nodiscard]] bool instrumentLight() const noexcept { return m_instrumentLight; }
     [[nodiscard]] bool cabLight() const noexcept { return m_cabLight; }
     // Painting stem of a vehicle (from the scenario), "" = the model's default.
@@ -131,7 +132,7 @@ private:
     std::vector<std::string> m_cutIds;
     te::u8 m_railCondition = 0;
     te::u16 m_lightMask = 0;
-    bool m_horn = false;
+    te::u8 m_horn = 0;
     bool m_instrumentLight = false;
     bool m_cabLight = false;
     std::map<te::u32, std::string> m_skins;

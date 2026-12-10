@@ -806,7 +806,8 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
         }
         if (used) done.insert(name);
     }
-    if (!hornLines.empty()) emit(hornLines.begin()->second);
+    if (hornLines.contains("horn1")) emit(hornLines["horn1"]);
+    if (hornLines.contains("horn2")) emit((hornLines.contains("horn1") ? "horn_high" : "horn") + hornLines["horn2"].substr(4));
     if (lines == 0) return 0;
     std::ofstream o(outDir / "sounds.txt", std::ios::binary);
     o << out;

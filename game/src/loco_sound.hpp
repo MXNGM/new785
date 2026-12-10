@@ -6,7 +6,7 @@
 //   turbo | motor | running | oilpump <file>   loops driven by load, speed
 //   brake <km/h> <file>          brake noise by speed
 //   squeal <km/h> <file|->       brake squeal on hard braking, by speed
-//   horn <start|-> <loop> <stop|->
+//   horn | horn_high <start|-> <loop> <stop|->   low (horn1) and high (horn2) tone
 //   air | air_fill | air_emergency <file>   driver's valve hiss: pipe venting, pipe filling, emergency
 //   unbrake <file>               brake cylinders releasing
 //   emergency <begin|-> <loop|-> <end|->     emergency brake valve on the vehicle
@@ -51,6 +51,8 @@ struct LocoSoundState {
     double speed = 0.0;    // m/s, absolute
     double brake = 0.0;    // brake cylinder 0..1
     bool horn = false;
+    bool hornHigh = false;
+    bool inCab = false;     // engine and outside noise muffled
     float speedKmh = 0.f;   // as shown by the speed recorder
     bool haslerTick = false;
     glm::vec3 cabOffset{0.f, 0.f, 1000.f}; // driver's seat minus listener [m]
@@ -69,7 +71,16 @@ public:
 private:
     using Id = te::audio::SoundId;
     static constexpr Id kNone = te::audio::kNoSound;
-    void loop(te::audio::AudioEngine& audio, Id id, float volume, float pitch, const glm::vec3& at);
+    void loop(te::audio::AudioEngine& audio, Id id, float volume, float pitch, const glm::vec3& at, bool fade = true);
+    struct Horn {
+        Id start = kNone, loop = kNone, stop = kNone;
+        bool on = false;
+    };
+    void horn(te::audio::AudioEngine& audio, Horn& h, bool held, float volume, const glm::vec3& at);
+    Horn m_horns[2];
+    std::vector<std::pair<Id, float>> m_level; // faded volume per looping sound
+    float m_dt = 0.f;
+    float m_outside = 1.f;
     void once(te::audio::AudioEngine& audio, Id id, float volume, const glm::vec3& at);
     void controlSounds(te::audio::AudioEngine& audio, const std::array<float, te::assets::kCtlCount>& c, const glm::vec3& at);
 
@@ -96,9 +107,7 @@ private:
     double m_lastPipe = -1.0, m_lastCylinder = -1.0;
     float m_pipeRate = 0.f, m_cylRate = 0.f; // smoothed [bar/s]
     float m_oilLevel = 0.f;                   // oil pump spin-up 0..1
-    Id m_hornStart = kNone, m_hornLoop = kNone, m_hornStop = kNone;
     bool m_wasRunning = false;
-    bool m_hornOn = false;
 };
 
 } // namespace game
