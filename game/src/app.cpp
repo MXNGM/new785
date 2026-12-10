@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <random>
 #include <vector>
 
@@ -146,6 +147,7 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     m_assetsDir = assets.value();
     if (!m_options.editorApp && m_options.screenshotPath.empty()) loadSettings();
+    if (!m_options.screenshotPath.empty()) m_fpsLimit = 0; // screenshots / measurements run uncapped
     if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_skies = loadSkyList(m_assetsDir);
     m_skyTextures.assign(m_skies.size(), {});
@@ -274,6 +276,7 @@ void App::loadSettings() {
         if (const auto f = floats.find(key); f != floats.end()) *f->second = static_cast<float>(value);
         else if (const auto b = flags.find(key); b != flags.end()) *b->second = value != 0.0;
         else if (key == "look.lines") look.lines = static_cast<te::u32>(std::max(0.0, value));
+        else if (key == "fps_limit") m_fpsLimit = std::clamp(static_cast<int>(value), 0, 1000);
     }
     m_renderer->setLook(look);
 }
@@ -288,7 +291,7 @@ void App::saveSettings() {
         {"look.vertex_snap", l.vertexSnap ? 1.0 : 0.0}, {"look.nearest_textures", l.nearestTextures ? 1.0 : 0.0},
         {"look.fxaa", l.fxaa ? 1.0 : 0.0}, {"look.lines", static_cast<double>(l.lines)}, {"smoke.density", s.density},
         {"smoke.opacity", s.opacity}, {"smoke.size", s.size}, {"smoke.darkness", s.darkness}, {"smoke.rise", s.rise},
-        {"smoke.life", s.life}, {"smoke.cold", s.cold}};
+        {"smoke.life", s.life}, {"smoke.cold", s.cold}, {"fps_limit", static_cast<double>(m_fpsLimit)}};
     std::ofstream out(settingsPath(m_assetsDir));
     out << "# 785 settings (F1 sliders), written by the game\n";
     for (const auto& [key, value] : values) out << key << ' ' << value << '\n';
@@ -2368,6 +2371,7 @@ void App::drawDebugPanel() {
     ImGui::Checkbox("Track / switch numbers (N)", &m_showTrackLabels);
     ImGui::SameLine();
     ImGui::Checkbox("Show debug objects", &m_showDebugObjects);
+    if (ImGui::SliderInt("Limit FPS (0 = brak)", &m_fpsLimit, 0, 500)) m_settingsSaveAt = te::nowSeconds() + 1.0;
     if (ImGui::CollapsingHeader("Pomiar (ms na klatke)")) {
         double sum = 0.0;
         for (const ProfileSection& p : m_profile) {
@@ -2747,6 +2751,14 @@ int App::run() {
         m_window->swapBuffers();
         profileMark("swap (czekanie na GPU / vsync)");
         profileFrameEnd(frameSeconds);
+        if (m_fpsLimit > 0) {
+            // Frame limiter (F1): sleep away the rest of the frame, the last ~1.5 ms spun for accuracy.
+            const double target = 1.0 / m_fpsLimit;
+            for (double left = target - (te::nowSeconds() - now); left > 0.0; left = target - (te::nowSeconds() - now)) {
+                if (left > 0.0015) std::this_thread::sleep_for(std::chrono::microseconds(static_cast<long long>((left - 0.0015) * 1e6)));
+                else std::this_thread::yield();
+            }
+        }
         // FPS in the window title: costs nothing on the GPU and does not need ImGui.
         ++m_titleFrames;
         m_titleTime += frameSeconds;
