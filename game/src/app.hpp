@@ -229,8 +229,13 @@ private:
     struct SmokePuff {
         glm::dvec3 position{0.0};
         glm::dvec3 velocity{0.0};
-        float age = 0.f, life = 3.f, size = 0.3f, spin = 0.f, shade = 0.5f;
+        float age = 0.f, life = 3.f, size = 0.3f, spin = 0.f, shade = 0.5f, heavy = 0.f;
+        double floor = -1e9;
     };
+    struct SmokeSettings {
+        float density = 1.f, opacity = 0.9f, size = 1.f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
+    };
+    SmokeSettings m_smokeSettings; // F1 "Dym" sliders
     std::vector<SmokePuff> m_smoke; // exhaust puffs (presentation only)
     std::map<te::u32, double> m_smokeEmit;
     te::u32 m_smokeSeed = 12345u;

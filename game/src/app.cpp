@@ -1255,26 +1255,34 @@ void App::submitScene(double alpha) {
             }
             const int hover = veh.id == m_sim.cabVehicle() && m_cabCamera ? m_cabHover : -1;
             m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)), hover);
-            if (!model->smoke.empty() && d.diesel.present && veh.diesel.running) {
-                // ASSUMPTION: 5 puffs/s at idle up to 20 under full load, darker with load (presentation only)
+            if (!model->smoke.empty() && d.diesel.present && (veh.diesel.running || veh.diesel.cranking)) {
+                // ASSUMPTION (presentation only): 12 puffs/s at idle up to 35 under load; a cold or just started
+                // engine smokes black and heavy (cold smoke sinks), clearing as it warms up / after ~10 s.
+                const SmokeSettings& ss = m_smokeSettings;
                 const double rpmFrac = std::clamp((veh.diesel.rpm - d.diesel.idleRpm) / std::max(1.0, d.diesel.maxRpm - d.diesel.idleRpm), 0.0, 1.0);
                 const double load = std::clamp(veh.diesel.output * 0.7 + rpmFrac * 0.3, 0.0, 1.0);
+                const double start = veh.diesel.cranking ? 1.0 : std::clamp(1.0 - veh.diesel.runTime / 10.0, 0.0, 1.0);
+                const double cold = std::clamp(std::max(start, (60.0 - veh.diesel.coolant) / 45.0) * ss.cold, 0.0, 1.0);
                 double& emit = m_smokeEmit[veh.id];
-                emit += m_frameSeconds * (5.0 + 15.0 * load);
+                emit += m_frameSeconds * (12.0 + 23.0 * load + 25.0 * cold) * ss.density;
                 for (; emit >= 1.0; emit -= 1.0) {
                     for (const glm::vec3& at : model->smoke) {
-                        if (m_smoke.size() >= 600) break;
+                        if (m_smoke.size() >= 1500) break;
                         auto rnd = [&] {
                             m_smokeSeed = m_smokeSeed * 1664525u + 1013904223u;
                             return static_cast<float>(m_smokeSeed >> 8) / 16777216.f;
                         };
                         SmokePuff p;
                         p.position = center + glm::dvec3(mi.rotation * at);
-                        p.velocity = glm::dvec3((rnd() - 0.5f) * 0.5f, 1.6f + 1.4f * static_cast<float>(load), (rnd() - 0.5f) * 0.5f);
-                        p.life = 2.5f + rnd() * 1.5f;
-                        p.size = 0.25f + 0.1f * rnd();
+                        const auto c = static_cast<float>(cold);
+                        p.velocity = glm::dvec3((rnd() - 0.5f) * 0.6f, (1.8f + 1.6f * static_cast<float>(load)) * (1.f - 0.6f * c) * ss.rise,
+                                                (rnd() - 0.5f) * 0.6f);
+                        p.life = (3.f + rnd() * 2.f) * (1.f + 0.6f * c) * ss.life;
+                        p.size = (0.3f + 0.12f * rnd()) * (1.f + 0.5f * c) * ss.size;
                         p.spin = rnd() * 6.28f;
-                        p.shade = static_cast<float>(0.55 - 0.3 * load) + 0.05f * rnd();
+                        p.heavy = c;
+                        p.floor = center.y + 0.6; // ASSUMPTION: settles about rail height, spreads along the ground
+                        p.shade = std::clamp(static_cast<float>(0.5 - 0.25 * load) * (1.f - 0.75f * c) / ss.darkness, 0.03f, 0.9f) + 0.04f * rnd();
                         m_smoke.push_back(p);
                     }
                 }
@@ -1334,6 +1342,11 @@ void App::submitScene(double alpha) {
             p.age += dt;
             p.position += p.velocity * static_cast<double>(dt);
             p.velocity *= std::exp(-0.6 * dt);
+            p.velocity.y -= 0.9 * p.heavy * dt; // cold smoke is heavier than air and drifts down
+            if (p.position.y < p.floor) {
+                p.position.y = p.floor;
+                p.velocity.y = 0.0;
+            }
             p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
         }
         std::erase_if(m_smoke, [](const SmokePuff& p) { return p.age >= p.life; });
@@ -1342,10 +1355,11 @@ void App::submitScene(double alpha) {
             te::render::Instance inst;
             inst.position = p.position;
             inst.rotation = glm::angleAxis(p.spin + t * 1.5f, glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
-            const float size = p.size + t * 1.8f;
+            const float size = p.size * (1.f + t * 5.f);
             inst.scale = glm::vec3(size);
             const auto g = static_cast<te::u8>(std::clamp(p.shade + t * 0.25f, 0.f, 1.f) * 255.f);
-            inst.color = rgba(g, g, g, static_cast<te::u8>(std::clamp(0.75f * (1.f - t) * std::min(1.f, t * 8.f), 0.f, 1.f) * 255.f));
+            const float puffAlpha = m_smokeSettings.opacity * (0.85f + 0.15f * p.heavy) * (1.f - t) * std::min(1.f, t * 8.f);
+            inst.color = rgba(g, g, g, static_cast<te::u8>(std::clamp(puffAlpha, 0.f, 1.f) * 255.f));
             m_renderer->drawMesh(m_box, inst);
         }
     }
@@ -2160,6 +2174,18 @@ void App::drawDebugPanel() {
     ImGui::Checkbox("Track / switch numbers (N)", &m_showTrackLabels);
     ImGui::SameLine();
     ImGui::Checkbox("Show debug objects", &m_showDebugObjects);
+    if (ImGui::CollapsingHeader("Dym")) {
+        SmokeSettings& s = m_smokeSettings;
+        ImGui::SliderFloat("gestosc", &s.density, 0.f, 4.f);
+        ImGui::SliderFloat("krycie", &s.opacity, 0.f, 1.f);
+        ImGui::SliderFloat("wielkosc", &s.size, 0.2f, 4.f);
+        ImGui::SliderFloat("czern", &s.darkness, 0.3f, 4.f);
+        ImGui::SliderFloat("wznoszenie", &s.rise, 0.f, 3.f);
+        ImGui::SliderFloat("czas zycia", &s.life, 0.2f, 4.f);
+        ImGui::SliderFloat("zimny dym", &s.cold, 0.f, 2.f);
+        ImGui::Text("klebow: %zu", m_smoke.size());
+        if (ImGui::SmallButton("domyslne")) s = SmokeSettings{};
+    }
 
     ImGui::SeparatorText("Render");
     const auto& rs = m_renderer->stats();

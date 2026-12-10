@@ -388,6 +388,7 @@ void Launcher::drawPlacedList() {
     ImGui::SeparatorText("Postawione sklady");
     if (m_scenario.consists.empty()) ImGui::TextDisabled("Brak.");
     int erase = -1;
+    ImGui::PushID("placed");
     for (std::size_t i = 0; i < m_scenario.consists.size(); ++i) {
         te::world::ScenarioConsist& c = m_scenario.consists[i];
         ImGui::PushID(static_cast<int>(i));
@@ -419,6 +420,7 @@ void Launcher::drawPlacedList() {
         if (!m_placed[i].error.empty()) ImGui::TextColored({1.f, 0.4f, 0.3f, 1.f}, "  %s", m_placed[i].error.c_str());
         ImGui::PopID();
     }
+    ImGui::PopID();
     if (erase >= 0) {
         m_scenario.consists.erase(m_scenario.consists.begin() + erase);
         m_placed.erase(m_placed.begin() + erase);
