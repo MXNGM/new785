@@ -104,7 +104,8 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - **M5.6 (w toku):** edytor osobno: `785editor.exe` (`bar editor`, `editor/main.cpp`, biblioteka `game785_common`),
   okno „New station from OSM” (`game/src/generator_panel.*`), generator w C++ `te::osm` (`engine/osm`) i narzędzie
   `stationgen` (jak `station_gen.py`; test zgodności `python -m unittest tests.test_station_gen_cpp`). Regeneracja scala
-  ręczne zmiany przez `<stacja>.stn.gen` (`te/osm/station_merge.hpp`). Zostało: edycja budynków/dróg/drzew, ręczne złącze.
+  ręczne zmiany przez `<stacja>.stn.gen` (`te/osm/station_merge.hpp`), tor per odcinek. Edytor (2026-12-10): `\` miarka,
+  `'` budynki/drogi/drzewa (przesuń, obróć, usuń), `;` złącza, obrót węzła w 9 (`,` `.`), undo obejmuje całą scenę.
   Szczegóły: `docs/roadmap/M5.6-edytor-osobno.md`.
 - **Launcher** ma przyciski „Edytor” i „Generator” (`game/src/tool_launch.cpp`, flaga `--generator` w `785editor`).
 - **M6.5 (do zrobienia):** generator z prawdziwą mapą, wielokąty rysowane na mapie, złącza przez klik w koniec toru (`docs/roadmap/M6.5-generator-z-mapa.md`).

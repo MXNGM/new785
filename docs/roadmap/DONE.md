@@ -167,3 +167,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: edytor: narzędzie `'` przesuwa, obraca i usuwa budynki, drogi i pojedyncze drzewa z mapy (komendy, undo, zapis stacji).
 - 2026-12-10: edytor: połączenie torów (crossover) na łuku: drugi rozjazd szukany po łuku, środek dopasowany (`planConnection`).
 - 2026-12-10: edytor: narzędzie `;` złącza: wybór 1–2 wolnych końców, nazwa kierunku, dodaj/usuń, etykiety „-> kierunek” w świecie.
+- 2026-12-10: regeneracja stacji: tor scalany per odcinek (usunięte ręcznie nie wracają, dorysowane zostają, zwrotnice/kozły/złącza odtwarzane); fallback: tor w całości.

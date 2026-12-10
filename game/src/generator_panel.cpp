@@ -215,8 +215,11 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
             return out;
         }
         text = std::string(kHeader) + merged.value().text;
-        how = std::format("regenerated, kept {} manual records, removed {} deleted by hand{}", merged.value().added,
-                          merged.value().removed, merged.value().keptTrack ? ", track edited by hand kept (new track ignored)" : "");
+        const auto& m = merged.value();
+        how = std::format("regenerated, kept {} manual records, removed {} deleted by hand; track: {}", m.added, m.removed,
+                          m.keptTrack ? std::string("merge failed, track edited by hand kept (new track ignored)")
+                                      : std::format("{} segments drawn by hand kept, {} deleted by hand left out", m.segmentsAdded,
+                                                    m.segmentsRemoved));
     } else if (current) {
         const auto bak = std::filesystem::path(out.stn.string() + ".bak");
         writeFile(bak, *current);
