@@ -105,10 +105,10 @@ int currentNotch(std::span<const ValveNotch> notches, const te::dyn::AirControls
 
 bool App::init() {
     {
-        // ASSUMPTION: light breeze 0.3-1.2 m/s in a random direction, new each launch (smoke drift only)
+        // ASSUMPTION: very light breeze 0.1-0.35 m/s in a random direction, new each launch (smoke drift only)
         std::mt19937 rng(std::random_device{}());
         std::uniform_real_distribution<double> u(0.0, 1.0);
-        const double angle = u(rng) * 6.283185307, speed = 0.3 + 0.9 * u(rng);
+        const double angle = u(rng) * 6.283185307, speed = 0.1 + 0.25 * u(rng);
         m_wind = {std::cos(angle) * speed, 0.0, std::sin(angle) * speed};
     }
     te::platform::WindowDesc wd;
