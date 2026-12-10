@@ -14,6 +14,7 @@ CMakeSettings.json
 # Runtime-generated
 imgui.ini
 /assets/mods/scenarios/last.scn
+/assets/mods/settings.txt
 
 # Profiling / crash dumps
 *.tracy

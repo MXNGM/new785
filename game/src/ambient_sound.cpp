@@ -37,6 +37,12 @@ void AmbientSound::load(te::audio::AudioEngine& audio, const std::filesystem::pa
     TE_LOG_INFO("audio", "{} ambient loops", m_loops.size());
 }
 
+void AmbientSound::stop(te::audio::AudioEngine& audio) {
+    for (const Loop& l : m_loops) {
+        if (audio.playing(l.id)) audio.stop(l.id);
+    }
+}
+
 void AmbientSound::setTrees(std::span<const glm::dvec2> trees) {
     m_trees.assign(trees.begin(), trees.end());
     m_countTimer = 0.0;

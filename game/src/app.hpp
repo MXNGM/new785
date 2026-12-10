@@ -92,6 +92,10 @@ private:
     void startFromLauncher();
     void startScenario(const te::world::Scenario& scenario);
     void startDepot();
+    void returnToLauncher();
+    void loadSettings();
+    void saveSettings();
+    double m_settingsSaveAt = 0.0; // > 0: write settings.txt at this time (after slider changes)
     void placeDepotVehicle(const std::string& vehicle, const std::string& skin);
     void drawDepotWindow();
     bool m_depot = false;

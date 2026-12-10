@@ -17,6 +17,7 @@ namespace game {
 class AmbientSound {
 public:
     void load(te::audio::AudioEngine& audio, const std::filesystem::path& assetsDir);
+    void stop(te::audio::AudioEngine& audio); // all loops off (launcher)
     void setTrees(std::span<const glm::dvec2> trees);
     void update(te::audio::AudioEngine& audio, const glm::dvec2& listener, bool inCab, double dt);
 

@@ -143,8 +143,9 @@ bool App::init() {
         return false;
     }
     m_renderer = std::move(renderer).value();
-    if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_assetsDir = assets.value();
+    if (!m_options.editorApp && m_options.screenshotPath.empty()) loadSettings();
+    if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_skies = loadSkyList(m_assetsDir);
     m_skyTextures.assign(m_skies.size(), {});
     for (int i = 0; i < static_cast<int>(m_skies.size()); ++i) {
@@ -247,6 +248,51 @@ bool App::init() {
     return true;
 }
 
+// User settings kept between launches (look and smoke sliders): "key value" per line.
+static std::filesystem::path settingsPath(const std::filesystem::path& assets) { return assets / "mods" / "settings.txt"; }
+
+void App::loadSettings() {
+    std::ifstream in(settingsPath(m_assetsDir));
+    if (!in) return;
+    te::render::LookSettings look = m_renderer->look();
+    SmokeSettings& sm = m_smokeSettings;
+    const std::map<std::string, float*> floats{
+        {"look.exposure", &look.exposure}, {"look.saturation", &look.saturation}, {"look.sun", &look.sun},
+        {"look.ambient", &look.ambient}, {"look.haze", &look.haze}, {"look.bloom", &look.bloom},
+        {"look.bloom_threshold", &look.bloomThreshold}, {"look.warmth", &look.warmth}, {"look.color_levels", &look.colorLevels},
+        {"look.dither", &look.dither}, {"look.sun_rays", &look.sunRays}, {"smoke.density", &sm.density},
+        {"smoke.opacity", &sm.opacity}, {"smoke.size", &sm.size}, {"smoke.darkness", &sm.darkness}, {"smoke.rise", &sm.rise},
+        {"smoke.life", &sm.life}, {"smoke.cold", &sm.cold}};
+    const std::map<std::string, bool*> flags{
+        {"look.vertex_snap", &look.vertexSnap}, {"look.nearest_textures", &look.nearestTextures}, {"look.fxaa", &look.fxaa}};
+    std::string line, key;
+    double value = 0.0;
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        if (line.empty() || line[0] == '#' || !(ls >> key >> value)) continue;
+        if (const auto f = floats.find(key); f != floats.end()) *f->second = static_cast<float>(value);
+        else if (const auto b = flags.find(key); b != flags.end()) *b->second = value != 0.0;
+        else if (key == "look.lines") look.lines = static_cast<te::u32>(std::max(0.0, value));
+    }
+    m_renderer->setLook(look);
+}
+
+void App::saveSettings() {
+    const te::render::LookSettings& l = m_renderer->look();
+    const SmokeSettings& s = m_smokeSettings;
+    const std::pair<const char*, double> values[] = {
+        {"look.exposure", l.exposure}, {"look.saturation", l.saturation}, {"look.sun", l.sun}, {"look.ambient", l.ambient},
+        {"look.haze", l.haze}, {"look.bloom", l.bloom}, {"look.bloom_threshold", l.bloomThreshold}, {"look.warmth", l.warmth},
+        {"look.color_levels", l.colorLevels}, {"look.dither", l.dither}, {"look.sun_rays", l.sunRays},
+        {"look.vertex_snap", l.vertexSnap ? 1.0 : 0.0}, {"look.nearest_textures", l.nearestTextures ? 1.0 : 0.0},
+        {"look.fxaa", l.fxaa ? 1.0 : 0.0}, {"look.lines", static_cast<double>(l.lines)}, {"smoke.density", s.density},
+        {"smoke.opacity", s.opacity}, {"smoke.size", s.size}, {"smoke.darkness", s.darkness}, {"smoke.rise", s.rise},
+        {"smoke.life", s.life}, {"smoke.cold", s.cold}};
+    std::ofstream out(settingsPath(m_assetsDir));
+    out << "# 785 settings (F1 sliders), written by the game\n";
+    for (const auto& [key, value] : values) out << key << ' ' << value << '\n';
+}
+
 static std::filesystem::path lastScenarioPath(const std::filesystem::path& assets) {
     return assets / "mods" / "scenarios" / "last.scn";
 }
@@ -334,12 +380,7 @@ void App::drawDepotWindow() {
     ImGui::SetNextWindowSize({320.f, display.y - 20.f}, ImGuiCond_Appearing);
     ImGui::Begin("Lokomotywownia");
     ImGui::TextWrapped("C: kamera na pojazd / w kabinie. L: swiatla. Jazda wylaczona.");
-    if (ImGui::Button("Wroc do menu")) {
-        m_depot = false;
-        m_sim.setViewOnly(false);
-        m_launcherActive = true;
-        initLauncher();
-    }
+    if (ImGui::Button("Wroc do menu (Esc)")) returnToLauncher();
     ImGui::Separator();
     std::string removeVehicle, removeVehicleOf, removePainting;
     for (const auto& [stem, skins] : m_vehicleSkins) {
@@ -714,8 +755,25 @@ void App::handleInput() {
     if (m_editorActive) {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
-        m_window->requestClose();
+        if (m_options.editorApp) m_window->requestClose();
+        else returnToLauncher();
     }
+}
+
+// Esc in the game / "Wroc do menu": back to the launcher, the session's sounds and smoke stopped.
+void App::returnToLauncher() {
+    m_depot = false;
+    m_sim.setViewOnly(false);
+    if (m_audio) {
+        m_locoSound.clear(*m_audio);
+        m_ambientSound.stop(*m_audio);
+    }
+    m_smoke.clear();
+    m_smokeEmit.clear();
+    m_smokeBodyPrev.clear();
+    m_window->setCursorCaptured(false);
+    m_launcherActive = true;
+    initLauncher();
 }
 
 void App::setEditorActive(bool active) {
@@ -2259,6 +2317,7 @@ void App::drawDebugPanel() {
         ImGui::SliderFloat("zimny dym", &s.cold, 0.f, 2.f);
         ImGui::Text("klebow: %zu, wiatr %.1f m/s", m_smoke.size(), glm::length(m_wind));
         if (ImGui::SmallButton("domyslne")) s = SmokeSettings{};
+        if (ImGui::IsWindowFocused() && ImGui::GetIO().MouseDown[0]) m_settingsSaveAt = te::nowSeconds() + 1.0;
     }
 
     ImGui::SeparatorText("Render");
@@ -2290,7 +2349,10 @@ void App::drawDebugPanel() {
         lookChanged = true;
     }
     lookChanged |= ImGui::SliderFloat("Sun rays", &look.sunRays, 0.f, 2.f);
-    if (lookChanged) m_renderer->setLook(look);
+    if (lookChanged) {
+        m_renderer->setLook(look);
+        m_settingsSaveAt = te::nowSeconds() + 1.0;
+    }
     if (ImGui::BeginCombo("Sky", m_sky >= 0 ? m_skies[static_cast<std::size_t>(m_sky)].name.c_str() : "gradient")) {
         if (ImGui::Selectable("gradient", m_sky < 0)) selectSky(-1);
         for (int i = 0; i < static_cast<int>(m_skies.size()); ++i) {
@@ -2532,6 +2594,10 @@ int App::run() {
         last = now;
 
         m_window->pollEvents();
+        if (m_settingsSaveAt > 0.0 && te::nowSeconds() >= m_settingsSaveAt) {
+            m_settingsSaveAt = 0.0;
+            saveSettings();
+        }
         m_ui->beginFrame();
         if (m_launcherActive) {
             const ImVec2 size = ImGui::GetIO().DisplaySize;
