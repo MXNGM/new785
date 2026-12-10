@@ -808,6 +808,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::Equal)) m_editor.setTool(EditorTool::Fences);
     if (in.wasPressed(Key::Backslash)) m_editor.setTool(EditorTool::Ruler);
     if (in.wasPressed(Key::Apostrophe)) m_editor.setTool(EditorTool::Objects);
+    if (in.wasPressed(Key::Semicolon)) m_editor.setTool(EditorTool::Connectors);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -2235,6 +2236,17 @@ void App::drawWorldLabels() {
         text(at, size, buf, diverging ? IM_COL32(255, 220, 60, 255) : IM_COL32(255, 255, 255, 255),
              IM_COL32(20, 20, 30, 170));
     }
+    // Connector directions at their outer track ends (editor).
+    for (const te::world::Connector& c : m_connectors) {
+        if (!m_editorActive || c.ends[0].segment >= track.segments().size()) continue;
+        glm::dvec3 p = track.endPosition(c.ends[0]);
+        if (c.tracks == 2 && c.ends[1].segment < track.segments().size()) p = (p + track.endPosition(c.ends[1])) * 0.5;
+        ImVec2 at;
+        double dist;
+        if (!project(p + glm::dvec3(0.0, 4.0, 0.0), at, dist) || dist > 3000.0) continue;
+        const std::string label = "-> " + c.name;
+        text(at, 18.f, label.c_str(), IM_COL32(20, 20, 30, 255), IM_COL32(255, 210, 80, 230));
+    }
     // Track numbers, dimensions and fouling points (editor).
     for (const TrackLabel& l : m_trackLabels) {
         const bool show = (l.kind == TrackLabel::Number && numbers) || (m_editorActive && ((l.kind == TrackLabel::Dimension && m_showDimensions) ||
@@ -2282,8 +2294,8 @@ void App::drawEditorPanel() {
     int tool = static_cast<int>(m_editor.tool());
     static constexpr const char* kTools[] = {"1 Lay track", "2 Switch", "3 Delete", "4 Grade / cant", "5 Platform",
                                              "6 Parallel", "7 Select / copy", "8 Numbers / stops", "9 Handles",
-                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler", "' Buildings / roads / trees"};
-    for (int i = 0; i < 14; ++i) {
+                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler", "' Buildings / roads / trees", "; Connectors"};
+    for (int i = 0; i < 15; ++i) {
         if (i % 2 == 1) ImGui::SameLine(190.f);
         ImGui::RadioButton(kTools[i], &tool, i);
     }
@@ -2306,6 +2318,37 @@ void App::drawEditorPanel() {
         m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
     }
     if (auto t = m_editor.takeTurnoutToSave()) saveUserTurnout(*t);
+    if (auto c = m_editor.takeConnectorToAdd()) {
+        const std::string bad = te::world::validateConnector(m_sim.track(), *c);
+        if (bad.empty()) {
+            m_connectors.push_back(std::move(*c));
+            m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
+            m_zoneVersionSeen = 0;
+            m_connectorMessage = "connector added (saved with the station)";
+        } else {
+            m_connectorMessage = bad;
+        }
+    }
+    if (m_editor.tool() == EditorTool::Connectors) {
+        int remove = -1;
+        for (std::size_t i = 0; i < m_connectors.size(); ++i) {
+            const te::world::Connector& c = m_connectors[i];
+            const std::string bad = te::world::validateConnector(m_sim.track(), c);
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::SmallButton("delete")) remove = static_cast<int>(i);
+            ImGui::PopID();
+            ImGui::SameLine();
+            ImGui::Text("%s (%d track%s)%s", c.name.c_str(), c.tracks, c.tracks == 2 ? "s" : "", bad.empty() ? "" : "  NOT VALID");
+            if (!bad.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", bad.c_str());
+        }
+        if (remove >= 0) {
+            m_connectors.erase(m_connectors.begin() + remove);
+            m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
+            m_zoneVersionSeen = 0;
+            m_connectorMessage = "connector deleted";
+        }
+        if (!m_connectorMessage.empty()) ImGui::TextWrapped("%s", m_connectorMessage.c_str());
+    }
     if (!m_editor.status().empty()) ImGui::TextUnformatted(m_editor.status().c_str());
     if (!m_sim.lastEditError().empty()) ImGui::TextColored({1, 0.4f, 0.3f, 1}, "%s", m_sim.lastEditError().c_str());
     const te::TickIndex nextTick = m_sim.currentTick() + 1;

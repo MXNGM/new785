@@ -204,6 +204,7 @@ private:
     te::u64 m_zoneVersionSeen = 0;
     te::u64 m_fenceVersionSeen = 0;
     te::u64 m_objectVersionSeen = 0;
+    std::string m_connectorMessage;
     bool m_showDashboard = false; // F2 in play mode
     bool m_showCabPanel = false;  // F3 in play mode: clickable loco controls
     bool m_panelReleaser = false; // held by the F3 buttons (OR-ed with the keys)

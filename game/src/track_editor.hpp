@@ -9,6 +9,7 @@
 #include "te/rail/curve_builders.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/render/renderer.hpp"
+#include "te/world/connector.hpp"
 #include "te/world/mods.hpp"
 #include "te/world/platform.hpp"
 #include "te/world/scenery.hpp"
@@ -20,7 +21,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler, Objects };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler, Objects, Connectors };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -57,6 +58,7 @@ public:
         m_fencePoints.clear();
         m_rulerPoints.clear();
         m_objPicked = false;
+        m_connEnds.clear();
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     // Prop models found in pack/<pack>/prop (tool 0).
@@ -81,6 +83,12 @@ public:
         return t;
     }
     [[nodiscard]] bool chainActive() const noexcept { return m_chain; }
+    // A connector the player built from picked track ends (the app validates and keeps it).
+    [[nodiscard]] std::optional<te::world::Connector> takeConnectorToAdd() {
+        auto c = std::move(m_connToAdd);
+        m_connToAdd.reset();
+        return c;
+    }
 
     // Updates hover/preview; returns a command when the user committed an edit.
     std::optional<Command> update(const EditorInput& in, const te::rail::TrackNetwork& track);
@@ -107,6 +115,7 @@ private:
     std::optional<Command> updateFences(const EditorInput& in);
     void updateRuler(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateObjects(const EditorInput& in);
+    void updateConnectors(const EditorInput& in, const te::rail::TrackNetwork& track);
     [[nodiscard]] te::world::ObjectPick objectAt(double x, double z) const;
     void drawObject(te::render::Renderer& r, te::world::ObjectPick pick, double dx, double dz, double angleDeg, te::u32 color) const;
     [[nodiscard]] std::string rulerText(const glm::dvec3* cursor) const;
@@ -176,6 +185,9 @@ private:
     const std::vector<te::world::Building>* m_buildings = nullptr;
     const std::vector<te::world::Tree>* m_trees = nullptr;
     int m_objMode = 0; // 0 move / turn, 1 delete
+    std::vector<te::rail::EndRef> m_connEnds;
+    std::array<char, 64> m_connName{};
+    std::optional<te::world::Connector> m_connToAdd;
     bool m_objPicked = false;
     te::world::ObjectPick m_objHover;
     glm::dvec3 m_objFrom{0.0};

@@ -88,6 +88,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Fences: return updateFences(in);
     case EditorTool::Ruler: updateRuler(in, track); return std::nullopt;
     case EditorTool::Objects: return updateObjects(in);
+    case EditorTool::Connectors: updateConnectors(in, track); return std::nullopt;
     }
     return std::nullopt;
 }
@@ -263,6 +264,29 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
         }
+        return out;
+    }
+    if (m_tool == EditorTool::Connectors) {
+        ImGui::Text("picked track ends: %zu", m_connEnds.size());
+        ImGui::SetNextItemWidth(220);
+        ImGui::InputText("direction##conn", m_connName.data(), m_connName.size());
+        const std::string name(m_connName.data());
+        ImGui::BeginDisabled(m_connEnds.empty() || name.empty());
+        if (ImGui::SmallButton("add connector")) {
+            te::world::Connector c;
+            c.name = name;
+            c.tracks = static_cast<int>(m_connEnds.size());
+            c.ends[0] = m_connEnds[0];
+            if (m_connEnds.size() == 2) {
+                c.ends[1] = m_connEnds[1];
+                const glm::dvec3 d = te::rail::outwardDirection(track.segment(c.ends[0].segment), c.ends[0].end);
+                const glm::dvec3 left(d.z, 0.0, -d.x);
+                if (glm::dot(track.endPosition(c.ends[1]) - track.endPosition(c.ends[0]), left) > 0.0) std::swap(c.ends[0], c.ends[1]);
+            }
+            m_connToAdd = c;
+            m_connEnds.clear();
+        }
+        ImGui::EndDisabled();
         return out;
     }
     if (m_tool == EditorTool::Objects) {
@@ -875,6 +899,24 @@ std::optional<Command> TrackEditor::finishFence() {
     return cmd;
 }
 
+void TrackEditor::updateConnectors(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    using namespace te::rail;
+    for (const EndRef& e : m_connEnds) {
+        if (e.segment >= track.segments().size()) {
+            m_connEnds.clear();
+            break;
+        }
+    }
+    const std::optional<EndRef> end = in.hasCursor ? freeEndNear(track, in.cursor) : std::nullopt;
+    if (end) m_snapPoint = track.endPosition(*end);
+    m_status = end ? "click: pick / unpick this track end (1 or 2 ends, 50 m straight each)" : "hover a free track end at the map edge";
+    if (!end || !in.click) return;
+    const auto it = std::find_if(m_connEnds.begin(), m_connEnds.end(),
+                                 [&](const EndRef& e) { return e.segment == end->segment && e.end == end->end; });
+    if (it != m_connEnds.end()) m_connEnds.erase(it);
+    else if (m_connEnds.size() < 2) m_connEnds.push_back(*end);
+}
+
 te::world::ObjectPick TrackEditor::objectAt(double x, double z) const {
     if (!m_roads || !m_buildings || !m_trees) return {};
     return te::world::pickObject(*m_roads, *m_buildings, *m_trees, x, z);
@@ -1103,6 +1145,11 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
             }
         }
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
+    if (m_tool == EditorTool::Connectors) {
+        for (const te::rail::EndRef& e : m_connEnds) {
+            if (e.segment < track.segments().size()) drawCross(r, track.endPosition(e), 1.5, rgba(255, 230, 40));
+        }
     }
     if (m_tool == EditorTool::Objects) {
         if (m_objPicked) {
