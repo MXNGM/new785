@@ -160,3 +160,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: pomiar klatki w grze (F1 „Pomiar”, log `perf` przy zrzucie/wyjściu): Wrocław na RTX 2060 ~1,7–2 ms CPU/klatkę (UI ImGui ~1 ms, renderer ~0,3 ms, dym ~0,07 ms); „16 ms” to tylko pierwsze klatki po wczytaniu.
 - 2026-12-10: FPS w tytule okna (bez ImGui, co 0,5 s); F10 = tryb bez interfejsu (żadnych okien ImGui) do sprawdzania maksymalnych FPS (z V = vsync off).
 - 2026-12-10: limit FPS (suwak F1, domyślnie 240, 0 = brak, zapis w `settings.txt`), działa bez vsync.
+- 2026-12-10: LOD pojazdów: > 300 m bez wnętrza i części < 0,5 m (lampy zostają), > 1 km jedna bryła (oprócz prowadzonego).

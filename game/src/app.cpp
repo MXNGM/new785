@@ -1390,7 +1390,18 @@ void App::submitScene(double alpha) {
                 m_smokeBodies.push_back({center, glm::dquat(mi.rotation), model->boundsMin, model->boundsMax, vel, glm::length(glm::dvec3(ext))});
             }
             const int hover = veh.id == m_sim.cabVehicle() && m_cabCamera ? m_cabHover : -1;
-            m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)), hover);
+            const auto distance = static_cast<float>(glm::length(m_camera.position - center));
+            if (distance > te::render::kVehicleBoxDistance && veh.id != m_sim.cabVehicle()) {
+                // LOD: one box of the body's size and a mid colour
+                te::render::Instance box;
+                box.rotation = mi.rotation;
+                box.position = center + glm::dvec3(mi.rotation * ((model->boundsMin + model->boundsMax) * 0.5f));
+                box.scale = model->boundsMax - model->boundsMin;
+                box.color = rgba(118, 116, 108);
+                m_renderer->drawMesh(m_box, box);
+            } else {
+                m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, distance, hover);
+            }
             if (!model->smoke.empty() && d.diesel.present && (veh.diesel.running || veh.diesel.cranking)) {
                 // ASSUMPTION (presentation only): 12 puffs/s at idle up to 35 under load; a cold or just started
                 // engine smokes black and heavy (cold smoke sinks), clearing as it warms up / after ~10 s.

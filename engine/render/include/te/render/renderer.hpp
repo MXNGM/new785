@@ -69,6 +69,9 @@ struct VehicleModel {
     glm::vec3 cabMax{0.f};
 };
 
+inline constexpr float kVehicleDetailDistance = 300.f; // vehicles farther than this skip interiors and small parts
+inline constexpr float kVehicleBoxDistance = 1000.f;   // and farther than this are one box (game side)
+
 struct SpotLight {
     glm::dvec3 position{0.0};
     glm::vec3 direction{0.f, 0.f, 1.f};
@@ -177,6 +180,8 @@ public:
             if (static_cast<int>(pi) == highlight) instance.color = 0xff70e0ffu; // ABGR: warm yellow
             if (p.group == (cabView ? 1 : 2)) continue;
             if ((p.minDistance > 0.f && distance < p.minDistance) || (p.maxDistance > 0.f && distance > p.maxDistance)) continue;
+            // LOD: far away no interior and no small details (handrails, lamps, levers)
+            if (distance > kVehicleDetailDistance && (p.group != 0 || (p.light < 0 && glm::length(p.boundsMax - p.boundsMin) < 0.5f))) continue;
             if (p.control != 0) {
                 const float v = p.control < controls.size() ? controls[p.control] : 0.f;
                 const float a = p.scale * v + p.offset;
