@@ -168,4 +168,8 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   (`cmake --build build/windows --config Debug --target te_tests`, 82/82).
 - Lokomotywownia: usuwanie pojazdów/malowań, wagony działają; „Show debug objects” w F1; `--scenario <plik.scn>` startuje grę z scenariusza.
   Koniec toru zatrzymuje skład czołem skrajnego pojazdu (`stepTrain`). Impuls/EZT odłożone (Tbd).
+- Roślinność: `assets/pack/retro_nature` (krzaki = rodzaj 2, trawa = rodzaj 3, `te::world::kGrassVariant`), regeneracja
+  `python -I tools/retro_nature.py <retro_nature_pack> --out assets/pack/retro_nature` + `texcook … nature.dds --format bc3`.
+  Trawa: `GrassField` (`vegetation.*`) robi kępki co 2,5 m tylko w 70 m od kamery (cała stacja to ~1 mln), odświeżanie co 8 m
+  (`App::kGrassRadius`, `kGrassRefresh`, `SceneryVisuals::rebuildGrass`).
 - Następny krok: właściciel przeimportuje pojazdy przez folder (ST44, 430wa, SM42) i obejrzy je w Lokomotywowni; potem T0.

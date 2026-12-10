@@ -121,3 +121,4 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-10 | Import pojazdu domyślnie automatyczny (wszystkie malowania, `.veh` z `.fiz`), ręczny jako opcja | decyzja właściciela |
 | 2026-12-10 | Dźwięków nie dobierać z innych pojazdów ani automatycznie; TbdAudio wstrzymane | decyzja właściciela |
 | 2026-12-10 | Pojazd = cały folder MaSzyny: `.mmd` = wariant modelu, `skins.txt`: `stem<TAB>numer<TAB>wariant<TAB>plik`; slot wymiennej tekstury w bajcie `skin` `.785m` (0 = brak, 1..4) | prośba właściciela (np. ST44 z trzema trąbkami) |
+| 2026-12-10 | Trawa wraca: kępki z Retro Nature Pack na całym terenie stacji, tylko w 70 m wokół kamery; krzaki z tej paczki zamiast `tree_pack` | prośba właściciela |

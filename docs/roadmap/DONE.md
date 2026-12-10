@@ -140,3 +140,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: „Show debug objects” (F1): osie XYZ, przebieg rozjazdów, kozły, napis serii na pudle; domyślnie ukryte.
 - 2026-12-10: Lokomotywownia: usuwanie pojazdów i malowań (z potwierdzeniem), wagony bez crasha; `--scenario <plik.scn>`.
 - 2026-12-10: koniec toru zatrzymuje skład czołem skrajnego pojazdu, reszta nie najeżdża na zatrzymany (wcześniej wagon wyjeżdżał za tor, a loko w niego wjeżdżało).
+- 2026-12-10: Retro Nature Pack: nowe krzaki (zamiast `tree_pack`) i kępki trawy (rodzaj 3) rozsiane po terenie stacji, generowane tylko w 70 m wokół kamery (`GrassField`, `tools/retro_nature.py`).

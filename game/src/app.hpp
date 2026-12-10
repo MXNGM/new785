@@ -12,6 +12,7 @@
 #include "scenery_visuals.hpp"
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
+#include "vegetation.hpp"
 
 #include "te/assets/model785.hpp"
 #include "te/core/clock.hpp"
@@ -184,6 +185,12 @@ private:
     te::world::Scenery m_scenery;
     std::vector<te::world::Connector> m_connectors;
     SceneryVisuals m_sceneryVisuals;
+    GrassField m_grassField;
+    std::vector<te::world::Tree> m_grassTufts;
+    glm::dvec2 m_grassCenter{1e18};
+    bool m_grassDirty = false;
+    static constexpr double kGrassRadius = 70.0;  // grass tufts around the camera [m]
+    static constexpr double kGrassRefresh = 8.0;  // camera move that remakes them [m]
     te::u64 m_trackVersionSeen = 0;
     te::u64 m_platformVersionSeen = 0;
     te::u64 m_propVersionSeen = 0;

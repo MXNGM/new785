@@ -39,6 +39,8 @@ public:
     // Trees of the vegetation zones (game/src/vegetation.hpp), rebuilt on their own when zones change.
     void rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
                           const std::filesystem::path& assetsDir);
+    // Grass tufts near the camera (GrassField), replaced as the camera moves.
+    void rebuildGrass(te::render::Renderer& renderer, std::span<const te::world::Tree> tufts, const std::filesystem::path& assetsDir);
     [[nodiscard]] const SceneryVisualStats& stats() const noexcept { return m_stats; }
 
 private:
@@ -66,6 +68,7 @@ private:
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;
     std::vector<te::render::InstanceSetHandle> m_zoneSets;
+    std::vector<te::render::InstanceSetHandle> m_grassSets;
     std::vector<te::render::InstanceSetHandle> m_fenceSets;
     std::vector<te::render::MeshHandle> m_fenceMeshes;
     SceneryVisualStats m_stats;

@@ -11,7 +11,8 @@
 
 namespace te::world {
 
-inline constexpr int kTreeVariants = 3;
+inline constexpr int kTreeVariants = 4; // 0 deciduous, 1 conifer, 2 bush, 3 grass tuft
+inline constexpr int kGrassVariant = 3;
 
 struct Point2 {
     double x = 0, z = 0;

@@ -39,6 +39,8 @@ constexpr double kTreeDistanceScale = 0.5;
 constexpr double kImpostorDistance = 200.0; // grid cells farther than this draw impostors
 constexpr double kImpostorDistanceScale = 0.8;
 constexpr double kTreeCell = 128.0;
+constexpr double kGrassCell = 24.0;     // grass tufts: small cells, drawn only near the camera
+constexpr double kGrassDistance = 60.0;
 constexpr std::size_t kImpostorsPerKind = 2;
 constexpr u32 kTreeSeed = 785; // fixed: the same trees on every load
 constexpr double kTwoPi = 6.283185307179586;
@@ -619,7 +621,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     };
     std::map<std::filesystem::path, Decoded> decoded;
     std::vector<std::pair<TreeModel, std::filesystem::path>> cpuModels;
-    for (const char* type : {"tree", "bush"}) {
+    for (const char* type : {"tree", "bush", "grass"}) {
         for (const std::filesystem::path& dir : assetTypeDirs(assetsDir, type)) {
             std::error_code ec;
             for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {
@@ -654,6 +656,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     std::vector<ImpostorSource> sources;
     std::vector<std::size_t> sourceKind;
     for (std::size_t kind = 0; kind < m_treesByKind.size(); ++kind) {
+        if (kind == te::world::kGrassVariant) continue;
         std::size_t taken = 0;
         for (const auto& [model, atlasPath] : cpuModels) {
             const auto k = static_cast<std::size_t>(std::min(model.kind, te::world::kTreeVariants - 1));
@@ -673,7 +676,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
         }
     }
     for (std::size_t v = 0; v < m_treesByKind.size(); ++v) {
-        if (!m_treesByKind[v].empty()) continue;
+        if (!m_treesByKind[v].empty() || v == te::world::kGrassVariant) continue;
         m_treesByKind[v].push_back(static_cast<u32>(m_treeMeshes.size()));
         m_treeMeshes.push_back(renderer.createMesh(treeMesh(static_cast<int>(v)), "tree" + std::to_string(v), m_palette));
     }
@@ -787,10 +790,13 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
                              std::vector<te::render::InstanceSetHandle>& sets) {
     std::vector<std::vector<te::render::Instance>> trees(m_treeMeshes.size());
     std::vector<std::vector<te::render::Instance>> impostors(m_impostorMeshes.size());
+    std::vector<bool> grass(m_treeMeshes.size(), false);
+    for (u32 m : m_treesByKind[te::world::kGrassVariant]) grass[m] = true;
     for (const te::world::Tree& t : list) {
         const u32 h = hashPoint(t.x, t.z) ^ kTreeSeed * 0x9e3779b9u;
         const u32 h2 = hashPoint(t.z + 0.37, t.x - 0.71) ^ kTreeSeed;
         const auto& kind = m_treesByKind[std::min<std::size_t>(t.variant, m_treesByKind.size() - 1)];
+        if (kind.empty()) continue;
         te::render::Instance inst;
         inst.position = {t.x, kGroundY, t.z};
         inst.rotation = glm::angleAxis(unit(h) * static_cast<float>(kTwoPi), glm::vec3(0.f, 1.f, 0.f));
@@ -807,6 +813,11 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
     const bool lod = !m_impostorMeshes.empty();
     for (std::size_t m = 0; m < trees.size(); ++m) {
         if (trees[m].empty()) continue;
+        if (grass[m]) {
+            sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 4096, kGrassCell, 1.0));
+            renderer.setInstanceSetCellRange(sets.back(), 0.0, kGrassDistance);
+            continue;
+        }
         sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 8192, kTreeCell, kTreeDistanceScale));
         if (lod) renderer.setInstanceSetCellRange(sets.back(), 0.0, kImpostorDistance);
         count += static_cast<u32>(trees[m].size());
@@ -853,6 +864,15 @@ void SceneryVisuals::rebuildFences(te::render::Renderer& renderer, std::span<con
     };
     fenceSolid.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "fences"); });
     fenceWire.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_fenceMesh, "fence_mesh"); });
+}
+
+void SceneryVisuals::rebuildGrass(te::render::Renderer& renderer, std::span<const te::world::Tree> tufts,
+                                  const std::filesystem::path& assetsDir) {
+    for (auto set : m_grassSets) renderer.destroyInstanceSet(set);
+    m_grassSets.clear();
+    if (tufts.empty()) return;
+    if (!m_shared) createShared(renderer, assetsDir);
+    addTrees(renderer, tufts, m_grassSets);
 }
 
 void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,

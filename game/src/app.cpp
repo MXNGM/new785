@@ -1076,11 +1076,22 @@ void App::submitScene(double alpha) {
         const auto bushes = zoneBushes(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
         trees.insert(trees.end(), bushes.begin(), bushes.end());
         m_sceneryVisuals.rebuildZoneTrees(*m_renderer, trees, m_assetsDir);
+        m_grassField.build(m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
+        m_grassDirty = true;
         std::vector<glm::dvec2> near;
         near.reserve(trees.size() + m_scenery.trees.size());
         for (const te::world::Tree& t : trees) near.emplace_back(t.x, t.z);
         for (const te::world::Tree& t : m_scenery.trees) near.emplace_back(t.x, t.z);
         m_ambientSound.setTrees(near);
+    }
+    {
+        const glm::dvec2 cam(m_camera.position.x, m_camera.position.z);
+        if (m_grassDirty || glm::length(cam - m_grassCenter) > kGrassRefresh) {
+            m_grassDirty = false;
+            m_grassCenter = cam;
+            m_grassField.query(cam.x, cam.y, kGrassRadius, m_grassTufts);
+            m_sceneryVisuals.rebuildGrass(*m_renderer, m_grassTufts, m_assetsDir);
+        }
     }
 
     if (m_editorActive) {

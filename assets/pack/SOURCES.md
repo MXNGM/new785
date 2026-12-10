@@ -24,3 +24,7 @@ Gra szuka assetu po typie i nazwie we wszystkich paczkach (kolejność nazw, pie
 ## soft_skies
 - „Soft Skies” (Sheetwise Studio), CC0 1.0. 11 nieb equirect 2048×1024 → `sky/*.dds` 1024×512 BC1 (`texcook`).
   `sky/sky.txt`: położenie słońca (odczytane z obrazów) i kolory horyzontu/zenitu (liniowe), dla mgły i światła.
+
+## retro_nature
+- `retro_nature_pack.zip` (ElegantCrow, od właściciela): krzaki `bush01`–`08` (`bush/bushes.txt`) i trawa `grass01`–`09`, `grass_bush` (`grass/grass.txt`), tekstury letnie w atlasie `bush/nature.dds`.
+  Z `tools/retro_nature.py`. W README brak licencji (tylko prośba o wsparcie autora), do sprawdzenia przed publikacją.

@@ -10,6 +10,7 @@
 #include "te/world/platform.hpp"
 #include "te/world/scenery.hpp"
 
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -24,6 +25,23 @@ namespace game {
                                                       const te::rail::TrackNetwork& track,
                                                       std::span<const te::world::PlatformPiece> platforms,
                                                       std::span<const te::world::Connector> connectors = {});
+struct VegetationObstacles;
 
+// Grass tufts (variant kGrassVariant) over the station ground's bounds, up to the ballast edge. A station has
+// a million of them, so only the ones near the camera are made (same places on every query).
+class GrassField {
+public:
+    GrassField();
+    ~GrassField();
+    GrassField(const GrassField&) = delete;
+    GrassField& operator=(const GrassField&) = delete;
+    void build(const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
+               std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors = {});
+    // Tufts within `radius` of (x, z); `out` is cleared and reused.
+    void query(double x, double z, double radius, std::vector<te::world::Tree>& out) const;
+
+private:
+    std::unique_ptr<VegetationObstacles> m_obs;
+};
 
 } // namespace game
