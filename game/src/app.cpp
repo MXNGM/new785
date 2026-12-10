@@ -1185,6 +1185,7 @@ void App::submitScene(double alpha) {
     // Vehicles are boxes for now. Each body follows the chord between its outer axles / bogies.
     glm::dvec3 leadCenter{0.0};
     m_bodies.clear();
+    m_smokeBodies.clear();
     for (const te::dyn::Train& train : m_sim.trains().trains()) {
     for (const te::dyn::TrainVehicle& veh : train.vehicles) {
         const te::dyn::VehicleDef& d = veh.def;
@@ -1252,6 +1253,15 @@ void App::submitScene(double alpha) {
                 spot.cosHalfAngle = 0.96f;          // ~16 deg
                 spot.color = glm::vec3(1.6f, 1.5f, 1.25f);
                 m_renderer->addSpotLight(spot);
+            }
+            {
+                glm::dvec3 vel(0.0);
+                if (const auto it = m_smokeBodyPrev.find(veh.id); it != m_smokeBodyPrev.end() && m_frameSeconds > 1e-4) {
+                    vel = (center - it->second) / m_frameSeconds;
+                    if (glm::length(vel) > 80.0) vel = glm::dvec3(0.0);
+                }
+                m_smokeBodyPrev[veh.id] = center;
+                m_smokeBodies.push_back({center, glm::dquat(mi.rotation), model->boundsMin, model->boundsMax, vel});
             }
             const int hover = veh.id == m_sim.cabVehicle() && m_cabCamera ? m_cabHover : -1;
             m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)), hover);
@@ -1348,6 +1358,32 @@ void App::submitScene(double alpha) {
                 p.velocity.y = 0.0;
             }
             p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
+            // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor)
+            // and dragged along the surface by the vehicle's motion.
+            const float r = 0.3f * p.size * (1.f + p.age / p.life * 5.f);
+            for (const SmokeBody& b : m_smokeBodies) {
+                const glm::dquat inv = glm::inverse(b.rotation);
+                glm::dvec3 l = inv * (p.position - b.center);
+                const glm::dvec3 lo = glm::dvec3(b.min) - static_cast<double>(r), hi = glm::dvec3(b.max) + static_cast<double>(r);
+                if (l.x <= lo.x || l.x >= hi.x || l.y <= b.min.y + 0.5 || l.y >= hi.y || l.z <= lo.z || l.z >= hi.z) continue;
+                const double pen[5] = {l.x - lo.x, hi.x - l.x, hi.y - l.y, l.z - lo.z, hi.z - l.z};
+                int k = 0;
+                for (int j = 1; j < 5; ++j) {
+                    if (pen[j] < pen[k]) k = j;
+                }
+                glm::dvec3 n(0.0);
+                if (k == 0) l.x = lo.x, n.x = -1.0;
+                if (k == 1) l.x = hi.x, n.x = 1.0;
+                if (k == 2) l.y = hi.y, n.y = 1.0;
+                if (k == 3) l.z = lo.z, n.z = -1.0;
+                if (k == 4) l.z = hi.z, n.z = 1.0;
+                p.position = b.center + b.rotation * l;
+                const glm::dvec3 nw = b.rotation * n;
+                glm::dvec3 rel = p.velocity - b.velocity;
+                const double into = glm::dot(rel, nw);
+                if (into < 0.0) rel -= nw * into;
+                p.velocity = b.velocity * 0.85 + rel * 0.6; // ASSUMPTION: boundary layer drags the smoke along
+            }
         }
         std::erase_if(m_smoke, [](const SmokePuff& p) { return p.age >= p.life; });
         for (const SmokePuff& p : m_smoke) {

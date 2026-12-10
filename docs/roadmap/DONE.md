@@ -150,3 +150,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: syrena: lewy/prawy klik w kabinie = niski/wysoki ton, przyciski F3 (syrena, odluźniacz, piasek) działają; w kabinie dźwięki z zewnątrz przez filtr dolnoprzepustowy (niskie ~30%, wysokie ~15–20%); widok z kabiny skręca z lokomotywą.
 - 2026-12-10: T0: wózki `bogie1/2` skręcają w łukach, sprzęgi `coupler<N>_on/off` wg sprzęgnięcia, dym z `smokesource` (kłęby z ditheringiem PS1, gęstszy pod obciążeniem), stożki reflektorów oświetlają świat (do 4, słabe w dzień), podświetlenie najechanej kontrolki w kabinie, przyciski `battery_sw` i `sand_bt`; dźwignia syreny wychyla się w obie strony.
 - 2026-12-10: dym gęstszy; zimny silnik / rozruch (pierwsze ~10 s) kopci czarno, gęsto i ciężko (opada); suwaki F1 „Dym”. Launcher: konflikt ID ImGui w „Postawione składy”.
+- 2026-12-10: dym opływa pojazdy (wypychany z pudła, ciągnięty wzdłuż przez ruch), domyślnie 2× gęstszy i większy.

@@ -233,9 +233,17 @@ private:
         double floor = -1e9;
     };
     struct SmokeSettings {
-        float density = 1.f, opacity = 0.9f, size = 1.f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
+        float density = 2.f, opacity = 1.f, size = 1.3f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
     };
     SmokeSettings m_smokeSettings; // F1 "Dym" sliders
+    struct SmokeBody {
+        glm::dvec3 center{0.0};
+        glm::dquat rotation{1.0, 0.0, 0.0, 0.0};
+        glm::vec3 min{0.f}, max{0.f}; // model bounds
+        glm::dvec3 velocity{0.0};
+    };
+    std::vector<SmokeBody> m_smokeBodies; // vehicle boxes this frame (smoke flows around them)
+    std::map<te::u32, glm::dvec3> m_smokeBodyPrev;
     std::vector<SmokePuff> m_smoke; // exhaust puffs (presentation only)
     std::map<te::u32, double> m_smokeEmit;
     te::u32 m_smokeSeed = 12345u;
