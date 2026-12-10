@@ -183,6 +183,14 @@ struct SetProfileCommand {
     double cantStartMm = 0.0;
     double cantEndMm = 0.0;
 };
+// Buildings, roads and loose trees of the map: the one under (x, z) is moved by (dx, dz) and turned about
+// its centre, or deleted.
+struct MoveObjectCommand {
+    double x = 0, z = 0, dx = 0, dz = 0, angleDeg = 0;
+};
+struct DeleteObjectCommand {
+    double x = 0, z = 0;
+};
 // Platforms.
 struct AddPlatformCommand {
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0, width = 4.0, height = 0.76;
@@ -240,7 +248,7 @@ struct EditUndoCommand {};
 struct EditRedoCommand {};
 
 using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetHornCommand, SetCabLightsCommand, SetSandCommand, SetLightsCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, EditUndoCommand, EditRedoCommand,
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, MoveObjectCommand, DeleteObjectCommand, EditUndoCommand, EditRedoCommand,
                              CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 

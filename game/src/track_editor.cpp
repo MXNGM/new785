@@ -87,6 +87,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Zones: return updateZones(in);
     case EditorTool::Fences: return updateFences(in);
     case EditorTool::Ruler: updateRuler(in, track); return std::nullopt;
+    case EditorTool::Objects: return updateObjects(in);
     }
     return std::nullopt;
 }
@@ -262,6 +263,18 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
         }
+        return out;
+    }
+    if (m_tool == EditorTool::Objects) {
+        ImGui::RadioButton("move / turn##obj", &m_objMode, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("delete##obj", &m_objMode, 1);
+        if (m_objPicked) {
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("turn deg##obj", &m_objAngle, 0.0, 0.0, "%.1f");
+            m_objAngle = std::clamp(m_objAngle, -180.0, 180.0);
+        }
+        ImGui::TextDisabled("map buildings, roads and single trees; forest zones: tool -");
         return out;
     }
     if (m_tool == EditorTool::Ruler) {
@@ -854,6 +867,72 @@ std::optional<Command> TrackEditor::finishFence() {
     return cmd;
 }
 
+te::world::ObjectPick TrackEditor::objectAt(double x, double z) const {
+    if (!m_roads || !m_buildings || !m_trees) return {};
+    return te::world::pickObject(*m_roads, *m_buildings, *m_trees, x, z);
+}
+
+std::optional<Command> TrackEditor::updateObjects(const EditorInput& in) {
+    using te::world::ObjectKind;
+    if (m_objPicked) {
+        m_objAngle = std::clamp(m_objAngle + in.rotate * (in.straight ? 1.0 : 15.0), -180.0, 180.0);
+        if (in.hasCursor) {
+            m_objDx = in.cursor.x - m_objFrom.x;
+            m_objDz = in.cursor.z - m_objFrom.z;
+            if (m_precise) {
+                m_objDx = std::round(m_objDx);
+                m_objDz = std::round(m_objDz);
+            }
+        }
+        m_status = std::format("moving by {:.1f} m, turn {:+.0f} deg (, . turn 15, Shift 1): click to drop (Esc cancels)",
+                               std::hypot(m_objDx, m_objDz), m_objAngle);
+        if (in.click) {
+            m_objPicked = false;
+            return MoveObjectCommand{m_objFrom.x, m_objFrom.z, m_objDx, m_objDz, m_objAngle};
+        }
+        return std::nullopt;
+    }
+    m_objHover = in.hasCursor ? objectAt(in.cursor.x, in.cursor.z) : te::world::ObjectPick{};
+    static constexpr const char* kNames[] = {"", "tree", "building", "road"};
+    if (m_objHover.kind == ObjectKind::None) {
+        m_status = "hover a building, road or tree";
+        return std::nullopt;
+    }
+    m_status = std::format("click: {} this {}", m_objMode == 1 ? "delete" : "pick up", kNames[static_cast<int>(m_objHover.kind)]);
+    if (!in.click) return std::nullopt;
+    if (m_objMode == 1) return DeleteObjectCommand{in.cursor.x, in.cursor.z};
+    m_objPicked = true;
+    m_objFrom = in.cursor;
+    m_objAngle = m_objDx = m_objDz = 0.0;
+    return std::nullopt;
+}
+
+void TrackEditor::drawObject(te::render::Renderer& r, te::world::ObjectPick pick, double dx, double dz, double angleDeg,
+                             te::u32 color) const {
+    using te::world::ObjectKind;
+    if (pick.kind == ObjectKind::Tree && m_trees && pick.index < m_trees->size()) {
+        const te::world::Tree& t = (*m_trees)[pick.index];
+        drawCross(r, {t.x + dx, 0.0, t.z + dz}, 1.5, color);
+        return;
+    }
+    std::vector<te::world::Point2> pts;
+    bool closed = false;
+    if (pick.kind == ObjectKind::Building && m_buildings && pick.index < m_buildings->size()) {
+        pts = (*m_buildings)[pick.index].points;
+        closed = true;
+    } else if (pick.kind == ObjectKind::Road && m_roads && pick.index < m_roads->size()) {
+        pts = (*m_roads)[pick.index].points;
+    } else {
+        return;
+    }
+    te::world::transformPoints(pts, dx, dz, angleDeg);
+    for (std::size_t k = 0; k + 1 < pts.size() + (closed ? 1 : 0); ++k) {
+        const auto& a = pts[k];
+        const auto& b = pts[(k + 1) % pts.size()];
+        r.debugLine({a.x, 0.6, a.z}, {b.x, 0.6, b.z}, color);
+    }
+}
+
 void TrackEditor::updateRuler(const EditorInput& in, const te::rail::TrackNetwork& track) {
     m_zoneCursorShown = in.hasCursor;
     glm::dvec3 p(in.cursor.x, kTrackHeight, in.cursor.z);
@@ -1016,6 +1095,15 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
             }
         }
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
+    if (m_tool == EditorTool::Objects) {
+        if (m_objPicked) {
+            const auto pick = objectAt(m_objFrom.x, m_objFrom.z);
+            drawObject(r, pick, 0.0, 0.0, 0.0, rgba(160, 160, 160));
+            drawObject(r, pick, m_objDx, m_objDz, m_objAngle, rgba(255, 230, 40));
+        } else {
+            drawObject(r, m_objHover, 0.0, 0.0, 0.0, m_objMode == 1 ? rgba(255, 90, 70) : rgba(80, 200, 255));
+        }
     }
     if (m_tool == EditorTool::Ruler) {
         const glm::dvec3 up(0.0, 0.3, 0.0);

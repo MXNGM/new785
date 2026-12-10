@@ -81,6 +81,12 @@ public:
     [[nodiscard]] te::u64 zoneVersion() const noexcept { return m_zoneVersion; }
     void resetZones(std::vector<te::world::VegetationZone> zones);
     [[nodiscard]] const std::vector<te::world::Fence>& fences() const noexcept { return m_fences; }
+    // Buildings, roads and loose trees of the map (editable by commands).
+    void resetObjects(std::vector<te::world::Road> roads, std::vector<te::world::Building> buildings, std::vector<te::world::Tree> trees);
+    [[nodiscard]] const std::vector<te::world::Road>& roads() const noexcept { return m_roads; }
+    [[nodiscard]] const std::vector<te::world::Building>& buildings() const noexcept { return m_buildings; }
+    [[nodiscard]] const std::vector<te::world::Tree>& trees() const noexcept { return m_trees; }
+    [[nodiscard]] te::u64 objectVersion() const noexcept { return m_objectVersion; }
     [[nodiscard]] te::u64 fenceVersion() const noexcept { return m_fenceVersion; }
     void resetFences(std::vector<te::world::Fence> fences);
     // Bumped on every structural track change (not switch states): visuals rebuild on change.
@@ -117,6 +123,8 @@ private:
     void applyZone(const DeleteVegetationZoneCommand& cmd);
     void applyZone(const SetZoneDensityCommand& cmd);
     [[nodiscard]] int zoneAt(double x, double z) const;
+    void applyObject(const MoveObjectCommand& cmd);
+    void applyObject(const DeleteObjectCommand& cmd);
     void applyFence(const AddFenceCommand& cmd);
     void applyFence(const DeleteFenceCommand& cmd);
     [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
@@ -127,7 +135,10 @@ private:
         std::vector<te::world::Prop> props;
         std::vector<te::world::VegetationZone> zones;
         std::vector<te::world::Fence> fences;
-        te::u64 platformVersion = 0, propVersion = 0, zoneVersion = 0, fenceVersion = 0;
+        std::vector<te::world::Road> roads;
+        std::vector<te::world::Building> buildings;
+        std::vector<te::world::Tree> trees;
+        te::u64 platformVersion = 0, propVersion = 0, zoneVersion = 0, fenceVersion = 0, objectVersion = 0;
     };
     [[nodiscard]] Snapshot snapshot() const;
     void restore(const Snapshot& snapshot);
@@ -157,6 +168,10 @@ private:
     te::u64 m_zoneVersion = 1;
     std::vector<te::world::Fence> m_fences;
     te::u64 m_fenceVersion = 1;
+    std::vector<te::world::Road> m_roads;
+    std::vector<te::world::Building> m_buildings;
+    std::vector<te::world::Tree> m_trees;
+    te::u64 m_objectVersion = 1;
     std::deque<Snapshot> m_undo;
     std::deque<Snapshot> m_redo;
     std::string m_lastEditError;

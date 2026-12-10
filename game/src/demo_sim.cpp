@@ -368,6 +368,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     applyZone(cmd);
                 } else if constexpr (std::is_same_v<T, AddFenceCommand> || std::is_same_v<T, DeleteFenceCommand>) {
                     applyFence(cmd);
+                } else if constexpr (std::is_same_v<T, MoveObjectCommand> || std::is_same_v<T, DeleteObjectCommand>) {
+                    applyObject(cmd);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {
@@ -422,8 +424,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
 bool DemoSim::isOccupied(te::rail::NodeId node) const { return m_trains.occupies(m_track, node); }
 
 DemoSim::Snapshot DemoSim::snapshot() const {
-    return {te::rail::serializeTrack(m_track), m_platforms, m_props, m_zones, m_fences,
-            m_platformVersion, m_propVersion, m_zoneVersion, m_fenceVersion};
+    return {te::rail::serializeTrack(m_track), m_platforms, m_props, m_zones, m_fences, m_roads, m_buildings, m_trees,
+            m_platformVersion, m_propVersion, m_zoneVersion, m_fenceVersion, m_objectVersion};
 }
 
 void DemoSim::pushUndo() {
@@ -448,6 +450,12 @@ void DemoSim::restore(const Snapshot& snap) {
     if (snap.fenceVersion != m_fenceVersion) {
         m_fences = snap.fences;
         ++m_fenceVersion;
+    }
+    if (snap.objectVersion != m_objectVersion) {
+        m_roads = snap.roads;
+        m_buildings = snap.buildings;
+        m_trees = snap.trees;
+        ++m_objectVersion;
     }
     if (snap.track == te::rail::serializeTrack(m_track)) return;
     const auto anchors = m_trains.anchor(m_track);
@@ -1051,6 +1059,50 @@ void DemoSim::applyZone(const SetZoneDensityCommand& cmd) {
     pushUndo();
     m_zones[static_cast<std::size_t>(i)].density = cmd.density;
     ++m_zoneVersion;
+}
+
+void DemoSim::resetObjects(std::vector<te::world::Road> roads, std::vector<te::world::Building> buildings,
+                           std::vector<te::world::Tree> trees) {
+    m_roads = std::move(roads);
+    m_buildings = std::move(buildings);
+    m_trees = std::move(trees);
+    ++m_objectVersion;
+}
+
+void DemoSim::applyObject(const MoveObjectCommand& cmd) {
+    using namespace te::world;
+    m_lastEditError.clear();
+    const ObjectPick pick = pickObject(m_roads, m_buildings, m_trees, cmd.x, cmd.z);
+    if (pick.kind == ObjectKind::None || !std::isfinite(cmd.dx + cmd.dz + cmd.angleDeg)) {
+        m_lastEditError = "object: none at the point";
+        return;
+    }
+    pushUndo();
+    if (pick.kind == ObjectKind::Tree) {
+        m_trees[pick.index].x += cmd.dx;
+        m_trees[pick.index].z += cmd.dz;
+    } else if (pick.kind == ObjectKind::Building) {
+        transformPoints(m_buildings[pick.index].points, cmd.dx, cmd.dz, cmd.angleDeg);
+    } else {
+        transformPoints(m_roads[pick.index].points, cmd.dx, cmd.dz, cmd.angleDeg);
+    }
+    ++m_objectVersion;
+}
+
+void DemoSim::applyObject(const DeleteObjectCommand& cmd) {
+    using namespace te::world;
+    m_lastEditError.clear();
+    const ObjectPick pick = pickObject(m_roads, m_buildings, m_trees, cmd.x, cmd.z);
+    if (pick.kind == ObjectKind::None) {
+        m_lastEditError = "object: none at the point";
+        return;
+    }
+    pushUndo();
+    const auto at = static_cast<std::ptrdiff_t>(pick.index);
+    if (pick.kind == ObjectKind::Tree) m_trees.erase(m_trees.begin() + at);
+    else if (pick.kind == ObjectKind::Building) m_buildings.erase(m_buildings.begin() + at);
+    else m_roads.erase(m_roads.begin() + at);
+    ++m_objectVersion;
 }
 
 void DemoSim::resetFences(std::vector<te::world::Fence> fences) {

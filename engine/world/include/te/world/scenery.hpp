@@ -80,6 +80,18 @@ struct Scenery {
 // Even-odd test of (x, z) against a polygon (either winding).
 [[nodiscard]] bool pointInPolygon(std::span<const Point2> polygon, double x, double z) noexcept;
 
+// The map object under (x, z): a loose tree within 2 m first, then a building (inside or within 1 m),
+// then a road (within half its width + 1 m). kind 0 = nothing.
+enum class ObjectKind : u8 { None, Tree, Building, Road };
+struct ObjectPick {
+    ObjectKind kind = ObjectKind::None;
+    usize index = 0;
+};
+[[nodiscard]] ObjectPick pickObject(std::span<const Road> roads, std::span<const Building> buildings, std::span<const Tree> trees,
+                                    double x, double z) noexcept;
+// Points turned by angleDeg about their centre (+ = from +X towards +Z), then shifted by (dx, dz).
+void transformPoints(std::vector<Point2>& points, double dx, double dz, double angleDeg) noexcept;
+
 // Ear clipping of a simple polygon (either winding). Returns index triples, every triangle with a
 // positive polygonArea; collinear points may be dropped. Empty for fewer than 3 points.
 [[nodiscard]] std::vector<u32> triangulatePolygon(std::span<const Point2> polygon);

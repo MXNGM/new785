@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace te::world {
 
@@ -27,6 +28,73 @@ double polygonArea(std::span<const Point2> polygon) noexcept {
         sum += a.x * b.z - b.x * a.z;
     }
     return sum * 0.5;
+}
+
+namespace {
+double polylineDistance(std::span<const Point2> pts, double x, double z, bool closed) noexcept {
+    double best = std::numeric_limits<double>::max();
+    const usize n = pts.size();
+    for (usize i = 0; i + (closed ? 0 : 1) < n; ++i) {
+        const Point2& a = pts[i];
+        const Point2& b = pts[(i + 1) % n];
+        const double abx = b.x - a.x, abz = b.z - a.z;
+        const double len2 = abx * abx + abz * abz;
+        const double t = len2 > 1e-12 ? std::clamp(((x - a.x) * abx + (z - a.z) * abz) / len2, 0.0, 1.0) : 0.0;
+        best = std::min(best, std::hypot(x - (a.x + abx * t), z - (a.z + abz * t)));
+    }
+    return best;
+}
+} // namespace
+
+ObjectPick pickObject(std::span<const Road> roads, std::span<const Building> buildings, std::span<const Tree> trees, double x,
+                      double z) noexcept {
+    ObjectPick pick;
+    double best = 2.0;
+    for (usize i = 0; i < trees.size(); ++i) {
+        const double d = std::hypot(trees[i].x - x, trees[i].z - z);
+        if (d < best) {
+            best = d;
+            pick = {ObjectKind::Tree, i};
+        }
+    }
+    if (pick.kind != ObjectKind::None) return pick;
+    best = 1.0;
+    for (usize i = 0; i < buildings.size(); ++i) {
+        const auto& pts = buildings[i].points;
+        if (pts.size() < 3) continue;
+        const double d = pointInPolygon(pts, x, z) ? 0.0 : polylineDistance(pts, x, z, true);
+        if (d < best || (d == 0.0 && pick.kind == ObjectKind::None)) {
+            best = d;
+            pick = {ObjectKind::Building, i};
+        }
+    }
+    if (pick.kind != ObjectKind::None) return pick;
+    best = std::numeric_limits<double>::max();
+    for (usize i = 0; i < roads.size(); ++i) {
+        if (roads[i].points.size() < 2) continue;
+        const double d = polylineDistance(roads[i].points, x, z, false) - roads[i].width * 0.5;
+        if (d < 1.0 && d < best) {
+            best = d;
+            pick = {ObjectKind::Road, i};
+        }
+    }
+    return pick;
+}
+
+void transformPoints(std::vector<Point2>& points, double dx, double dz, double angleDeg) noexcept {
+    if (points.empty()) return;
+    double cx = 0.0, cz = 0.0;
+    for (const Point2& p : points) {
+        cx += p.x;
+        cz += p.z;
+    }
+    cx /= static_cast<double>(points.size());
+    cz /= static_cast<double>(points.size());
+    const double a = angleDeg * 0.017453292519943295, c = std::cos(a), s = std::sin(a);
+    for (Point2& p : points) {
+        const double rx = p.x - cx, rz = p.z - cz;
+        p = {cx + rx * c - rz * s + dx, cz + rx * s + rz * c + dz};
+    }
 }
 
 bool pointInPolygon(std::span<const Point2> polygon, double x, double z) noexcept {

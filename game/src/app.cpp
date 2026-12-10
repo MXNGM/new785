@@ -584,6 +584,8 @@ void App::saveStation() {
 void App::setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors) {
     m_scenery = std::move(scenery);
     m_connectors = std::move(connectors);
+    m_sim.resetObjects(m_scenery.roads, m_scenery.buildings, m_scenery.trees);
+    m_objectVersionSeen = m_sim.objectVersion();
     m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
 }
 
@@ -805,6 +807,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::Minus)) m_editor.setTool(EditorTool::Zones);
     if (in.wasPressed(Key::Equal)) m_editor.setTool(EditorTool::Fences);
     if (in.wasPressed(Key::Backslash)) m_editor.setTool(EditorTool::Ruler);
+    if (in.wasPressed(Key::Apostrophe)) m_editor.setTool(EditorTool::Objects);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -1216,6 +1219,14 @@ void App::submitScene(double alpha) {
         m_fenceVersionSeen = m_sim.fenceVersion();
         m_sceneryVisuals.rebuildFences(*m_renderer, m_sim.fences(), m_assetsDir);
     }
+    if (m_sim.objectVersion() != m_objectVersionSeen) {
+        m_objectVersionSeen = m_sim.objectVersion();
+        m_scenery.roads = m_sim.roads();
+        m_scenery.buildings = m_sim.buildings();
+        m_scenery.trees = m_sim.trees();
+        m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
+        m_zoneVersionSeen = 0;
+    }
     if (m_sim.zoneVersion() != m_zoneVersionSeen) {
         m_zoneVersionSeen = m_sim.zoneVersion();
         auto trees = zoneTrees(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
@@ -1272,6 +1283,7 @@ void App::submitScene(double alpha) {
         m_editor.setPlatforms(&m_sim.platforms());
         m_editor.setZones(&m_sim.zones());
         m_editor.setFences(&m_sim.fences());
+        m_editor.setObjects(&m_sim.roads(), &m_sim.buildings(), &m_sim.trees());
         if (auto cmd = m_editor.update(ei, track)) {
             m_commands.push(m_sim.currentTick() + 1, 0, *cmd);
         }
@@ -2270,8 +2282,8 @@ void App::drawEditorPanel() {
     int tool = static_cast<int>(m_editor.tool());
     static constexpr const char* kTools[] = {"1 Lay track", "2 Switch", "3 Delete", "4 Grade / cant", "5 Platform",
                                              "6 Parallel", "7 Select / copy", "8 Numbers / stops", "9 Handles",
-                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler"};
-    for (int i = 0; i < 13; ++i) {
+                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler", "' Buildings / roads / trees"};
+    for (int i = 0; i < 14; ++i) {
         if (i % 2 == 1) ImGui::SameLine(190.f);
         ImGui::RadioButton(kTools[i], &tool, i);
     }

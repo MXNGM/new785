@@ -20,7 +20,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler, Objects };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -56,6 +56,7 @@ public:
         m_zonePoints.clear();
         m_fencePoints.clear();
         m_rulerPoints.clear();
+        m_objPicked = false;
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     // Prop models found in pack/<pack>/prop (tool 0).
@@ -64,6 +65,13 @@ public:
     void setZones(const std::vector<te::world::VegetationZone>* zones) noexcept { m_zones = zones; }
     // Fences of the simulation (tool =), for the overlay.
     void setFences(const std::vector<te::world::Fence>* fences) noexcept { m_fences = fences; }
+    // Buildings, roads and loose trees of the simulation (tool '), for picking and the overlay.
+    void setObjects(const std::vector<te::world::Road>* roads, const std::vector<te::world::Building>* buildings,
+                    const std::vector<te::world::Tree>* trees) noexcept {
+        m_roads = roads;
+        m_buildings = buildings;
+        m_trees = trees;
+    }
     // Turnout prefabs from mods (and the player's own list).
     void setTurnouts(const std::vector<te::world::TurnoutPrefab>* turnouts) noexcept { m_turnouts = turnouts; }
     // A custom turnout the player asked to keep (the app appends it to the user mod).
@@ -98,6 +106,9 @@ private:
     std::optional<Command> updateZones(const EditorInput& in);
     std::optional<Command> updateFences(const EditorInput& in);
     void updateRuler(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updateObjects(const EditorInput& in);
+    [[nodiscard]] te::world::ObjectPick objectAt(double x, double z) const;
+    void drawObject(te::render::Renderer& r, te::world::ObjectPick pick, double dx, double dz, double angleDeg, te::u32 color) const;
     [[nodiscard]] std::string rulerText(const glm::dvec3* cursor) const;
     [[nodiscard]] std::optional<Command> finishFence();
     [[nodiscard]] std::optional<Command> finishZone();
@@ -161,6 +172,14 @@ private:
     std::vector<glm::dvec3> m_fencePoints; // fence being drawn
     int m_fenceMode = 0; // 0 draw, 1 delete
     std::vector<glm::dvec3> m_rulerPoints;
+    const std::vector<te::world::Road>* m_roads = nullptr;
+    const std::vector<te::world::Building>* m_buildings = nullptr;
+    const std::vector<te::world::Tree>* m_trees = nullptr;
+    int m_objMode = 0; // 0 move / turn, 1 delete
+    bool m_objPicked = false;
+    te::world::ObjectPick m_objHover;
+    glm::dvec3 m_objFrom{0.0};
+    double m_objAngle = 0.0, m_objDx = 0.0, m_objDz = 0.0;
     int m_fenceKind = 0;
     float m_propYawDeg = 0.f;
     bool m_propRandomYaw = true;

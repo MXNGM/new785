@@ -239,3 +239,29 @@ TEST_CASE("editor: a node is turned in place by the handles command") {
     const auto& u = e.track().segment(0).curve;
     CHECK(u.tangent(u.length()).z == doctest::Approx(0.0));
 }
+
+TEST_CASE("editor: map buildings, roads and trees are moved, turned and deleted by commands") {
+    Editor e;
+    te::world::Building b;
+    b.points = {{100, 20}, {110, 20}, {110, 30}, {100, 30}};
+    te::world::Road r;
+    r.width = 6.0;
+    r.points = {{0, 60}, {200, 60}};
+    e.sim.resetObjects({r}, {b}, {{50.0, 40.0, 0}});
+    e.apply(MoveObjectCommand{105, 25, 10, 0, 90});
+    REQUIRE(e.sim.buildings().size() == 1);
+    CHECK(e.sim.buildings()[0].points[0].x == doctest::Approx(120.0));
+    CHECK(e.sim.buildings()[0].points[0].z == doctest::Approx(20.0));
+    e.apply(MoveObjectCommand{50.5, 40.5, 0, 5, 0});
+    CHECK(e.sim.trees()[0].z == doctest::Approx(45.0));
+    e.apply(DeleteObjectCommand{80, 62});
+    CHECK(e.sim.roads().empty());
+    e.apply(DeleteObjectCommand{80, 90});
+    CHECK(!e.sim.lastEditError().empty());
+    e.apply(EditUndoCommand{});
+    CHECK(e.sim.roads().size() == 1);
+    e.apply(EditUndoCommand{});
+    e.apply(EditUndoCommand{});
+    CHECK(e.sim.buildings()[0].points[0].x == doctest::Approx(100.0));
+    CHECK(e.sim.trees()[0].z == doctest::Approx(40.0));
+}
