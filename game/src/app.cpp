@@ -1035,6 +1035,18 @@ void App::updateSound() {
     s.maxRpm = cab->def.diesel.maxRpm;
     s.running = cab->diesel.running;
     s.oilPump = cab->diesel.oilPumpOn && cab->diesel.batteryOn;
+    s.fuelPump = cab->diesel.fuelPumpOn && cab->diesel.batteryOn;
+    s.compressor = cab->air.compressorOn;
+    const auto& ctl = m_sim.train().controls;
+    s.sand = ctl.sand;
+    s.releaser = ctl.air.releaser;
+    s.emergency = ctl.air.valve == te::dyn::ValvePosition::Emergency;
+    s.pipe = cab->air.pipe;
+    s.cylinder = cab->air.brakeCylinder();
+    s.dt = m_frameSeconds;
+    std::array<float, te::assets::kCtlCount> controls{};
+    cabControlValues(*cab, controls);
+    s.controls = &controls;
     s.load = cab->diesel.output * m_sim.train().controls.notch / std::max(1, m_sim.train().maxNotch());
     s.speed = std::abs(cab->v);
     s.brake = cab->brake;
@@ -2206,10 +2218,12 @@ void App::drawDebugPanel() {
                     ImGui::SameLine();
                     if (ImGui::SmallButton(l.coupled ? "rozprzegnij" : "sprzegnij")) {
                         m_commands.push(next, 0, CouplingCommand{v.id, !l.coupled});
+                        if (m_audio) m_locoSound.coupling(*m_audio, true, !l.coupled, glm::vec3(m_sim.track().worldPosition(v.pos) - m_camera.position));
                     }
                     ImGui::SameLine();
                     if (ImGui::SmallButton(l.hoses ? "weze polaczone" : "weze rozlaczone")) {
                         m_commands.push(next, 0, HoseCommand{v.id, !l.hoses});
+                        if (m_audio) m_locoSound.coupling(*m_audio, false, !l.hoses, glm::vec3(m_sim.track().worldPosition(v.pos) - m_camera.position));
                     }
                     const te::dyn::TrainVehicle& w = train.vehicles[i + 1];
                     cock("kurek A", true, v.cockRear);

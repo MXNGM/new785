@@ -44,6 +44,23 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             if (const Id id = get(b, true); id != kNone) m_brake.emplace_back(std::atof(a.c_str()), id);
         } else if (kind == "tacho" && !b.empty()) {
             if (const Id id = get(b, true); id != kNone) m_tacho.emplace_back(std::atof(a.c_str()), id);
+        } else if (kind == "squeal" && !b.empty()) {
+            m_squeal.emplace_back(std::atof(a.c_str()), get(b, true));
+        } else if (kind == "ctl" && !b.empty()) {
+            const int k = std::atoi(a.c_str());
+            if (k > 0 && k < te::assets::kCtlCount) {
+                m_ctl[static_cast<std::size_t>(k)].inc = get(b, false);
+                m_ctl[static_cast<std::size_t>(k)].dec = get(c, false);
+            }
+        } else if (kind == "ctlpos" && !c.empty()) {
+            const int k = std::atoi(a.c_str());
+            if (k > 0 && k < te::assets::kCtlCount) {
+                if (const Id id = get(c, false); id != kNone) m_ctl[static_cast<std::size_t>(k)].positions.emplace_back(std::atoi(b.c_str()), id);
+            }
+        } else if (kind == "emergency") {
+            m_emBegin = get(a, false);
+            m_emLoop = get(b, true);
+            m_emEnd = get(c, false);
         } else if (kind == "tick") {
             m_tick = get(a, false);
         } else if (kind == "engine_stop") {
@@ -56,6 +73,30 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             m_running = get(a, true);
         } else if (kind == "oilpump") {
             m_oilPump = get(a, true);
+        } else if (kind == "fuelpump") {
+            m_fuelPump = get(a, true);
+        } else if (kind == "compressor") {
+            m_compressor = get(a, true);
+        } else if (kind == "sand") {
+            m_sand = get(a, true);
+        } else if (kind == "releaser") {
+            m_releaser = get(a, true);
+        } else if (kind == "unbrake") {
+            m_unbrake = get(a, true);
+        } else if (kind == "air") {
+            m_air = get(a, true);
+        } else if (kind == "air_fill") {
+            m_airFill = get(a, true);
+        } else if (kind == "air_emergency") {
+            m_airEmergency = get(a, true);
+        } else if (kind == "coupler_attach") {
+            m_couplerOn = get(a, false);
+        } else if (kind == "coupler_detach") {
+            m_couplerOff = get(a, false);
+        } else if (kind == "hose_attach") {
+            m_hoseOn = get(a, false);
+        } else if (kind == "hose_detach") {
+            m_hoseOff = get(a, false);
         } else if (kind == "horn") {
             m_hornStart = get(a, false);
             m_hornLoop = get(b, true);
@@ -65,6 +106,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
     std::sort(m_engine.begin(), m_engine.end());
     std::sort(m_brake.begin(), m_brake.end());
     std::sort(m_tacho.begin(), m_tacho.end());
+    std::sort(m_squeal.begin(), m_squeal.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
     TE_LOG_INFO("audio", "{}: {} sounds", (modelDir / "sounds.txt").string(), m_all.size());
 }
 
@@ -78,6 +120,38 @@ void LocoSound::loop(te::audio::AudioEngine& audio, Id id, float volume, float p
     audio.setPitch(id, std::clamp(pitch, 0.25f, 4.f));
     audio.setPosition(id, at);
     if (!audio.playing(id)) audio.play(id);
+}
+
+void LocoSound::once(te::audio::AudioEngine& audio, Id id, float volume, const glm::vec3& at) {
+    if (id == kNone) return;
+    audio.stop(id);
+    audio.setVolume(id, volume);
+    audio.setPitch(id, 1.f);
+    audio.setPosition(id, at);
+    audio.play(id);
+}
+
+void LocoSound::coupling(te::audio::AudioEngine& audio, bool coupler, bool attach, const glm::vec3& at) {
+    once(audio, coupler ? (attach ? m_couplerOn : m_couplerOff) : (attach ? m_hoseOn : m_hoseOff), 1.f, at);
+}
+
+void LocoSound::controlSounds(te::audio::AudioEngine& audio, const std::array<float, te::assets::kCtlCount>& c, const glm::vec3& at) {
+    for (std::size_t i = 0; i < c.size(); ++i) {
+        const Control& k = m_ctl[i];
+        const float scale = i == te::assets::kCtlIndependent ? 10.f : 1.f;
+        const int step = static_cast<int>(std::lround(c[i] * scale));
+        const int was = m_ctlStep[i];
+        m_ctlStep[i] = step;
+        if (!m_ctlSeen || step == was || (k.inc == kNone && k.dec == kNone && k.positions.empty())) continue;
+        Id id = kNone;
+        for (const auto& [p, s] : k.positions) {
+            if (p == step) id = s;
+        }
+        if (id == kNone) id = step > was ? k.inc : k.dec;
+        if (id == kNone) id = step > was ? k.dec : k.inc;
+        once(audio, id, 0.8f, at);
+    }
+    m_ctlSeen = true;
 }
 
 void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, const glm::vec3& at) {
@@ -104,7 +178,36 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
 
     const double rpmFrac = std::clamp((s.rpm - s.idleRpm) / std::max(1.0, s.maxRpm - s.idleRpm), 0.0, 1.0);
     loop(audio, m_turbo, s.running ? f(0.15 + 0.85 * rpmFrac * (0.3 + 0.7 * s.load)) : 0.f, f(0.7 + 0.6 * rpmFrac), at);
-    loop(audio, m_oilPump, s.oilPump && !s.running ? 0.5f : 0.f, 1.f, at);
+    const float oilTarget = s.oilPump && !s.running ? 1.f : 0.f;
+    m_oilLevel += std::clamp(oilTarget - m_oilLevel, -f(s.dt) * 2.f, f(s.dt) * 2.f); // ASSUMPTION: spins up/down in 0.5 s
+    loop(audio, m_oilPump, 0.3f * m_oilLevel, 0.6f + 0.4f * m_oilLevel, at);
+    loop(audio, m_fuelPump, s.fuelPump ? 0.3f : 0.f, 1.f, at);
+    loop(audio, m_compressor, s.compressor ? 0.8f : 0.f, 1.f, at);
+    loop(audio, m_sand, s.sand ? 0.7f : 0.f, 1.f, at);
+    loop(audio, m_releaser, s.releaser && s.cylinder > 0.1 ? 0.8f : 0.f, 1.f, at);
+
+    if (s.dt > 0.0) {
+        const float k = 1.f - std::exp(-f(s.dt) * 6.f);
+        if (m_lastPipe >= 0.0) m_pipeRate += (f((s.pipe - m_lastPipe) / s.dt) - m_pipeRate) * k;
+        if (m_lastCylinder >= 0.0) m_cylRate += (f((s.cylinder - m_lastCylinder) / s.dt) - m_cylRate) * k;
+        m_lastPipe = s.pipe;
+        m_lastCylinder = s.cylinder;
+    }
+    const glm::vec3 valveAt = s.cabOffset.z < 999.f ? s.cabOffset : at;
+    // ASSUMPTION: hiss loudness by pipe pressure rate, full at 0.5 bar/s (service), 0.3 bar/s for the cylinders
+    loop(audio, m_air, s.emergency ? 0.f : std::clamp(-m_pipeRate / 0.5f, 0.f, 1.f), 1.f, valveAt);
+    loop(audio, m_airFill, std::clamp(m_pipeRate / 0.5f, 0.f, 1.f) * 0.6f, 1.f, valveAt);
+    loop(audio, m_airEmergency, s.emergency && s.pipe > 0.2 ? std::clamp(-m_pipeRate / 0.5f, 0.3f, 1.f) : 0.f, 1.f, valveAt);
+    loop(audio, m_unbrake, std::clamp(-m_cylRate / 0.3f, 0.f, 1.f) * 0.7f, 1.f, at);
+
+    const bool emergency = s.emergency && s.pipe > 0.3;
+    if (emergency && !m_emOn) once(audio, m_emBegin, 1.f, at);
+    if (emergency) loop(audio, m_emLoop, m_emBegin != kNone && audio.playing(m_emBegin) ? 0.f : 1.f, 1.f, at);
+    else if (m_emOn) {
+        loop(audio, m_emLoop, 0.f, 1.f, at);
+        once(audio, m_emEnd, 1.f, at);
+    }
+    m_emOn = emergency;
     const double move = std::clamp(s.speed / 8.0, 0.0, 1.0);
     loop(audio, m_motor, f(move * (0.25 + 0.75 * s.load)), f(0.5 + s.speed / 15.0), at);
     loop(audio, m_running, f(std::clamp(s.speed / 15.0, 0.0, 1.0) * 0.7), f(0.8 + s.speed / 40.0), at);
@@ -116,6 +219,13 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     }
     const float squealVol = f(std::clamp(s.brake, 0.0, 1.0) * std::clamp(s.speed / 1.5, 0.0, 1.0));
     for (const auto& [v, id] : m_brake) loop(audio, id, id == squeal ? squealVol : 0.f, 1.f, at);
+    Id hard = kNone;
+    for (const auto& [v, id] : m_squeal) {
+        if (kmh >= v) hard = id;
+    }
+    // ASSUMPTION: squeal above half of full brake cylinder pressure (3.8 bar)
+    const float hardVol = f(std::clamp((s.cylinder - 1.9) / 1.9, 0.0, 1.0) * std::clamp(s.speed / 1.0, 0.0, 1.0));
+    for (const auto& [v, id] : m_squeal) loop(audio, id, id == hard ? hardVol : 0.f, 1.f, at);
 
     if (s.horn && !m_hornOn) {
         if (m_hornStop != kNone) audio.stop(m_hornStop);
@@ -137,6 +247,7 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     }
     m_hornOn = s.horn;
 
+    if (s.controls) controlSounds(audio, *s.controls, valveAt);
     const float cabNear = std::clamp(1.f - (glm::length(s.cabOffset) - 1.5f) / 4.f, 0.f, 1.f);
     if (s.haslerTick && m_tick != kNone && cabNear > 0.f) {
         audio.setVolume(m_tick, 0.65f * cabNear);

@@ -10,7 +10,13 @@
 // 785.exe: the game. Options: game/src/launch_options.cpp. The station editor is 785editor.exe (editor/main.cpp).
 // Headless import: 785.exe --import-e3d <file.e3d|.mmd|.fiz> <vehicles dir>/<name> [all|skin=number,skin=number,...]
 // or 785.exe --import-e3d <MaSzyna vehicle folder> <vehicles dir>/<name> (all .mmd variants and paintings).
+// Sounds only: 785.exe --import-sounds <file.mmd> <vehicles dir>/<name>/model
 int main(int argc, char** argv) {
+    if (argc >= 4 && std::strcmp(argv[1], "--import-sounds") == 0) {
+        const int n = te::assets::importE3dSounds(argv[2], argv[3]);
+        std::printf("sounds.txt: %d\n", n);
+        return n > 0 ? 0 : 1;
+    }
     if (argc >= 4 && std::strcmp(argv[1], "--import-e3d") == 0 && std::filesystem::is_directory(argv[2])) {
         const std::filesystem::path target = argv[3];
         const std::string r = game::importFolder(te::assets::scanVehicleFolder(argv[2]), target.parent_path(), target.filename().string(), true);

@@ -143,3 +143,6 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: Retro Nature Pack: nowe krzaki (zamiast `tree_pack`) i kępki trawy (rodzaj 3) rozsiane po terenie stacji, generowane tylko w 70 m wokół kamery (`GrassField`, `tools/retro_nature.py`).
 - 2026-12-10: trawa = płaty `grass_patch` (rozjaśnione) co 2,2 m, 200 m wokół kamery, renderer zostawia tylko widoczne; drzewa/trawa tylko na wielokącie terenu stacji, bez pasa lasu 40 m.
 - 2026-12-10: usunięte wiaty peronowe (generatory Python/C++ i `.stn`); podkłady 3D na całym zasięgu.
+- 2026-12-10: ambient bez szumu wody (`calm_nature_sounds` wyrzucony z `untamed_nature/ambient/ambient.txt`), ptaki zostają.
+- 2026-12-10: dźwięki z `.mmd`: syk FV4a (`airsound*`: hamowanie, napełnianie, nagłe), luzowanie (`unbrake`), `emergencybrake`, piasecznica, odluźniacz, pisk przy ostrym hamowaniu (`brake:`), sprężarka/pompa paliwa (gdy są w `.mmd`), sprzęg i węże, przełączniki kabiny (`soundinc`/`sounddec`/`soundN`); syrena z `soundset` (ST44, 303D) i `horn1` przed `horn2`; pompa oleju ciszej, rozkręca się 0,5 s.
+- 2026-12-10: `785.exe --import-sounds <plik.mmd> <pojazd>/model` przelicza same dźwięki; nazwy z nawiasami (`[1007]fv4a_luz`, `07]hiss`) i bez rozszerzenia (`soundbegin: 20786_et22_...`) działają.

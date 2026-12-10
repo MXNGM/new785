@@ -524,14 +524,21 @@ int copySounds(const fs::path& mmd, const fs::path& root, const fs::path& outDir
     for (const fs::path& t : texts) {
         std::ifstream in(t, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        std::string cur;
+        std::string cur, prev;
+        bool set = false;
         auto flush = [&] {
+            while (!cur.empty() && cur.back() == ',') cur.pop_back();
             const std::string l = lower(cur);
-            if (l.size() > 4 && (l.ends_with(".wav") || l.ends_with(".ogg"))) {
-                std::string n = cur;
+            if (l == "soundset:") set = true;
+            else if (l == "]") set = false;
+            const bool soundKey = (set || (prev.starts_with("sound") && prev.ends_with(":"))) && !l.empty() && l.find('.') == std::string::npos &&
+                                  l != "[" && l != "]" && !l.starts_with("!") && !l.ends_with(":") && std::any_of(l.begin(), l.end(), [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; });
+            if ((l.size() > 4 && (l.ends_with(".wav") || l.ends_with(".ogg"))) || soundKey) {
+                std::string n = soundKey ? cur + ".wav" : cur;
                 std::replace(n.begin(), n.end(), '\\', '/');
                 names.insert(n);
             }
+            if (!cur.empty()) prev = l;
             cur.clear();
         };
         for (char c : text) {
@@ -578,8 +585,19 @@ void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth, c
     while (std::getline(in, line)) {
         if (toks.empty() && line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
         if (const auto c = line.find("//"); c != std::string::npos) line.resize(c);
-        for (char ch : line + " ") {
-            if (std::isspace(static_cast<unsigned char>(ch)) || ch == '{' || ch == '}' || ch == '[' || ch == ']') {
+        const std::string l = line + " ";
+        for (usize k = 0; k < l.size(); ++k) {
+            const char ch = l[k];
+            bool name = false;
+            if (ch == ']') {
+                name = !tok.empty() && k + 1 < l.size() && !std::isspace(static_cast<unsigned char>(l[k + 1])) && l[k + 1] != '}' && l[k + 1] != ']';
+            } else if (ch == '[' && tok.empty()) {
+                usize e = k + 1;
+                while (e < l.size() && !std::isspace(static_cast<unsigned char>(l[e]))) ++e;
+                const usize close = l.find(']', k + 1);
+                name = close != std::string::npos && close + 1 < e;
+            }
+            if (!name && (std::isspace(static_cast<unsigned char>(ch)) || ch == '{' || ch == '}' || ch == '[' || ch == ']')) {
                 if (!tok.empty()) toks.push_back(std::move(tok));
                 tok.clear();
                 if (ch == '{' || ch == '}' || ch == '[' || ch == ']') toks.emplace_back(1, ch);
@@ -618,90 +636,8 @@ void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth, c
     }
 }
 
-// model/sounds.txt for the game (game/src/loco_sound.hpp) from the .mmd sound blocks; files as copied to sounds/.
-int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
-    std::vector<std::string> t;
-    mmdTokens(mmd, t, 0);
-    std::map<std::string, std::string> files;
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(outDir / "sounds", ec)) files.emplace(lower(e.path().stem().string()), e.path().filename().string());
-    auto file = [&](std::string name) -> std::string {
-        if (const auto b = name.find(']'); b != std::string::npos) name = name.substr(b + 1);
-        if (const auto p = name.find('|'); p != std::string::npos) name.resize(p);
-        std::replace(name.begin(), name.end(), '\\', '/');
-        const std::string stem = lower(fs::path(name).stem().string());
-        if (stem.starts_with("silence")) return {};
-        const auto it = files.find(stem);
-        return it == files.end() ? std::string{} : it->second;
-    };
-    std::string out = "# 785 loco sounds from " + mmd.filename().string() + " (written by the E3D import)\n";
-    int lines = 0;
-    auto emit = [&](const std::string& l) {
-        out += l + '\n';
-        ++lines;
-    };
-    std::set<std::string> done;
-    for (usize i = 0; i + 1 < t.size(); ++i) {
-        const std::string key = lower(t[i]);
-        if (key.empty() || key.back() != ':') continue;
-        const std::string name = key.substr(0, key.size() - 1);
-        if (done.contains(name)) continue;
-        std::map<std::string, std::string> kv;
-        if (t[i + 1] == "{") {
-            usize j = i + 2;
-            for (; j + 1 < t.size() && t[j] != "}"; ++j) {
-                if (!t[j].empty() && t[j].back() == ':') kv[lower(t[j].substr(0, t[j].size() - 1))] = t[j + 1];
-            }
-        } else {
-            kv["soundmain"] = t[i + 1];
-        }
-        if (name == "engine") {
-            for (const auto& [k, v] : kv) {
-                if (k.size() > 5 && k.starts_with("sound") && std::isdigit(static_cast<unsigned char>(k[5]))) {
-                    if (const std::string f = file(v); !f.empty()) emit("engine " + k.substr(5) + " " + f);
-                }
-            }
-            if (const std::string f = file(kv["soundend"]); !f.empty()) emit("engine_stop " + f);
-        } else if (name == "brakesound") {
-            for (const auto& [k, v] : kv) {
-                if (k.size() > 5 && k.starts_with("sound") && std::isdigit(static_cast<unsigned char>(k[5]))) {
-                    if (const std::string f = file(v); !f.empty()) emit("brake " + k.substr(5) + " " + f);
-                }
-            }
-        } else if (name == "tachoclock") {
-            for (const auto& [k, v] : kv) {
-                if (k.size() > 5 && k.starts_with("sound") && std::isdigit(static_cast<unsigned char>(k[5]))) {
-                    if (const std::string f = file(v); !f.empty()) emit("tacho " + k.substr(5) + " " + f);
-                }
-            }
-        } else if (name == "tachometer") {
-            for (usize k = i + 1; k + 3 < t.size() && k < i + 16; ++k) {
-                if (lower(t[k]) != "soundinc:") continue;
-                const std::string f = t[k + 1] == "{" ? file(t[k + 3]) : file(t[k + 1]);
-                if (!f.empty()) emit("tick " + f);
-                break;
-            }
-        } else if (name == "horn1") {
-            const std::string a = file(kv["soundbegin"]), b = file(kv["soundmain"]), c = file(kv["soundend"]);
-            if (!b.empty()) emit("horn " + (a.empty() ? "-" : a) + " " + b + " " + (c.empty() ? "-" : c));
-        } else {
-            static const std::map<std::string, std::string> kSingle{
-                {"turbo", "turbo"}, {"tractionmotor", "motor"}, {"runningnoise", "running"}, {"oilpump", "oilpump"}};
-            const auto it = kSingle.find(name);
-            if (it == kSingle.end()) continue;
-            if (const std::string f = file(kv["soundmain"]); !f.empty()) emit(it->second + " " + f);
-        }
-        done.insert(name);
-    }
-    if (lines == 0) return 0;
-    std::ofstream o(outDir / "sounds.txt", std::ios::binary);
-    o << out;
-    return lines;
-}
-
-// Moving cab parts named in the .mmd (key: { submodel rot|mov scale offset ... } or key: submodel rot ...).
-E3dControls cabControls(const fs::path& mmd) {
-    static const std::map<std::string, u8> kKeys{
+const std::map<std::string, u8>& cabControlKeys() {
+    static const std::map<std::string, u8> k{
         {"jointctrl", kCtlThrottle}, {"mainctrl", kCtlThrottle}, {"brakectrl", kCtlBrakeValve}, {"localbrake", kCtlIndependent},
         {"dirkey", kCtlReverser}, {"tachometer", kCtlSpeed}, {"brakepress", kCtlBrakeCylinder}, {"pipepress", kCtlBrakePipe},
         {"compressor", kCtlMainReservoir}, {"compressorb", kCtlMainReservoir}, {"enrot1m", kCtlEngineRevs}, {"enrot2m", kCtlEngineRevs},
@@ -713,6 +649,173 @@ E3dControls cabControls(const fs::path& mmd) {
         {"leftlight_sw", kCtlLamp + 0}, {"rightlight_sw", kCtlLamp + 1}, {"upperlight_sw", kCtlLamp + 2},
         {"rearleftlight_sw", kCtlLamp + 3}, {"rearrightlight_sw", kCtlLamp + 4}, {"rearupperlight_sw", kCtlLamp + 5},
         {"leftend_sw", kCtlLamp + 6}, {"rightend_sw", kCtlLamp + 7}, {"rearleftend_sw", kCtlLamp + 9}, {"rearrightend_sw", kCtlLamp + 10}};
+    return k;
+}
+
+// model/sounds.txt for the game (game/src/loco_sound.hpp) from the .mmd sound blocks; files as copied to sounds/.
+int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
+    std::vector<std::string> t;
+    mmdTokens(mmd, t, 0);
+    std::map<std::string, std::string> files;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(outDir / "sounds", ec)) files.emplace(lower(e.path().stem().string()), e.path().filename().string());
+    auto file = [&](std::string name) -> std::string {
+        if (const auto p = name.find('|'); p != std::string::npos) name.resize(p);
+        while (!name.empty() && name.back() == ',') name.pop_back();
+        std::replace(name.begin(), name.end(), '\\', '/');
+        if (name.empty() || name[0] == '!') return {};
+        const std::string stem = lower(fs::path(name).stem().string());
+        if (stem.starts_with("silence")) return {};
+        if (const auto it = files.find(stem); it != files.end()) return it->second;
+        if (const auto b = stem.find(']'); b != std::string::npos) {
+            if (const auto it = files.find(stem.substr(b + 1)); it != files.end()) return it->second;
+        }
+        return {};
+    };
+    auto dash = [](const std::string& f) { return f.empty() ? std::string("-") : f; };
+    std::string out = "# 785 loco sounds from " + mmd.filename().string() + " (written by the E3D import)\n";
+    int lines = 0;
+    auto emit = [&](const std::string& l) {
+        out += l + '\n';
+        ++lines;
+    };
+    auto numbered = [&](const std::map<std::string, std::string>& kv, const std::string& kind, bool keepSilence) {
+        for (const auto& [k, v] : kv) {
+            if (k.size() <= 5 || !k.starts_with("sound")) continue;
+            const std::string n = k.substr(5);
+            if (!std::isdigit(static_cast<unsigned char>(n[0])) && !(n[0] == '-' && n.size() > 1)) continue;
+            const std::string f = file(v);
+            if (!f.empty()) emit(kind + " " + n + " " + f);
+            else if (keepSilence) emit(kind + " " + n + " -");
+        }
+    };
+    const auto& ctlKeys = cabControlKeys();
+    std::map<std::string, std::string> hornLines;
+    std::set<std::string> done;
+    for (usize i = 0; i + 1 < t.size(); ++i) {
+        const std::string key = lower(t[i]);
+        if (key.empty() || key.back() != ':') continue;
+        const std::string name = key.substr(0, key.size() - 1);
+        if (done.contains(name)) continue;
+        std::map<std::string, std::string> kv;
+        std::vector<std::string> list;
+        if (t[i + 1] == "{") {
+            usize j = i + 2;
+            for (; j + 1 < t.size() && t[j] != "}"; ++j) {
+                if (t[j].empty() || t[j].back() != ':') continue;
+                const std::string k = lower(t[j].substr(0, t[j].size() - 1));
+                if (t[j + 1] == "[") {
+                    usize m = j + 2;
+                    for (; m < t.size() && t[m] != "]"; ++m) {
+                        if (k == "soundset" || k == "soundmain") list.push_back(t[m]);
+                    }
+                    if (m > j + 2) kv[k] = t[j + 2];
+                    j = m;
+                } else {
+                    kv[k] = t[j + 1];
+                }
+            }
+        } else {
+            kv["soundmain"] = t[i + 1];
+        }
+        bool ctlSounds = false;
+        for (const auto& [k, v] : kv) {
+            if (k.size() > 5 && k.starts_with("sound") && (k == "soundinc" || k == "sounddec" || std::isdigit(static_cast<unsigned char>(k[5])) || k[5] == '-')) ctlSounds = true;
+        }
+        bool used = true;
+        if (const auto ck = ctlKeys.find(name); ck != ctlKeys.end() && !name.starts_with("i-") && t[i + 1] == "{" && ctlSounds) {
+            const std::string inc = file(kv["soundinc"]), dec = file(kv["sounddec"]);
+            const std::string id = std::to_string(ck->second);
+            if (!inc.empty() || !dec.empty()) emit("ctl " + id + " " + dash(inc) + " " + dash(dec));
+            for (const auto& [k, v] : kv) {
+                if (k.size() <= 5 || !k.starts_with("sound")) continue;
+                const std::string n = k.substr(5);
+                if (!std::isdigit(static_cast<unsigned char>(n[0])) && !(n[0] == '-' && n.size() > 1)) continue;
+                if (const std::string f = file(v); !f.empty()) emit("ctlpos " + id + " " + n + " " + f);
+            }
+            used = !inc.empty() || !dec.empty();
+        } else if (name == "engine") {
+            numbered(kv, "engine", false);
+            if (const std::string f = file(kv["soundend"]); !f.empty()) emit("engine_stop " + f);
+        } else if (name == "brakesound") {
+            numbered(kv, "brake", false);
+        } else if (name == "brake") {
+            if (kv.contains("soundmain")) {
+                if (const std::string f = file(kv["soundmain"]); !f.empty()) emit("squeal 0 " + f);
+            } else {
+                numbered(kv, "squeal", true);
+            }
+        } else if (name == "tachoclock") {
+            numbered(kv, "tacho", false);
+        } else if (name == "tachometer") {
+            for (usize k = i + 1; k + 3 < t.size() && k < i + 16; ++k) {
+                if (lower(t[k]) != "soundinc:") continue;
+                const std::string f = t[k + 1] == "{" ? file(t[k + 3]) : file(t[k + 1]);
+                if (!f.empty()) emit("tick " + f);
+                break;
+            }
+        } else if (name == "horn1" || name == "horn2") {
+            std::string a = file(kv["soundbegin"]), b = file(kv["soundmain"]), c = file(kv["soundend"]);
+            if (b.empty()) {
+                std::vector<std::string> sets{""};
+                for (const std::string& s : list) {
+                    std::string x = s;
+                    const bool next = x.ends_with(",");
+                    if (next) x.pop_back();
+                    sets.back() += x;
+                    if (next) sets.emplace_back();
+                }
+                for (const std::string& set : sets) {
+                    std::vector<std::string> p;
+                    std::string cur;
+                    for (char ch : set + "|") {
+                        if (ch == '|') {
+                            p.push_back(cur);
+                            cur.clear();
+                        } else {
+                            cur += ch;
+                        }
+                    }
+                    if (p.size() == 3 && !file(p[1]).empty()) {
+                        a = file(p[0]), b = file(p[1]), c = file(p[2]);
+                        break;
+                    }
+                    if (p.size() == 1 && !file(p[0]).empty()) {
+                        b = file(p[0]);
+                        break;
+                    }
+                }
+            }
+            if (!b.empty()) hornLines[name] = "horn " + dash(a) + " " + b + " " + dash(c);
+        } else if (name == "emergencybrake") {
+            const std::string a = file(kv["soundbegin"]), b = file(kv["soundmain"]), c = file(kv["soundend"]);
+            if (!a.empty() || !b.empty()) emit("emergency " + dash(a) + " " + dash(b) + " " + dash(c));
+        } else {
+            static const std::map<std::string, std::string> kSingle{
+                {"turbo", "turbo"}, {"tractionmotor", "motor"}, {"runningnoise", "running"}, {"oilpump", "oilpump"},
+                {"fuelpump", "fuelpump"}, {"compressor", "compressor"}, {"sand", "sand"}, {"releaser", "releaser"},
+                {"unbrake", "unbrake"}, {"airsound", "air"}, {"airsound2", "air_fill"}, {"airsound3", "air_emergency"},
+                {"couplerattach", "coupler_attach"}, {"couplerdetach", "coupler_detach"},
+                {"brakehoseattach", "hose_attach"}, {"brakehosedetach", "hose_detach"}};
+            const auto it = kSingle.find(name);
+            if (it == kSingle.end()) continue;
+            std::string f = file(kv["soundmain"]);
+            if (f.empty() && t[i + 1] == "[" && i + 2 < t.size()) f = file(t[i + 2]);
+            if (f.empty()) continue;
+            emit(it->second + " " + f);
+        }
+        if (used) done.insert(name);
+    }
+    if (!hornLines.empty()) emit(hornLines.begin()->second);
+    if (lines == 0) return 0;
+    std::ofstream o(outDir / "sounds.txt", std::ios::binary);
+    o << out;
+    return lines;
+}
+
+// Moving cab parts named in the .mmd (key: { submodel rot|mov scale offset ... } or key: submodel rot ...).
+E3dControls cabControls(const fs::path& mmd) {
+    const auto& kKeys = cabControlKeys();
     std::vector<std::string> t;
     mmdTokens(mmd, t, 0);
     E3dControls out;
@@ -1184,6 +1287,12 @@ Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& varia
     if (auto r = saveSkinList(outDir, list); !r) return r.error();
     return std::to_string(variants.size()) + " variants, " + std::to_string(models) + " models, " + std::to_string(list.size()) +
            " paintings (" + std::to_string(copied) + " textures)" + (missing.empty() ? "" : "\nmissing paintings: " + missing) + report;
+}
+
+int importE3dSounds(const fs::path& mmd, const fs::path& modelDir) {
+    std::set<std::string> missing;
+    copySounds(mmd, findRoot(mmd.parent_path() / "x.e3d"), modelDir, missing);
+    return writeSoundList(mmd, modelDir);
 }
 
 } // namespace te::assets

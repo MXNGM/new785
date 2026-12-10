@@ -149,7 +149,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   `.veh` z `.fiz`: `engine/dyn/src/fiz_import.cpp`), „Ręczny import” jak dawniej; opcja PS1/PS2 uruchamia `tools/ps2_vehicle` (Python).
   Headless: `785.exe --import-e3d <.mmd|.fiz|.e3d> <vehicles>/<nazwa> all`. Niebo: `game/src/sky.hpp`, `assets/pack/soft_skies/sky/sky.txt`,
   `sky.frag` (equirect), promienie w `tonemap.frag`; domyślnie `sky_day_cumulus`, `--sky-turn -80`.
-- TbdAudio wstrzymane przez właściciela: nie dobierać dźwięków z innych pojazdów (np. pisk z EN57 do SM42), nic automatycznie.
+- Dźwięki: nie dobierać z innych pojazdów (np. pisk z EN57 do SM42), tylko z własnego `.mmd`.
 - **Sesja 2026-12-10:** kompresor PS1/PS2 `tools/ps2_vehicle/` (decymacja QEM z UV, tekstury z paletą, skórki 512 px; launcher: opcja „Styl PS1/PS2”);
   import auto (`game/src/import_panel.*`, `engine/dyn/src/fiz_import.cpp`, `engine/assets/src/e3d_import.cpp`: skórki z `.mat`, nazwy z `/`);
   niebo/promienie/Look (`game/src/sky.hpp`, `renderer.*`, `sky.frag`, `tonemap.frag`, `assets/pack/soft_skies/`); moire: `track_visuals.cpp` (podkłady do 72 m), anizotropia 16×.
@@ -173,3 +173,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Trawa: `GrassField` (`vegetation.*`) robi płaty `grass_patch` co 2,2 m w 200 m od kamery (renderer obcina do widoku), odświeżanie co 20 m
   (`App::kGrassRadius`, `kGrassRefresh`, `SceneryVisuals::rebuildGrass`).
 - Następny krok: właściciel przeimportuje pojazdy przez folder (ST44, 430wa, SM42) i obejrzy je w Lokomotywowni; potem T0.
+- **Dźwięki (2026-12-10):** `writeSoundList` czyta też `airsound*`, `unbrake`, `emergencybrake`, `sand`, `releaser`, `compressor`, `fuelpump`,
+  `brake:` (pisk), sprzęg/węże, `horn1|horn2` (+`soundset`), `soundinc/sounddec/soundN` kontrolek (`ctl`/`ctlpos` = id `kCtl*`).
+  Format w `game/src/loco_sound.hpp`. Przeliczenie samych dźwięków: `785.exe --import-sounds <plik.mmd> <pojazd>/model`
+  (zrobione dla sm42, ST44, 303d). Głośności `ASSUMPTION`, czekają na odsłuch (TbdAudio). Ambient bez `calm_nature_sounds` (woda).

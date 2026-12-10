@@ -82,5 +82,7 @@ struct VehicleGroup {
 
 // Writes outDir/model.785m, outDir/tex, outDir/skins, outDir/normals. Returns a short report.
 [[nodiscard]] Result<std::string> importE3d(const E3dImportOptions& options);
+// Sounds only: copies the files named in `mmd` to modelDir/sounds and rewrites modelDir/sounds.txt; returns its line count.
+int importE3dSounds(const std::filesystem::path& mmd, const std::filesystem::path& modelDir);
 
 } // namespace te::assets

@@ -223,7 +223,7 @@ TEST_CASE("station file: scenery and connectors round trip, bad records rejected
 
     const std::string track = "s 0 0 10 0 20 0 30 0\n";
     for (const char* bad : {"ground 0 0 10 0\n", "ground 0 0 10 0 10\n", "ground 0 0 10 0 10 x\n", "road 0 0 0 10 0\n",
-                            "road 6 0 0\n", "bld 0 0 0 10 0 10 10\n", "bld 9 0 0 10 0\n", "tree 3 1 1\n", "tree 0\n",
+                            "road 6 0 0\n", "bld 0 0 0 10 0 10 10\n", "bld 9 0 0 10 0\n", "tree 4 1 1\n", "tree 0\n",
                             "tree -1 1 1\n", "house 5 0 0 0 10 0 10 10\n", "fence 4 0 0 1 1\n", "veg 10 0 0 1 1\n", "wire 6 0 0\n", "wire -1 0 0 1 1\n", "veg -1 0 0 9 0 9 9\n", "veg 900 0 0 9 0 9 9\n", "fence 0 0 0\n", "prop\n", "prop x 1\n", "c 3 X 0 1 0 0 0 1\n", "c 1 X 1 1\n", "c 2 X 0 1\n", "c 1 X 0 1 0 0\n",
                             "c 1 X 0 2\n"}) {
         CAPTURE(bad);
