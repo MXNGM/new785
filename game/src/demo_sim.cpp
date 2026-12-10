@@ -370,6 +370,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     applyFence(cmd);
                 } else if constexpr (std::is_same_v<T, MoveObjectCommand> || std::is_same_v<T, DeleteObjectCommand>) {
                     applyObject(cmd);
+                } else if constexpr (std::is_same_v<T, PaintStrokeCommand>) {
+                    applyPaint(cmd);
                 } else if constexpr (std::is_same_v<T, SetPausedCommand>) {
                     m_state.paused = cmd.paused;
                 } else if constexpr (std::is_same_v<T, SetSwitchCommand>) {
@@ -424,8 +426,8 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
 bool DemoSim::isOccupied(te::rail::NodeId node) const { return m_trains.occupies(m_track, node); }
 
 DemoSim::Snapshot DemoSim::snapshot() const {
-    return {te::rail::serializeTrack(m_track), m_platforms, m_props, m_zones, m_fences, m_roads, m_buildings, m_trees,
-            m_platformVersion, m_propVersion, m_zoneVersion, m_fenceVersion, m_objectVersion};
+    return {te::rail::serializeTrack(m_track), m_platforms, m_props, m_zones, m_fences, m_roads, m_buildings, m_trees, m_paint,
+            m_platformVersion, m_propVersion, m_zoneVersion, m_fenceVersion, m_objectVersion, m_paintVersion};
 }
 
 void DemoSim::pushUndo() {
@@ -456,6 +458,10 @@ void DemoSim::restore(const Snapshot& snap) {
         m_buildings = snap.buildings;
         m_trees = snap.trees;
         ++m_objectVersion;
+    }
+    if (snap.paintVersion != m_paintVersion) {
+        m_paint = snap.paint;
+        ++m_paintVersion;
     }
     if (snap.track == te::rail::serializeTrack(m_track)) return;
     const auto anchors = m_trains.anchor(m_track);
@@ -1105,6 +1111,29 @@ void DemoSim::resetObjects(std::vector<te::world::Road> roads, std::vector<te::w
     m_buildings = std::move(buildings);
     m_trees = std::move(trees);
     ++m_objectVersion;
+}
+
+void DemoSim::resetPaint(std::vector<te::world::PaintCell> paint) {
+    m_paint = std::move(paint);
+    ++m_paintVersion;
+}
+
+void DemoSim::applyPaint(const PaintStrokeCommand& cmd) {
+    m_lastEditError.clear();
+    if (cmd.count == 0 || cmd.count > kPaintStrokePoints || cmd.material > te::world::kPaintMaterials || !(cmd.radius > 0.f)) {
+        m_lastEditError = "paint: bad stroke";
+        return;
+    }
+    std::vector<te::world::Point2> pts;
+    for (te::u32 i = 0; i < cmd.count; ++i) {
+        if (!std::isfinite(cmd.points[i][0]) || !std::isfinite(cmd.points[i][1])) return;
+        pts.push_back({cmd.points[i][0], cmd.points[i][1]});
+    }
+    std::vector<te::world::PaintCell> next = m_paint;
+    if (te::world::paintStroke(next, pts, cmd.radius, cmd.material) == 0) return;
+    pushUndo();
+    m_paint = std::move(next);
+    ++m_paintVersion;
 }
 
 void DemoSim::applyObject(const MoveObjectCommand& cmd) {

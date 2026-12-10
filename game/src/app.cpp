@@ -359,7 +359,7 @@ void App::startDepot() {
     }
     if ((veh.empty() || !m_vehicleSkins.contains(veh)) && !m_vehicleSkins.empty()) veh = m_vehicleSkins.begin()->first;
     if (!veh.empty()) placeDepotVehicle(veh, skin);
-    setCameraPreset(m_options.cameraPreset == "cab" ? "cab" : "train");
+    setCameraPreset(m_options.cameraPreset == "cab" || m_options.cameraPreset.starts_with("at:") ? m_options.cameraPreset : std::string("train"));
 }
 
 void App::placeDepotVehicle(const std::string& vehicle, const std::string& skin) {
@@ -557,7 +557,7 @@ void App::buildStation(const std::string& name) {
     m_mapPathBuf.fill('\0');
     std::strncpy(m_mapPathBuf.data(), mapPath.c_str(), m_mapPathBuf.size() - 1);
     m_mapMessage = st.value().name + " loaded. Save to keep it as a map.";
-    setCameraPreset(m_options.cameraPreset == "cab" ? "cab" : "train");
+    setCameraPreset(m_options.cameraPreset == "cab" || m_options.cameraPreset.starts_with("at:") ? m_options.cameraPreset : std::string("train"));
 }
 
 void App::saveStation() {
@@ -570,6 +570,7 @@ void App::saveStation() {
     st.scenery.props = m_sim.props();
     st.scenery.zones = m_sim.zones();
     st.scenery.fences = m_sim.fences();
+    st.scenery.paint = m_sim.paint();
     int dropped = 0;
     for (const te::world::Connector& c : m_connectors) {
         if (te::world::validateConnector(st.net, c).empty()) st.connectors.push_back(c);
@@ -585,6 +586,7 @@ void App::setScenery(te::world::Scenery scenery, std::vector<te::world::Connecto
     m_scenery = std::move(scenery);
     m_connectors = std::move(connectors);
     m_sim.resetObjects(m_scenery.roads, m_scenery.buildings, m_scenery.trees);
+    m_sim.resetPaint(m_scenery.paint);
     m_objectVersionSeen = m_sim.objectVersion();
     m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
 }
@@ -604,6 +606,21 @@ void App::setCameraPreset(const std::string& name) {
     if (m_followTrain) {
         m_camera.yaw = 2.4f;
         m_camera.pitch = -0.25f;
+        return;
+    }
+    if (name.starts_with("at:")) {
+        double v[5] = {0.0, 50.0, 0.0, 0.0, -0.5};
+        int n = 0;
+        for (std::size_t pos = 3; pos <= name.size() && n < 5; ++n) {
+            const std::size_t comma = std::min(name.find(',', pos), name.size());
+            v[n] = std::strtod(name.substr(pos, comma - pos).c_str(), nullptr);
+            pos = comma + 1;
+        }
+        m_followTrain = false;
+        m_cabCamera = false;
+        m_camera.position = {v[0], v[1], v[2]};
+        m_camera.yaw = static_cast<float>(v[3]);
+        m_camera.pitch = static_cast<float>(v[4]);
         return;
     }
     if (name == "ladder") {
@@ -809,6 +826,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::Backslash)) m_editor.setTool(EditorTool::Ruler);
     if (in.wasPressed(Key::Apostrophe)) m_editor.setTool(EditorTool::Objects);
     if (in.wasPressed(Key::Semicolon)) m_editor.setTool(EditorTool::Connectors);
+    if (in.wasPressed(Key::Slash)) m_editor.setTool(EditorTool::Paint);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -1228,6 +1246,12 @@ void App::submitScene(double alpha) {
         m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
         m_zoneVersionSeen = 0;
     }
+    if (m_sim.paintVersion() != m_paintVersionSeen) {
+        m_paintVersionSeen = m_sim.paintVersion();
+        m_scenery.paint = m_sim.paint();
+        m_sceneryVisuals.rebuildPaint(*m_renderer, m_sim.paint(), m_assetsDir);
+        m_zoneVersionSeen = 0;
+    }
     if (m_sim.zoneVersion() != m_zoneVersionSeen) {
         m_zoneVersionSeen = m_sim.zoneVersion();
         auto trees = zoneTrees(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
@@ -1278,7 +1302,10 @@ void App::submitScene(double alpha) {
                 }
             }
             ei.click = in.wasPressed(MouseButton::Left);
+            if (ei.click) m_editorDrag = true;
         }
+        if (!in.isDown(MouseButton::Left)) m_editorDrag = false;
+        ei.held = m_editorDrag && in.isDown(MouseButton::Left);
         ei.straight = in.isDown(Key::LeftShift);
         if (!m_ui->wantsKeyboard()) ei.rotate = (in.wasPressed(Key::Period) ? 1 : 0) - (in.wasPressed(Key::Comma) ? 1 : 0);
         m_editor.setPlatforms(&m_sim.platforms());
@@ -2294,8 +2321,8 @@ void App::drawEditorPanel() {
     int tool = static_cast<int>(m_editor.tool());
     static constexpr const char* kTools[] = {"1 Lay track", "2 Switch", "3 Delete", "4 Grade / cant", "5 Platform",
                                              "6 Parallel", "7 Select / copy", "8 Numbers / stops", "9 Handles",
-                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler", "' Buildings / roads / trees", "; Connectors"};
-    for (int i = 0; i < 15; ++i) {
+                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler", "' Buildings / roads / trees", "; Connectors", "/ Paint ground"};
+    for (int i = 0; i < 16; ++i) {
         if (i % 2 == 1) ImGui::SameLine(190.f);
         ImGui::RadioButton(kTools[i], &tool, i);
     }

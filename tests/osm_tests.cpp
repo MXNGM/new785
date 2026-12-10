@@ -73,6 +73,7 @@ TEST_CASE("generator: Bedzin from the stored OSM extract loads as a station") {
     CHECK(st.value().connectors.size() >= 2);
     CHECK(st.value().platforms.size() > 10);
     CHECK(st.value().scenery.buildings.size() > 1000);
+    CHECK(!st.value().scenery.paint.empty());
     for (const auto& c : st.value().connectors) CHECK(world::validateConnector(st.value().net, c).empty());
 
     SUBCASE("regeneration keeps manual edits") {

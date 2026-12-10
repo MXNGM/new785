@@ -191,6 +191,14 @@ struct MoveObjectCommand {
 struct DeleteObjectCommand {
     double x = 0, z = 0;
 };
+// One brush stroke on the ground (te::world::paintStroke): material 1..4, 0 erases.
+inline constexpr int kPaintStrokePoints = 32;
+struct PaintStrokeCommand {
+    std::array<std::array<float, 2>, kPaintStrokePoints> points{};
+    te::u32 count = 0;
+    float radius = 2.f;
+    te::u8 material = 1;
+};
 // Platforms.
 struct AddPlatformCommand {
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0, width = 4.0, height = 0.76;
@@ -248,7 +256,7 @@ struct EditUndoCommand {};
 struct EditRedoCommand {};
 
 using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetHornCommand, SetCabLightsCommand, SetSandCommand, SetLightsCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
-                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, MoveObjectCommand, DeleteObjectCommand, EditUndoCommand, EditRedoCommand,
+                             AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, MoveObjectCommand, DeleteObjectCommand, PaintStrokeCommand, EditUndoCommand, EditRedoCommand,
                              CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;
 

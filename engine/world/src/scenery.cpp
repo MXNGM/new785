@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 
 namespace te::world {
 
@@ -95,6 +96,47 @@ void transformPoints(std::vector<Point2>& points, double dx, double dz, double a
         const double rx = p.x - cx, rz = p.z - cz;
         p = {cx + rx * c - rz * s + dx, cz + rx * s + rz * c + dz};
     }
+}
+
+usize paintStroke(std::vector<PaintCell>& paint, std::span<const Point2> points, double radius, u8 material) {
+    if (points.empty() || material > kPaintMaterials) return 0;
+    radius = std::clamp(radius, 0.5, kPaintMaxRadius);
+    std::map<std::pair<i32, i32>, u8> cells;
+    for (const PaintCell& c : paint) cells[{c.z, c.x}] = c.material;
+    usize changed = 0;
+    auto dab = [&](double px, double pz) {
+        const i32 x0 = static_cast<i32>(std::floor(px - radius)), x1 = static_cast<i32>(std::floor(px + radius));
+        const i32 z0 = static_cast<i32>(std::floor(pz - radius)), z1 = static_cast<i32>(std::floor(pz + radius));
+        for (i32 z = std::max(z0, -32768); z <= std::min(z1, 32767); ++z) {
+            for (i32 x = std::max(x0, -32768); x <= std::min(x1, 32767); ++x) {
+                if (std::hypot(x + 0.5 - px, z + 0.5 - pz) > radius) continue;
+                auto it = cells.find({z, x});
+                if (material == 0) {
+                    if (it != cells.end()) {
+                        cells.erase(it);
+                        ++changed;
+                    }
+                } else if (it == cells.end() || it->second != material) {
+                    cells[{z, x}] = material;
+                    ++changed;
+                }
+            }
+        }
+    };
+    dab(points[0].x, points[0].z);
+    for (usize i = 1; i < points.size(); ++i) {
+        const double len = std::hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+        const int steps = std::min(2000, static_cast<int>(std::ceil(len / (radius * 0.5))));
+        for (int k = 1; k <= steps; ++k) {
+            const double t = static_cast<double>(k) / steps;
+            dab(points[i - 1].x + (points[i].x - points[i - 1].x) * t, points[i - 1].z + (points[i].z - points[i - 1].z) * t);
+        }
+    }
+    if (changed == 0) return 0;
+    paint.clear();
+    paint.reserve(cells.size());
+    for (const auto& [key, m] : cells) paint.push_back({static_cast<i16>(key.second), static_cast<i16>(key.first), m});
+    return changed;
 }
 
 bool pointInPolygon(std::span<const Point2> polygon, double x, double z) noexcept {

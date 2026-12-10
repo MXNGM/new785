@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace game {
 
@@ -100,6 +101,8 @@ struct VegetationObstacles {
     PieceIndex tracks, roads, walls;
     std::vector<std::vector<Point2>> buildings, ground;
     std::unordered_map<std::int64_t, std::vector<te::u32>> buildingCells;
+    std::unordered_set<std::int64_t> bare; // 1 m paint cells of sand, stone or asphalt
+    static std::int64_t paintKey(std::int64_t x, std::int64_t z) { return x * 0x100000 + z; }
     double gx0 = -1e18, gx1 = 1e18, gz0 = -1e18, gz1 = 1e18; // ground bounds (zones are cut to them)
 
     static std::int64_t cellOf(double v) { return static_cast<std::int64_t>(std::floor(v / kIndexCell)); }
@@ -120,7 +123,8 @@ struct VegetationObstacles {
     }
     [[nodiscard]] bool clear(const glm::dvec2& q, double margin) const {
         return tracks.clearance(q, margin) >= margin && roads.clearance(q, margin) >= margin * 0.5 &&
-               walls.clearance(q, margin) >= margin * 0.5 && !inBuilding(q);
+               walls.clearance(q, margin) >= margin * 0.5 && !inBuilding(q) &&
+               (bare.empty() || !bare.contains(paintKey(static_cast<std::int64_t>(std::floor(q.x)), static_cast<std::int64_t>(std::floor(q.y)))));
     }
 };
 
@@ -186,6 +190,9 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
 
 void VegetationObstacles::build(const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
                                 std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors) {
+    for (const te::world::PaintCell& c : scenery.paint) {
+        if (c.material != 2) bare.insert(paintKey(c.x, c.z));
+    }
     for (const auto& seg : track.segments()) {
         const double len = seg.curve.length();
         const int n = std::max(1, static_cast<int>(std::ceil(len / 10.0)));

@@ -290,3 +290,32 @@ TEST_CASE("generated stations: load, track valid, connectors valid") {
         }
     }
 }
+
+TEST_CASE("ground paint: strokes, erasing and the station file") {
+    using namespace te::world;
+    std::vector<PaintCell> paint;
+    const std::array<Point2, 2> line{{{0.0, 0.0}, {10.0, 0.0}}};
+    CHECK(paintStroke(paint, line, 1.0, 4) > 0);
+    CHECK(std::all_of(paint.begin(), paint.end(), [](const PaintCell& c) { return c.material == 4; }));
+    CHECK(std::is_sorted(paint.begin(), paint.end(), [](const PaintCell& a, const PaintCell& b) { return a.z != b.z ? a.z < b.z : a.x < b.x; }));
+    const usize cells = paint.size();
+    CHECK(cells >= 20);
+    const std::array<Point2, 1> dot{{{5.0, 0.0}}};
+    CHECK(paintStroke(paint, dot, 1.0, 1) > 0);
+    CHECK(paint.size() == cells);
+    CHECK(paintStroke(paint, dot, 1.0, 1) == 0);
+    StationFile st;
+    st.net.addSegment(te::rail::CubicCurve::straight({0, 0.45, 50}, {30, 0.45, 50}), 1.435);
+    st.scenery.paint = paint;
+    const std::string text = formatStationFile(st);
+    CHECK(text.find("gp 4 ") != std::string::npos);
+    auto back = parseStationFile(text);
+    REQUIRE_MESSAGE(back, (back ? std::string() : back.error().message + " | " + text));
+    CHECK(back.value().scenery.paint == paint);
+    auto twice = parseStationFile("s 0 50 10 50 20 50 30 50\ngp 1 0 0 3\ngp 3 0 1 1\n");
+    REQUIRE(twice);
+    REQUIRE(twice.value().scenery.paint.size() == 3);
+    CHECK(twice.value().scenery.paint[1].material == 3);
+    CHECK(paintStroke(paint, line, 3.0, 0) > 0);
+    CHECK(paint.empty());
+}

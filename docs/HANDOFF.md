@@ -106,6 +106,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   `stationgen` (jak `station_gen.py`; test zgodności `python -m unittest tests.test_station_gen_cpp`). Regeneracja scala
   ręczne zmiany przez `<stacja>.stn.gen` (`te/osm/station_merge.hpp`), tor per odcinek. Edytor (2026-12-10): `\` miarka,
   `'` budynki/drogi/drzewa (przesuń, obróć, usuń), `;` złącza, obrót węzła w 9 (`,` `.`), undo obejmuje całą scenę.
+  Malowanie podłoża `/` (T3): `te::world::PaintCell`, rekord `gp`, `SceneryVisuals::rebuildPaint`; przejazdy: `addLevelCrossings`.
   Szczegóły: `docs/roadmap/M5.6-edytor-osobno.md`.
 - **Launcher** ma przyciski „Edytor” i „Generator” (`game/src/tool_launch.cpp`, flaga `--generator` w `785editor`).
 - **M6.5 (do zrobienia):** generator z prawdziwą mapą, wielokąty rysowane na mapie, złącza przez klik w koniec toru (`docs/roadmap/M6.5-generator-z-mapa.md`).

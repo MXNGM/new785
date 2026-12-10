@@ -1782,6 +1782,52 @@ private:
         return out;
     }
 
+    // Starting ground paint (1 m cells, te::world::PaintCell runs): parking asphalt, sand and beaches,
+    // construction / brownfield / quarry as stone. Inside the station ring only; later areas win.
+    std::string paintLines() const {
+        std::map<std::pair<i64, i64>, int> cells;
+        for (const Element& el : m_data.elements) {
+            int material = 0;
+            if (el.tag("amenity") == "parking") material = 4;
+            else if (oneOf(el.tag("natural"), {"sand", "beach"})) material = 1;
+            else if (oneOf(el.tag("landuse"), {"construction", "brownfield", "quarry"})) material = 3;
+            if (material == 0) continue;
+            std::vector<std::vector<V>> rings;
+            if (closedWay(el)) rings = assembleRings({el.id});
+            else if (el.type == ElementType::Relation && el.tag("type") == "multipolygon") rings = assembleRings(memberWays(el, true));
+            for (const auto& ring : rings) {
+                if (ring.size() < 3) continue;
+                V lo{kInf, kInf}, hi{-kInf, -kInf};
+                for (const V& q : ring) {
+                    lo = glm::min(lo, q);
+                    hi = glm::max(hi, q);
+                }
+                if ((hi.x - lo.x) * (hi.y - lo.y) > 4.0e6) continue;
+                for (auto z = static_cast<i64>(std::floor(lo.y)); z <= static_cast<i64>(std::floor(hi.y)); ++z) {
+                    for (auto x = static_cast<i64>(std::floor(lo.x)); x <= static_cast<i64>(std::floor(hi.x)); ++x) {
+                        const V c{static_cast<double>(x) + 0.5, static_cast<double>(z) + 0.5};
+                        if (std::abs(x) > 32767 || std::abs(z) > 32767 || !pointInRing(c, ring) || !inside(c)) continue;
+                        cells[{z, x}] = material;
+                    }
+                }
+            }
+        }
+        std::string out;
+        for (auto it = cells.begin(); it != cells.end();) {
+            const auto [z, x] = it->first;
+            const int m = it->second;
+            i64 n = 1;
+            auto next = std::next(it);
+            while (next != cells.end() && next->first.first == z && next->first.second == x + n && next->second == m) {
+                ++n;
+                ++next;
+            }
+            out += std::format("gp {} {} {} {}\n", m, z, x, n);
+            it = next;
+        }
+        return out;
+    }
+
     void buildTrees() {
         std::vector<Zone> zones{{kZoneOpen, m_ring}};
         std::vector<std::vector<V>> holes;
@@ -1923,6 +1969,7 @@ private:
             line(std::format("p {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}", p.a.x, p.a.y, p.b.x, p.b.y, p.w));
         }
         line("ground " + pts2(m_ring));
+        out += paintLines();
         for (const auto& [w, run] : m_roads) line(std::format("road {:g} ", w) + pts2(run));
         for (const auto& b : m_buildings) {
             line((b.roof > 0 ? std::format("house {:g} {:g} ", b.h, b.roof) : std::format("bld {:g} ", b.h)) + pts2(b.ring));

@@ -168,3 +168,5 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: edytor: połączenie torów (crossover) na łuku: drugi rozjazd szukany po łuku, środek dopasowany (`planConnection`).
 - 2026-12-10: edytor: narzędzie `;` złącza: wybór 1–2 wolnych końców, nazwa kierunku, dodaj/usuń, etykiety „-> kierunek” w świecie.
 - 2026-12-10: regeneracja stacji: tor scalany per odcinek (usunięte ręcznie nie wracają, dorysowane zostają, zwrotnice/kozły/złącza odtwarzane); fallback: tor w całości.
+- 2026-12-10: T3 malowanie podłoża: pędzel `/` (piasek, trawa, kamień, asfalt, gumka; promień `,` `.`), komórki 1 m w `.stn` (`gp`), undo; trawa i drzewa nie rosną na piasku/kamieniu/asfalcie.
+- 2026-12-10: T3: generator daje startowe malowanie (parking → asfalt, piasek/plaża → piasek, budowa/nieużytki/kamieniołom → kamień); asfaltowe pomosty przejazdów drogi przez tor; `--camera at:x,y,z,yaw,pitch`.

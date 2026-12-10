@@ -115,7 +115,7 @@ class CppGeneratorMatchesPython(unittest.TestCase):
         py, cpp = self.run_both(name)
         for kind in sorted(set(py) | set(cpp)):
             a, b = py.get(kind, []), cpp.get(kind, [])
-            if kind not in ("tree", "prop"):
+            if kind not in ("tree", "prop", "gp"):
                 self.assertEqual(len(a), len(b), f"{name}: count of '{kind}'")
         self.assertEqual(Counter(r[1] for r in py.get("t", [])), Counter(r[1] for r in cpp.get("t", [])), name)
         self.assertEqual(Counter(r[1] for r in py.get("c", [])), Counter(r[1] for r in cpp.get("c", [])), name)

@@ -204,6 +204,8 @@ private:
     te::u64 m_zoneVersionSeen = 0;
     te::u64 m_fenceVersionSeen = 0;
     te::u64 m_objectVersionSeen = 0;
+    te::u64 m_paintVersionSeen = 0;
+    bool m_editorDrag = false; // LMB pressed in the world (not on the UI), still held
     std::string m_connectorMessage;
     bool m_showDashboard = false; // F2 in play mode
     bool m_showCabPanel = false;  // F3 in play mode: clickable loco controls

@@ -30,6 +30,7 @@ using te::world::Point2;
 constexpr double kGroundY = -0.02;
 constexpr double kStripY = 0.015; // 3.5 cm over the grass: 1 cm z-fought far away
 constexpr double kRoadY = 0.03; // + layer: wider roads lie over narrower ones, so crossings never z-fight
+constexpr double kPaintY = -0.005; // painted ground: over the grass, under connector strips and roads
 constexpr double kSurroundY = -0.3;         // grass around the station tile
 constexpr double kSurroundMargin = 600.0;   // [m]
 constexpr double kChunkSize = 256.0;
@@ -84,6 +85,48 @@ te::assets::TextureData fenceMeshTexture() {
         }
     }
     tex.mips.push_back(std::move(px));
+    return tex;
+}
+
+// Ground paint textures, 32 x 32 (8 texels per metre at kUvPerMeter): base colour, per-texel noise, darker grains.
+te::assets::TextureData paintTexture(u8 r, u8 g, u8 b, int noise, int grainEvery, int grainDark, u32 seed) {
+    constexpr u32 n = 32;
+    te::assets::TextureData tex;
+    tex.format = te::rhi::Format::RGBA8_SRGB;
+    tex.width = n;
+    tex.height = n;
+    std::vector<u8> px(n * n * 4);
+    for (u32 y = 0; y < n; ++y) {
+        for (u32 x = 0; x < n; ++x) {
+            u32 h = (x * 73856093u) ^ (y * 19349663u) ^ seed;
+            h ^= h >> 13;
+            h *= 0x5bd1e995u;
+            h ^= h >> 15;
+            int d = static_cast<int>(h % static_cast<u32>(2 * noise + 1)) - noise;
+            if (grainEvery > 0 && (h >> 8) % static_cast<u32>(grainEvery) == 0) d -= grainDark;
+            u8* p = &px[(y * n + x) * 4];
+            p[0] = static_cast<u8>(std::clamp(r + d, 0, 255));
+            p[1] = static_cast<u8>(std::clamp(g + d, 0, 255));
+            p[2] = static_cast<u8>(std::clamp(b + d, 0, 255));
+            p[3] = 255;
+        }
+    }
+    tex.mips.push_back(std::move(px));
+    for (u32 size = n / 2; size >= 1; size /= 2) {
+        const std::vector<u8>& prev = tex.mips.back();
+        std::vector<u8> next(size * size * 4);
+        for (u32 y = 0; y < size; ++y) {
+            for (u32 x = 0; x < size; ++x) {
+                for (u32 c = 0; c < 4; ++c) {
+                    const u32 w = size * 2;
+                    const u32 sum = prev[((y * 2) * w + x * 2) * 4 + c] + prev[((y * 2) * w + x * 2 + 1) * 4 + c] +
+                                    prev[((y * 2 + 1) * w + x * 2) * 4 + c] + prev[((y * 2 + 1) * w + x * 2 + 1) * 4 + c];
+                    next[(y * size + x) * 4 + c] = static_cast<u8>(sum / 4);
+                }
+            }
+        }
+        tex.mips.push_back(std::move(next));
+    }
     return tex;
 }
 
@@ -273,6 +316,73 @@ constexpr double kTwoLaneWidth = 5.0;  // residential and wider
 constexpr double kPathWidth = 2.5;     // footway, path, cycleway: paving; between: plain asphalt
 constexpr double kRoadLayer = 0.008;   // height step between road classes [m]
 constexpr double kRoadJitter = 0.002;  // and between roads of one class
+
+// Level crossings: where a road crosses a track, an asphalt deck 2 cm under the rail head, 1.6 m each side of the
+// axis, with ramps down to the road 1.5 m further out.
+constexpr double kCrossingHalfWidth = 1.6;
+constexpr double kCrossingRamp = 1.5;
+void addLevelCrossings(ChunkedMeshes& chunks, std::span<const te::world::Road> roads, const te::rail::TrackNetwork& track) {
+    struct RoadPiece {
+        glm::dvec2 a, b;
+        double width;
+    };
+    std::vector<RoadPiece> pieces;
+    for (const te::world::Road& r : roads) {
+        for (std::size_t i = 0; i + 1 < r.points.size(); ++i)
+            pieces.push_back({{r.points[i].x, r.points[i].z}, {r.points[i + 1].x, r.points[i + 1].z}, r.width});
+    }
+    if (pieces.empty()) return;
+    auto cross2 = [](glm::dvec2 u, glm::dvec2 v) { return u.x * v.y - u.y * v.x; };
+    for (const te::rail::TrackSegment& seg : track.segments()) {
+        const double len = seg.curve.length();
+        const int n = std::max(1, static_cast<int>(std::ceil(len / 2.0)));
+        glm::dvec2 lo(1e18), hi(-1e18);
+        std::vector<glm::dvec3> pts;
+        for (int i = 0; i <= n; ++i) {
+            pts.push_back(seg.curve.position(len * i / n));
+            lo = glm::min(lo, glm::dvec2(pts.back().x, pts.back().z));
+            hi = glm::max(hi, glm::dvec2(pts.back().x, pts.back().z));
+        }
+        for (const RoadPiece& rp : pieces) {
+            const double m = rp.width;
+            if (std::max(rp.a.x, rp.b.x) < lo.x - m || std::min(rp.a.x, rp.b.x) > hi.x + m || std::max(rp.a.y, rp.b.y) < lo.y - m ||
+                std::min(rp.a.y, rp.b.y) > hi.y + m)
+                continue;
+            const glm::dvec2 rd = rp.b - rp.a;
+            for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+                const glm::dvec2 p(pts[i].x, pts[i].z), q(pts[i + 1].x, pts[i + 1].z), td = q - p;
+                const double den = cross2(td, rd);
+                if (std::abs(den) < 1e-9) continue;
+                const double t = cross2(rp.a - p, rd) / den, u = cross2(rp.a - p, td) / den;
+                if (t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0) continue;
+                const glm::dvec3 x = pts[i] + (pts[i + 1] - pts[i]) * t;
+                const glm::dvec2 tn = glm::normalize(td), nn(-tn.y, tn.x);
+                const double sinA = std::abs(cross2(tn, glm::normalize(rd)));
+                const double half = std::min(15.0, rp.width * 0.5 / std::max(sinA, 0.3));
+                const double top = x.y - 0.02, low = kRoadY;
+                MeshData& mesh = chunks.at(x.x, x.z);
+                const glm::dvec3 origin = ChunkedMeshes::origin(x.x, x.z);
+                auto at = [&](double along, double side, double y) {
+                    const glm::dvec2 w = glm::dvec2(x.x, x.z) + tn * along + nn * side;
+                    return std::pair{relative({w.x, w.y}, y, origin), glm::vec2(static_cast<float>(w.x * kUvPerMeter), static_cast<float>(w.y * kUvPerMeter))};
+                };
+                auto quad = [&](double s0, double y0, double s1, double y1) {
+                    const auto [p00, u00] = at(-half, s0, y0);
+                    const auto [p10, u10] = at(half, s0, y0);
+                    const auto [p11, u11] = at(half, s1, y1);
+                    const auto [p01, u01] = at(-half, s1, y1);
+                    const glm::vec3 nrm = glm::normalize(glm::cross(p11 - p00, p10 - p00));
+                    const glm::vec3 up = nrm.y < 0.f ? -nrm : nrm;
+                    addTriangle(mesh, p00, p10, p11, up, u00, u10, u11);
+                    addTriangle(mesh, p00, p11, p01, up, u00, u11, u01);
+                };
+                quad(-kCrossingHalfWidth, top, kCrossingHalfWidth, top);
+                quad(kCrossingHalfWidth, top, kCrossingHalfWidth + kCrossingRamp, low);
+                quad(-kCrossingHalfWidth - kCrossingRamp, low, -kCrossingHalfWidth, top);
+            }
+        }
+    }
+}
 
 void addRoad(ChunkedMeshes& chunks, const te::world::Road& road, std::size_t index) {
     std::vector<glm::dvec2> pts;
@@ -616,6 +726,10 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "facades.dds", 200, 190, 175)});
     m_fenceMesh = renderer.createMaterial({.albedo = renderer.createTexture(fenceMeshTexture(), "fence_mesh")});
     m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "roofs.dds", 90, 88, 85)});
+    m_paintMaterials[0] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(168, 152, 118, 9, 9, 18, 11u), "paint_sand"), .macro = 1.f});
+    m_paintMaterials[1] = m_grass;
+    m_paintMaterials[2] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(128, 124, 118, 18, 3, 30, 23u), "paint_stone"), .macro = 1.f});
+    m_paintMaterials[3] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(70, 70, 72, 6, 11, 10, 37u), "paint_asphalt"), .macro = 0.5f});
     loadFenceModels(renderer, assetsDir);
     std::map<std::filesystem::path, te::render::MaterialHandle> atlases;
     struct Decoded {
@@ -772,6 +886,11 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     ChunkedMeshes built;
     for (std::size_t i = 0; i < scenery.roads.size(); ++i) addRoad(built, scenery.roads[i], i);
     built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roads, "roads", 0.0, kBuildingLodDistance); });
+    {
+        ChunkedMeshes crossings;
+        addLevelCrossings(crossings, scenery.roads, track);
+        crossings.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_paintMaterials[3], "level_crossings"); });
+    }
     // Far LOD: roads in one flat palette colour (no texture).
     built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) {
         MeshData flat = mesh;
@@ -896,6 +1015,41 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
         });
     }
     return count;
+}
+
+void SceneryVisuals::rebuildPaint(te::render::Renderer& renderer, std::span<const te::world::PaintCell> paint,
+                                  const std::filesystem::path& assetsDir) {
+    for (auto set : m_paintSets) renderer.destroyInstanceSet(set);
+    for (auto mesh : m_paintMeshes) renderer.destroyMesh(mesh);
+    m_paintSets.clear();
+    m_paintMeshes.clear();
+    if (paint.empty()) return;
+    if (!m_shared) createShared(renderer, assetsDir);
+    std::array<ChunkedMeshes, te::world::kPaintMaterials> chunks;
+    for (std::size_t i = 0; i < paint.size();) {
+        const te::world::PaintCell& a = paint[i];
+        std::size_t n = 1;
+        while (i + n < paint.size() && paint[i + n].z == a.z && paint[i + n].material == a.material &&
+               paint[i + n].x == a.x + static_cast<int>(n))
+            ++n;
+        i += n;
+        if (a.material < 1 || a.material > te::world::kPaintMaterials) continue;
+        ChunkedMeshes& c = chunks[a.material - 1u];
+        const Point2 lo{static_cast<double>(a.x), static_cast<double>(a.z)};
+        const Point2 hi{lo.x + static_cast<double>(n), lo.z + 1.0};
+        addGroundTriangle(c, lo, {hi.x, lo.z}, hi, kPaintY);
+        addGroundTriangle(c, lo, hi, {lo.x, hi.z}, kPaintY);
+    }
+    for (std::size_t m = 0; m < chunks.size(); ++m) {
+        chunks[m].forEach([&](const glm::dvec3& origin, const MeshData& mesh) {
+            if (mesh.indices.empty()) return;
+            const te::render::MeshHandle h = renderer.createMesh(mesh, "ground_paint", m_paintMaterials[m]);
+            te::render::Instance inst;
+            inst.position = origin;
+            m_paintMeshes.push_back(h);
+            m_paintSets.push_back(renderer.createInstanceSet(h, {&inst, 1}));
+        });
+    }
 }
 
 void SceneryVisuals::rebuildFences(te::render::Renderer& renderer, std::span<const te::world::Fence> fences,

@@ -308,3 +308,19 @@ TEST_CASE("editor: a crossover between two tracks on a curve") {
     CHECK(switches == 4);
     CHECK(sim.track().validate().empty());
 }
+
+TEST_CASE("editor: ground paint strokes are commands with undo") {
+    Editor e;
+    PaintStrokeCommand cmd;
+    cmd.points[0] = {0.f, 20.f};
+    cmd.points[1] = {20.f, 20.f};
+    cmd.count = 2;
+    cmd.radius = 2.f;
+    cmd.material = 3;
+    e.apply(cmd);
+    CHECK(!e.sim.paint().empty());
+    e.apply(EditUndoCommand{});
+    CHECK(e.sim.paint().empty());
+    e.apply(EditRedoCommand{});
+    CHECK(!e.sim.paint().empty());
+}

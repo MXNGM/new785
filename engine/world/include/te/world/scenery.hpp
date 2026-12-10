@@ -22,6 +22,18 @@ struct GroundPolygon {
     std::vector<Point2> points;
 };
 
+// Ground paint: 1 m cells over the grass, cell (x, z) covers [x, x+1) x [z, z+1) metres.
+// Materials: 1 sand, 2 grass, 3 stone (gravel), 4 asphalt. Kept sorted by (z, x), one entry per painted cell.
+inline constexpr int kPaintMaterials = 4;
+inline constexpr double kPaintMaxRadius = 25.0;
+struct PaintCell {
+    i16 x = 0, z = 0;
+    u8 material = 0;
+    friend bool operator==(const PaintCell&, const PaintCell&) = default;
+};
+// Paints discs of `radius` along the polyline (material 0 erases). Returns the number of cells changed.
+usize paintStroke(std::vector<PaintCell>& paint, std::span<const Point2> points, double radius, u8 material);
+
 struct Road {
     double width = 6.0;
     std::vector<Point2> points;
@@ -69,8 +81,10 @@ struct Scenery {
     std::vector<Fence> fences;           // moved into the simulation on load (editable by commands)
     std::vector<VegetationZone> zones; // moved into the simulation on load (editable by commands)
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
+    std::vector<PaintCell> paint; // moved into the simulation on load (editable by commands)
     [[nodiscard]] bool empty() const noexcept {
-        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty();
+        return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty() &&
+               paint.empty();
     }
 };
 

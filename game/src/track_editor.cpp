@@ -89,6 +89,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Ruler: updateRuler(in, track); return std::nullopt;
     case EditorTool::Objects: return updateObjects(in);
     case EditorTool::Connectors: updateConnectors(in, track); return std::nullopt;
+    case EditorTool::Paint: return updatePaint(in);
     }
     return std::nullopt;
 }
@@ -264,6 +265,18 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
         }
+        return out;
+    }
+    if (m_tool == EditorTool::Paint) {
+        static constexpr const char* kMaterials[] = {"erase", "sand", "grass", "stone", "asphalt"};
+        for (int i = 0; i < 5; ++i) {
+            if (i > 0) ImGui::SameLine();
+            ImGui::RadioButton(kMaterials[i], &m_paintMaterial, i);
+        }
+        ImGui::SetNextItemWidth(200);
+        ImGui::SliderFloat("radius m##paint", &m_paintRadius, 0.5f, static_cast<float>(te::world::kPaintMaxRadius), "%.1f",
+                           ImGuiSliderFlags_Logarithmic);
+        ImGui::TextDisabled("1 m cells; sand, stone and asphalt keep grass and trees away");
         return out;
     }
     if (m_tool == EditorTool::Connectors) {
@@ -899,6 +912,36 @@ std::optional<Command> TrackEditor::finishFence() {
     return cmd;
 }
 
+PaintStrokeCommand TrackEditor::strokeCommand() const {
+    PaintStrokeCommand cmd;
+    cmd.count = static_cast<te::u32>(std::min<std::size_t>(m_stroke.size(), kPaintStrokePoints));
+    for (te::u32 i = 0; i < cmd.count; ++i) cmd.points[i] = {static_cast<float>(m_stroke[i].x), static_cast<float>(m_stroke[i].y)};
+    cmd.radius = m_paintRadius;
+    cmd.material = static_cast<te::u8>(m_paintMaterial);
+    return cmd;
+}
+
+std::optional<Command> TrackEditor::updatePaint(const EditorInput& in) {
+    m_zoneCursorShown = in.hasCursor;
+    m_zoneCursor = in.cursor;
+    if (in.rotate != 0) m_paintRadius = std::clamp(m_paintRadius * (in.rotate > 0 ? 1.25f : 0.8f), 0.5f, static_cast<float>(te::world::kPaintMaxRadius));
+    m_status = std::format("hold LMB to paint, radius {:.1f} m (, . change)", m_paintRadius);
+    if (in.held && in.hasCursor) {
+        const glm::dvec2 p(in.cursor.x, in.cursor.z);
+        if (m_stroke.empty() || glm::length(p - m_stroke.back()) > m_paintRadius * 0.3) m_stroke.push_back(p);
+        if (m_stroke.size() >= static_cast<std::size_t>(kPaintStrokePoints)) {
+            const PaintStrokeCommand cmd = strokeCommand();
+            m_stroke = {m_stroke.back()};
+            return cmd;
+        }
+        return std::nullopt;
+    }
+    if (m_stroke.empty()) return std::nullopt;
+    const PaintStrokeCommand cmd = strokeCommand();
+    m_stroke.clear();
+    return cmd;
+}
+
 void TrackEditor::updateConnectors(const EditorInput& in, const te::rail::TrackNetwork& track) {
     using namespace te::rail;
     for (const EndRef& e : m_connEnds) {
@@ -1145,6 +1188,18 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
             }
         }
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
+    if (m_tool == EditorTool::Paint && m_zoneCursorShown) {
+        static constexpr te::u32 kColors[] = {rgba(255, 90, 70), rgba(230, 200, 120), rgba(90, 200, 70), rgba(170, 170, 170), rgba(60, 60, 70)};
+        const te::u32 color = kColors[std::clamp(m_paintMaterial, 0, 4)];
+        constexpr int kSides = 24;
+        for (int k = 0; k < kSides; ++k) {
+            const double a0 = 6.283185307179586 * k / kSides, a1 = 6.283185307179586 * (k + 1) / kSides;
+            r.debugLine(m_zoneCursor + glm::dvec3(std::cos(a0) * m_paintRadius, 0.1, std::sin(a0) * m_paintRadius),
+                        m_zoneCursor + glm::dvec3(std::cos(a1) * m_paintRadius, 0.1, std::sin(a1) * m_paintRadius), color);
+        }
+        for (std::size_t k = 0; k + 1 < m_stroke.size(); ++k)
+            r.debugLine({m_stroke[k].x, 0.1, m_stroke[k].y}, {m_stroke[k + 1].x, 0.1, m_stroke[k + 1].y}, color);
     }
     if (m_tool == EditorTool::Connectors) {
         for (const te::rail::EndRef& e : m_connEnds) {

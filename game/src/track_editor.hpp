@@ -21,12 +21,13 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler, Objects, Connectors };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler, Objects, Connectors, Paint };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
     glm::dvec3 cursor{0.0}; // ground point at top-of-rail height
     bool click = false;
+    bool held = false; // left button down (and the press started off the UI)
     bool straight = false; // Shift: extend straight
     int rotate = 0;        // , and . : -1 / +1 step
 };
@@ -59,6 +60,7 @@ public:
         m_rulerPoints.clear();
         m_objPicked = false;
         m_connEnds.clear();
+        m_stroke.clear();
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     // Prop models found in pack/<pack>/prop (tool 0).
@@ -116,6 +118,8 @@ private:
     void updateRuler(const EditorInput& in, const te::rail::TrackNetwork& track);
     std::optional<Command> updateObjects(const EditorInput& in);
     void updateConnectors(const EditorInput& in, const te::rail::TrackNetwork& track);
+    std::optional<Command> updatePaint(const EditorInput& in);
+    [[nodiscard]] PaintStrokeCommand strokeCommand() const;
     [[nodiscard]] te::world::ObjectPick objectAt(double x, double z) const;
     void drawObject(te::render::Renderer& r, te::world::ObjectPick pick, double dx, double dz, double angleDeg, te::u32 color) const;
     [[nodiscard]] std::string rulerText(const glm::dvec3* cursor) const;
@@ -186,6 +190,9 @@ private:
     const std::vector<te::world::Tree>* m_trees = nullptr;
     int m_objMode = 0; // 0 move / turn, 1 delete
     std::vector<te::rail::EndRef> m_connEnds;
+    int m_paintMaterial = 1; // 0 erase, 1 sand, 2 grass, 3 stone, 4 asphalt
+    float m_paintRadius = 2.f;
+    std::vector<glm::dvec2> m_stroke;
     std::array<char, 64> m_connName{};
     std::optional<te::world::Connector> m_connToAdd;
     bool m_objPicked = false;

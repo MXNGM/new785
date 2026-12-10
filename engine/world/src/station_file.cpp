@@ -2,6 +2,7 @@
 
 #include "te/rail/curve_builders.hpp"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -143,6 +144,14 @@ Result<StationFile> parseStationFile(std::string_view text) {
             p.yaw = yawDeg * 0.017453292519943295;
             ok = static_cast<bool>(ss) && !p.model.empty();
             if (ok) out.scenery.props.push_back(std::move(p));
+        } else if (kind == "gp") {
+            int material = 0, z = 0, x = 0, count = 0;
+            ss >> material >> z >> x >> count;
+            ok = ss && material >= 1 && material <= kPaintMaterials && count > 0 && count <= 65536 && z >= -32768 && z <= 32767 &&
+                 x >= -32768 && x + count - 1 <= 32767;
+            for (int i = 0; ok && i < count; ++i) {
+                out.scenery.paint.push_back({static_cast<i16>(x + i), static_cast<i16>(z), static_cast<u8>(material)});
+            }
         } else if (kind == "tree") {
             int variant = -1;
             ss >> variant;
@@ -167,6 +176,10 @@ Result<StationFile> parseStationFile(std::string_view text) {
     }
     if (segments == 0) return Error{"no track"};
     for (const EndRef& e : bufferStops) out.net.setBufferStop(e, true);
+    auto& paint = out.scenery.paint;
+    std::stable_sort(paint.begin(), paint.end(), [](const PaintCell& a, const PaintCell& b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+    const auto kept = std::unique(paint.rbegin(), paint.rend(), [](const PaintCell& a, const PaintCell& b) { return a.x == b.x && a.z == b.z; });
+    paint.erase(paint.begin(), kept.base());
     return out;
 }
 
@@ -255,6 +268,17 @@ std::string formatStationFile(const StationFile& st) {
         out += std::format("veg {:.1f}", z.density);
         for (const Point2& p : z.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
         out += '\n';
+    }
+    for (usize i = 0; i < st.scenery.paint.size();) {
+        const PaintCell& a = st.scenery.paint[i];
+        usize n = 1;
+        while (i + n < st.scenery.paint.size()) {
+            const PaintCell& b = st.scenery.paint[i + n];
+            if (b.z != a.z || b.material != a.material || b.x != a.x + static_cast<int>(n)) break;
+            ++n;
+        }
+        out += std::format("gp {} {} {} {}\n", a.material, a.z, a.x, n);
+        i += n;
     }
     for (const Prop& p : st.scenery.props) {
         out += std::format("prop {} {:.2f} {:.2f} {:.1f}\n", p.model, p.x, p.z, p.yaw * 57.29577951308232);

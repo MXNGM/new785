@@ -39,6 +39,9 @@ public:
     // Trees of the vegetation zones (game/src/vegetation.hpp), rebuilt on their own when zones change.
     void rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
                           const std::filesystem::path& assetsDir);
+    // Ground paint of the simulation (editable), rebuilt on its own when it changes.
+    void rebuildPaint(te::render::Renderer& renderer, std::span<const te::world::PaintCell> paint,
+                      const std::filesystem::path& assetsDir);
     // Grass tufts near the camera (GrassField), replaced as the camera moves.
     void rebuildGrass(te::render::Renderer& renderer, std::span<const te::world::Tree> tufts, const std::filesystem::path& assetsDir);
     [[nodiscard]] const SceneryVisualStats& stats() const noexcept { return m_stats; }
@@ -57,6 +60,9 @@ private:
     te::render::MaterialHandle m_facades;
     te::render::MaterialHandle m_roofs;
     te::render::MaterialHandle m_fenceMesh;
+    std::array<te::render::MaterialHandle, te::world::kPaintMaterials> m_paintMaterials; // grass slot = m_grass
+    std::vector<te::render::InstanceSetHandle> m_paintSets;
+    std::vector<te::render::MeshHandle> m_paintMeshes;
     std::vector<te::render::MeshHandle> m_treeMeshes;
     std::array<std::vector<te::u32>, te::world::kTreeVariants> m_treesByKind; // indices into m_treeMeshes
     std::vector<te::render::MeshHandle> m_impostorMeshes; // far LOD (tree_impostor.hpp)

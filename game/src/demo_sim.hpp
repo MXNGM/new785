@@ -87,6 +87,10 @@ public:
     [[nodiscard]] const std::vector<te::world::Building>& buildings() const noexcept { return m_buildings; }
     [[nodiscard]] const std::vector<te::world::Tree>& trees() const noexcept { return m_trees; }
     [[nodiscard]] te::u64 objectVersion() const noexcept { return m_objectVersion; }
+    // Ground paint (1 m cells, te::world::PaintCell), editable by commands.
+    void resetPaint(std::vector<te::world::PaintCell> paint);
+    [[nodiscard]] const std::vector<te::world::PaintCell>& paint() const noexcept { return m_paint; }
+    [[nodiscard]] te::u64 paintVersion() const noexcept { return m_paintVersion; }
     [[nodiscard]] te::u64 fenceVersion() const noexcept { return m_fenceVersion; }
     void resetFences(std::vector<te::world::Fence> fences);
     // Bumped on every structural track change (not switch states): visuals rebuild on change.
@@ -125,6 +129,7 @@ private:
     [[nodiscard]] int zoneAt(double x, double z) const;
     void applyObject(const MoveObjectCommand& cmd);
     void applyObject(const DeleteObjectCommand& cmd);
+    void applyPaint(const PaintStrokeCommand& cmd);
     void applyFence(const AddFenceCommand& cmd);
     void applyFence(const DeleteFenceCommand& cmd);
     [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
@@ -138,7 +143,8 @@ private:
         std::vector<te::world::Road> roads;
         std::vector<te::world::Building> buildings;
         std::vector<te::world::Tree> trees;
-        te::u64 platformVersion = 0, propVersion = 0, zoneVersion = 0, fenceVersion = 0, objectVersion = 0;
+        std::vector<te::world::PaintCell> paint;
+        te::u64 platformVersion = 0, propVersion = 0, zoneVersion = 0, fenceVersion = 0, objectVersion = 0, paintVersion = 0;
     };
     [[nodiscard]] Snapshot snapshot() const;
     void restore(const Snapshot& snapshot);
@@ -172,6 +178,8 @@ private:
     std::vector<te::world::Building> m_buildings;
     std::vector<te::world::Tree> m_trees;
     te::u64 m_objectVersion = 1;
+    std::vector<te::world::PaintCell> m_paint;
+    te::u64 m_paintVersion = 1;
     std::deque<Snapshot> m_undo;
     std::deque<Snapshot> m_redo;
     std::string m_lastEditError;
