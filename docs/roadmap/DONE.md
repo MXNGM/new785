@@ -165,3 +165,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: edytor: miarka `\` (długości, suma, kierunek, kąt między odcinkami; przyciąga do końców toru).
 - 2026-12-10: edytor: obrót węzła w narzędziu 9 (podniesiony węzeł: `,` `.` po 1°, z Shift 0,1°, pole stopni, Enter = obrót w miejscu).
 - 2026-12-10: edytor: narzędzie `'` przesuwa, obraca i usuwa budynki, drogi i pojedyncze drzewa z mapy (komendy, undo, zapis stacji).
+- 2026-12-10: edytor: połączenie torów (crossover) na łuku: drugi rozjazd szukany po łuku, środek dopasowany (`planConnection`).

@@ -714,7 +714,18 @@ void DemoSim::applyEdit(const CrossoverCommand& cmd) {
         m_lastEditError = std::string("crossover: ") + plan.problem;
         return;
     }
-    const auto b = m_track.nearest(plan.secondPoints, 0.3);
+    auto b = m_track.nearest(plan.secondPoints, 0.3);
+    bool curved = false;
+    if (!b || b->segment == a->segment) {
+        // On a curve the other track is not where a straight crossover would land: take the nearest point on
+        // it and join the two turnouts with a fitted middle piece.
+        const double along = glm::dot(plan.secondPoints - segA.curve.position(a->s), dir);
+        const double sB = std::clamp(a->s + (cmd.reverse ? -along : along), 0.0, segA.curve.length());
+        const glm::dvec3 tA = segA.curve.tangent(sB) * (cmd.reverse ? -1.0 : 1.0);
+        const glm::dvec3 left(tA.z, 0.0, -tA.x);
+        b = m_track.nearest(segA.curve.position(sB) + left * (cmd.left ? cmd.spacing : -cmd.spacing), 0.5);
+        curved = true;
+    }
     if (!b || b->segment == a->segment) {
         m_lastEditError = "crossover: no parallel track at the other turnout";
         return;
@@ -724,24 +735,51 @@ void DemoSim::applyEdit(const CrossoverCommand& cmd) {
         m_lastEditError = "crossover: a turnout too close to a segment end";
         return;
     }
+    CubicCurve secondLeg = plan.second;
+    std::vector<CubicCurve> middle;
+    if (plan.middle) middle.push_back(*plan.middle);
+    if (curved) {
+        const CubicCurve& cb = m_track.segment(b->segment).curve;
+        const glm::dvec3 pB = cb.position(b->s), tB = cb.tangent(b->s);
+        const glm::dvec3 dirB = glm::dot(tB, plan.secondDir) < 0.0 ? -tB : tB;
+        const glm::dvec3 pA = segA.curve.position(a->s);
+        const glm::dvec3 toA = (pA - pB) - dirB * glm::dot(pA - pB, dirB);
+        const CubicCurve legL = turnoutBranch(pB, dirB, true, *type), legR = turnoutBranch(pB, dirB, false, *type);
+        secondLeg = glm::dot(legL.position(legL.length()) - pB, toA) > glm::dot(legR.position(legR.length()) - pB, toA) ? legL : legR;
+        const double l1 = plan.first.length(), l2 = secondLeg.length();
+        const CurvePlan join = planConnection(plan.first.position(l1), plan.first.tangent(l1), secondLeg.position(l2),
+                                              -secondLeg.tangent(l2));
+        if (!join.valid) {
+            m_lastEditError = std::string("crossover on a curve: ") + (join.problem ? join.problem : "no fitting middle piece");
+            return;
+        }
+        middle = join.pieces;
+    }
     const std::size_t errorsBefore = m_track.validate().size();
     const auto anchors = m_trains.anchor(m_track);
     pushUndo();
     const NodeId swA = m_track.insertSwitch(a->segment, a->s, cmd.reverse, plan.first);
     m_track.setSwitchNumber(swA, m_track.nextSwitchNumber());
     const SegmentId b1 = m_track.node(swA).ends[2].segment;
-    const auto b2hit = m_track.nearest(plan.secondPoints, 0.3);
+    const glm::dvec3 bPoint = curved ? m_track.segment(b->segment).curve.position(b->s) : plan.secondPoints;
+    const auto b2hit = m_track.nearest(bPoint, 0.3);
+    if (!b2hit) {
+        restore(m_undo.back());
+        m_undo.pop_back();
+        m_lastEditError = "crossover: the other track moved";
+        return;
+    }
     const glm::dvec3 tB = m_track.segment(b2hit->segment).curve.tangent(b2hit->s);
-    const NodeId swB = m_track.insertSwitch(b2hit->segment, b2hit->s, glm::dot(tB, plan.secondDir) < 0.0, plan.second);
+    const NodeId swB = m_track.insertSwitch(b2hit->segment, b2hit->s, glm::dot(tB, plan.secondDir) < 0.0, secondLeg);
     m_track.setSwitchNumber(swB, m_track.nextSwitchNumber());
     const SegmentId b2 = m_track.node(swB).ends[2].segment;
-    if (plan.middle) {
-        const SegmentId mid = m_track.addSegment(*plan.middle, segA.gauge);
-        m_track.connect({b1, End::Finish}, {mid, End::Start});
-        m_track.connect({mid, End::Finish}, {b2, End::Finish});
-    } else {
-        m_track.connect({b1, End::Finish}, {b2, End::Finish});
+    EndRef from{b1, End::Finish};
+    for (const CubicCurve& piece : middle) {
+        const SegmentId mid = m_track.addSegment(piece, segA.gauge);
+        m_track.connect(from, {mid, End::Start});
+        from = {mid, End::Finish};
     }
+    m_track.connect(from, {b2, End::Finish});
     keepIfValid(errorsBefore, "crossover", anchors);
 }
 

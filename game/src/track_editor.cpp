@@ -512,14 +512,22 @@ std::optional<Command> TrackEditor::updateSwitch(const EditorInput& in, const te
     const bool farFromEnds = m_hover->s >= 2.0 && m_hover->s <= curve.length() - 2.0;
     if (m_switchMode == 1) {
         const CrossoverPlan plan = planCrossover(p, d, left ? m_spacing : -m_spacing, type);
-        const auto other = plan.valid ? track.nearest(plan.secondPoints, 0.3) : std::nullopt;
+        auto other = plan.valid ? track.nearest(plan.secondPoints, 0.3) : std::nullopt;
+        bool onCurve = false;
+        if (plan.valid && (!other || other->segment == m_hover->segment)) {
+            const double along = glm::dot(plan.secondPoints - p, d);
+            const double sB = std::clamp(m_hover->s + (m_reverse ? -along : along), 0.0, curve.length());
+            const glm::dvec3 tA = curve.tangent(sB) * (m_reverse ? -1.0 : 1.0);
+            other = track.nearest(curve.position(sB) + glm::dvec3(tA.z, 0.0, -tA.x) * (left ? m_spacing : -m_spacing), 0.5);
+            onCurve = true;
+        }
         m_previewValid = plan.valid && farFromEnds && other && other->segment != m_hover->segment;
         if (plan.valid) {
             m_preview = {plan.first, plan.second};
             if (plan.middle) m_preview.push_back(*plan.middle);
         }
-        m_status = m_previewValid ? std::format("crossover {} to the track {:.2f} m {}, R = flip direction", name, m_spacing,
-                                                left ? "left" : "right")
+        m_status = m_previewValid ? std::format("crossover {} to the track {:.2f} m {}{}, R = flip direction", name, m_spacing,
+                                                left ? "left" : "right", onCurve ? " (on a curve: middle fitted on click)" : "")
                                   : (!plan.valid ? std::string(plan.problem) : std::string("no parallel track there"));
         if (in.click && m_previewValid) return CrossoverCommand{p, left, m_reverse, m_spacing, geo};
         return std::nullopt;

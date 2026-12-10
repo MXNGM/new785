@@ -265,3 +265,46 @@ TEST_CASE("editor: map buildings, roads and trees are moved, turned and deleted 
     CHECK(e.sim.buildings()[0].points[0].x == doctest::Approx(100.0));
     CHECK(e.sim.trees()[0].z == doctest::Approx(40.0));
 }
+
+TEST_CASE("editor: a crossover between two tracks on a curve") {
+    using namespace te::rail;
+    TrackNetwork net;
+    const glm::dvec3 dir(1, 0, 0);
+    const glm::dvec3 a0(0, kTrackHeight, 0), b0(0, kTrackHeight, -4.75);
+    const CurvePlan pa = planTrack(a0, dir, endOfTrack(a0, dir, 300.0, 600.0, true));
+    const CurvePlan pb = planTrack(b0, dir, endOfTrack(b0, dir, 300.0 * 595.25 / 600.0, 595.25, true));
+    REQUIRE(pa.valid);
+    REQUIRE(pb.valid);
+    SegmentId first = 0;
+    for (std::size_t i = 0; i < pa.pieces.size(); ++i) {
+        const SegmentId id = net.addSegment(pa.pieces[i], kGauge1435);
+        if (i == 0) first = id;
+        else net.connect({id - 1, End::Finish}, {id, End::Start});
+    }
+    for (std::size_t i = 0; i < pb.pieces.size(); ++i) {
+        const SegmentId id = net.addSegment(pb.pieces[i], kGauge1435);
+        if (i > 0) net.connect({id - 1, End::Finish}, {id, End::Start});
+    }
+    DemoSim sim;
+    CommandQueue queue;
+    sim.resetTrack(std::move(net), TrackPosition{first, 250.0, 1});
+    const glm::dvec3 at = sim.track().segment(first).curve.position(80.0);
+    queue.push(sim.currentTick() + 1, 0, CrossoverCommand{at, true, false, 4.75, kRz190});
+    sim.tick(1.0 / 60.0, queue);
+    INFO(sim.lastEditError());
+    CHECK(sim.lastEditError().empty());
+    int switches = 0;
+    for (const auto& n : sim.track().nodes()) switches += n.kind == NodeKind::Switch;
+    CHECK(switches == 2);
+    CHECK(sim.track().validate().empty());
+    const auto inner = sim.track().nearest(endOfTrack(b0, dir, 230.0, 595.25, true), 0.5);
+    REQUIRE(inner);
+    queue.push(sim.currentTick() + 1, 0, CrossoverCommand{sim.track().segment(inner->segment).curve.position(inner->s), false, false, 4.75, kRz190});
+    sim.tick(1.0 / 60.0, queue);
+    INFO(sim.lastEditError());
+    CHECK(sim.lastEditError().empty());
+    switches = 0;
+    for (const auto& n : sim.track().nodes()) switches += n.kind == NodeKind::Switch;
+    CHECK(switches == 4);
+    CHECK(sim.track().validate().empty());
+}
