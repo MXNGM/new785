@@ -19,6 +19,10 @@ layout(location = 0) out vec3 vLight;
 layout(location = 1) out float vFog;
 layout(location = 2) out vec2 vUv;
 layout(location = 3) out vec2 vWorld; // xz, exact modulo 1000 m (macro noise periods divide 1000)
+layout(location = 4) out float vAlpha; // instance colour alpha: < 1 = screen-door transparency (smoke)
+layout(location = 5) out vec3 vRel;    // camera-relative position (headlamp cones)
+layout(location = 6) out vec3 vNormal;
+layout(location = 7) out vec3 vTint;
 
 vec3 rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -26,10 +30,15 @@ void main() {
     Instance inst = instances[gl_InstanceID];
     vec3 rel = draw.chunkOrigin.xyz + inst.position.xyz + rotate(inst.rotation, aPosition * inst.scale);
     vec3 n = normalize(rotate(inst.rotation, aNormal.xyz / inst.scale));
-    vec3 tint = unpackUnorm4x8(inst.color).rgb;
+    vec4 c = unpackUnorm4x8(inst.color);
+    vec3 tint = c.rgb;
+    vAlpha = c.a;
     vLight = tint * tint * vertexLight(n); // instance color is sRGB-ish: approx to linear
     vFog = fogAmount(length(rel));
     vUv = aUv;
+    vRel = rel;
+    vNormal = n;
+    vTint = tint * tint;
     vWorld = frame.gridOrigin.xz + rel.xz;
     gl_Position = psxSnap(frame.viewProj * vec4(rel, 1.0));
 }

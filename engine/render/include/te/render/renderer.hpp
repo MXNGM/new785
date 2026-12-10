@@ -64,8 +64,17 @@ struct VehicleModel {
     glm::vec3 boundsMax{0.f};
     bool hasDriverEye = false;
     glm::vec3 driverEye{0.f};
+    std::vector<glm::vec3> smoke; // exhaust points, model space
     glm::vec3 cabMin{0.f}; // bounds of the cab parts (group 2), empty when none
     glm::vec3 cabMax{0.f};
+};
+
+struct SpotLight {
+    glm::dvec3 position{0.0};
+    glm::vec3 direction{0.f, 0.f, 1.f};
+    float range = 80.f;
+    float cosHalfAngle = 0.95f;
+    glm::vec3 color{1.f};
 };
 
 struct Instance {
@@ -159,17 +168,20 @@ public:
     // Other on/off pairs (couplers, hoses) show the _off variant.
     // cabView draws the driver's cab (group 2) instead of the low-poly interior (group 1).
     // controls[i] = value of cab control i (moving parts); empty = all at rest.
-    // distance = camera to the vehicle [m], for the parts' LOD ranges.
-    void drawVehicleModel(const VehicleModel& model, const Instance& instance, u32 lightMask, bool cabView = false,
-                          std::span<const float> controls = {}, float distance = 0.f) {
-        for (const VehicleModel::Part& p : model.parts) {
+    // distance = camera to the vehicle [m], for the parts' LOD ranges. highlight = part index tinted (cab hover).
+    void drawVehicleModel(const VehicleModel& model, const Instance& instanceIn, u32 lightMask, bool cabView = false,
+                          std::span<const float> controls = {}, float distance = 0.f, int highlight = -1) {
+        for (std::size_t pi = 0; pi < model.parts.size(); ++pi) {
+            const VehicleModel::Part& p = model.parts[pi];
+            Instance instance = instanceIn;
+            if (static_cast<int>(pi) == highlight) instance.color = 0xff70e0ffu; // ABGR: warm yellow
             if (p.group == (cabView ? 1 : 2)) continue;
             if ((p.minDistance > 0.f && distance < p.minDistance) || (p.maxDistance > 0.f && distance > p.maxDistance)) continue;
             if (p.control != 0) {
                 const float v = p.control < controls.size() ? controls[p.control] : 0.f;
                 const float a = p.scale * v + p.offset;
-                if (p.motion == 2) {
-                    if (v > 0.5f) drawMesh(p.mesh, instance);
+                if (p.motion == 2 || p.motion == 3) {
+                    if ((v > 0.5f) == (p.motion == 2)) drawMesh(p.mesh, instance);
                     continue;
                 }
                 Instance moved = instance;
@@ -211,6 +223,10 @@ public:
     }
     [[nodiscard]] const QualitySettings& quality() const noexcept { return m_quality; }
     void setSunDirection(const glm::vec3& towardsSun) { m_sunDirection = glm::normalize(towardsSun); }
+    // Headlamp cones for the next render (up to 4, cleared after it).
+    void addSpotLight(const SpotLight& s) {
+        if (m_spots.size() < 4) m_spots.push_back(s);
+    }
     void setShowGrid(bool show) { m_showGrid = show; }
     [[nodiscard]] const RenderStats& stats() const noexcept { return m_stats; }
 
@@ -224,6 +240,7 @@ private:
     LookSettings m_look;
     rhi::TextureHandle m_macroTexture;
     glm::vec3 m_sunDirection{0.4f, 0.8f, 0.3f};
+    std::vector<SpotLight> m_spots;
     rhi::TextureHandle m_skyTexture;
     float m_skyTurn = 0.f;
     glm::vec3 m_skyHorizon{0.62f, 0.66f, 0.66f};

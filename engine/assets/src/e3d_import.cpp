@@ -211,6 +211,14 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
     if (subs.empty()) return Error{"E3D: no submodels"};
 
     E3dControls localControls = controlsIn ? *controlsIn : E3dControls{};
+    if (group == kExterior) {
+        for (const std::string& n : names) {
+            const std::string l = lower(n);
+            if (l == "bogie1" || l == "bogie2") localControls[l] = {l == "bogie1" ? kCtlBogie1 : kCtlBogie2, kMotionRotate, 1.f / 6.2831853f, 0.f, 1};
+            if (l == "coupler1_on" || l == "coupler2_on") localControls[l] = {l[7] == '1' ? kCtlCoupler1 : kCtlCoupler2, kMotionVisible};
+            if (l == "coupler1_off" || l == "coupler2_off") localControls[l] = {l[7] == '1' ? kCtlCoupler1 : kCtlCoupler2, kMotionHidden};
+        }
+    }
     if (!wheelPrefix.empty()) {
         for (const std::string& n : names) {
             if (lower(n).starts_with(lower(wheelPrefix))) localControls[lower(n)] = {kCtlWheel, kMotionRotate, 0.f, 0.f, 0};
@@ -247,6 +255,13 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
     walk(walk, 0, -1);
 
     Model785 model;
+    if (group == kExterior) {
+        for (const i32 si : order) {
+            const Sub& s = subs[static_cast<usize>(si)];
+            const std::string nm = s.name >= 0 && static_cast<usize>(s.name) < names.size() ? lower(names[static_cast<usize>(s.name)]) : "";
+            if (nm.starts_with("smokesource") && model.smoke.size() < 8) model.smoke.emplace_back(world[static_cast<usize>(si)][3]);
+        }
+    }
     std::map<std::pair<i32, int>, u32> materialIds;
     std::map<std::tuple<u32, i8, u8, i32, int, int>, u32> partIds;
     glm::vec3 bmin(1e9f), bmax(-1e9f);
@@ -531,7 +546,7 @@ int copySounds(const fs::path& mmd, const fs::path& root, const fs::path& outDir
             const std::string l = lower(cur);
             if (l == "soundset:") set = true;
             else if (l == "]") set = false;
-            const bool soundKey = (set || (prev.starts_with("sound") && prev.ends_with(":"))) && !l.empty() && l.find('.') == std::string::npos &&
+            const bool soundKey = (set || (prev.starts_with("sound") && prev.ends_with(":") && prev != "sounds:")) && !l.empty() && l.find('.') == std::string::npos &&
                                   l != "[" && l != "]" && !l.starts_with("!") && !l.ends_with(":") && std::any_of(l.begin(), l.end(), [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; });
             if ((l.size() > 4 && (l.ends_with(".wav") || l.ends_with(".ogg"))) || soundKey) {
                 std::string n = soundKey ? cur + ".wav" : cur;
@@ -645,7 +660,7 @@ const std::map<std::string, u8>& cabControlKeys() {
         {"oilpump_sw", kCtlOilPump}, {"instrumentlight_sw", kCtlInstrumentLight}, {"cablight_sw", kCtlCabLight},
         {"i-instrumentlight", kCtlInstrumentLight}, {"i-motor_ovld", kCtlMotorOverload}, {"i-security_aware", kCtlVigilanceWarn},
         {"i-security_cabsignal", kCtlCabSignal}, {"main_on_bt", kCtlStarter}, {"main_off_bt", kCtlStop},
-        {"security_reset_bt", kCtlVigilanceReset},
+        {"security_reset_bt", kCtlVigilanceReset}, {"battery_sw", kCtlBattery}, {"sand_bt", kCtlSand},
         {"leftlight_sw", kCtlLamp + 0}, {"rightlight_sw", kCtlLamp + 1}, {"upperlight_sw", kCtlLamp + 2},
         {"rearleftlight_sw", kCtlLamp + 3}, {"rearrightlight_sw", kCtlLamp + 4}, {"rearupperlight_sw", kCtlLamp + 5},
         {"leftend_sw", kCtlLamp + 6}, {"rightend_sw", kCtlLamp + 7}, {"rearleftend_sw", kCtlLamp + 9}, {"rearrightend_sw", kCtlLamp + 10}};

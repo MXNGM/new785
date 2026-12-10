@@ -226,6 +226,14 @@ private:
         const te::dyn::VehicleDef* def;
     };
     std::vector<BodyPose> m_bodies;
+    struct SmokePuff {
+        glm::dvec3 position{0.0};
+        glm::dvec3 velocity{0.0};
+        float age = 0.f, life = 3.f, size = 0.3f, spin = 0.f, shade = 0.5f;
+    };
+    std::vector<SmokePuff> m_smoke; // exhaust puffs (presentation only)
+    std::map<te::u32, double> m_smokeEmit;
+    te::u32 m_smokeSeed = 12345u;
     PlatformVisuals m_platformVisuals;
     PropVisuals m_propVisuals;
     // Minimap: track as XZ polylines (rebuilt on track change), north = -Z up.

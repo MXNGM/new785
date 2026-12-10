@@ -182,3 +182,7 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Kabina tłumi dźwięki z zewnątrz: głośność ×0,3 i wspólny filtr dolnoprzepustowy 1. rzędu 2,5 kHz (`AudioEngine::setMuffled`/`setMuffleCutoff`,
   `ma_lpf_node`); bez filtra: zawór FV4a, przełączniki, Hasler. Przyciski F3 (syrena, odluźniacz, piasek) działają mimo przejęcia klawiatury przez ImGui.
   Widok z kabiny obraca się razem z lokomotywą (`m_cabHeading`).
+- **T0 (2026-12-10):** `.785m` v6 (punkty `smoke`), kontrolki `kCtlBogie1/2` (kąt [rad], liczony w `submitScene` z kierunku toru pod `pivot.z`),
+  `kCtlCoupler1/2` + `kMotionHidden`, `kCtlBattery`, `kCtlSand`. Dym: `App::m_smoke` (kostki z alfą → dithering w `mesh.frag`).
+  Reflektory: `Renderer::addSpotLight` (4 stożki w `FrameConstants`, `spotLight()` w `common.glsl`, w dzień ×0,15).
+  Te funkcje wymagają ponownego importu pojazdu; `model.785m` SM42, ST44, 303D już podmienione (stare w scratchpadzie sesji).

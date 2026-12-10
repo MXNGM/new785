@@ -299,12 +299,7 @@ void App::startDepot() {
         skin = veh.substr(at + 1);
         veh.resize(at);
     }
-    if (veh.empty() || !m_vehicleSkins.contains(veh)) {
-        for (const auto& [stem, skins] : m_vehicleSkins) {
-            veh = stem;
-            break;
-        }
-    }
+    if ((veh.empty() || !m_vehicleSkins.contains(veh)) && !m_vehicleSkins.empty()) veh = m_vehicleSkins.begin()->first;
     if (!veh.empty()) placeDepotVehicle(veh, skin);
     setCameraPreset(m_options.cameraPreset == "cab" ? "cab" : "train");
 }
@@ -615,7 +610,7 @@ void App::handleInput() {
             held != c.air.releaser) {
             m_commands.push(next, 0, SetReleaserCommand{held});
         }
-        if (const bool held = (keys && m_actions.isDown(Action::Sand, in)) || m_panelSand; held != c.sand) {
+        if (const bool held = (keys && m_actions.isDown(Action::Sand, in)) || m_panelSand || m_cabHold == te::assets::kCtlSand; held != c.sand) {
             m_commands.push(next, 0, SetSandCommand{held});
         }
     }
@@ -932,6 +927,10 @@ void App::handleCabMouse(te::TickIndex next) {
             m_commands.push(next, 0, SetLightsCommand{static_cast<te::u16>(m_sim.lightMask() ^ (1u << (ctl - kCtlLamp)))});
         } else if (ctl == kCtlFuelPump) {
             m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::FuelPump, !cab->diesel.fuelPumpOn});
+        } else if (ctl == kCtlBattery) {
+            m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Battery, !cab->diesel.batteryOn});
+        } else if (ctl == kCtlSand) {
+            m_cabHold = ctl;
         } else if (ctl == kCtlOilPump) {
             m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::OilPump, !cab->diesel.oilPumpOn});
         } else if (ctl == kCtlInstrumentLight) {
@@ -983,10 +982,12 @@ void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, t
     out[kCtlMainReservoir] = static_cast<float>(veh.air.main * 0.1);
     out[kCtlEngineRevs] = static_cast<float>(shownRpm(veh) / 60.0);
     out[kCtlOilPressure] = static_cast<float>(veh.diesel.oilPressure * 0.1);
-    out[kCtlHorn] = m_sim.horn() ? 1.f : 0.f;
+    out[kCtlHorn] = (m_sim.hornTones() & 1) != 0 ? 1.f : (m_sim.hornTones() & 2) != 0 ? -1.f : 0.f;
     out[kCtlReleaser] = c.air.releaser ? 1.f : 0.f;
     out[kCtlFuelPump] = veh.diesel.fuelPumpOn ? 1.f : 0.f;
     out[kCtlOilPump] = veh.diesel.oilPumpOn ? 1.f : 0.f;
+    out[kCtlBattery] = veh.diesel.batteryOn ? 1.f : 0.f;
+    out[kCtlSand] = c.sand || m_cabHold == kCtlSand ? 1.f : 0.f;
     const bool battery = !veh.def.diesel.present || veh.diesel.batteryOn;
     out[kCtlInstrumentLight] = m_sim.instrumentLight() ? 1.f : 0.f;
     out[kCtlCabLight] = m_sim.cabLight() ? 1.f : 0.f;
@@ -997,6 +998,7 @@ void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, t
     out[kCtlStop] = veh.diesel.stopHeld ? 1.f : 0.f;
     out[kCtlVigilanceReset] = m_cabHold == kCtlVigilanceReset ? 1.f : 0.f;
     if (m_cabHold == kCtlHorn) out[kCtlHorn] = 1.f;
+    if (m_cabHornHigh) out[kCtlHorn] = -1.f;
     for (int b = 0; b < 12; ++b) out[static_cast<std::size_t>(kCtlLamp + b)] = (m_sim.lightMask() >> b & 1u) != 0 ? 1.f : 0.f;
 }
 
@@ -1216,7 +1218,67 @@ void App::submitScene(double alpha) {
             double& travel = m_wheelTravel[veh.id];
             travel = std::fmod(travel + veh.v * (veh.reversed ? -1.0 : 1.0) * m_frameSeconds, 1.0e4);
             controls[te::assets::kCtlWheel] = static_cast<float>(travel);
-            m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)));
+            {
+                using namespace te::assets;
+                const std::size_t vi = static_cast<std::size_t>(&veh - train.vehicles.data());
+                const double sgn = veh.reversed ? -1.0 : 1.0;
+                const bool frontCoupled = vi > 0 && train.links[vi - 1].coupled;
+                const bool rearCoupled = vi + 1 < train.vehicles.size() && train.links[vi].coupled;
+                for (const te::render::VehicleModel::Part& p : model->parts) {
+                    if (p.control == kCtlBogie1 || p.control == kCtlBogie2) {
+                        glm::dvec3 t = track.facing(track.advance(pos, p.pivot.z * sgn).position);
+                        if (glm::dot(t, dir) < 0.0) t = -t;
+                        controls[p.control] = static_cast<float>(std::atan2(dir.z * t.x - dir.x * t.z, glm::dot(dir, t)));
+                    } else if (p.control == kCtlCoupler1 || p.control == kCtlCoupler2) {
+                        const bool atFront = (p.boundsMin.z + p.boundsMax.z) * sgn > 0.0;
+                        controls[p.control] = (atFront ? frontCoupled : rearCoupled) ? 1.f : 0.f;
+                    }
+                }
+            }
+            for (int end = 0; end < 2 && mask != 0; ++end) {
+                glm::vec3 sum(0.f);
+                int n = 0;
+                for (const te::render::VehicleModel::Part& p : model->parts) {
+                    if (p.light < end * 3 || p.light >= end * 3 + 3 || p.group != 0 || ((mask >> p.light) & 1u) == 0) continue;
+                    sum += (p.boundsMin + p.boundsMax) * 0.5f;
+                    ++n;
+                }
+                if (n == 0) continue;
+                const glm::vec3 at = sum / static_cast<float>(n);
+                te::render::SpotLight spot;
+                spot.position = center + glm::dvec3(mi.rotation * at);
+                spot.direction = mi.rotation * glm::normalize(glm::vec3(0.f, -0.06f, at.z >= 0.f ? 1.f : -1.f));
+                spot.range = 90.f;                  // ASSUMPTION: headlamp reach for the look, not photometry
+                spot.cosHalfAngle = 0.96f;          // ~16 deg
+                spot.color = glm::vec3(1.6f, 1.5f, 1.25f);
+                m_renderer->addSpotLight(spot);
+            }
+            const int hover = veh.id == m_sim.cabVehicle() && m_cabCamera ? m_cabHover : -1;
+            m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)), hover);
+            if (!model->smoke.empty() && d.diesel.present && veh.diesel.running) {
+                // ASSUMPTION: 5 puffs/s at idle up to 20 under full load, darker with load (presentation only)
+                const double rpmFrac = std::clamp((veh.diesel.rpm - d.diesel.idleRpm) / std::max(1.0, d.diesel.maxRpm - d.diesel.idleRpm), 0.0, 1.0);
+                const double load = std::clamp(veh.diesel.output * 0.7 + rpmFrac * 0.3, 0.0, 1.0);
+                double& emit = m_smokeEmit[veh.id];
+                emit += m_frameSeconds * (5.0 + 15.0 * load);
+                for (; emit >= 1.0; emit -= 1.0) {
+                    for (const glm::vec3& at : model->smoke) {
+                        if (m_smoke.size() >= 600) break;
+                        auto rnd = [&] {
+                            m_smokeSeed = m_smokeSeed * 1664525u + 1013904223u;
+                            return static_cast<float>(m_smokeSeed >> 8) / 16777216.f;
+                        };
+                        SmokePuff p;
+                        p.position = center + glm::dvec3(mi.rotation * at);
+                        p.velocity = glm::dvec3((rnd() - 0.5f) * 0.5f, 1.6f + 1.4f * static_cast<float>(load), (rnd() - 0.5f) * 0.5f);
+                        p.life = 2.5f + rnd() * 1.5f;
+                        p.size = 0.25f + 0.1f * rnd();
+                        p.spin = rnd() * 6.28f;
+                        p.shade = static_cast<float>(0.55 - 0.3 * load) + 0.05f * rnd();
+                        m_smoke.push_back(p);
+                    }
+                }
+            }
             if (veh.id == m_sim.cabVehicle()) {
                 leadCenter = center;
                 if (model->cabMin != model->cabMax) {
@@ -1266,6 +1328,27 @@ void App::submitScene(double alpha) {
     }
     }
 
+    {
+        const float dt = static_cast<float>(std::min(m_frameSeconds, 0.1));
+        for (SmokePuff& p : m_smoke) {
+            p.age += dt;
+            p.position += p.velocity * static_cast<double>(dt);
+            p.velocity *= std::exp(-0.6 * dt);
+            p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
+        }
+        std::erase_if(m_smoke, [](const SmokePuff& p) { return p.age >= p.life; });
+        for (const SmokePuff& p : m_smoke) {
+            const float t = p.age / p.life;
+            te::render::Instance inst;
+            inst.position = p.position;
+            inst.rotation = glm::angleAxis(p.spin + t * 1.5f, glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
+            const float size = p.size + t * 1.8f;
+            inst.scale = glm::vec3(size);
+            const auto g = static_cast<te::u8>(std::clamp(p.shade + t * 0.25f, 0.f, 1.f) * 255.f);
+            inst.color = rgba(g, g, g, static_cast<te::u8>(std::clamp(0.75f * (1.f - t) * std::min(1.f, t * 8.f), 0.f, 1.f) * 255.f));
+            m_renderer->drawMesh(m_box, inst);
+        }
+    }
     if (m_cabCamera && m_cabEye) {
         m_camera.position = *m_cabEye;
     } else if (m_followTrain) {

@@ -48,8 +48,11 @@ struct FrameConstants {
     glm::vec4 psx;          // xy: vertex snap grid in pixels (0 = off)
     glm::vec4 groundColor;  // ambient from below
     glm::vec4 zenithColor;  // sky gradient top; skyColor is the horizon / haze
+    glm::vec4 spotPos[4];   // xyz camera-relative, w: range (0 = off)
+    glm::vec4 spotDir[4];   // xyz direction, w: cos of the half angle
+    glm::vec4 spotColor[4];
 };
-static_assert(sizeof(FrameConstants) == 3 * 64 + 9 * 16);
+static_assert(sizeof(FrameConstants) == 3 * 64 + 21 * 16);
 
 // Must match mesh.vert (std430).
 struct GpuInstance {
@@ -491,6 +494,7 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
     out.boundsMax = data.value().boundsMax;
     out.hasDriverEye = data.value().hasDriverEye;
     out.driverEye = data.value().driverEye;
+    out.smoke = data.value().smoke;
     bool cabEmpty = true;
     for (const assets::Model785Part& p : data.value().parts) {
         glm::vec3 lo(0.f), hi(0.f);
@@ -701,6 +705,20 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         fc.fog = {m_look.haze, 0.f, 0.f, 0.f};
         const float snap = m_look.vertexSnap ? 1.f : 0.f;
         fc.psx = {static_cast<float>(w) * snap, static_cast<float>(h) * snap, m_skyTexture.isNull() ? 0.f : 1.f, m_skyTurn};
+        // ASSUMPTION: headlamps barely show in daylight; stronger as the sun gets weaker (no night yet)
+        const glm::vec3 sun = kSunColor * m_look.sun;
+        const float day = std::clamp(1.25f - (sun.r * 0.3f + sun.g * 0.6f + sun.b * 0.1f), 0.15f, 1.f);
+        for (std::size_t i = 0; i < 4; ++i) {
+            if (i >= m_spots.size()) {
+                fc.spotPos[i] = glm::vec4(0.f);
+                continue;
+            }
+            const SpotLight& sp = m_spots[i];
+            fc.spotPos[i] = glm::vec4(glm::vec3(sp.position - camera.position), sp.range);
+            fc.spotDir[i] = glm::vec4(glm::normalize(sp.direction), sp.cosHalfAngle);
+            fc.spotColor[i] = glm::vec4(sp.color * day, 0.f);
+        }
+        m_spots.clear();
         std::memcpy(frameAlloc.data, &fc, sizeof(fc));
     }
     const rhi::TransientAllocation zeroOrigin = m_device.allocateTransient(sizeof(glm::vec4));

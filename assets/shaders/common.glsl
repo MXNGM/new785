@@ -15,7 +15,27 @@ layout(std140, TE_BINDING(0, 0)) uniform FrameConstants {
     vec4 psx;          // x, y: vertex snap grid in pixels (0 = off)
     vec4 groundColor;  // ambient from below
     vec4 zenithColor;  // sky gradient top; skyColor is the horizon haze
+    vec4 spotPos[4];   // xyz camera-relative, w: range [m] (0 = off)
+    vec4 spotDir[4];   // xyz direction, w: cos of the cone half angle
+    vec4 spotColor[4];
 } frame;
+
+// Headlamp cones lighting the world (per pixel; rel = position relative to the camera).
+vec3 spotLight(vec3 rel, vec3 n) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; ++i) {
+        float range = frame.spotPos[i].w;
+        if (range <= 0.0) continue;
+        vec3 d = rel - frame.spotPos[i].xyz;
+        float dist = length(d);
+        if (dist > range || dist < 0.01) continue;
+        vec3 l = d / dist;
+        float cone = smoothstep(frame.spotDir[i].w, mix(frame.spotDir[i].w, 1.0, 0.5), dot(l, frame.spotDir[i].xyz));
+        float fall = 1.0 - dist / range;
+        sum += frame.spotColor[i].rgb * cone * fall * fall * max(dot(n, -l), 0.0);
+    }
+    return sum;
+}
 
 layout(TE_BINDING(0, 1)) uniform sampler2D uMacro; // world-space grey noise (ground variation)
 

@@ -10,7 +10,7 @@ namespace te::assets {
 
 namespace {
 constexpr u32 kMagic = 0x4d353837; // "785M"
-constexpr u32 kVersion = 5;
+constexpr u32 kVersion = 6;
 } // namespace
 
 std::vector<u8> encodeModel785(const Model785& model) {
@@ -23,6 +23,10 @@ std::vector<u8> encodeModel785(const Model785& model) {
     }
     w.write(static_cast<u8>(model.hasDriverEye));
     for (int i = 0; i < 3; ++i) w.write(model.driverEye[i]);
+    w.write(static_cast<u32>(model.smoke.size()));
+    for (const glm::vec3& s : model.smoke) {
+        for (int i = 0; i < 3; ++i) w.write(s[i]);
+    }
     w.write(static_cast<u32>(model.materials.size()));
     for (const Model785Material& m : model.materials) {
         w.writeString(m.name);
@@ -70,6 +74,14 @@ Result<Model785> decodeModel785(std::span<const u8> bytes) {
     if (version >= 4) {
         m.hasDriverEye = r.read<u8>() != 0;
         for (int i = 0; i < 3; ++i) m.driverEye[i] = r.read<float>();
+    }
+    if (version >= 6) {
+        const u32 n = r.read<u32>();
+        if (n > 64) return Error{"785M: bad smoke count"};
+        m.smoke.resize(n);
+        for (glm::vec3& s : m.smoke) {
+            for (int i = 0; i < 3; ++i) s[i] = r.read<float>();
+        }
     }
     const u32 mats = r.read<u32>();
     if (mats > 4096) return Error{"785M: bad material count"};

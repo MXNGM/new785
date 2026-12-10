@@ -29,10 +29,13 @@ enum CabControl : u8 {
     kCtlNone = 0, kCtlThrottle, kCtlBrakeValve, kCtlIndependent, kCtlReverser, kCtlSpeed, kCtlBrakeCylinder, kCtlBrakePipe,
     kCtlMainReservoir, kCtlEngineRevs, kCtlOilPressure, kCtlHorn, kCtlReleaser, kCtlFuelPump, kCtlOilPump, kCtlInstrumentLight,
     kCtlCabLight, kCtlMotorOverload, kCtlVigilanceWarn, kCtlCabSignal, kCtlWheel, kCtlStarter, kCtlStop, kCtlVigilanceReset,
+    kCtlBogie1, kCtlBogie2,     // bogie swivel [rad] about the vertical axis (e3d bogie1 / bogie2)
+    kCtlCoupler1, kCtlCoupler2, // 1 = coupled at that end (e3d coupler<N>_on shown, coupler<N>_off hidden)
+    kCtlBattery, kCtlSand,
     kCtlLamp = 32,
     kCtlCount = 48
 };
-constexpr u8 kMotionRotate = 0, kMotionMove = 1, kMotionVisible = 2; // visible: shown while value > 0.5
+constexpr u8 kMotionRotate = 0, kMotionMove = 1, kMotionVisible = 2, kMotionHidden = 3; // visible: shown while value > 0.5, hidden: while <= 0.5
 
 struct Model785Part {
     std::string name;
@@ -58,6 +61,7 @@ struct Model785 {
     glm::vec3 boundsMax{0.f};
     bool hasDriverEye = false;
     glm::vec3 driverEye{0.f}; // seated driver eye in cab 1, model space
+    std::vector<glm::vec3> smoke; // exhaust points (e3d smokesource*), model space
 };
 
 // Paintings of a vehicle, listed in model/skins.txt ("stem<TAB>number[<TAB>model[<TAB>file]]" per line).

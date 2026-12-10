@@ -74,11 +74,14 @@ TEST_CASE("model785: encode/decode round trip and bad data") {
     p.variant = kWhenOn;
     p.mesh = makeBox();
     m.parts.push_back(p);
+    m.smoke = {{0.5f, 4.2f, 3.1f}};
     const auto bytes = encodeModel785(m);
     const auto back = decodeModel785(bytes);
     REQUIRE(back.ok());
     CHECK(back.value().parts.size() == 1);
     CHECK(back.value().parts[0].light == 0);
+    REQUIRE(back.value().smoke.size() == 1);
+    CHECK(back.value().smoke[0].y == doctest::Approx(4.2f));
     CHECK(back.value().materials[0].skin);
     CHECK(back.value().materials[0].skinSlot == 3);
     CHECK(back.value().parts[0].variant == kWhenOn);
