@@ -1274,6 +1274,11 @@ void App::submitScene(double alpha) {
                 const double start = veh.diesel.cranking ? 1.0 : std::exp(-veh.diesel.runTime / 25.0); // eases off over ~1 min
                 const double warmth = std::clamp((veh.diesel.coolant - 20.0) / 55.0, 0.0, 1.0);
                 const double cold = std::clamp(std::max(start, 1.0 - warmth) * ss.cold, 0.0, 1.0);
+                glm::dvec3 exhaustVel(0.0);
+                if (const auto it = m_smokeBodyPrev.find(veh.id); it != m_smokeBodyPrev.end() && m_frameSeconds > 1e-4) {
+                    exhaustVel = (center - it->second) / m_frameSeconds;
+                    if (glm::length(exhaustVel) > 80.0) exhaustVel = glm::dvec3(0.0);
+                }
                 double& emit = m_smokeEmit[veh.id];
                 emit += m_frameSeconds * (8.0 + 30.0 * rpmFrac + 12.0 * load + 25.0 * cold) * ss.density;
                 for (; emit >= 1.0; emit -= 1.0) {
@@ -1292,8 +1297,9 @@ void App::submitScene(double alpha) {
                         // clouds that hardly rise, sink and spread out sideways.
                         const float spreadAngle = rnd() * 6.2831853f;
                         const float spread = (0.12f + 0.2f * rf + 0.3f * c) * (0.6f + 0.4f * rnd());
-                        p.velocity = glm::dvec3(std::cos(spreadAngle) * spread, glm::mix(2.0f + 3.0f * rf, 0.5f, c) * ss.rise,
+                        p.velocity = glm::dvec3(std::cos(spreadAngle) * spread, glm::mix(1.5f + 5.0f * rf, 0.5f, c) * ss.rise,
                                                 std::sin(spreadAngle) * spread);
+                        p.deflect = exhaustVel * 0.7; // leaves the stack at the loco's speed, the air slows it within ~0.3 s
                         p.life = glm::mix(4.f + rnd() * 2.f, 10.f + rnd() * 4.f, c) * ss.life; // warm smoke clears sooner
                         p.size = (0.22f + 0.35f * rf + 0.45f * c) * (0.85f + 0.3f * rnd()) * ss.size;
                         p.growth = 2.5f + 2.f * rf + 3.f * c;
@@ -1416,7 +1422,9 @@ void App::submitScene(double alpha) {
             const float size = p.size * (1.f + t * p.growth);
             inst.scale = glm::vec3(size);
             const auto g = static_cast<te::u8>(std::clamp(p.shade + t * 0.25f, 0.f, 1.f) * 255.f);
-            const float puffAlpha = m_smokeSettings.opacity * p.alpha * std::pow(1.f - t, 1.6f) * std::min(1.f, t * 10.f);
+            // the same smoke in a bigger puff is thinner: cover falls with the puff's growth, and fades out at the end
+            const float grown = 1.f + t * p.growth;
+            const float puffAlpha = m_smokeSettings.opacity * p.alpha * std::pow(grown, -1.1f) * std::pow(1.f - t, 0.7f) * std::min(1.f, t * 60.f);
             inst.color = rgba(g, g, g, static_cast<te::u8>(std::clamp(puffAlpha, 0.f, 1.f) * 255.f));
             m_renderer->drawMesh(m_box, inst);
         }
