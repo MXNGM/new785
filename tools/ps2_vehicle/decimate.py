@@ -1,10 +1,34 @@
 import heapq
+import math
+
 import numpy as np
 
 
-def _plane(n, p):
-    v = np.array([n[0], n[1], n[2], -np.dot(n, p)])
-    return np.outer(v, v)
+def _sub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _len(a):
+    return math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+
+
+def _plane(n, p, w=1.0):
+    a, b, c = n
+    d = -(a * p[0] + b * p[1] + c * p[2])
+    return [w * a * a, w * a * b, w * a * c, w * a * d, w * b * b, w * b * c, w * b * d, w * c * c, w * c * d, w * d * d]
+
+
+def _qadd(q, r):
+    for i in range(10):
+        q[i] += r[i]
 
 
 def simplify(pos, uv, tris, ratio, tol):
@@ -14,16 +38,15 @@ def simplify(pos, uv, tris, ratio, tol):
         return list(tris), []
     P = np.asarray(pos, dtype=np.float64)
     n = len(P)
-    key = {}
-    pid = np.zeros(n, dtype=np.int64)
-    for i in range(n):
-        k = (round(P[i, 0], 5), round(P[i, 1], 5), round(P[i, 2], 5))
-        pid[i] = key.setdefault(k, len(key))
-    m = len(key)
-    ppos = np.zeros((m, 3))
-    ppos[pid] = P
-    uk = [(round(float(uv[i][0]), 4), round(float(uv[i][1]), 4)) for i in range(n)]
-    pid = list(pid)
+    _, first, inv = np.unique(np.round(P, 5), axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(first)
+    rank = np.empty_like(order)
+    rank[order] = np.arange(len(order))
+    pid = [int(x) for x in rank[inv.reshape(-1)]]
+    m = len(order)
+    ppos = [tuple(float(c) for c in P[first[order[i]]]) for i in range(m)]
+    U = np.round(np.asarray(uv, dtype=np.float64)[:, :2], 4)
+    uk = [(float(a), float(b)) for a, b in U]
     extra = []
 
     T = [list(t) for t in tris if len({pid[t[0]], pid[t[1]], pid[t[2]]}) == 3]
@@ -34,26 +57,28 @@ def simplify(pos, uv, tris, ratio, tol):
             vt[pid[c]].add(ti)
 
     def fnormal(t):
-        a, b, c = (ppos[pid[x]] for x in t)
-        nn = np.cross(b - a, c - a)
-        l = np.linalg.norm(nn)
-        return nn / l if l > 1e-12 else None
+        a, b, c = ppos[pid[t[0]]], ppos[pid[t[1]]], ppos[pid[t[2]]]
+        nn = _cross(_sub(b, a), _sub(c, a))
+        l = _len(nn)
+        return (nn[0] / l, nn[1] / l, nn[2] / l) if l > 1e-12 else None
 
     edges = {}
     for ti, t in enumerate(T):
         for k in range(3):
             a, b = t[k], t[(k + 1) % 3]
-            e = (min(pid[a], pid[b]), max(pid[a], pid[b]))
+            pa, pb = pid[a], pid[b]
+            e = (pa, pb) if pa < pb else (pb, pa)
             edges.setdefault(e, []).append((ti, a, b))
 
-    Q = [np.zeros((4, 4)) for _ in range(m)]
+    Q = [[0.0] * 10 for _ in range(m)]
+    fns = [fnormal(t) for t in T]
     for ti, t in enumerate(T):
-        nn = fnormal(t)
+        nn = fns[ti]
         if nn is None:
             continue
         q = _plane(nn, ppos[pid[t[0]]])
         for c in t:
-            Q[pid[c]] += q
+            _qadd(Q[pid[c]], q)
 
     locked = [False] * m
     border = [False] * m
@@ -71,16 +96,15 @@ def simplify(pos, uv, tris, ratio, tol):
         if len(lst) == 1 or is_seam:
             special[e] = True
             for (ti, a, b) in lst:
-                nn = fnormal(T[ti])
+                nn = fns[ti]
                 if nn is None:
                     continue
-                d = ppos[pid[b]] - ppos[pid[a]]
-                pn = np.cross(d, nn)
-                l = np.linalg.norm(pn)
+                pn = _cross(_sub(ppos[pid[b]], ppos[pid[a]]), nn)
+                l = _len(pn)
                 if l > 1e-12:
-                    q = _plane(pn / l, ppos[pid[a]]) * 4.0
-                    Q[pid[a]] += q
-                    Q[pid[b]] += q
+                    q = _plane((pn[0] / l, pn[1] / l, pn[2] / l), ppos[pid[a]], 4.0)
+                    _qadd(Q[pid[a]], q)
+                    _qadd(Q[pid[b]], q)
             if len(lst) == 1:
                 border[e[0]] = border[e[1]] = True
     nspecial = [0] * m
@@ -96,11 +120,13 @@ def simplify(pos, uv, tris, ratio, tol):
         nspecial[e[1]] += 1
 
     def ekey(a, b):
-        return (min(a, b), max(a, b))
+        return (a, b) if a < b else (b, a)
 
     def cost(a, b):
-        v = np.append(ppos[b], 1.0)
-        return float(v @ Q[a] @ v)
+        q = Q[a]
+        x, y, z = ppos[b]
+        return (q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y
+                + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9])
 
     heap = []
     ver = [0] * m
@@ -109,17 +135,19 @@ def simplify(pos, uv, tris, ratio, tol):
         nb = set()
         for ti in vt[a]:
             for c in T[ti]:
-                if pid[c] != a:
-                    nb.add(pid[c])
+                pc = pid[c]
+                if pc != a:
+                    nb.add(pc)
         return nb
 
     def push_vertex(a):
         if locked[a]:
             return
+        va = ver[a]
         for b in neighbours(a):
             if border[a] and (bcount[a] != 2 or not bedge.get(ekey(a, b))):
                 continue
-            heapq.heappush(heap, (cost(a, b), ver[a], a, b))
+            heapq.heappush(heap, (cost(a, b), va, a, b))
 
     for a in range(m):
         push_vertex(a)
@@ -127,12 +155,13 @@ def simplify(pos, uv, tris, ratio, tol):
     target = max(8, int(len(T) * ratio))
     count = len(T)
     removed = [False] * m
+    tol2 = tol * tol
 
     while heap and count > target:
         c, vv, a, b = heapq.heappop(heap)
         if removed[a] or removed[b] or vv != ver[a]:
             continue
-        if c > tol * tol:
+        if c > tol2:
             break
         shared = [ti for ti in vt[a] if any(pid[x] == b for x in T[ti])]
         if not shared:
@@ -147,16 +176,18 @@ def simplify(pos, uv, tris, ratio, tol):
         if len((na & nb) - {a, b}) != len(shared):
             continue
         ok = True
+        pb = ppos[b]
+        sset = set(shared)
         for ti in vt[a]:
-            if ti in shared:
+            if ti in sset:
                 continue
             t = T[ti]
             p0 = [ppos[pid[x]] for x in t]
-            p1 = [ppos[b] if pid[x] == a else ppos[pid[x]] for x in t]
-            n0 = np.cross(p0[1] - p0[0], p0[2] - p0[0])
-            n1 = np.cross(p1[1] - p1[0], p1[2] - p1[0])
-            l0, l1 = np.linalg.norm(n0), np.linalg.norm(n1)
-            if l1 < 1e-12 or (l0 > 1e-12 and np.dot(n0, n1) / (l0 * l1) < 0.5):
+            p1 = [pb if pid[x] == a else ppos[pid[x]] for x in t]
+            n0 = _cross(_sub(p0[1], p0[0]), _sub(p0[2], p0[0]))
+            n1 = _cross(_sub(p1[1], p1[0]), _sub(p1[2], p1[0]))
+            l0, l1 = _len(n0), _len(n1)
+            if l1 < 1e-12 or (l0 > 1e-12 and _dot(n0, n1) / (l0 * l1) < 0.5):
                 ok = False
                 break
         if not ok:
@@ -182,7 +213,7 @@ def simplify(pos, uv, tris, ratio, tol):
         vt[a].clear()
         removed[a] = True
         _rebuild_special(b, T, vt, pid, uk, special, nspecial, ekey)
-        Q[b] = Q[b] + Q[a]
+        _qadd(Q[b], Q[a])
         for x in nb | na | {b}:
             if x == a or removed[x]:
                 continue
@@ -194,24 +225,23 @@ def simplify(pos, uv, tris, ratio, tol):
 def _extrap(t, k, b, brep, ppos, pid, uk, extra, n):
     a_c, x_c, y_c = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
     pa, px, py = ppos[pid[a_c]], ppos[pid[x_c]], ppos[pid[y_c]]
-    ua, ux, uy = (np.array(_uvf(c, uk, extra, n)) for c in (a_c, x_c, y_c))
-    e1, e2, d = px - pa, py - pa, ppos[b] - pa
-    g = np.array([[e1 @ e1, e1 @ e2], [e1 @ e2, e2 @ e2]])
-    try:
-        s, w = np.linalg.solve(g, np.array([d @ e1, d @ e2]))
-    except np.linalg.LinAlgError:
-        s, w = 0.0, 0.0
-    nu = ua + s * (ux - ua) + w * (uy - ua)
+    ua, ux, uy = uk[a_c], uk[x_c], uk[y_c]
+    e1, e2, d = _sub(px, pa), _sub(py, pa), _sub(ppos[b], pa)
+    g11, g12, g22 = _dot(e1, e1), _dot(e1, e2), _dot(e2, e2)
+    r1, r2 = _dot(d, e1), _dot(d, e2)
+    det = g11 * g22 - g12 * g12
+    if abs(det) > 1e-18:
+        s = (r1 * g22 - r2 * g12) / det
+        w = (g11 * r2 - g12 * r1) / det
+    else:
+        s = w = 0.0
+    nu = (ua[0] + s * (ux[0] - ua[0]) + w * (uy[0] - ua[0]), ua[1] + s * (ux[1] - ua[1]) + w * (uy[1] - ua[1]))
     src = brep if brep < n else extra[brep - n][0]
-    extra.append((src, (float(nu[0]), float(nu[1]))))
+    extra.append((src, nu))
     idx = n + len(extra) - 1
     pid.append(b)
-    uk.append((round(float(nu[0]), 4), round(float(nu[1]), 4)))
+    uk.append((round(nu[0], 4), round(nu[1], 4)))
     return idx
-
-
-def _uvf(c, uk, extra, n):
-    return uk[c]
 
 
 def _rebuild_special(b, T, vt, pid, uk, special, nspecial, ekey):

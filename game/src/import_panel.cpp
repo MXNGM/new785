@@ -197,7 +197,7 @@ void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool ma
                              L" --int " + widen(kPs2Int[m_ps2Level]) + L" --skin-size " + widen(kPs2Skin[m_ps2Skin]) +
                              L" --tex-size " + widen(kPs2Tex[m_ps2Tex]);
     m_workerDone = false;
-    m_message = "Kompresja PS1/PS2 (Python), to trwa ok. minuty...";
+    m_message = "Kompresja PS1/PS2 (Python), ok. 10-20 s...";
     m_worker = std::thread([this, cmd] {
         m_workerExit = runHidden(cmd);
         m_workerDone = true;

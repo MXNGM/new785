@@ -25,29 +25,27 @@ def chunks_of(data):
 
 
 def smooth_normals(P, tris):
-    fn = []
-    for a, b, c in tris:
-        n = np.cross(P[b] - P[a], P[c] - P[a])
-        l = np.linalg.norm(n)
-        fn.append(n / l if l > 1e-12 else np.array([0.0, 1.0, 0.0]))
-    around = {}
-    for ti, t in enumerate(tris):
-        for v in t:
-            k = (round(P[v][0], 5), round(P[v][1], 5), round(P[v][2], 5))
-            around.setdefault(k, []).append(ti)
-    corner = []
-    for ti, t in enumerate(tris):
-        row = []
-        for v in t:
-            k = (round(P[v][0], 5), round(P[v][1], 5), round(P[v][2], 5))
-            acc = np.zeros(3)
-            for tj in around[k]:
-                if np.dot(fn[ti], fn[tj]) >= CREASE:
-                    acc += fn[tj]
-            l = np.linalg.norm(acc)
-            row.append(acc / l if l > 1e-12 else fn[ti])
-        corner.append(row)
-    return corner
+    I = np.asarray(tris, dtype=np.int64)
+    fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+    l = np.linalg.norm(fn, axis=1)
+    ok = l > 1e-12
+    fn[ok] /= l[ok, None]
+    fn[~ok] = (0.0, 1.0, 0.0)
+    _, key = np.unique(np.round(P, 5), axis=0, return_inverse=True)
+    ck = key.reshape(-1)[I.reshape(-1)]
+    ct = np.repeat(np.arange(len(I)), 3)
+    srt = np.argsort(ck, kind="stable")
+    bounds = np.flatnonzero(np.diff(ck[srt])) + 1
+    out = np.empty((len(ck), 3))
+    for g in np.split(srt, bounds):
+        G = fn[ct[g]]
+        acc = ((G @ G.T) >= CREASE) @ G
+        al = np.linalg.norm(acc, axis=1)
+        bad = al <= 1e-12
+        acc[~bad] /= al[~bad, None]
+        acc[bad] = G[bad]
+        out[g] = acc
+    return out.reshape(-1, 3, 3).tolist()
 
 
 def convert(src, dst, policy):

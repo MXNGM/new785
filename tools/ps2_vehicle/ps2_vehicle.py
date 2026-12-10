@@ -9,6 +9,7 @@ import re
 import shutil
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image
@@ -37,14 +38,19 @@ def args():
     return p.parse_args()
 
 
-def policy(spec, keep):
-    ratio, tol = (float(x) for x in spec.split(","))
+class Policy:
+    def __init__(self, spec, keep):
+        self.ratio, self.tol = (float(x) for x in spec.split(","))
+        self.keep = keep
 
-    def f(s, n, size):
-        if n < 40 or (size > keep and n / size < 50) or ratio >= 1.0:
+    def __call__(self, s, n, size):
+        if n < 40 or (size > self.keep and n / size < 50) or self.ratio >= 1.0:
             return 1.0, 0.0
-        return ratio, tol
-    return f
+        return self.ratio, self.tol
+
+
+def policy(spec, keep):
+    return Policy(spec, keep)
 
 
 def pow2_floor(x):
@@ -81,7 +87,7 @@ def ps2_texture(src, dst, max_side, colors):
     w, h = im.size
     tw = min(pow2_floor(w), max_side)
     th = pow2_floor(max(1, round(h * tw / w)))
-    small = im.resize((tw, th), Image.LANCZOS)
+    small = im.resize((tw, th), Image.LANCZOS, reducing_gap=3.0)
     a = np.asarray(small.getchannel("A"))
     rgb = small.convert("RGB")
     if colors:
@@ -125,13 +131,14 @@ def main():
         if v and v.lower() != "none":
             models.append((os.path.splitext(v)[0] + ".e3d", policy(spec, a.keep_size)))
     report, names = [], set()
+    pool = ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1))
+    jobs = []
     for name, pol in models:
         path = os.path.join(src, name)
         if not os.path.isfile(path):
             report.append(f"brak modelu: {name}")
             continue
-        b, n, nv = convert(path, os.path.join(out, name), pol)
-        report.append(f"{name}: {b} -> {n} trojkatow, {nv} wierzcholkow")
+        jobs.append((name, pool.submit(convert, path, os.path.join(out, name), pol)))
         names.update(texture_names(path))
     comp = os.path.join(src, "components")
     if os.path.isdir(comp):
@@ -146,6 +153,7 @@ def main():
         if fl.endswith(".inc") or (fl.startswith(stem.lower() + ".") and fl.endswith((".mmd", ".fiz", ".inc"))):
             shutil.copy2(os.path.join(src, f), os.path.join(out, f))
 
+    tjobs = []
     for n in sorted(names):
         d, _ = E.resolve_material(n, src, root)
         if not d:
@@ -154,8 +162,7 @@ def main():
         n2 = n.replace("\\", "/").lstrip("/")
         st = n2[:-4] if n2.lower().endswith((".dds", ".tga", ".png")) else n2
         side = a.tex_big if max(Image.open(d).size) >= 1024 else a.tex_size
-        s0, s1 = ps2_texture(d, os.path.join(out, st + ".dds"), side, a.tex_colors)
-        report.append(f"tekstura {n}: {s0[0]}x{s0[1]} -> {s1[0]}x{s1[1]}")
+        tjobs.append((f"tekstura {n}", pool.submit(ps2_texture, d, os.path.join(out, st + ".dds"), side, a.tex_colors)))
 
     tex0 = {os.path.basename(t).lower() for t in names}
     os.makedirs(os.path.join(out, "skins"))
@@ -177,10 +184,9 @@ def main():
             report.append(f"brak skorki: {st}")
     for st, s in sorted(cands.values()):
         rel = "skins/" + st
-        s0, s1 = ps2_texture(s, os.path.join(out, rel + ".dds"), a.skin_size, a.skin_colors)
+        tjobs.append((f"skorka {st}", pool.submit(ps2_texture, s, os.path.join(out, rel + ".dds"), a.skin_size, a.skin_colors)))
         with open(os.path.join(out, st + ".mat"), "w", encoding="cp1250", newline="\r\n") as m:
             m.write(f"texture1: {rel}\n")
-        report.append(f"skorka {st}: {s0[0]}x{s0[1]} -> {s1[0]}x{s1[1]}")
 
     snd = set()
     for f in os.listdir(out):
@@ -208,8 +214,18 @@ def main():
         else:
             report.append(f"brak dzwieku: {s}")
     report.append(f"dzwieki: {found}/{len(snd)}")
+    head = []
+    for name, j in jobs:
+        b, n, nv = j.result()
+        head.append(f"{name}: {b} -> {n} trojkatow, {nv} wierzcholkow")
+    for label, j in tjobs:
+        s0, s1 = j.result()
+        report.append(f"{label}: {s0[0]}x{s0[1]} -> {s1[0]}x{s1[1]}")
+    pool.shutdown()
+    report = head + report
     open(os.path.join(out, "PS2_raport.txt"), "w", encoding="utf-8").write("\n".join(report) + "\n")
     print("\n".join(r for r in report if not r.startswith(("tekstura", "skorka"))))
 
 
-main()
+if __name__ == "__main__":
+    main()
