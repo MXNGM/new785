@@ -1121,7 +1121,9 @@ const te::render::VehicleModel* App::vehicleModel(const std::string& vehicleName
             const auto skins = te::assets::loadSkinList(path->second.parent_path());
             const auto found = std::find_if(skins.begin(), skins.end(), [&](const te::assets::SkinEntry& e) { return e.stem == skinStem; });
             const auto skin = found == skins.end() ? 0 : found - skins.begin();
-            auto model = m_renderer->loadVehicleModel(path->second, static_cast<te::usize>(skin));
+            const std::filesystem::path file =
+                skins.empty() ? path->second : path->second.parent_path() / skins[static_cast<te::usize>(skin)].modelFile();
+            auto model = m_renderer->loadVehicleModel(file, static_cast<te::usize>(skin));
             if (model) {
                 loaded = std::move(model).value();
             } else {

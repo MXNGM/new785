@@ -59,11 +59,17 @@ struct Model785 {
     glm::vec3 driverEye{0.f}; // seated driver eye in cab 1, model space
 };
 
-// Paintings of a vehicle: model/skins/<stem>.dds, listed in model/skins.txt ("stem<TAB>number" per line).
-// The first one is the default.
+// Paintings of a vehicle, listed in model/skins.txt ("stem<TAB>number[<TAB>model[<TAB>file]]" per line).
+// The first one is the default. A painting may pick another model of the vehicle (model/<model>.785m, a variant
+// such as an ST44 with three horns) and share its texture with another painting (model/skins/<file>.dds).
 struct SkinEntry {
-    std::string stem;
+    std::string stem;   // unique id of the painting
     std::string number; // painted number, typed by the player
+    std::string model{}; // "" = model.785m
+    std::string file{};  // "" = stem
+
+    [[nodiscard]] const std::string& texture() const noexcept { return file.empty() ? stem : file; }
+    [[nodiscard]] std::string modelFile() const { return (model.empty() ? std::string("model") : model) + ".785m"; }
 };
 [[nodiscard]] std::vector<SkinEntry> loadSkinList(const std::filesystem::path& modelDir);
 [[nodiscard]] Result<bool> saveSkinList(const std::filesystem::path& modelDir, const std::vector<SkinEntry>& skins);

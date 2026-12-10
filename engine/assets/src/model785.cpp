@@ -2,6 +2,7 @@
 
 #include "te/core/binary_io.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 
@@ -134,8 +135,15 @@ std::vector<SkinEntry> loadSkinList(const std::filesystem::path& modelDir) {
     while (std::getline(f, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() || line[0] == '#') continue;
-        const auto tab = line.find('\t');
-        out.push_back({line.substr(0, tab), tab == std::string::npos ? std::string{} : line.substr(tab + 1)});
+        std::vector<std::string> cols;
+        for (usize at = 0;;) {
+            const auto tab = line.find('\t', at);
+            cols.push_back(line.substr(at, tab == std::string::npos ? std::string::npos : tab - at));
+            if (tab == std::string::npos) break;
+            at = tab + 1;
+        }
+        cols.resize(std::max<usize>(cols.size(), 4));
+        out.push_back({cols[0], cols[1], cols[2], cols[3]});
     }
     return out;
 }
@@ -145,8 +153,13 @@ Result<bool> saveSkinList(const std::filesystem::path& modelDir, const std::vect
     std::filesystem::create_directories(modelDir, ec);
     std::ofstream f(modelDir / "skins.txt");
     if (!f) return Error{"cannot write " + (modelDir / "skins.txt").string()};
-    f << "# painting (file in skins/) <TAB> painted number\n";
-    for (const SkinEntry& s : skins) f << s.stem << '\t' << s.number << '\n';
+    f << "# painting <TAB> painted number [<TAB> model variant (model/<name>.785m) [<TAB> texture in skins/ if not the painting]]\n";
+    for (const SkinEntry& s : skins) {
+        f << s.stem << '\t' << s.number;
+        if (!s.model.empty() || !s.file.empty()) f << '\t' << s.model;
+        if (!s.file.empty()) f << '\t' << s.file;
+        f << '\n';
+    }
     return f.good() ? Result<bool>(true) : Result<bool>(Error{"write failed"});
 }
 

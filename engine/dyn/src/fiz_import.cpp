@@ -28,6 +28,7 @@ std::string readFile(const std::filesystem::path& p) {
 
 std::string stripComments(std::string_view text) {
     std::string out;
+    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
     std::istringstream in{std::string(text)};
     std::string line;
     while (std::getline(in, line)) {

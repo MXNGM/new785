@@ -105,33 +105,41 @@ fs::path vehicleE3d(const fs::path& picked) {
     std::error_code ec;
     const std::string ext = lower(picked.extension().string());
     if (ext == ".e3d") return picked;
-    fs::path same = picked;
-    same.replace_extension(".e3d");
     fs::path mmd = picked;
     mmd.replace_extension(".mmd");
-    std::ifstream in(mmd, std::ios::binary);
-    std::string tok, prev;
-    while (in >> tok) {
-        if (lower(prev) == "models:") {
-            std::string f = tok;
-            if (const auto h = f.find('#'); h != std::string::npos) f.resize(h);
-            fs::path p = picked.parent_path() / f;
-            p.replace_extension(".e3d");
-            if (fs::is_regular_file(p, ec)) return p;
-            break;
-        }
-        prev = tok;
-    }
+    if (fs::path p = te::assets::mmdModelE3d(mmd); !p.empty()) return p;
+    fs::path same = picked;
+    same.replace_extension(".e3d");
     if (fs::is_regular_file(same, ec)) return same;
     return {};
 }
 
-std::string writeVehicleFromFiz(const fs::path& e3d, const fs::path& vehicleDir) {
+fs::path vehicleFolder(const fs::path& picked) {
+    std::error_code ec;
+    if (fs::is_directory(picked, ec)) return picked;
+    return picked.has_extension() ? picked.parent_path() : fs::path{};
+}
+
+std::string folderVehicleName(const fs::path& dir) {
+    std::string n = lower(dir.filename().string());
+    if (const auto v = n.rfind("_v"); v != std::string::npos && v + 2 < n.size() &&
+                                       std::all_of(n.begin() + static_cast<std::ptrdiff_t>(v + 2), n.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }))
+        n.resize(v);
+    return cleanName(n);
+}
+
+std::string importFolder(const std::vector<te::assets::VehicleVariant>& variants, const fs::path& vehicleDir, bool normals) {
+    auto r = te::assets::importVehicleFolder(variants, vehicleDir / "model", normals);
+    if (!r) return "Blad: " + r.error().message;
+    return "Gotowe: " + r.value() + "\n" + writeVehicleFromFiz(variants.front().mmd, vehicleDir);
+}
+
+std::string writeVehicleFromFiz(const fs::path& mmdOrE3d, const fs::path& vehicleDir) {
     const std::string name = vehicleDir.filename().string();
     const fs::path veh = vehicleDir / (name + ".veh");
     std::error_code ec;
     if (fs::exists(veh, ec)) return name + ".veh juz jest (bez zmian)";
-    fs::path fiz = e3d;
+    fs::path fiz = mmdOrE3d;
     fiz.replace_extension(".fiz");
     auto def = te::dyn::vehicleDefFromFiz(fiz);
     if (!def) return "Brak " + name + ".veh: " + def.error().message;
@@ -211,8 +219,15 @@ void ImportPanel::finishPs2() {
                                        : "Blad kompresji, kod " + std::to_string(m_workerExit) + " (python, numpy, Pillow?)";
         return;
     }
-    const fs::path out = m_ps2Out / m_ps2E3d.filename();
-    runImport(m_ps2Manual ? manualOptions(out, m_ps2Name, false) : autoImportOptions(out, m_vehiclesDir / m_ps2Name), m_ps2Name);
+    if (m_ps2Manual) {
+        runImport(manualOptions(m_ps2Out / m_ps2E3d.filename(), m_ps2Name, false), m_ps2Name);
+    } else {
+        std::ifstream f(m_ps2Out / "folder.txt");
+        std::string rel;
+        std::getline(f, rel);
+        m_message = importFolder(te::assets::scanVehicleFolder(m_ps2Out / rel), m_vehiclesDir / m_ps2Name, false);
+        m_imported = m_message.starts_with("Gotowe");
+    }
     m_message += "\nKompresja PS1/PS2: raport w " + (m_ps2Out / "PS2_raport.txt").string();
 }
 
@@ -286,27 +301,53 @@ void ImportPanel::drawPs2Options() {
     }
 }
 
+void ImportPanel::scanFolder() {
+    const fs::path dir = vehicleFolder(m_autoPath);
+    m_variantsDir = dir;
+    m_variants = dir.empty() ? std::vector<te::assets::VehicleVariant>{} : te::assets::scanVehicleFolder(dir);
+}
+
 void ImportPanel::drawAuto() {
-    ImGui::TextWrapped("Wskaz plik pojazdu MaSzyny (.mmd, .fiz albo .e3d): model, wszystkie malowania, dzwieki i .veh z .fiz zrobia sie same.");
+    ImGui::TextWrapped("Wskaz folder pojazdu MaSzyny (albo dowolny .mmd/.fiz/.e3d w nim): caly folder to jeden pojazd. "
+                       "Kazdy .mmd to wariant (inny model, np. ST44 z trzema trabkami), malowania przypisane wg textures.txt.");
     ImGui::SetNextItemWidth(400.f);
-    ImGui::InputText("##autopath", m_autoPath, sizeof(m_autoPath));
+    if (ImGui::InputText("##autopath", m_autoPath, sizeof(m_autoPath))) {
+        scanFolder();
+        if (!m_variantsDir.empty()) setText(m_name, sizeof(m_name), folderVehicleName(m_variantsDir));
+    }
     ImGui::SameLine();
     if (ImGui::Button("Wybierz...##auto")) {
         if (const std::string f = pickFile(false); !f.empty()) {
-            setText(m_autoPath, sizeof(m_autoPath), f);
-            setText(m_name, sizeof(m_name), cleanName(fs::path(f).stem().string()));
+            setText(m_autoPath, sizeof(m_autoPath), fs::path(f).parent_path().string());
+            scanFolder();
+            setText(m_name, sizeof(m_name), folderVehicleName(m_variantsDir));
         }
     }
     ImGui::SetNextItemWidth(220.f);
     ImGui::InputText("Nazwa pojazdu (folder i .veh)", m_name, sizeof(m_name));
-    const fs::path e3d = m_autoPath[0] ? vehicleE3d(m_autoPath) : fs::path{};
-    if (m_autoPath[0]) ImGui::TextDisabled("Model: %s", e3d.empty() ? "(nie znaleziono .e3d)" : e3d.filename().string().c_str());
+    if (m_autoPath[0]) {
+        if (m_variants.empty()) {
+            ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Brak .mmd z istniejacym modelem (models:) w %s", m_variantsDir.string().c_str());
+        } else {
+            ImGui::BeginChild("variants", {0.f, 150.f}, ImGuiChildFlags_Borders);
+            for (te::usize i = 0; i < m_variants.size(); ++i) {
+                const auto& v = m_variants[i];
+                ImGui::Text("%s%s  %s  (%d malowan)", v.name.c_str(), i == 0 ? " [domyslny]" : "", v.e3d.filename().string().c_str(),
+                            static_cast<int>(v.skins.size()));
+            }
+            ImGui::EndChild();
+        }
+    }
     drawPs2Options();
     const std::string name = cleanName(m_name);
-    ImGui::BeginDisabled(e3d.empty() || name.empty() || m_worker.joinable());
+    ImGui::BeginDisabled(m_variants.empty() || name.empty() || m_worker.joinable());
     if (ImGui::Button(m_worker.joinable() ? "Kompresja..." : "Importuj", {160.f, 30.f})) {
-        if (m_ps2) startPs2(e3d, name, false);
-        else runImport(autoImportOptions(e3d, m_vehiclesDir / name), name);
+        if (m_ps2) {
+            startPs2(m_variantsDir, name, false);
+        } else {
+            m_message = importFolder(m_variants, m_vehiclesDir / name, true);
+            m_imported = m_message.starts_with("Gotowe");
+        }
     }
     ImGui::EndDisabled();
 }

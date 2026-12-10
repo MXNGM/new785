@@ -13,6 +13,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 
@@ -509,12 +510,10 @@ bool copyDds(const fs::path& from, const fs::path& to, bool decode) {
 
 namespace {
 
-// Sound files named in <stem>.mmd and the .inc files next to it, copied to outDir/sounds (the source is only read).
-int copySounds(const fs::path& e3dFile, const fs::path& srcDir, const fs::path& root, const fs::path& outDir,
-               std::set<std::string>& missing) {
+// Sound files named in the .mmd and the .inc files next to it, copied to outDir/sounds (the source is only read).
+int copySounds(const fs::path& mmd, const fs::path& root, const fs::path& outDir, std::set<std::string>& missing) {
+    const fs::path srcDir = mmd.parent_path();
     std::vector<fs::path> texts;
-    fs::path mmd = e3dFile;
-    mmd.replace_extension(".mmd");
     std::error_code ec;
     if (fs::is_regular_file(mmd, ec)) texts.push_back(mmd);
     for (const auto& e : fs::directory_iterator(srcDir, ec)) {
@@ -535,7 +534,7 @@ int copySounds(const fs::path& e3dFile, const fs::path& srcDir, const fs::path& 
             cur.clear();
         };
         for (char c : text) {
-            if (std::isspace(static_cast<unsigned char>(c)) || c == '{' || c == '}' || c == '"' || c == ',') flush();
+            if (std::isspace(static_cast<unsigned char>(c)) || c == '{' || c == '}' || c == '"' || c == ',' || c == '|') flush();
             else cur += c;
         }
         flush();
@@ -568,13 +567,15 @@ int copySounds(const fs::path& e3dFile, const fs::path& srcDir, const fs::path& 
     return copied;
 }
 
-// Tokens of <stem>.mmd with `include` files expanded (comments dropped, braces as tokens).
-void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth) {
+// Tokens of an .mmd with `include file p1 p2 ... end` expanded, "(pN)" replaced by the parameters
+// (comments dropped, braces as tokens). Included files are relative to the vehicle folder.
+void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth, const std::vector<std::string>& params = {}) {
     std::ifstream in(file, std::ios::binary);
     if (!in || depth > 4) return;
     std::string line, tok;
     std::vector<std::string> toks;
     while (std::getline(in, line)) {
+        if (toks.empty() && line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
         if (const auto c = line.find("//"); c != std::string::npos) line.resize(c);
         for (char ch : line + " ") {
             if (std::isspace(static_cast<unsigned char>(ch)) || ch == '{' || ch == '}' || ch == '[' || ch == ']') {
@@ -586,6 +587,12 @@ void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth) {
             }
         }
     }
+    for (std::string& t : toks) {
+        for (usize p = 0; p < params.size(); ++p) {
+            const std::string key = "(p" + std::to_string(p + 1) + ")";
+            for (usize at = t.find(key); at != std::string::npos; at = t.find(key, at + params[p].size())) t.replace(at, key.size(), params[p]);
+        }
+    }
     for (usize i = 0; i < toks.size(); ++i) {
         if (lower(toks[i]) != "include") {
             out.push_back(toks[i]);
@@ -595,8 +602,15 @@ void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth) {
         const bool list = j < toks.size() && toks[j] == "[";
         if (list) ++j;
         for (; j < toks.size() && toks[j] != "]" && lower(toks[j]) != "end"; ++j) {
-            mmdTokens(file.parent_path() / toks[j], out, depth + 1);
-            if (!list) break;
+            if (list) {
+                mmdTokens(file.parent_path() / toks[j], out, depth + 1);
+                continue;
+            }
+            const fs::path inc = file.parent_path() / toks[j];
+            std::vector<std::string> sub;
+            for (++j; j < toks.size() && lower(toks[j]) != "end"; ++j) sub.push_back(toks[j]);
+            mmdTokens(inc, out, depth + 1, sub);
+            break;
         }
         while (j < toks.size() && lower(toks[j]) != "end") ++j;
         i = j;
@@ -604,9 +618,7 @@ void mmdTokens(const fs::path& file, std::vector<std::string>& out, int depth) {
 }
 
 // model/sounds.txt for the game (game/src/loco_sound.hpp) from the .mmd sound blocks; files as copied to sounds/.
-int writeSoundList(const fs::path& e3dFile, const fs::path& outDir) {
-    fs::path mmd = e3dFile;
-    mmd.replace_extension(".mmd");
+int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
     std::vector<std::string> t;
     mmdTokens(mmd, t, 0);
     std::map<std::string, std::string> files;
@@ -614,6 +626,7 @@ int writeSoundList(const fs::path& e3dFile, const fs::path& outDir) {
     for (const auto& e : fs::directory_iterator(outDir / "sounds", ec)) files.emplace(lower(e.path().stem().string()), e.path().filename().string());
     auto file = [&](std::string name) -> std::string {
         if (const auto b = name.find(']'); b != std::string::npos) name = name.substr(b + 1);
+        if (const auto p = name.find('|'); p != std::string::npos) name.resize(p);
         std::replace(name.begin(), name.end(), '\\', '/');
         const std::string stem = lower(fs::path(name).stem().string());
         if (stem.starts_with("silence")) return {};
@@ -686,7 +699,7 @@ int writeSoundList(const fs::path& e3dFile, const fs::path& outDir) {
 }
 
 // Moving cab parts named in the .mmd (key: { submodel rot|mov scale offset ... } or key: submodel rot ...).
-E3dControls cabControls(const fs::path& e3dFile) {
+E3dControls cabControls(const fs::path& mmd) {
     static const std::map<std::string, u8> kKeys{
         {"jointctrl", kCtlThrottle}, {"mainctrl", kCtlThrottle}, {"brakectrl", kCtlBrakeValve}, {"localbrake", kCtlIndependent},
         {"dirkey", kCtlReverser}, {"tachometer", kCtlSpeed}, {"brakepress", kCtlBrakeCylinder}, {"pipepress", kCtlBrakePipe},
@@ -699,8 +712,6 @@ E3dControls cabControls(const fs::path& e3dFile) {
         {"leftlight_sw", kCtlLamp + 0}, {"rightlight_sw", kCtlLamp + 1}, {"upperlight_sw", kCtlLamp + 2},
         {"rearleftlight_sw", kCtlLamp + 3}, {"rearrightlight_sw", kCtlLamp + 4}, {"rearupperlight_sw", kCtlLamp + 5},
         {"leftend_sw", kCtlLamp + 6}, {"rightend_sw", kCtlLamp + 7}, {"rearleftend_sw", kCtlLamp + 9}, {"rearrightend_sw", kCtlLamp + 10}};
-    fs::path mmd = e3dFile;
-    mmd.replace_extension(".mmd");
     std::vector<std::string> t;
     mmdTokens(mmd, t, 0);
     E3dControls out;
@@ -731,17 +742,25 @@ E3dControls cabControls(const fs::path& e3dFile) {
     return out;
 }
 
-// First value after `key:` in <stem>.mmd (case-insensitive), "" when absent.
-std::string mmdValue(const fs::path& e3dFile, const std::string& key) {
-    fs::path mmd = e3dFile;
-    mmd.replace_extension(".mmd");
-    std::ifstream in(mmd, std::ios::binary);
-    std::string tok, prev;
-    while (in >> tok) {
-        if (lower(prev) == key + ":") return tok;
-        prev = tok;
+// First value after `key:` in the .mmd with includes (case-insensitive, "#..." cut off), "" when absent.
+std::string mmdValue(const fs::path& mmd, const std::string& key) {
+    std::vector<std::string> t;
+    mmdTokens(mmd, t, 0);
+    for (usize i = 0; i + 1 < t.size(); ++i) {
+        if (lower(t[i]) != key + ":") continue;
+        std::string v = t[i + 1];
+        if (const auto h = v.find('#'); h != std::string::npos) v.resize(h);
+        std::replace(v.begin(), v.end(), '\\', '/');
+        return v;
     }
     return {};
+}
+
+fs::path defaultMmd(const E3dImportOptions& o) {
+    if (!o.mmdFile.empty()) return o.mmdFile;
+    fs::path m = o.e3dFile;
+    m.replace_extension(".mmd");
+    return m;
 }
 
 // Appends `extra` (materials re-indexed) to `model`.
@@ -856,12 +875,15 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
     if (!in) return Error{"Cannot open " + o.e3dFile.string()};
     const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const fs::path srcDir = o.e3dFile.parent_path();
+    const fs::path mmd = defaultMmd(o);
+    const fs::path vehDir = mmd.parent_path();
     const fs::path root = findRoot(o.e3dFile);
     std::string report;
     std::set<std::string> missing;
     int copied = 0;
     auto resolver = [&](const std::string& name) -> std::string {
-        const fs::path src = resolveSource(name, srcDir, root);
+        fs::path src = resolveSource(name, srcDir, root);
+        if (src.empty() && vehDir != srcDir) src = resolveSource(name, vehDir, root);
         if (src.empty()) {
             missing.insert(name);
             return {};
@@ -874,20 +896,20 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         ++copied;
         return rel;
     };
-    auto model = convertE3d(bytes, resolver, kExterior, nullptr, mmdValue(o.e3dFile, "animwheelprefix"));
+    auto model = convertE3d(bytes, resolver, kExterior, nullptr, mmdValue(mmd, "animwheelprefix"));
     if (!model) return model.error();
     int extras = 0;
     for (const auto& [key, group] : {std::pair<std::string, u8>{"lowpolyinterior", kInterior}, {"cab1model", kCab}}) {
-        std::string file = mmdValue(o.e3dFile, key);
+        std::string file = mmdValue(mmd, key);
         if (file.empty() || lower(file) == "none") continue;
-        fs::path path = srcDir / fs::path(file).replace_extension(".e3d");
+        fs::path path = vehDir / fs::path(file).replace_extension(".e3d");
         std::ifstream ein(path, std::ios::binary);
         if (!ein) {
             missing.insert(key + " " + path.filename().string());
             continue;
         }
         const std::vector<u8> eb((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
-        const E3dControls controls = group == kCab ? cabControls(o.e3dFile) : E3dControls{};
+        const E3dControls controls = group == kCab ? cabControls(mmd) : E3dControls{};
         auto extra = convertE3d(eb, resolver, group, &controls);
         if (!extra) {
             missing.insert(key + ": " + extra.error().message);
@@ -895,10 +917,8 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         }
         appendModel(model.value(), std::move(extra).value());
         if (group == kCab) {
-            fs::path mmdPath = o.e3dFile;
-            mmdPath.replace_extension(".mmd");
             std::vector<std::string> t;
-            mmdTokens(mmdPath, t, 0);
+            mmdTokens(mmd, t, 0);
             for (usize i = 0; i + 3 < t.size(); ++i) {
                 if (lower(t[i]) != "driver1sitpos:") continue;
                 const glm::vec3 raw(std::atof(t[i + 1].c_str()), std::atof(t[i + 2].c_str()), std::atof(t[i + 3].c_str()));
@@ -910,19 +930,19 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         ++extras;
     }
     int skins = 0, normals = 0;
-    {
-        auto added = addSkins(o.outDir, srcDir, o.skins);
+    if (!o.skins.empty()) {
+        auto added = addSkins(o.outDir, vehDir, o.skins);
         if (!added) return added.error();
         skins = static_cast<int>(o.skins.size());
         if (!added.value().empty()) missing.insert(added.value());
     }
     for (const std::string& s : o.normals) {
-        if (copyDds(srcDir / "normals" / (s + ".dds"), o.outDir / "normals" / (s + ".dds"), false)) ++normals;
+        if (copyDds(vehDir / "normals" / (s + ".dds"), o.outDir / "normals" / (s + ".dds"), false)) ++normals;
         else missing.insert("normal " + s);
     }
-    const int sounds = copySounds(o.e3dFile, srcDir, root, o.outDir, missing);
-    const int soundLines = writeSoundList(o.e3dFile, o.outDir);
-    if (auto r = saveModel785(o.outDir / "model.785m", model.value()); !r) return r.error();
+    const int sounds = o.sounds ? copySounds(mmd, root, o.outDir, missing) : 0;
+    const int soundLines = o.sounds ? writeSoundList(mmd, o.outDir) : 0;
+    if (auto r = saveModel785(o.outDir / o.modelFile, model.value()); !r) return r.error();
     usize tris = 0;
     for (const Model785Part& p : model.value().parts) tris += p.mesh.indices.size() / 3;
     report = std::to_string(model.value().parts.size()) + " parts, " + std::to_string(tris) + " triangles, " +
@@ -936,6 +956,168 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         report += "\nmissing: " + m;
     }
     return report;
+}
+
+fs::path mmdModelE3d(const fs::path& mmd) {
+    const std::string v = mmdValue(mmd, "models");
+    if (v.empty()) return {};
+    fs::path p = mmd.parent_path() / v;
+    p.replace_extension(".e3d");
+    std::error_code ec;
+    return fs::is_regular_file(p, ec) ? p : fs::path{};
+}
+
+namespace {
+
+std::vector<std::string> splitComma(const std::string& s) {
+    std::vector<std::string> out;
+    for (usize at = 0;;) {
+        const auto c = s.find(',', at);
+        out.push_back(s.substr(at, c == std::string::npos ? std::string::npos : c - at));
+        if (c == std::string::npos) return out;
+        at = c + 1;
+    }
+}
+
+u64 fileHash(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    u64 h = 1469598103934665603ull;
+    std::vector<char> buf(1 << 16);
+    while (in.read(buf.data(), static_cast<std::streamsize>(buf.size())) || in.gcount() > 0) {
+        for (std::streamsize i = 0; i < in.gcount(); ++i) h = (h ^ static_cast<u8>(buf[static_cast<usize>(i)])) * 1099511628211ull;
+        if (!in) break;
+    }
+    return h;
+}
+
+bool skinLike(const std::string& lowerStem) {
+    for (const char* s : {"_normal", "_summer", "_winter", "_autumn", "_spring"}) {
+        if (lowerStem.ends_with(s)) return false;
+    }
+    return lowerStem.find(',') == std::string::npos;
+}
+
+} // namespace
+
+std::vector<VehicleVariant> scanVehicleFolder(const fs::path& dir) {
+    std::vector<VehicleVariant> out;
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        if (!e.is_regular_file() || lower(e.path().extension().string()) != ".mmd") continue;
+        if (const fs::path e3d = mmdModelE3d(e.path()); !e3d.empty()) out.push_back({e.path().stem().string(), e.path(), e3d, {}});
+    }
+    if (out.empty()) return out;
+    std::sort(out.begin(), out.end(), [](const VehicleVariant& a, const VehicleVariant& b) { return lower(a.name) < lower(b.name); });
+    std::map<std::string, usize> byName;
+    for (usize i = 0; i < out.size(); ++i) byName.emplace(lower(out[i].name), i);
+    const fs::path root = findRoot(dir / "x.e3d");
+    std::vector<std::pair<std::optional<usize>, SkinEntry>> found;
+    std::set<std::string> seen;
+    auto add = [&](const std::string& stem, const std::string& variant, const std::string& number) {
+        const std::string l = lower(stem);
+        if (!skinLike(l) || seen.contains(l) || skinSource(dir, stem, root).empty()) return;
+        seen.insert(l);
+        const auto v = byName.find(lower(variant));
+        found.emplace_back(v == byName.end() ? std::nullopt : std::optional<usize>(v->second), SkinEntry{l, number, {}, {}});
+    };
+    std::ifstream txt(dir / "textures.txt", std::ios::binary);
+    for (std::string line; std::getline(txt, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto eq = line.find('=');
+        if (line.empty() || eq == std::string::npos || std::strchr("!*@/", line[0])) continue;
+        const fs::path left = line.substr(0, eq);
+        const std::string ext = lower(left.extension().string());
+        if (ext != ".dds" && ext != ".mat" && ext != ".tga") continue;
+        const std::vector<std::string> f = splitComma(line.substr(eq + 1));
+        add(left.stem().string(), f[0], f.size() > 3 && !f[3].empty() ? f[3] : left.stem().string());
+    }
+    if (found.empty()) {
+        for (const auto& e : fs::directory_iterator(dir / "skins", ec)) {
+            if (e.is_regular_file() && lower(e.path().extension().string()) == ".dds") add(e.path().stem().string(), e.path().stem().string(), e.path().stem().string());
+        }
+        for (const auto& e : fs::directory_iterator(dir, ec)) {
+            if (e.is_regular_file() && lower(e.path().extension().string()) == ".mat") add(e.path().stem().string(), e.path().stem().string(), e.path().stem().string());
+        }
+    }
+    for (usize i = 0; i < out.size(); ++i) {
+        const bool has = std::any_of(found.begin(), found.end(), [&](const auto& f) { return f.first == i; });
+        if (!has) add(out[i].name, out[i].name, out[i].name);
+    }
+    std::string series = lower(dir.filename().string());
+    if (const auto v = series.rfind("_v"); v != std::string::npos) series.resize(v);
+    usize def = 0;
+    std::vector<usize> count(out.size(), 0);
+    for (const auto& [v, s] : found) {
+        if (v) ++count[*v];
+    }
+    auto better = [&](usize a, usize b) {
+        if (count[a] != count[b]) return count[a] > count[b];
+        return lower(out[a].name).starts_with(series) && !lower(out[b].name).starts_with(series);
+    };
+    for (usize i = 1; i < out.size(); ++i) {
+        if (better(i, def)) def = i;
+    }
+    for (auto& [v, s] : found) out[v.value_or(def)].skins.push_back(s);
+    std::rotate(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(def), out.begin() + static_cast<std::ptrdiff_t>(def) + 1);
+    for (usize i = 1; i < out.size(); ++i) {
+        if (!out[i].skins.empty()) continue;
+        for (const SkinEntry& s : out[0].skins) out[i].skins.push_back({lower(out[i].name) + "_" + s.stem, s.number, {}, s.stem});
+    }
+    return out;
+}
+
+Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const fs::path& outDir, bool normals) {
+    if (variants.empty()) return Error{"no .mmd with an existing model in the folder"};
+    const fs::path dir = variants.front().mmd.parent_path();
+    const fs::path root = findRoot(dir / "x.e3d");
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(outDir, ec)) {
+        if (e.is_regular_file() && lower(e.path().extension().string()) == ".785m") fs::remove(e.path(), ec);
+    }
+    std::map<std::string, std::string> modelOf;
+    std::vector<SkinEntry> list;
+    std::string report, missing;
+    int models = 0;
+    for (usize i = 0; i < variants.size(); ++i) {
+        const VehicleVariant& v = variants[i];
+        const std::string key = std::to_string(fileHash(v.e3d)) + "|" + lower(mmdValue(v.mmd, "cab1model")) + "|" +
+                                lower(mmdValue(v.mmd, "lowpolyinterior")) + "|" + lower(mmdValue(v.mmd, "animwheelprefix"));
+        auto it = modelOf.find(key);
+        if (it == modelOf.end()) {
+            E3dImportOptions o;
+            o.e3dFile = v.e3d;
+            o.mmdFile = v.mmd;
+            o.outDir = outDir;
+            const std::string model = i == 0 ? std::string{} : safeName(lower(v.name));
+            o.modelFile = (model.empty() ? std::string("model") : model) + ".785m";
+            o.sounds = i == 0;
+            if (normals && i == 0) o.normals = listDds(dir / "normals");
+            auto r = importE3d(o);
+            if (!r) {
+                if (i == 0) return r.error();
+                report += "\n" + v.name + ": " + r.error().message;
+                continue;
+            }
+            const std::string& text = r.value();
+            report += "\n" + v.name + " (" + v.e3d.filename().string() + "): " + (i == 0 ? text : text.substr(0, text.find('\n')));
+            it = modelOf.emplace(key, model).first;
+            ++models;
+        }
+        for (SkinEntry s : v.skins) {
+            s.model = it->second;
+            list.push_back(std::move(s));
+        }
+    }
+    int copied = 0;
+    for (const SkinEntry& s : list) {
+        if (!s.file.empty()) continue;
+        const fs::path src = skinSource(dir, s.stem, root);
+        if (!src.empty() && copyDds(src, outDir / "skins" / (s.stem + ".dds"), true)) ++copied;
+        else missing += (missing.empty() ? "" : ", ") + s.stem;
+    }
+    if (auto r = saveSkinList(outDir, list); !r) return r.error();
+    return std::to_string(variants.size()) + " variants, " + std::to_string(models) + " models, " + std::to_string(list.size()) +
+           " paintings (" + std::to_string(copied) + " textures)" + (missing.empty() ? "" : "\nmissing paintings: " + missing) + report;
 }
 
 } // namespace te::assets

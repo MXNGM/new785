@@ -114,8 +114,193 @@ def mmd_value(mmd, key):
     return ""
 
 
+def mmd_tokens(path, params=(), depth=0):
+    if depth > 4 or not os.path.isfile(path):
+        return []
+    text = open(path, "rb").read().decode("cp1250", "replace").lstrip("﻿").lstrip("ï»¿")
+    toks = []
+    for line in text.splitlines():
+        line = line.split("//")[0]
+        toks += re.findall(r"[{}\[\]]|[^\s{}\[\]]+", line)
+    for i, p in enumerate(params):
+        toks = [t.replace(f"(p{i + 1})", p) for t in toks]
+    out, i = [], 0
+    base = os.path.dirname(path)
+    while i < len(toks):
+        if toks[i].lower() != "include":
+            out.append(toks[i])
+            i += 1
+            continue
+        j = i + 1
+        if j < len(toks) and toks[j] == "[":
+            j += 1
+            while j < len(toks) and toks[j] != "]" and toks[j].lower() != "end":
+                out += mmd_tokens(os.path.join(base, toks[j]), (), depth + 1)
+                j += 1
+        elif j < len(toks):
+            inc, j = toks[j], j + 1
+            sub = []
+            while j < len(toks) and toks[j].lower() != "end":
+                sub.append(toks[j])
+                j += 1
+            out += mmd_tokens(os.path.join(base, inc), sub, depth + 1)
+        while j < len(toks) and toks[j].lower() != "end":
+            j += 1
+        i = j + 1
+    return out
+
+
+def mmd_values(toks, key):
+    res = []
+    for i in range(len(toks) - 1):
+        if toks[i].lower() == key + ":":
+            res.append(toks[i + 1].split("#")[0].replace("\\", "/"))
+    return res
+
+
+def safe_convert(path, dst, pol):
+    try:
+        return convert(path, dst, pol)
+    except (SystemExit, Exception):
+        shutil.copy2(path, dst)
+        return -1, -1, -1
+
+
+def e3d_of(src, ref):
+    return os.path.normcase(os.path.normpath(os.path.join(src, os.path.splitext(ref)[0] + ".e3d")))
+
+
+def folder_main(a):
+    src = os.path.abspath(a.e3d)
+    root = a.root or E.find_maszyna_root(os.path.join(src, "x.e3d"))
+    out_root = a.out
+    if os.path.exists(out_root):
+        shutil.rmtree(out_root)
+    rel_src = os.path.relpath(src, root) if root else os.path.join("dynamic", "x", os.path.basename(src))
+    out = os.path.join(out_root, rel_src)
+    os.makedirs(out)
+    os.makedirs(os.path.join(out_root, "textures"), exist_ok=True)
+    os.makedirs(os.path.join(out_root, "dynamic"), exist_ok=True)
+    open(os.path.join(out_root, "folder.txt"), "w", encoding="utf-8").write(rel_src.replace("\\", "/") + "\n")
+    cab, inner, snd = set(), set(), set()
+    skin_stems = set()
+    for f in os.listdir(src):
+        fl = f.lower()
+        if fl.endswith((".mmd", ".inc")):
+            text = open(os.path.join(src, f), "rb").read().decode("cp1250", "replace")
+            for tok in re.split(r"[\s{}\",|]+", text):
+                if tok.lower().endswith((".wav", ".ogg")):
+                    snd.add(os.path.splitext(os.path.basename(tok.replace("\\", "/")))[0].lower())
+        if fl.endswith(".mmd"):
+            t = mmd_tokens(os.path.join(src, f))
+            cab.update(e3d_of(src, v) for v in mmd_values(t, "cab1model") + mmd_values(t, "cab2model"))
+            inner.update(e3d_of(src, v) for v in mmd_values(t, "lowpolyinterior"))
+    tt = os.path.join(src, "textures.txt")
+    if os.path.isfile(tt):
+        for line in open(tt, "rb").read().decode("cp1250", "replace").splitlines():
+            if "=" in line and line[:1] not in "!*@/":
+                stem = os.path.splitext(line.split("=")[0])[0].lower()
+                skin_stems.add(stem)
+                mat = os.path.join(src, stem + ".mat")
+                if os.path.isfile(mat):
+                    dif = E.parse_mat(mat)["diffuse"]
+                    if dif:
+                        skin_stems.add(os.path.splitext(os.path.basename(dif.replace("\\", "/")))[0].lower())
+    pool = ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1))
+    jobs, tjobs, report, names = [], [], [], set()
+    for dp, _, fs in os.walk(src):
+        rel = os.path.relpath(dp, src)
+        parts = [] if rel == "." else rel.replace("\\", "/").lower().split("/")
+        if parts and parts[0] == "normals":
+            continue
+        od = os.path.join(out, rel)
+        os.makedirs(od, exist_ok=True)
+        for f in fs:
+            p, fl = os.path.join(dp, f), f.lower()
+            ext = os.path.splitext(fl)[1]
+            if ext == ".e3d":
+                key = os.path.normcase(os.path.normpath(p))
+                if "components" in parts:
+                    shutil.copy2(p, os.path.join(od, f))
+                    names.update(texture_names(p))
+                    continue
+                spec = a.cab if key in cab else a.int if key in inner else a.ext
+                jobs.append((os.path.join(rel, f), pool.submit(safe_convert, p, os.path.join(od, f), policy(spec, a.keep_size))))
+                names.update((n, dp) for n in texture_names(p))
+            elif ext in (".dds", ".tga", ".png"):
+                stem = os.path.splitext(fl)[0]
+                if stem.endswith("_normal"):
+                    continue
+                skin = "skins" in parts or stem in skin_stems
+                try:
+                    big = max(Image.open(p).size) >= 1024
+                except Exception:
+                    shutil.copy2(p, os.path.join(od, f))
+                    continue
+                side = a.skin_size if skin else (a.tex_big if big else a.tex_size)
+                tjobs.append((f"{'skorka' if skin else 'tekstura'} {os.path.join(rel, f)}",
+                              pool.submit(ps2_texture, p, os.path.join(od, os.path.splitext(f)[0] + ".dds"), side,
+                                          a.skin_colors if skin else a.tex_colors)))
+            elif ext in (".mmd", ".fiz", ".inc", ".mat", ".txt", ".t3d"):
+                shutil.copy2(p, os.path.join(od, f))
+    srcn = os.path.normcase(src)
+    done = set()
+    for item in sorted(names, key=str):
+        n, d = item if isinstance(item, tuple) else (item, src)
+        if n.lower() in done:
+            continue
+        done.add(n.lower())
+        path, _ = E.resolve_material(n, d, root)
+        if not path:
+            path, _ = E.resolve_material(n, src, root)
+        if not path:
+            report.append(f"brak tekstury: {n}")
+            continue
+        full = os.path.abspath(path)
+        if os.path.normcase(full).startswith(srcn + os.sep):
+            continue
+        if root and os.path.normcase(full).startswith(os.path.normcase(os.path.abspath(root)) + os.sep):
+            dst = os.path.join(out_root, os.path.splitext(os.path.relpath(full, root))[0] + ".dds")
+        else:
+            n2 = n.replace("\\", "/").lstrip("/")
+            dst = os.path.join(out, (n2[:-4] if n2.lower().endswith((".dds", ".tga", ".png")) else n2) + ".dds")
+        side = a.tex_big if max(Image.open(path).size) >= 1024 else a.tex_size
+        tjobs.append((f"tekstura {n}", pool.submit(ps2_texture, path, dst, side, a.tex_colors)))
+    index = {}
+    for dirs in (src, os.path.join(root, "sounds") if root else ""):
+        if not dirs:
+            continue
+        for dp, _, fs in os.walk(dirs):
+            for f in fs:
+                s, ext = os.path.splitext(f)
+                if ext.lower() in (".wav", ".ogg"):
+                    index.setdefault(s.lower(), os.path.join(dp, f))
+    os.makedirs(os.path.join(out, "sounds"), exist_ok=True)
+    found = 0
+    for s in sorted(snd):
+        p = index.get(s)
+        if p:
+            shutil.copy2(p, os.path.join(out, "sounds", os.path.basename(p)))
+            found += 1
+    report.append(f"dzwieki: {found}/{len(snd)}")
+    head = []
+    for name, j in jobs:
+        b, n, nv = j.result()
+        head.append(f"{name}: {b} -> {n} trojkatow, {nv} wierzcholkow")
+    for label, j in tjobs:
+        s0, s1 = j.result()
+        report.append(f"{label}: {s0[0]}x{s0[1]} -> {s1[0]}x{s1[1]}")
+    pool.shutdown()
+    report = head + report
+    open(os.path.join(out_root, "PS2_raport.txt"), "w", encoding="utf-8").write("\n".join(report) + "\n")
+    print("\n".join(r for r in report if not r.startswith(("tekstura", "skorka"))))
+
+
 def main():
     a = args()
+    if os.path.isdir(a.e3d):
+        folder_main(a)
+        return
     e3d = os.path.abspath(a.e3d)
     src = os.path.dirname(e3d)
     stem = os.path.splitext(os.path.basename(e3d))[0]

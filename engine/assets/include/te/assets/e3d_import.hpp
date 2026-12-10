@@ -41,10 +41,29 @@ struct E3dSources {
 
 struct E3dImportOptions {
     std::filesystem::path e3dFile;
-    std::filesystem::path outDir; // the vehicle's model/ folder
-    std::vector<SkinEntry> skins; // chosen paintings, with typed numbers
+    std::filesystem::path mmdFile; // "" = the e3d's stem .mmd; its folder is the vehicle folder (cab, textures, sounds)
+    std::filesystem::path outDir;  // the vehicle's model/ folder
+    std::string modelFile = "model.785m";
+    std::vector<SkinEntry> skins;  // chosen paintings, with typed numbers
     std::vector<std::string> normals;
+    bool sounds = true;
 };
+
+// One .mmd of a MaSzyna vehicle folder: the vehicle in one build (st44-282 with three horns) and its paintings
+// (from textures.txt: "<painting>.dds|.mat=<mmd>,<series>,<...>,<name>,...", else by name).
+struct VehicleVariant {
+    std::string name; // .mmd stem
+    std::filesystem::path mmd, e3d;
+    std::vector<SkinEntry> skins;
+};
+// The E3D of `models:` in an .mmd (includes and (pN) expanded); "" = none.
+[[nodiscard]] std::filesystem::path mmdModelE3d(const std::filesystem::path& mmd);
+// All variants of a vehicle folder; the first one (most paintings) is the default.
+[[nodiscard]] std::vector<VehicleVariant> scanVehicleFolder(const std::filesystem::path& dir);
+// The whole folder as one vehicle: model.785m (default variant) and <variant>.785m (other models; variants with
+// the same E3D, cab and interior share one), all paintings in skins.txt with their variant.
+[[nodiscard]] Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const std::filesystem::path& outDir,
+                                                      bool normals);
 
 // Dds files (stems) in a folder, sorted.
 [[nodiscard]] std::vector<std::string> listDds(const std::filesystem::path& dir);

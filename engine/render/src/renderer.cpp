@@ -473,7 +473,7 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
         desc.baseColor = m.color;
         desc.emissive = m.emissive ? 1.f : 0.f;
         if (m.skin && skin < skins.size()) {
-            desc.albedo = texture(dir / "skins" / (skins[skin].stem + ".dds"));
+            desc.albedo = texture(dir / "skins" / (skins[skin].texture() + ".dds"));
         } else if (!m.texture.empty()) {
             desc.albedo = texture(dir / m.texture);
         }

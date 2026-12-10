@@ -15,8 +15,14 @@ namespace game {
 
 // The vehicle's E3D for a picked .e3d / .mmd / .fiz ("models:" in the .mmd, else the same stem); empty = none.
 [[nodiscard]] std::filesystem::path vehicleE3d(const std::filesystem::path& picked);
-// <vehicleDir>/<name>.veh from the .fiz next to the E3D, unless the .veh exists. Returns a line for the report.
-std::string writeVehicleFromFiz(const std::filesystem::path& e3d, const std::filesystem::path& vehicleDir);
+// <vehicleDir>/<name>.veh from the .fiz of the same stem, unless the .veh exists. Returns a line for the report.
+std::string writeVehicleFromFiz(const std::filesystem::path& mmdOrE3d, const std::filesystem::path& vehicleDir);
+// The MaSzyna vehicle folder of a picked file or folder; "" = none.
+[[nodiscard]] std::filesystem::path vehicleFolder(const std::filesystem::path& picked);
+// "st44_v2" -> "st44".
+[[nodiscard]] std::string folderVehicleName(const std::filesystem::path& dir);
+// Whole folder as one vehicle (all .mmd variants and paintings) into <vehicleDir>/model and <name>.veh. Returns the report.
+std::string importFolder(const std::vector<te::assets::VehicleVariant>& variants, const std::filesystem::path& vehicleDir, bool normals);
 // All paintings (numbers guessed from the names) and normal maps of the E3D.
 [[nodiscard]] te::assets::E3dImportOptions autoImportOptions(const std::filesystem::path& e3d, const std::filesystem::path& vehicleDir);
 
@@ -55,6 +61,9 @@ private:
     bool m_ps2Manual = false;
 
     void drawAuto();
+    void scanFolder();
+    std::vector<te::assets::VehicleVariant> m_variants;
+    std::filesystem::path m_variantsDir;
     bool m_manual = false;
     char m_autoPath[512] = {};
     bool m_ps2 = false;
