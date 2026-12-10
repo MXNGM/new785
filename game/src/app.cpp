@@ -1143,9 +1143,53 @@ void App::updateSound() {
     m_locoSound.update(*m_audio, s, glm::vec3(m_sim.track().worldPosition(cab->pos) - m_camera.position));
 }
 
+void App::logProfile() {
+    if (m_profileTotalFrames > 120 && !m_profileLogged) {
+        m_profileLogged = true;
+        const double frames = static_cast<double>(std::max<long long>(1, m_profileTotalFrames - 120));
+        TE_LOG_INFO("perf", "Pomiar: srednio z {} klatek [ms]", m_profileTotalFrames - 120);
+        for (const ProfileSection& p : m_profile) {
+            TE_LOG_INFO("perf", "  {:<32} {:7.3f}", p.name, p.total / frames);
+        }
+    }
+}
+
+void App::profileMark(const char* name) {
+    const double ms = m_profileClock.elapsedMs();
+    m_profileClock.restart();
+    for (ProfileSection& p : m_profile) {
+        if (p.name == name) {
+            p.sum += ms;
+            return;
+        }
+    }
+    m_profile.push_back({name, ms});
+}
+
+void App::profileFrameEnd(double frameSeconds) {
+    ++m_profileFrames;
+    m_profileWindow += frameSeconds;
+    const bool counted = ++m_profileTotalFrames > 120; // the first frames (loading, first uploads) are left out
+    if (!counted) m_profileTotalFrames = std::min<long long>(m_profileTotalFrames, 120);
+    for (ProfileSection& p : m_profile) {
+        if (counted) p.total += p.sum - p.lastSum;
+        p.lastSum = p.sum;
+    }
+    if (m_profileWindow < 1.0) return;
+    for (ProfileSection& p : m_profile) {
+        p.shown = p.sum / m_profileFrames;
+        p.sum = 0.0;
+        p.lastSum = 0.0;
+    }
+    m_profileShownFrames = m_profileFrames;
+    m_profileFrames = 0;
+    m_profileWindow = 0.0;
+}
+
 void App::submitScene(double alpha) {
     TE_PROFILE_ZONE();
     updateSound();
+    profileMark("scena: dzwiek");
     const te::rail::TrackNetwork& track = m_sim.track();
     if (m_sim.trackVersion() != m_trackVersionSeen) {
         m_trackVersionSeen = m_sim.trackVersion();
@@ -1258,6 +1302,7 @@ void App::submitScene(double alpha) {
         }
     }
 
+    profileMark("scena: przebudowy, trawa, edytor");
     // Vehicles are boxes for now. Each body follows the chord between its outer axles / bogies.
     glm::dvec3 leadCenter{0.0};
     m_bodies.clear();
@@ -1439,6 +1484,7 @@ void App::submitScene(double alpha) {
     }
     }
 
+    profileMark("scena: pojazdy");
     {
         const float dt = static_cast<float>(std::min(m_frameSeconds, 0.1));
         for (SmokePuff& p : m_smoke) {
@@ -1509,6 +1555,7 @@ void App::submitScene(double alpha) {
             m_renderer->drawMesh(m_box, inst);
         }
     }
+    profileMark("scena: dym");
     if (m_cabCamera && m_cabEye) {
         m_camera.position = *m_cabEye;
     } else if (m_followTrain) {
@@ -2320,6 +2367,14 @@ void App::drawDebugPanel() {
     ImGui::Checkbox("Track / switch numbers (N)", &m_showTrackLabels);
     ImGui::SameLine();
     ImGui::Checkbox("Show debug objects", &m_showDebugObjects);
+    if (ImGui::CollapsingHeader("Pomiar (ms na klatke)")) {
+        double sum = 0.0;
+        for (const ProfileSection& p : m_profile) {
+            ImGui::Text("%-32s %6.2f", p.name, p.shown);
+            sum += p.shown;
+        }
+        ImGui::Text("%-32s %6.2f", "razem", sum);
+    }
     if (ImGui::CollapsingHeader("Dym")) {
         SmokeSettings& s = m_smokeSettings;
         ImGui::SliderFloat("gestosc", &s.density, 0.f, 4.f);
@@ -2636,8 +2691,10 @@ int App::run() {
             last = te::nowSeconds();
             continue;
         }
+        profileMark("ImGui nowa klatka");
         handleInput();
         updateCamera(frameSeconds);
+        profileMark("wejscie + kamera");
 
         // --- Simulation: fixed 60 Hz ---
         const te::u32 ticks = m_clock.advance(frameSeconds);
@@ -2647,6 +2704,7 @@ int App::run() {
             m_sim.tick(m_clock.tickSeconds(), m_commands);
         }
         updateStats(frameSeconds, tickTimer.elapsedMs(), ticks);
+        profileMark("symulacja");
 
         // --- Render ---
         if (m_window->isMinimized()) {
@@ -2656,6 +2714,7 @@ int App::run() {
         const te::Stopwatch renderTimer;
         m_renderer->pollShaderHotReload();
         submitScene(m_clock.alpha());
+        profileMark("scena: kamera, inne");
         drawWorldLabels();
         drawMinimap();
         drawCabDashboard();
@@ -2670,16 +2729,23 @@ int App::run() {
                 setEditorActive(true);
             }
         }
+        profileMark("okna UI (budowa)");
         const auto fb = m_window->framebufferSize();
         m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+        profileMark("renderer (komendy GPU)");
         m_ui->endFrame();
+        profileMark("UI rysowanie");
         m_renderCpuMs = renderTimer.elapsedMs();
         if (!m_options.screenshotPath.empty() && ++m_frameCounter == m_options.screenshotFrame) {
             saveScreenshot(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+            logProfile();
             m_window->requestClose();
         }
         m_window->swapBuffers();
+        profileMark("swap (czekanie na GPU / vsync)");
+        profileFrameEnd(frameSeconds);
     }
+    logProfile();
     m_ui.reset();
     m_renderer.reset();
     m_device.reset();

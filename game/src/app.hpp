@@ -270,6 +270,21 @@ private:
     double m_minimapRange = 400.0; // half width shown [m]
     std::vector<std::vector<glm::dvec2>> m_minimapLines;
 
+    // Frame breakdown: average ms per part of the frame (F1 "Pomiar", log at exit).
+    struct ProfileSection {
+        const char* name;
+        double sum = 0.0, shown = 0.0, total = 0.0, lastSum = 0.0;
+    };
+    std::vector<ProfileSection> m_profile;
+    te::Stopwatch m_profileClock;
+    double m_profileWindow = 0.0;
+    int m_profileFrames = 0, m_profileShownFrames = 0;
+    long long m_profileTotalFrames = 0;
+    void profileMark(const char* name);  // time since the previous mark goes to `name`
+    void profileFrameEnd(double frameSeconds);
+    void logProfile();
+    bool m_profileLogged = false;
+
     // Stats
     std::array<float, 240> m_frameTimes{};
     te::usize m_frameTimeIndex = 0;

@@ -1,21 +1,22 @@
 # 785 vehicle definition (units in the key names)
-name = Eaos 430Wa  # identifier
+name = 430wa  # identifier
 label =   # series painted on the sides
 mass_t = 21.2  # incl. load
 length_m = 14.04  # over buffers
 width_m = 3.04
-height_m = 3.29  # body above the floor
-axle_base_m = 9  # outer axles / bogie pivots
+height_m = 2.29  # body above the floor
+axle_base_m = 8.5  # outer axles / bogie pivots
 gauge_m = 1.435
 rolling_resistance_n_per_t = 25
-drag_area_m2 = 6  # Cd * frontal area
-max_brake_force_kn = 24.9566  # at max cylinder pressure
-hand_brake_force_kn = 20.7972  # 0 = no hand brake
+drag_area_m2 = 3.00048  # Cd * frontal area
+max_brake_force_kn = 21.0496  # at max cylinder pressure
+hand_brake_force_kn = 10.5248  # 0 = no hand brake
 notches = 0  # 0 = unpowered
+brake_notches = 0  # controller positions -1..-n = independent brake
 max_tractive_force_kn = 0  # starting
 max_power_kw = 0  # at the rail
 max_speed_kmh = 0
-adhesion_mass_t = 0
+adhesion_mass_t = 21.2
 adhesion = 0.25  # usable coefficient, dry rail
 sander = 0  # 0 | 1
 axles = 4
@@ -73,9 +74,13 @@ diesel.motor_reset_c = 130
 diesel.vigilance_interval_s = 60
 diesel.vigilance_warning_s = 6
 diesel.vigilance_speed_ms = 1
-coupler.slack_mm = 30
-coupler.tension_kn_per_mm = 10
-coupler.buffer_kn_per_mm = 4
-coupler.buffer_stroke_mm = 105
-coupler.solid_kn_per_mm = 100
-coupler.damping_kns_per_m = 300
+diesel.excitation_up_s = 0  # generator excitation lag, 0 = at once
+diesel.excitation_down_s = 0
+diesel.power_exponent = 0  # engine power ~ (rpm / max)^n, 0 = off
+diesel.hyperbola_speed_ms = 0  # below: current limit, above: power limit
+coupler.slack_mm = 20
+coupler.tension_kn_per_mm = 4
+coupler.buffer_kn_per_mm = 2
+coupler.buffer_stroke_mm = 70
+coupler.solid_kn_per_mm = 40
+coupler.damping_kns_per_m = 100

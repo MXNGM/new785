@@ -594,4 +594,12 @@ TEST_CASE("fiz import: SM42-like loco and an empty wagon") {
     CHECK(c.value().air.maxCylinder == doctest::Approx(2.3));
     CHECK(c.value().maxBrakeForce == doctest::Approx(0.15 * 12 * 3.14159265 * 0.127 * 0.127 * 2.3e5 * 1.5));
     CHECK(c.value().air.distributor == te::dyn::Distributor::OerlikonESt);
+    const char* coal = "Param. Category=train M=21200 Vmax=120\n"
+                       "Dimensions: L=14.0 H=3.2 W=3.0 Cx=0.1\n"
+                       "Wheels: D=0.92 Tw=1.435 Axle=2'2' Bd=8.7\n"
+                       "Brake: BrakeValve=ESt3 MBF=144 MaxBP=3.8 BCN=1 BCR=0.2032 BCMlo=3.43 BCMHi=12.00 BRE=0.83\n"
+                       "Cntrl. BrakeSystem=Pneumatic\n";
+    auto k = te::dyn::vehicleDefFromFizText(coal);
+    REQUIRE(k);
+    CHECK(k.value().maxBrakeForce == doctest::Approx(0.15 * 3.14159265 * 0.2032 * 0.2032 * 3.8e5 * 3.43 * 0.83));
 }

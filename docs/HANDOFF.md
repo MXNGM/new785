@@ -190,3 +190,6 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Istniejące `.veh` naprawia `785.exe --fix-brakes <plik.fiz> <plik.veh>` (zmienia tylko pola hamulca).
 - Render: zestawy instancji = jeden multi-draw na zestaw (`cmd::DrawIndexedIndirect`, pozycje instancji względem `InstanceSet::origin`,
   shader wymaga `GL_ARB_shader_draw_parameters`). LOD: tor > 500 m pas, budynki/drogi > 600 m paleta, las > 1,5 km bryły (`kCarpetDistance`).
+- Pomiar: `785.exe --scenario assets\mods\scenarios\last.scn --autostart --no-vsync --screenshot x.png --frames 2000` wypisuje w logu `perf`
+  średnie ms części klatki (pomija pierwsze 120). Uwaga: liczba klatek do zrzutu to `--frames` (nie `--screenshot-frame`).
+- Pojazdy: tylko `sm42` i `430wa`; stare w `assets/mods/_backup_vehicles_2026-12-10` (z kopią `last.scn`).

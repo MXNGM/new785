@@ -158,7 +158,8 @@ Result<VehicleDef> vehicleDefFromFizText(std::string_view text, const std::files
     if (tareBp > 0.0 && maxBp > 0.0) mbf *= tareBp / maxBp;
     // Brake rigging (BCN cylinders of radius BCR, lever ratio BCM, efficiency BRE): shoe force at cylBar;
     // ASSUMPTION: shoe friction 0.15 (cast iron at speed) turns it into the retarding force. MBF only without rigging.
-    const double bcn = num(brake, "bcn", 0.0), bcr = num(brake, "bcr", 0.0), bcm = num(brake, "bcm", 0.0);
+    const double bcn = num(brake, "bcn", 0.0), bcr = num(brake, "bcr", 0.0);
+    const double bcm = num(brake, "bcm", num(brake, "bcmlo", 0.0)); // BCMlo: lever ratio of the empty wagon (load-dependent rigging)
     if (bcn > 0.0 && bcr > 0.0 && bcm > 0.0 && cylBar > 0.0) {
         const double shoe = bcn * 3.14159265 * bcr * bcr * cylBar * 1e5 * bcm * num(brake, "bre", 1.0);
         mbf = 0.15 * shoe;
