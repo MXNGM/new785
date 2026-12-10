@@ -9,3 +9,4 @@
 - Ambient deszcz/burza i pora dnia (`rain_and_thunder`, `gentle_rain_forest`) → najpierw pogoda i zegar w grze.
 - T0 drzwi: lokomotywy nie mają w `.mmd` animacji drzwi pasażerskich, a gra nie ma wsiadania/peronów z pasażerami → drzwi razem z EZT/wagonami osobowymi.
 - T0 przyciski bez systemu w grze: radio (`radio*_sw`), `antislip_bt`, `fuse_bt`, `dimheadlights_sw`, ogrzewanie (`trainheating_sw`, `waterheater_sw`), wentylatory (`motorblowers*_sw`), `maxcurrent_sw`, `brakeprofile*_sw` → najpierw te układy w symulacji.
+- T1 przeklikanie edytora/launchera/generatora/scenerii na Windows i pomiar 60 FPS na GTX 960 (Tracy) → właściciel (ręczne testy, ten sprzęt).

@@ -7,6 +7,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <cmath>
+#include <map>
 #include <span>
 #include <string>
 
@@ -116,21 +117,35 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
     m_meshes.push_back(sleeperMesh);
     std::vector<te::render::Instance> sleepers;
 
+    // Rails, ballast and bed of all segments in a 256 m tile go into one mesh each (fewer draw calls).
+    struct Tile {
+        glm::dvec3 origin{0.0};
+        te::render::MeshData rails, ballast, bed;
+    };
+    constexpr double kTile = 256.0;
+    std::map<std::pair<long long, long long>, Tile> tiles;
     const auto& segments = track.segments();
     for (te::rail::SegmentId id = 0; id < segments.size(); ++id) {
         const te::rail::TrackSegment& seg = segments[id];
-        const glm::dvec3 origin = seg.curve.position(0.0);
+        const glm::dvec3 mid = seg.curve.position(seg.curve.length() * 0.5);
+        const std::pair<long long, long long> key{static_cast<long long>(std::floor(mid.x / kTile)),
+                                                  static_cast<long long>(std::floor(mid.z / kTile))};
+        Tile& tile = tiles[key];
+        if (tile.rails.vertices.empty() && tile.ballast.vertices.empty()) {
+            tile.origin = {static_cast<double>(key.first) * kTile, seg.curve.position(0.0).y, static_cast<double>(key.second) * kTile};
+        }
+        const glm::dvec3 origin = tile.origin;
 
         const float railX = static_cast<float>(seg.gauge * 0.5) + kRailHeadWidth * 0.5f;
         const float h = kRailHeadWidth * 0.5f;
-        te::render::MeshData rails;
+        te::render::MeshData& rails = tile.rails;
         for (float side : {-1.f, 1.f}) {
             const float cx = side * railX;
             const ProfilePoint rail[] = {{cx - h, -kRailHeight - 0.02f}, {cx - h, 0.f}, {cx + h, 0.f},
                                          {cx + h, -kRailHeight - 0.02f}};
             extrude(rails, seg, origin, rail);
         }
-        te::render::MeshData ballast;
+        te::render::MeshData& ballast = tile.ballast;
         // Sleeper: 1.5 m narrow gauge, 2.6 m standard gauge; ballast shoulder 0.25 m beyond it.
         const float sleeperLength = seg.gauge > 1.2 ? 2.6f : 1.5f;
         const float top = sleeperLength * 0.5f + 0.25f;
@@ -143,24 +158,10 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         const double len = seg.curve.length();
         const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));
         const double step = len / count;
-        te::render::MeshData bedTop;
+        te::render::MeshData& bedTop = tile.bed;
         const ProfilePoint bed[] = {{-top, kBallastTop}, {top, kBallastTop}};
         extrude(bedTop, seg, origin, bed, {0.5f / top, static_cast<float>(1.0 / (step * kBedSleepersPerRepeat))});
 
-        stats.vertices += static_cast<u32>(rails.vertices.size() + ballast.vertices.size() + bedTop.vertices.size());
-        const std::string name = "track" + std::to_string(id);
-        const te::render::Instance railInst = at(origin, rgba(215, 210, 205));
-        const te::render::Instance ballastInst = at(origin, rgba(235, 228, 215));
-        const auto railMesh = renderer.createMesh(rails, name + ".rails", m_rail);
-        const auto ballastMesh = renderer.createMesh(ballast, name + ".ballast", m_ballast);
-        const auto bedMesh = renderer.createMesh(bedTop, name + ".bed", m_bed);
-        m_meshes.push_back(railMesh);
-        m_meshes.push_back(ballastMesh);
-        m_meshes.push_back(bedMesh);
-        m_sets.push_back(renderer.createInstanceSet(railMesh, {&railInst, 1}));
-        m_sets.push_back(renderer.createInstanceSet(ballastMesh, {&ballastInst, 1}));
-        m_sets.push_back(renderer.createInstanceSet(bedMesh, {&ballastInst, 1}));
-        stats.meshes += 3;
 
         for (int i = 0; i < count; ++i) {
             const double s = (i + 0.5) * step;
@@ -174,6 +175,25 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
             inst.scale = {sleeperLength, kSleeperThickness, kSleeperWidth};
             inst.color = rgba(235, 235, 235);
             sleepers.push_back(inst);
+        }
+    }
+    for (const auto& [key, tile] : tiles) {
+        stats.vertices += static_cast<u32>(tile.rails.vertices.size() + tile.ballast.vertices.size() + tile.bed.vertices.size());
+        const std::string name = "track" + std::to_string(key.first) + "_" + std::to_string(key.second);
+        const te::render::Instance railInst = at(tile.origin, rgba(215, 210, 205));
+        const te::render::Instance ballastInst = at(tile.origin, rgba(235, 228, 215));
+        struct Part {
+            const te::render::MeshData* mesh;
+            te::render::MaterialHandle material;
+            const te::render::Instance* instance;
+        };
+        const Part parts[] = {{&tile.rails, m_rail, &railInst}, {&tile.ballast, m_ballast, &ballastInst}, {&tile.bed, m_bed, &ballastInst}};
+        for (const Part& part : parts) {
+            if (part.mesh->indices.empty()) continue;
+            const auto handle = renderer.createMesh(*part.mesh, name, part.material);
+            m_meshes.push_back(handle);
+            m_sets.push_back(renderer.createInstanceSet(handle, {part.instance, 1}));
+            ++stats.meshes;
         }
     }
     if (!sleepers.empty()) {
