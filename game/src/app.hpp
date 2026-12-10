@@ -235,7 +235,7 @@ private:
         glm::dvec3 deflect{0.0}; // extra velocity from obstacles, fades out
     };
     struct SmokeSettings {
-        float density = 2.f, opacity = 1.f, size = 1.3f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
+        float density = 3.f, opacity = 1.f, size = 1.3f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
     };
     SmokeSettings m_smokeSettings; // F1 "Dym" sliders
     struct SmokeBody {
@@ -244,7 +244,8 @@ private:
         glm::vec3 min{0.f}, max{0.f}; // model bounds
         glm::dvec3 velocity{0.0};
     };
-    std::vector<SmokeBody> m_smokeBodies; // vehicle boxes this frame (smoke flows around them)
+    std::vector<SmokeBody> m_smokeBodies;
+    glm::dvec3 m_wind{0.0}; // light breeze, random direction and strength per launch // vehicle boxes this frame (smoke flows around them)
     std::map<te::u32, glm::dvec3> m_smokeBodyPrev;
     std::vector<SmokePuff> m_smoke; // exhaust puffs (presentation only)
     std::map<te::u32, double> m_smokeEmit;

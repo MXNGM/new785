@@ -5,6 +5,7 @@
 #include "vegetation.hpp"
 
 #include <algorithm>
+#include <random>
 #include <vector>
 
 #include "te/dyn/vehicle_io.hpp"
@@ -103,6 +104,13 @@ int currentNotch(std::span<const ValveNotch> notches, const te::dyn::AirControls
 } // namespace
 
 bool App::init() {
+    {
+        // ASSUMPTION: light breeze 0.3-1.2 m/s in a random direction, new each launch (smoke drift only)
+        std::mt19937 rng(std::random_device{}());
+        std::uniform_real_distribution<double> u(0.0, 1.0);
+        const double angle = u(rng) * 6.283185307, speed = 0.3 + 0.9 * u(rng);
+        m_wind = {std::cos(angle) * speed, 0.0, std::sin(angle) * speed};
+    }
     te::platform::WindowDesc wd;
     wd.title = m_options.editorApp ? "785 editor" : "785";
     if (m_options.editorApp) m_options.editor = true;
@@ -1379,7 +1387,7 @@ void App::submitScene(double alpha) {
                 p.position.y = p.floor;
                 p.velocity.y = 0.0;
             }
-            p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
+            p.position += m_wind * static_cast<double>(dt); // carried by the wind
             // turbulence: each puff drifts its own way and the cloud widens as it ages (cold smoke spreads most)
             p.velocity += p.drift * ((0.12 + 0.3 * p.heavy) * dt);
             // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor).
@@ -1424,7 +1432,7 @@ void App::submitScene(double alpha) {
             const auto g = static_cast<te::u8>(std::clamp(p.shade + t * 0.25f, 0.f, 1.f) * 255.f);
             // the same smoke in a bigger puff is thinner: cover falls with the puff's growth, and fades out at the end
             const float grown = 1.f + t * p.growth;
-            const float puffAlpha = m_smokeSettings.opacity * p.alpha * std::pow(grown, -1.1f) * std::pow(1.f - t, 0.7f) * std::min(1.f, t * 60.f);
+            const float puffAlpha = m_smokeSettings.opacity * p.alpha * std::pow(grown, -0.8f) * std::pow(1.f - t, 0.7f) * std::min(1.f, t * 60.f);
             inst.color = rgba(g, g, g, static_cast<te::u8>(std::clamp(puffAlpha, 0.f, 1.f) * 255.f));
             m_renderer->drawMesh(m_box, inst);
         }
@@ -2249,7 +2257,7 @@ void App::drawDebugPanel() {
         ImGui::SliderFloat("wznoszenie", &s.rise, 0.f, 3.f);
         ImGui::SliderFloat("czas zycia", &s.life, 0.2f, 4.f);
         ImGui::SliderFloat("zimny dym", &s.cold, 0.f, 2.f);
-        ImGui::Text("klebow: %zu", m_smoke.size());
+        ImGui::Text("klebow: %zu, wiatr %.1f m/s", m_smoke.size(), glm::length(m_wind));
         if (ImGui::SmallButton("domyslne")) s = SmokeSettings{};
     }
 
