@@ -40,6 +40,9 @@ public:
     // While a scenario is active, re-placement (vehicles, rail condition) re-applies it.
     bool applyScenario(const te::world::Scenario& s, std::string& error);
     [[nodiscard]] bool hasScenario() const noexcept { return m_scenario.has_value(); }
+    // Vehicle viewer (Lokomotywownia): only lights, battery and pause commands are applied.
+    void setViewOnly(bool on) noexcept { m_viewOnly = on; }
+    [[nodiscard]] bool viewOnly() const noexcept { return m_viewOnly; }
 
     // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
     // the trains again. Must be identical on every machine of a multiplayer session.
@@ -122,6 +125,7 @@ private:
     void placeTrains(te::rail::TrackPosition front);
     bool placeScenario(std::string& error);
     std::optional<te::world::Scenario> m_scenario;
+    bool m_viewOnly = false;
     std::string m_narrowLoco = "lxd2";
     std::vector<std::string> m_trainIds;
     std::vector<std::string> m_cutIds;

@@ -27,7 +27,7 @@ std::vector<u8> encodeModel785(const Model785& model) {
     for (const Model785Material& m : model.materials) {
         w.writeString(m.name);
         w.writeString(m.texture);
-        w.write(static_cast<u8>(m.skin));
+        w.write(static_cast<u8>(m.skin ? std::max<u8>(m.skinSlot, 1) : 0));
         w.write(static_cast<u8>(m.emissive));
         for (int i = 0; i < 4; ++i) w.write(m.color[i]);
     }
@@ -77,7 +77,9 @@ Result<Model785> decodeModel785(std::span<const u8> bytes) {
         Model785Material mat;
         mat.name = r.readString();
         mat.texture = r.readString();
-        mat.skin = r.read<u8>() != 0;
+        const u8 skin = r.read<u8>();
+        mat.skin = skin != 0;
+        mat.skinSlot = std::max<u8>(skin, 1);
         mat.emissive = r.read<u8>() != 0;
         for (int c = 0; c < 4; ++c) mat.color[c] = r.read<float>();
         m.materials.push_back(std::move(mat));

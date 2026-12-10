@@ -67,7 +67,7 @@ TEST_CASE("glTF loader bakes node transforms and computes normals") {
 TEST_CASE("model785: encode/decode round trip and bad data") {
     using namespace te::assets;
     Model785 m;
-    m.materials.push_back({"skin", "", true, false, {1.f, 1.f, 1.f, 1.f}});
+    m.materials.push_back({"skin", "", true, false, {1.f, 1.f, 1.f, 1.f}, 3});
     Model785Part p;
     p.name = "headlamp11_on";
     p.light = 0;
@@ -79,6 +79,8 @@ TEST_CASE("model785: encode/decode round trip and bad data") {
     REQUIRE(back.ok());
     CHECK(back.value().parts.size() == 1);
     CHECK(back.value().parts[0].light == 0);
+    CHECK(back.value().materials[0].skin);
+    CHECK(back.value().materials[0].skinSlot == 3);
     CHECK(back.value().parts[0].variant == kWhenOn);
     CHECK(back.value().parts[0].mesh.indices.size() == m.parts[0].mesh.indices.size());
     CHECK_FALSE(decodeModel785(std::span<const te::u8>(bytes.data(), bytes.size() / 2)).ok());

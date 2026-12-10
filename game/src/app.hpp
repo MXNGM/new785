@@ -55,6 +55,8 @@ struct LaunchOptions {
     bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
+    bool depot = false;         // Lokomotywownia: vehicle viewer on a straight track
+    std::string depotVehicle;   // "<veh>[@<painting>]" shown first
 };
 
 [[nodiscard]] LaunchOptions parseLaunchOptions(int argc, char** argv);
@@ -86,6 +88,11 @@ private:
     void launchEditorTool(bool generator);
     void drawEditorWindow();
     void startFromLauncher();
+    void startDepot();
+    void placeDepotVehicle(const std::string& vehicle, const std::string& skin);
+    void drawDepotWindow();
+    bool m_depot = false;
+    std::string m_depotVehicle, m_depotSkin;
     Launcher m_launcher;
     bool m_launcherActive = false;
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name

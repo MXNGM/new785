@@ -11,3 +11,4 @@
 - Mapa wysokości (NMT), nasypy i przekopy.
 - Płoty: bramy, słupki, narożniki; drzewa stref omijają płoty i rekwizyty.
 - Mody etap 2 (paczki modeli) i 3 (skrypty).
+- Dźwięki per wariant pojazdu (np. inna syrena ST44-2137): teraz `sounds.txt` tylko z wariantu domyślnego.

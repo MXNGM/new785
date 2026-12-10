@@ -259,6 +259,7 @@ Result<Model785> convertE3d(std::span<const u8> data, const E3dTextureResolver& 
         if (s.material < 0) {
             m.name = "skin";
             m.skin = true;
+            m.skinSlot = static_cast<u8>(std::clamp(-s.material, 1, 4));
         } else if (s.material > 0 && static_cast<usize>(s.material) < textures.size() && lower(textures[static_cast<usize>(s.material)]) != "colored") {
             m.name = textures[static_cast<usize>(s.material)];
             m.texture = resolve ? resolve(m.name) : std::string{};
@@ -802,7 +803,16 @@ std::vector<std::string> e3dTextureNames(const fs::path& e3dFile) {
 fs::path skinSource(const fs::path& dir, const std::string& stem, const fs::path& root) {
     if (fs::path p = tryDds(dir / "skins" / stem); !p.empty()) return p;
     if (fs::path p = tryDds(dir / stem); !p.empty()) return p;
-    return resolveSource(stem, dir, root);
+    if (fs::path p = resolveSource(stem, dir, root); !p.empty()) return p;
+    return resolveSource(stem + ",1", dir, root);
+}
+
+// Replaceable textures 2..4 of a painting (<stem>,N.mat in MaSzyna) -> skins/<stem>,N.dds.
+void copySkinSlots(const fs::path& dir, const std::string& stem, const fs::path& root, const fs::path& skinsOut) {
+    for (int slot = 2; slot <= 4; ++slot) {
+        const std::string name = stem + "," + std::to_string(slot);
+        if (const fs::path src = resolveSource(name, dir, root); !src.empty()) copyDds(src, skinsOut / (name + ".dds"), true);
+    }
 }
 
 } // namespace
@@ -862,6 +872,7 @@ Result<std::string> addSkins(const fs::path& modelDir, const fs::path& srcDir, c
             failed += (failed.empty() ? "skin " : ", ") + s.stem;
             continue;
         }
+        copySkinSlots(srcDir, s.stem, findRoot(srcDir / "x.e3d"), modelDir / "skins");
         const auto it = std::find_if(list.begin(), list.end(), [&](const SkinEntry& e) { return e.stem == s.stem; });
         if (it != list.end()) it->number = s.number;
         else list.push_back(s);
@@ -1114,6 +1125,7 @@ Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& varia
         const fs::path src = skinSource(dir, s.stem, root);
         if (!src.empty() && copyDds(src, outDir / "skins" / (s.stem + ".dds"), true)) ++copied;
         else missing += (missing.empty() ? "" : ", ") + s.stem;
+        copySkinSlots(dir, s.stem, root, outDir / "skins");
     }
     if (auto r = saveSkinList(outDir, list); !r) return r.error();
     return std::to_string(variants.size()) + " variants, " + std::to_string(models) + " models, " + std::to_string(list.size()) +

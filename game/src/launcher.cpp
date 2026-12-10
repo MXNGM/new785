@@ -257,6 +257,8 @@ bool Launcher::draw(float width, float height) {
     ImGui::SameLine();
     if (ImGui::Button("Generator", {100.f, 30.f})) m_tool = 2;
     if (ImGui::Button("Importuj E3D", {200.f, 30.f})) m_import.open();
+    ImGui::SameLine();
+    if (ImGui::Button("Lokomotywownia", {100.f, 30.f})) m_depot = true;
     if (!hasLoco) ImGui::TextDisabled("Postaw sklad z lokomotywa, zeby grac.");
     if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
     ImGui::EndChild();

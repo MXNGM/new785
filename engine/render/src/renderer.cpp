@@ -473,7 +473,13 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
         desc.baseColor = m.color;
         desc.emissive = m.emissive ? 1.f : 0.f;
         if (m.skin && skin < skins.size()) {
-            desc.albedo = texture(dir / "skins" / (skins[skin].texture() + ".dds"));
+            fs::path file = dir / "skins" / (skins[skin].texture() + ".dds");
+            if (m.skinSlot > 1) {
+                const fs::path slot = dir / "skins" / (skins[skin].texture() + "," + std::to_string(m.skinSlot) + ".dds");
+                std::error_code ec;
+                if (fs::is_regular_file(slot, ec)) file = slot;
+            }
+            desc.albedo = texture(file);
         } else if (!m.texture.empty()) {
             desc.albedo = texture(dir / m.texture);
         }

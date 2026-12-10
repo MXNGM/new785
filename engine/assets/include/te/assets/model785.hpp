@@ -16,6 +16,7 @@ struct Model785Material {
     bool skin = false;   // texture comes from the chosen skin (skins/<name>.dds)
     bool emissive = false;
     glm::vec4 color{1.f};
+    u8 skinSlot = 1; // MaSzyna replaceable texture 1..4; slot N > 1 = skins/<name>,N.dds
 };
 
 constexpr i8 kNoLight = -1;

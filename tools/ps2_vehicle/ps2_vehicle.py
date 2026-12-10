@@ -201,11 +201,12 @@ def folder_main(a):
             if "=" in line and line[:1] not in "!*@/":
                 stem = os.path.splitext(line.split("=")[0])[0].lower()
                 skin_stems.add(stem)
-                mat = os.path.join(src, stem + ".mat")
-                if os.path.isfile(mat):
-                    dif = E.parse_mat(mat)["diffuse"]
-                    if dif:
-                        skin_stems.add(os.path.splitext(os.path.basename(dif.replace("\\", "/")))[0].lower())
+                for suffix in ("", ",1", ",2", ",3", ",4"):
+                    mat = os.path.join(src, stem + suffix + ".mat")
+                    if os.path.isfile(mat):
+                        dif = E.parse_mat(mat)["diffuse"]
+                        if dif:
+                            skin_stems.add(os.path.splitext(os.path.basename(dif.replace("\\", "/")))[0].lower())
     pool = ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1))
     jobs, tjobs, report, names = [], [], [], set()
     for dp, _, fs in os.walk(src):

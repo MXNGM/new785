@@ -212,6 +212,10 @@ bool App::init() {
     m_showDashboard = m_options.dashboard;
     m_launcherActive = m_options.launcher || (m_options.station.empty() && m_options.mapPath.empty() &&
                                               m_options.screenshotPath.empty() && !m_options.editor);
+    if (m_options.depot) {
+        m_launcherActive = false;
+        startDepot();
+    }
     if (m_launcherActive) initLauncher();
     if (m_options.autostart) m_commands.push(1, 0, AutostartCommand{m_sim.cabVehicle()});
     if (!m_options.loco.empty() && m_options.loco != "sm42") {
@@ -263,6 +267,77 @@ void App::startFromLauncher() {
     m_launcherActive = false;
     setCameraPreset("train");
     if (m_options.autostart) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
+}
+
+void App::startDepot() {
+    te::rail::TrackNetwork net;
+    net.addSegment(te::rail::CubicCurve::straight({0.0, kTrackHeight, -70.0}, {0.0, kTrackHeight, 70.0}), te::rail::kGauge1435);
+    m_sim.resetTrack(std::move(net), te::rail::TrackPosition{0, 80.0, 1});
+    m_sim.resetProps({});
+    m_sim.resetZones({});
+    m_sim.resetFences({});
+    setScenery({}, {});
+    m_stationName = "Lokomotywownia";
+    m_sim.setViewOnly(true);
+    m_depot = true;
+    m_showDebugPanel = false;
+    m_launcherActive = false;
+    std::string veh = m_options.depotVehicle, skin;
+    if (const auto at = veh.find('@'); at != std::string::npos) {
+        skin = veh.substr(at + 1);
+        veh.resize(at);
+    }
+    if (veh.empty() || !m_vehicleSkins.contains(veh)) {
+        for (const auto& [stem, skins] : m_vehicleSkins) {
+            veh = stem;
+            break;
+        }
+    }
+    if (!veh.empty()) placeDepotVehicle(veh, skin);
+    setCameraPreset(m_options.cameraPreset == "cab" ? "cab" : "train");
+}
+
+void App::placeDepotVehicle(const std::string& vehicle, const std::string& skin) {
+    te::world::Scenario s;
+    te::world::ScenarioConsist c;
+    c.front = te::rail::TrackPosition{0, 80.0, 1};
+    c.vehicles = {vehicle};
+    c.skins = {skin};
+    c.player = true;
+    c.handbrake = true;
+    s.consists.push_back(std::move(c));
+    std::string error;
+    if (!m_sim.applyScenario(s, error)) m_mapMessage = "Lokomotywownia: " + error;
+    m_depotVehicle = vehicle;
+    m_depotSkin = skin;
+    m_commands.push(m_sim.currentTick() + 1, 0, LocoSwitchCommand{m_sim.cabVehicle(), LocoSwitch::Battery, true});
+}
+
+void App::drawDepotWindow() {
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({display.x - 330.f, 10.f}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize({320.f, display.y - 20.f}, ImGuiCond_Appearing);
+    ImGui::Begin("Lokomotywownia");
+    ImGui::TextWrapped("C: kamera na pojazd / w kabinie. L: swiatla. Jazda wylaczona.");
+    if (ImGui::Button("Wroc do menu")) {
+        m_depot = false;
+        m_sim.setViewOnly(false);
+        m_launcherActive = true;
+        initLauncher();
+    }
+    ImGui::Separator();
+    for (const auto& [stem, skins] : m_vehicleSkins) {
+        const bool current = stem == m_depotVehicle;
+        if (current) ImGui::SetNextItemOpen(true, ImGuiCond_Appearing);
+        if (!ImGui::TreeNode(stem.c_str())) continue;
+        if (skins.empty() && ImGui::Selectable("(bez malowania)", current)) placeDepotVehicle(stem, {});
+        for (const te::assets::SkinEntry& e : skins) {
+            const std::string label = (e.number.empty() ? e.stem : e.number) + (e.model.empty() ? "" : "  [" + e.model + "]") + "##" + e.stem;
+            if (ImGui::Selectable(label.c_str(), current && e.stem == m_depotSkin)) placeDepotVehicle(stem, e.stem);
+        }
+        ImGui::TreePop();
+    }
+    ImGui::End();
 }
 
 void App::scanStations() {
@@ -526,7 +601,8 @@ void App::handleInput() {
         setEditorActive(!m_editorActive);
     }
     if (m_actions.wasPressed(Action::ToggleFollowCamera, in)) {
-        setCameraPreset(!m_followTrain ? "train" : m_cabCamera ? "origin" : "cab");
+        if (m_depot) setCameraPreset(m_cabCamera ? "train" : "cab");
+        else setCameraPreset(!m_followTrain ? "train" : m_cabCamera ? "origin" : "cab");
     }
     if (m_actions.wasPressed(Action::ToggleMinimap, in)) m_mapMode = (m_mapMode + 2) % 3;
     if (m_actions.wasPressed(Action::ToggleTrackLabels, in)) m_showTrackLabels = !m_showTrackLabels;
@@ -2145,6 +2221,7 @@ int App::run() {
                 loadVehicles();
             }
             if (play) startFromLauncher();
+            if (m_launcher.takeDepotRequest()) startDepot();
             if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2);
             if (m_launcher.quitRequested()) m_window->requestClose();
             const auto fb = m_window->framebufferSize();
@@ -2184,6 +2261,7 @@ int App::run() {
         drawCabPanel();
         drawDebugPanel();
         drawEditorWindow();
+        if (m_depot) drawDepotWindow();
         if (m_options.editorApp) {
             if (const auto stn = m_generator.draw()) {
                 scanStations();

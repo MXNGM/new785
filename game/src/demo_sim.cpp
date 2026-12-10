@@ -262,6 +262,14 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
         std::visit(
             [this](const auto& cmd) {
                 using T = std::decay_t<decltype(cmd)>;
+                if (m_viewOnly) {
+                    if constexpr (std::is_same_v<T, LocoSwitchCommand>) {
+                        if (cmd.which != LocoSwitch::Battery) return;
+                    } else if constexpr (!std::is_same_v<T, SetLightsCommand> && !std::is_same_v<T, SetCabLightsCommand> &&
+                                         !std::is_same_v<T, SetPausedCommand>) {
+                        return;
+                    }
+                }
                 if constexpr (std::is_same_v<T, SetThrottleCommand>) {
                     const te::dyn::TrainVehicle* cab = m_trains.findVehicle(m_driver.vehicle);
                     const int lowest = cab ? -cab->def.brakeNotches : 0;

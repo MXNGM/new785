@@ -42,9 +42,11 @@ public:
     [[nodiscard]] bool quitRequested() const noexcept { return m_quit; }
     // "Edytor" / "Generator" buttons: 0 none, 1 editor, 2 generator (read once, then cleared).
     [[nodiscard]] int takeToolRequest() noexcept { const int r = m_tool; m_tool = 0; return r; }
+    [[nodiscard]] bool takeDepotRequest() noexcept { const bool r = m_depot; m_depot = false; return r; }
 
 private:
     int m_tool = 0;
+    bool m_depot = false;
     ImportPanel m_import;
 
 public:

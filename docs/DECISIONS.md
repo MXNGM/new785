@@ -117,3 +117,7 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-09 | miniaudio (dźwięk pojazdów) zatwierdzone | zgoda właściciela |
 | 2026-12-09 | Usunięte z gry: kępy trawy, krzaki z `psx_models`, sieć trakcyjna, lampy peronowe; gęstość krzaków ×20, drzew ×10 | decyzja właściciela (styl PSX) |
 | 2026-12-09 | SM42: 11 pozycji jazdy, -1..-5 = hamulec dodatkowy na nastawniku (`brake_notches`, tylko w `sm42.veh`) | decyzja właściciela, DSU (H14E6 z wału nastawnika) |
+| 2026-12-10 | Niebo: equirect z paczki Soft Skies (CC0), mgła i słońce z `sky.txt`, promienie słońca w tonemapie | decyzja właściciela (cieplejsza gra, skybox) |
+| 2026-12-10 | Import pojazdu domyślnie automatyczny (wszystkie malowania, `.veh` z `.fiz`), ręczny jako opcja | decyzja właściciela |
+| 2026-12-10 | Dźwięków nie dobierać z innych pojazdów ani automatycznie; TbdAudio wstrzymane | decyzja właściciela |
+| 2026-12-10 | Pojazd = cały folder MaSzyny: `.mmd` = wariant modelu, `skins.txt`: `stem<TAB>numer<TAB>wariant<TAB>plik`; slot wymiennej tekstury w bajcie `skin` `.785m` (0 = brak, 1..4) | prośba właściciela (np. ST44 z trzema trąbkami) |

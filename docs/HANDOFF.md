@@ -1,6 +1,6 @@
 # Notatka przekazania — projekt 785 / TEngine
 
-Stan na 2026-12-09. Priorytet: `docs/roadmap/NOW.md`, przegląd: `docs/ROADMAP.md`, decyzje: `docs/DECISIONS.md`, SCS: `docs/SCS.md`, zasady pracy i architektura: `.claude/skills/tengine/SKILL.md`.
+Stan na 2026-12-10. Priorytet: `docs/roadmap/NOW.md`, przegląd: `docs/ROADMAP.md`, decyzje: `docs/DECISIONS.md`, SCS: `docs/SCS.md`, zasady pracy i architektura: `.claude/skills/tengine/SKILL.md`.
 
 ## Co to jest
 - **785** to realistyczny symulator kolei, wąskotorowej (785 mm) i normalnotorowej.
@@ -150,4 +150,18 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Headless: `785.exe --import-e3d <.mmd|.fiz|.e3d> <vehicles>/<nazwa> all`. Niebo: `game/src/sky.hpp`, `assets/pack/soft_skies/sky/sky.txt`,
   `sky.frag` (equirect), promienie w `tonemap.frag`; domyślnie `sky_day_cumulus`, `--sky-turn -80`.
 - TbdAudio wstrzymane przez właściciela: nie dobierać dźwięków z innych pojazdów (np. pisk z EN57 do SM42), nic automatycznie.
-- Następny krok: właściciel przeimportuje wagon 430wa (stary import bez malowań = biały); potem T0.
+- **Sesja 2026-12-10:** kompresor PS1/PS2 `tools/ps2_vehicle/` (decymacja QEM z UV, tekstury z paletą, skórki 512 px; launcher: opcja „Styl PS1/PS2”);
+  import auto (`game/src/import_panel.*`, `engine/dyn/src/fiz_import.cpp`, `engine/assets/src/e3d_import.cpp`: skórki z `.mat`, nazwy z `/`);
+  niebo/promienie/Look (`game/src/sky.hpp`, `renderer.*`, `sky.frag`, `tonemap.frag`, `assets/pack/soft_skies/`); moire: `track_visuals.cpp` (podkłady do 72 m), anizotropia 16×.
+  Build Release bez ostrzeżeń, `te_tests` 81/81. Komendy: `785.exe --import-e3d <.mmd> <vehicles>/<nazwa> all`, `--sky <nazwa> --sky-turn <deg>`.
+- Katowice: wygenerowane i na prośbę właściciela usunięte (w OSM większość torów to `railway=construction`). **Ban na overpass-api.de**:
+  nie pobierać danych OSM samemu, tylko z plików w `assets/osm/` albo od właściciela.
+- **Import folderu i Lokomotywownia (2026-12-10, `dev`):** launcher „Importuj E3D” (auto) bierze **cały folder** MaSzyny
+  (`te::assets::scanVehicleFolder` / `importVehicleFolder`): każdy `.mmd` = wariant (`model/<wariant>.785m`, ten sam e3d+kabina = jeden plik),
+  malowania z `textures.txt` (`<malowanie>.dds|.mat=<mmd>,…,<nazwa>`), wymienne tekstury 2–4 z `<malowanie>,N.mat` → `skins/<malowanie>,N.dds`.
+  `skins.txt`: `stem<TAB>numer<TAB>wariant<TAB>plik` (stare 2-kolumnowe działają). Headless: `785.exe --import-e3d <folder> <vehicles>/<nazwa>`.
+  Kompresor PS1/PS2: `python -I tools/ps2_vehicle/ps2_vehicle.py <folder> <out>` robi w `<out>` mini-MaSzynę (`dynamic/…`, `textures/`, `folder.txt`).
+  Lokomotywownia: przycisk w launcherze / `--depot [pojazd@malowanie]` (`App::startDepot`, `DemoSim::setViewOnly`: tylko światła/bateria/pauza).
+  Dźwięki tylko z wariantu domyślnego (Tbd). Testy 81/81.
+- Pułapka: `te_dyn.pdb` wychodzi „uszkodzony” (LNK4020) nawet po czystym, szeregowym buildzie; exe działa, przyczyna nieznana.
+- Następny krok: właściciel przeimportuje pojazdy przez folder (ST44, 430wa, SM42) i obejrzy je w Lokomotywowni; potem T0.
