@@ -5,6 +5,7 @@
 #include "demo_sim.hpp"
 #include "generator_panel.hpp"
 #include "launcher.hpp"
+#include "main_menu.hpp"
 #include "ambient_sound.hpp"
 #include "loco_sound.hpp"
 #include "platform_visuals.hpp"
@@ -54,7 +55,8 @@ struct LaunchOptions {
     bool hideUi = false; // start with the debug panel hidden (screenshots)
     bool ps1 = false;    // hard PS1 effects on (480 lines, vertex snap, unfiltered textures)
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
-    bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
+    bool launcher = false; // force the old launcher (debug: lists of stations, consists, configs)
+    bool menu = false;     // force the main menu (default when no --station/--map/--editor/--screenshot)
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
     std::string scenarioPath;   // start from a .scn file (as the launcher's "Graj")
@@ -103,6 +105,20 @@ private:
     std::string m_depotVehicle, m_depotSkin;
     Launcher m_launcher;
     bool m_launcherActive = false;
+    // Player menus (T3.5): main menu over an orbiting station view, the old launcher behind "Wybierz".
+    MainMenu m_menu;
+    bool m_advancedLauncher = false;
+    bool m_pauseMenu = false;
+    bool m_pausedBeforeMenu = false;
+    int m_menuBackground = 0; // 0 load a station view on the next frame, 1 loading, 2 ready
+    double m_orbitAngle = 0.0, m_orbitRadius = 300.0;
+    glm::dvec3 m_orbitCenter{0.0};
+    float m_volume = 1.f;
+    [[nodiscard]] PlayerSettings playerSettings() const;
+    void applyPlayerSettings(const PlayerSettings& s);
+    [[nodiscard]] MenuInfo menuInfo() const;
+    void drawMenuScreen(double frameSeconds);
+    void setPauseMenu(bool open);
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;
     std::map<std::string, std::filesystem::path> m_stationFiles; // file stem -> path (found recursively)
@@ -228,7 +244,8 @@ private:
     bool m_cabAim = false;
     std::optional<glm::dvec3> m_cabEye;
     std::optional<float> m_cabHeading; // loco heading last frame (cab view follows its turns)
-    bool m_showDebugPanel = true;
+    bool m_showDebugPanel = false;
+    bool m_debugPanelSaved = false; // F1 window state kept in settings.txt (off for a new player)
     bool m_bareMode = false; // F10: no ImGui windows (FPS check)
     int m_fpsLimit = 240;    // frame cap without vsync, 0 = none (F1 slider, settings.txt)
     int m_titleFrames = 0;

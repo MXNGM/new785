@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "ui_theme.hpp"
 
 #include "te/assets/model785.hpp"
 #include "tool_launch.hpp"
@@ -156,7 +157,7 @@ bool App::init() {
     }
     if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) {
         m_audio = std::make_unique<te::audio::AudioEngine>();
-        m_audio->setMasterVolume(0.45f); // ASSUMPTION: headroom, many loops at once clipped
+        m_audio->setMasterVolume(0.45f * m_volume); // ASSUMPTION: headroom, many loops at once clipped
         m_ambientSound.load(*m_audio, m_assetsDir);
     }
     loadVehicles();
@@ -167,6 +168,7 @@ bool App::init() {
         if (m_options.openGenerator) m_generator.open();
     }
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
+    ui::setup(m_assetsDir);
 
     m_actions.bind(Action::ThrottleUp, Key::Up);
     m_actions.bind(Action::ThrottleDown, Key::Down);
@@ -222,9 +224,9 @@ bool App::init() {
     }
     setCameraPreset(m_options.cameraPreset);
     setEditorActive(m_options.editor);
-    m_showDebugPanel = !m_options.hideUi && !m_options.editorApp && !m_options.noDebug;
+    m_showDebugPanel = m_debugPanelSaved && !m_options.hideUi && !m_options.editorApp && !m_options.noDebug;
     m_showDashboard = m_options.dashboard;
-    m_launcherActive = m_options.launcher || (m_options.station.empty() && m_options.mapPath.empty() &&
+    m_launcherActive = m_options.launcher || m_options.menu || (m_options.station.empty() && m_options.mapPath.empty() &&
                                               m_options.screenshotPath.empty() && !m_options.editor);
     if (m_options.depot) {
         m_launcherActive = false;
@@ -277,6 +279,9 @@ void App::loadSettings() {
         else if (const auto b = flags.find(key); b != flags.end()) *b->second = value != 0.0;
         else if (key == "look.lines") look.lines = static_cast<te::u32>(std::max(0.0, value));
         else if (key == "fps_limit") m_fpsLimit = std::clamp(static_cast<int>(value), 0, 1000);
+        else if (key == "volume") m_volume = std::clamp(static_cast<float>(value), 0.f, 1.f);
+        else if (key == "vsync") m_window->setVsync(value != 0.0);
+        else if (key == "debug_panel") m_debugPanelSaved = value != 0.0;
     }
     m_renderer->setLook(look);
 }
@@ -291,7 +296,9 @@ void App::saveSettings() {
         {"look.vertex_snap", l.vertexSnap ? 1.0 : 0.0}, {"look.nearest_textures", l.nearestTextures ? 1.0 : 0.0},
         {"look.fxaa", l.fxaa ? 1.0 : 0.0}, {"look.lines", static_cast<double>(l.lines)}, {"smoke.density", s.density},
         {"smoke.opacity", s.opacity}, {"smoke.size", s.size}, {"smoke.darkness", s.darkness}, {"smoke.rise", s.rise},
-        {"smoke.life", s.life}, {"smoke.cold", s.cold}, {"fps_limit", static_cast<double>(m_fpsLimit)}};
+        {"smoke.life", s.life}, {"smoke.cold", s.cold}, {"fps_limit", static_cast<double>(m_fpsLimit)},
+        {"volume", static_cast<double>(m_volume)}, {"vsync", m_window->vsync() ? 1.0 : 0.0},
+        {"debug_panel", m_debugPanelSaved ? 1.0 : 0.0}};
     std::ofstream out(settingsPath(m_assetsDir));
     out << "# 785 settings (F1 sliders), written by the game\n";
     for (const auto& [key, value] : values) out << key << ' ' << value << '\n';
@@ -772,6 +779,8 @@ void App::handleInput() {
     }
     if (m_actions.wasPressed(Action::ToggleDebugPanel, in)) {
         m_showDebugPanel = !m_showDebugPanel;
+        m_debugPanelSaved = m_showDebugPanel;
+        m_settingsSaveAt = te::nowSeconds() + 1.0;
     }
     if (!m_editorActive && in.wasPressed(Key::F2)) m_showDashboard = !m_showDashboard;
     if (!m_editorActive && in.wasPressed(Key::F3)) m_showCabPanel = !m_showCabPanel;
@@ -780,8 +789,101 @@ void App::handleInput() {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
         if (m_options.editorApp) m_window->requestClose();
-        else returnToLauncher();
+        else setPauseMenu(!m_pauseMenu);
     }
+}
+
+void App::setPauseMenu(bool open) {
+    if (open == m_pauseMenu) return;
+    m_pauseMenu = open;
+    m_menu.closeSettings();
+    const te::TickIndex next = m_sim.currentTick() + 1;
+    if (open) {
+        m_pausedBeforeMenu = m_sim.state().paused;
+        m_commands.push(next, 0, SetPausedCommand{true});
+        m_window->setCursorCaptured(false);
+    } else {
+        m_commands.push(next, 0, SetPausedCommand{m_pausedBeforeMenu});
+    }
+}
+
+PlayerSettings App::playerSettings() const {
+    const te::render::LookSettings& l = m_renderer->look();
+    return {m_window->vsync(), m_fpsLimit, m_volume, l.vertexSnap, l.nearestTextures, l.fxaa};
+}
+
+void App::applyPlayerSettings(const PlayerSettings& s) {
+    if (s.vsync != m_window->vsync()) m_window->setVsync(s.vsync);
+    m_fpsLimit = std::clamp(s.fpsLimit, 0, 1000);
+    m_volume = std::clamp(s.volume, 0.f, 1.f);
+    if (m_audio) m_audio->setMasterVolume(0.45f * m_volume);
+    te::render::LookSettings look = m_renderer->look();
+    look.vertexSnap = s.vertexSnap;
+    look.nearestTextures = s.nearestTextures;
+    look.fxaa = s.fxaa;
+    m_renderer->setLook(look);
+    m_settingsSaveAt = te::nowSeconds() + 1.0;
+}
+
+MenuInfo App::menuInfo() const {
+    MenuInfo info;
+    info.loading = m_menuBackground < 2;
+    const auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir));
+    if (!last) return info;
+    const te::world::Scenario& sc = last.value();
+    info.lastStation = sc.station;
+    for (const StationEntry& s : m_stations) {
+        if (s.first == sc.station) info.lastStation = s.second;
+    }
+    for (const te::world::ScenarioConsist& c : sc.consists) {
+        if (!c.player || c.vehicles.empty()) continue;
+        std::map<std::string, int> count;
+        std::vector<std::string> order;
+        for (const std::string& v : c.vehicles) {
+            if (count[v]++ == 0) order.push_back(v);
+        }
+        for (const std::string& v : order) {
+            if (!info.lastConsist.empty()) info.lastConsist += " + ";
+            info.lastConsist += count[v] > 1 ? std::format("{} × {}", count[v], v) : v;
+        }
+    }
+    info.canPlay = m_stationFiles.contains(sc.station) && !info.lastConsist.empty();
+    return info;
+}
+
+// Main menu: the last station seen from an orbiting camera behind the panel.
+void App::drawMenuScreen(double frameSeconds) {
+    if (m_menuBackground == 1) {
+        if (const auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir)); last && m_stationFiles.contains(last.value().station)) {
+            buildStation(last.value().station);
+        } else if (!m_stations.empty()) {
+            buildStation(m_stations.front().first);
+        }
+        glm::dvec3 lo(1e18), hi(-1e18);
+        for (const auto& seg : m_sim.track().segments()) {
+            for (int i = 0; i <= 4; ++i) {
+                const glm::dvec3 p = seg.curve.position(seg.curve.length() * i / 4.0);
+                lo = glm::min(lo, p);
+                hi = glm::max(hi, p);
+            }
+        }
+        if (lo.x < hi.x) {
+            m_orbitCenter = (lo + hi) * 0.5;
+            m_orbitRadius = std::clamp(glm::length(glm::dvec2(hi.x - lo.x, hi.z - lo.z)) * 0.3, 150.0, 650.0);
+        }
+        m_menuBackground = 2;
+    } else if (m_menuBackground == 0) {
+        m_menuBackground = 1;
+    }
+    m_orbitAngle += std::min(frameSeconds, 0.1) * 0.025;
+    const glm::dvec3 eye = m_orbitCenter + glm::dvec3(std::cos(m_orbitAngle) * m_orbitRadius, m_orbitRadius * 0.32,
+                                                      std::sin(m_orbitAngle) * m_orbitRadius);
+    const glm::dvec3 d = m_orbitCenter - eye;
+    m_camera.position = eye;
+    m_camera.yaw = static_cast<float>(std::atan2(-d.x, -d.z));
+    m_camera.pitch = static_cast<float>(std::atan2(d.y, glm::length(glm::dvec2(d.x, d.z))));
+    m_followTrain = false;
+    m_cabCamera = false;
 }
 
 // Esc in the game / "Wroc do menu": back to the launcher, the session's sounds and smoke stopped.
@@ -797,6 +899,8 @@ void App::returnToLauncher() {
     m_smokeBodyPrev.clear();
     m_window->setCursorCaptured(false);
     m_launcherActive = true;
+    m_advancedLauncher = false;
+    m_menuBackground = 2;
     initLauncher();
 }
 
@@ -2768,9 +2872,51 @@ int App::run() {
             saveSettings();
         }
         m_ui->beginFrame();
+        if (m_launcherActive && !m_advancedLauncher && !m_options.launcher) {
+            drawMenuScreen(frameSeconds);
+            PlayerSettings settings = playerSettings();
+            bool changed = false;
+            const MenuInfo info = menuInfo();
+            const MenuAction action = m_menu.drawMain(info, settings, changed);
+            if (changed) applyPlayerSettings(settings);
+            switch (action) {
+            case MenuAction::Play:
+                if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
+                    m_launcherActive = false;
+                    startScenario(lastScenario.value());
+                }
+                break;
+            case MenuAction::Choose: m_advancedLauncher = true; break;
+            case MenuAction::Depot: m_launcherActive = false; startDepot(); break;
+            case MenuAction::Editor: launchEditorTool(false); break;
+            case MenuAction::Generator: launchEditorTool(true); break;
+            case MenuAction::Quit: m_window->requestClose(); break;
+            default: break;
+            }
+            const auto fb = m_window->framebufferSize();
+            if (!m_window->isMinimized()) m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+            m_ui->endFrame();
+            if (!m_options.screenshotPath.empty() && ++m_frameCounter == m_options.screenshotFrame) {
+                saveScreenshot(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
+                m_window->requestClose();
+            }
+            m_window->swapBuffers();
+            last = te::nowSeconds();
+            continue;
+        }
         if (m_launcherActive) {
             const ImVec2 size = ImGui::GetIO().DisplaySize;
-            const bool play = m_launcher.draw(size.x, size.y);
+            bool play = false;
+            {
+                ui::DebugStyle debugStyle;
+                play = m_launcher.draw(size.x, size.y);
+                if (!m_options.launcher) {
+                    ImGui::SetNextWindowPos({size.x - 16.f, 16.f}, ImGuiCond_Always, {1.f, 0.f});
+                    ImGui::Begin("##back_to_menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+                    if (ImGui::Button("<- Menu główne", {180.f, 34.f})) m_advancedLauncher = false;
+                    ImGui::End();
+                }
+            }
             if (m_launcher.takeVehiclesChanged()) {
                 m_modelPaths.clear();
                 m_vehicleModels.clear();
@@ -2818,11 +2964,26 @@ int App::run() {
         if (!m_bareMode) {
             drawWorldLabels();
             drawMinimap();
-            drawCabDashboard();
-            drawCabPanel();
-            drawDebugPanel();
-            drawEditorWindow();
-            if (m_depot) drawDepotWindow();
+            {
+                ui::DebugStyle debugStyle;
+                drawCabDashboard();
+                drawCabPanel();
+                drawDebugPanel();
+                drawEditorWindow();
+                if (m_depot) drawDepotWindow();
+            }
+        }
+        if (m_pauseMenu) {
+            PlayerSettings settings = playerSettings();
+            bool changed = false;
+            const MenuAction action = m_menu.drawPause(settings, changed);
+            if (changed) applyPlayerSettings(settings);
+            if (action == MenuAction::Resume) setPauseMenu(false);
+            if (action == MenuAction::BackToMenu) {
+                setPauseMenu(false);
+                returnToLauncher();
+            }
+            if (action == MenuAction::Quit) m_window->requestClose();
         }
         if (m_options.editorApp) {
             if (const auto stn = m_generator.draw()) {

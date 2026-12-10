@@ -170,3 +170,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: regeneracja stacji: tor scalany per odcinek (usunięte ręcznie nie wracają, dorysowane zostają, zwrotnice/kozły/złącza odtwarzane); fallback: tor w całości.
 - 2026-12-10: T3 malowanie podłoża: pędzel `/` (piasek, trawa, kamień, asfalt, gumka; promień `,` `.`), komórki 1 m w `.stn` (`gp`), undo; trawa i drzewa nie rosną na piasku/kamieniu/asfalcie.
 - 2026-12-10: T3: generator daje startowe malowanie (parking → asfalt, piasek/plaża → piasek, budowa/nieużytki/kamieniołom → kamień); asfaltowe pomosty przejazdów drogi przez tor; `--camera at:x,y,z,yaw,pitch`.
+- 2026-12-10: T3.5 krok 1, 2, 6: motyw UI (grafit + żółty akcent, Segoe UI z ogonkami, `assets/fonts/ui.ttf` ma pierwszeństwo), okna debug w osobnym stylu; menu główne z krążącą kamerą nad stacją; menu pauzy pod Esc; okno Ustawienia (VSync, limit FPS, PS1, FXAA, głośność).

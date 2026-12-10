@@ -5,7 +5,8 @@
 
 // Options:
 //   --screenshot <file.png>  save a PNG after --frames N frames (default 60), then exit
-//   --launcher               open the launcher (default without --station/--map/--editor/--screenshot)
+//   --launcher               open the old launcher (debug)
+//   --menu                   open the main menu (default without --station/--map/--editor/--screenshot)
 //   --camera origin|train|cab|station|ladder|plan  starting camera preset
 game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
     game::LaunchOptions options;
@@ -38,6 +39,8 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.exportVehicles = true;
         } else if (arg == "--launcher") {
             options.launcher = true;
+        } else if (arg == "--menu") {
+            options.menu = true;
         } else if (arg == "--autostart") {
             options.autostart = true;
         } else if (arg == "--sky" && i + 1 < argc) {
