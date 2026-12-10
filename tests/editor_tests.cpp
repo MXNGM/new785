@@ -202,3 +202,28 @@ TEST_CASE("controller: negative positions work the independent brake only where 
     e.apply(SetThrottleCommand{2});
     CHECK(e.sim.train().controls.air.independent == 0.0);
 }
+
+TEST_CASE("editor: undo and redo cover platforms and props, the track stays") {
+    Editor e;
+    const te::u64 tv = e.sim.trackVersion();
+    e.apply(AddPlatformCommand{50.0, -10.0, 150.0, -10.0, 4.0, 0.76});
+    REQUIRE(e.sim.platforms().size() == 1);
+    AddPropCommand add;
+    const std::string name = "dumpster";
+    std::copy(name.begin(), name.end(), add.model.begin());
+    add.x = 10.0;
+    add.z = 20.0;
+    e.apply(add);
+    REQUIRE(e.sim.props().size() == 1);
+    e.apply(EditUndoCommand{});
+    CHECK(e.sim.props().empty());
+    CHECK(e.sim.platforms().size() == 1);
+    e.apply(EditUndoCommand{});
+    CHECK(e.sim.platforms().empty());
+    CHECK(e.sim.trackVersion() == tv);
+    e.apply(EditRedoCommand{});
+    CHECK(e.sim.platforms().size() == 1);
+    CHECK(e.sim.props().empty());
+    e.apply(EditRedoCommand{});
+    CHECK(e.sim.props().size() == 1);
+}

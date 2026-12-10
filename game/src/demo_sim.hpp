@@ -121,7 +121,16 @@ private:
     void applyFence(const DeleteFenceCommand& cmd);
     [[nodiscard]] bool isOccupied(te::rail::NodeId node) const;
     void pushUndo();
-    void restore(const std::vector<te::u8>& snapshot);
+    struct Snapshot {
+        std::vector<te::u8> track;
+        std::vector<te::world::PlatformPiece> platforms;
+        std::vector<te::world::Prop> props;
+        std::vector<te::world::VegetationZone> zones;
+        std::vector<te::world::Fence> fences;
+        te::u64 platformVersion = 0, propVersion = 0, zoneVersion = 0, fenceVersion = 0;
+    };
+    [[nodiscard]] Snapshot snapshot() const;
+    void restore(const Snapshot& snapshot);
     void afterTrackChange(const std::vector<std::vector<te::rail::TrackAnchor>>& anchors);
     void placeTrains(te::rail::TrackPosition front);
     bool placeScenario(std::string& error);
@@ -148,8 +157,8 @@ private:
     te::u64 m_zoneVersion = 1;
     std::vector<te::world::Fence> m_fences;
     te::u64 m_fenceVersion = 1;
-    std::deque<std::vector<te::u8>> m_undo; // serialized snapshots (a few KB each)
-    std::deque<std::vector<te::u8>> m_redo;
+    std::deque<Snapshot> m_undo;
+    std::deque<Snapshot> m_redo;
     std::string m_lastEditError;
     DemoState m_state;
     [[nodiscard]] const te::dyn::VehicleDef& vehicle(const std::string& stem) const;

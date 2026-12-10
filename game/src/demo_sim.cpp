@@ -380,13 +380,13 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                     }
                 } else if constexpr (std::is_same_v<T, EditUndoCommand>) {
                     if (!m_undo.empty()) {
-                        m_redo.push_back(te::rail::serializeTrack(m_track));
+                        m_redo.push_back(snapshot());
                         restore(m_undo.back());
                         m_undo.pop_back();
                     }
                 } else if constexpr (std::is_same_v<T, EditRedoCommand>) {
                     if (!m_redo.empty()) {
-                        m_undo.push_back(te::rail::serializeTrack(m_track));
+                        m_undo.push_back(snapshot());
                         restore(m_redo.back());
                         m_redo.pop_back();
                     }
@@ -421,15 +421,37 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
 
 bool DemoSim::isOccupied(te::rail::NodeId node) const { return m_trains.occupies(m_track, node); }
 
+DemoSim::Snapshot DemoSim::snapshot() const {
+    return {te::rail::serializeTrack(m_track), m_platforms, m_props, m_zones, m_fences,
+            m_platformVersion, m_propVersion, m_zoneVersion, m_fenceVersion};
+}
+
 void DemoSim::pushUndo() {
-    m_undo.push_back(te::rail::serializeTrack(m_track));
+    m_undo.push_back(snapshot());
     if (m_undo.size() > kMaxUndo) m_undo.pop_front();
     m_redo.clear();
 }
 
-void DemoSim::restore(const std::vector<te::u8>& snapshot) {
+void DemoSim::restore(const Snapshot& snap) {
+    if (snap.platformVersion != m_platformVersion) {
+        m_platforms = snap.platforms;
+        ++m_platformVersion;
+    }
+    if (snap.propVersion != m_propVersion) {
+        m_props = snap.props;
+        ++m_propVersion;
+    }
+    if (snap.zoneVersion != m_zoneVersion) {
+        m_zones = snap.zones;
+        ++m_zoneVersion;
+    }
+    if (snap.fenceVersion != m_fenceVersion) {
+        m_fences = snap.fences;
+        ++m_fenceVersion;
+    }
+    if (snap.track == te::rail::serializeTrack(m_track)) return;
     const auto anchors = m_trains.anchor(m_track);
-    auto track = te::rail::deserializeTrack(snapshot);
+    auto track = te::rail::deserializeTrack(snap.track);
     if (!track) {
         TE_LOG_ERROR("sim", "undo: {}", track.error().message);
         return;
@@ -660,7 +682,7 @@ bool DemoSim::keepIfValid(std::size_t errorsBefore, const char* what,
         return true;
     }
     m_lastEditError = std::format("{}: geometry does not fit ({})", what, errors.back());
-    auto track = te::rail::deserializeTrack(m_undo.back());
+    auto track = te::rail::deserializeTrack(m_undo.back().track);
     m_undo.pop_back();
     if (track) m_track = std::move(track).value();
     ++m_trackVersion;
@@ -901,6 +923,7 @@ void DemoSim::applyPlatform(const AddPlatformCommand& cmd) {
         m_lastEditError = "platform: edge closer than 1.75 m to a track axis";
         return;
     }
+    pushUndo();
     m_platforms.push_back(p);
     ++m_platformVersion;
 }
@@ -922,6 +945,7 @@ void DemoSim::applyPlatform(const MovePlatformCommand& cmd) {
         m_lastEditError = "platform: edge closer than 1.75 m to a track axis";
         return;
     }
+    pushUndo();
     m_platforms[static_cast<size_t>(i)] = p;
     ++m_platformVersion;
 }
@@ -933,6 +957,7 @@ void DemoSim::applyPlatform(const DeletePlatformCommand& cmd) {
         m_lastEditError = "platform: none at the point";
         return;
     }
+    pushUndo();
     m_platforms.erase(m_platforms.begin() + i);
     ++m_platformVersion;
 }
@@ -949,6 +974,7 @@ void DemoSim::applyProp(const AddPropCommand& cmd) {
         m_lastEditError = "prop: bad model name";
         return;
     }
+    pushUndo();
     m_props.push_back({model, cmd.x, cmd.z, cmd.yaw});
     ++m_propVersion;
 }
@@ -968,6 +994,7 @@ void DemoSim::applyProp(const DeletePropCommand& cmd) {
         m_lastEditError = "prop: none at the point";
         return;
     }
+    pushUndo();
     m_props.erase(m_props.begin() + static_cast<std::ptrdiff_t>(best));
     ++m_propVersion;
 }
@@ -997,6 +1024,7 @@ void DemoSim::applyZone(const AddVegetationZoneCommand& cmd) {
         m_lastEditError = "zone: too small";
         return;
     }
+    pushUndo();
     m_zones.push_back(std::move(zone));
     ++m_zoneVersion;
 }
@@ -1008,6 +1036,7 @@ void DemoSim::applyZone(const DeleteVegetationZoneCommand& cmd) {
         m_lastEditError = "zone: none at the point";
         return;
     }
+    pushUndo();
     m_zones.erase(m_zones.begin() + i);
     ++m_zoneVersion;
 }
@@ -1019,6 +1048,7 @@ void DemoSim::applyZone(const SetZoneDensityCommand& cmd) {
         m_lastEditError = "zone: none at the point";
         return;
     }
+    pushUndo();
     m_zones[static_cast<std::size_t>(i)].density = cmd.density;
     ++m_zoneVersion;
 }
@@ -1044,6 +1074,7 @@ void DemoSim::applyFence(const AddFenceCommand& cmd) {
         m_lastEditError = "fence: too short";
         return;
     }
+    pushUndo();
     m_fences.push_back(std::move(f));
     ++m_fenceVersion;
 }
@@ -1070,6 +1101,7 @@ void DemoSim::applyFence(const DeleteFenceCommand& cmd) {
         m_lastEditError = "fence: none at the point";
         return;
     }
+    pushUndo();
     m_fences.erase(m_fences.begin() + static_cast<std::ptrdiff_t>(best));
     ++m_fenceVersion;
 }

@@ -20,7 +20,7 @@
 
 namespace game {
 
-enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences };
+enum class EditorTool : te::u8 { Lay, Switch, Delete, Profile, Platform, Parallel, Select, Numbers, Handles, Props, Zones, Fences, Ruler };
 
 struct EditorInput {
     bool hasCursor = false; // cursor ray hits the ground and is not over the UI
@@ -54,6 +54,7 @@ public:
         m_handlePicked = false;
         m_zonePoints.clear();
         m_fencePoints.clear();
+        m_rulerPoints.clear();
     }
     void setPlatforms(const std::vector<te::world::PlatformPiece>* platforms) noexcept { m_platforms = platforms; }
     // Prop models found in pack/<pack>/prop (tool 0).
@@ -95,6 +96,8 @@ private:
     std::optional<Command> updateProps(const EditorInput& in);
     std::optional<Command> updateZones(const EditorInput& in);
     std::optional<Command> updateFences(const EditorInput& in);
+    void updateRuler(const EditorInput& in, const te::rail::TrackNetwork& track);
+    [[nodiscard]] std::string rulerText(const glm::dvec3* cursor) const;
     [[nodiscard]] std::optional<Command> finishFence();
     [[nodiscard]] std::optional<Command> finishZone();
     // Turnout currently chosen (prefab of the gauge or the custom one) and its name.
@@ -155,6 +158,7 @@ private:
     const std::vector<te::world::Fence>* m_fences = nullptr;
     std::vector<glm::dvec3> m_fencePoints; // fence being drawn
     int m_fenceMode = 0; // 0 draw, 1 delete
+    std::vector<glm::dvec3> m_rulerPoints;
     int m_fenceKind = 0;
     float m_propYawDeg = 0.f;
     bool m_propRandomYaw = true;

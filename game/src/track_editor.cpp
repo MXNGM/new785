@@ -86,6 +86,7 @@ std::optional<Command> TrackEditor::update(const EditorInput& in, const te::rail
     case EditorTool::Props: return updateProps(in);
     case EditorTool::Zones: return updateZones(in);
     case EditorTool::Fences: return updateFences(in);
+    case EditorTool::Ruler: updateRuler(in, track); return std::nullopt;
     }
     return std::nullopt;
 }
@@ -261,6 +262,12 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
             m_ladderCount = std::clamp(m_ladderCount, 1, 16);
             m_ladderLength = std::clamp(m_ladderLength, 10.0, 2000.0);
         }
+        return out;
+    }
+    if (m_tool == EditorTool::Ruler) {
+        ImGui::TextDisabled("heading: 0 = +X (east), 90 = +Z (south); snaps to track ends");
+        if (m_rulerPoints.size() >= 2) ImGui::TextUnformatted(rulerText(nullptr).c_str());
+        if (!m_rulerPoints.empty() && ImGui::SmallButton("clear##ruler")) m_rulerPoints.clear();
         return out;
     }
     if (m_tool == EditorTool::Fences) {
@@ -834,6 +841,43 @@ std::optional<Command> TrackEditor::finishFence() {
     return cmd;
 }
 
+void TrackEditor::updateRuler(const EditorInput& in, const te::rail::TrackNetwork& track) {
+    m_zoneCursorShown = in.hasCursor;
+    glm::dvec3 p(in.cursor.x, kTrackHeight, in.cursor.z);
+    if (const auto end = freeEndNear(track, in.cursor)) {
+        p = track.endPosition(*end);
+    } else if (m_precise) {
+        p = glm::dvec3(std::round(p.x), kTrackHeight, std::round(p.z));
+    }
+    m_zoneCursor = p;
+    if (in.click && in.hasCursor) m_rulerPoints.push_back(p);
+    m_status = m_rulerPoints.empty() ? std::string("click points to measure (Esc clears)") : rulerText(in.hasCursor ? &p : nullptr);
+}
+
+std::string TrackEditor::rulerText(const glm::dvec3* cursor) const {
+    std::vector<glm::dvec3> pts = m_rulerPoints;
+    if (cursor) pts.push_back(*cursor);
+    double total = 0.0;
+    std::string text;
+    for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+        const glm::dvec2 d(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+        const double len = glm::length(d);
+        total += len;
+        double heading = glm::degrees(std::atan2(d.y, d.x));
+        if (heading < 0.0) heading += 360.0;
+        text += std::format("{}{}: {:.2f} m, heading {:.1f} deg", text.empty() ? "" : "\n", i + 1, len, heading);
+        if (i > 0) {
+            const glm::dvec2 prev(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+            if (glm::length(prev) > 1e-6 && len > 1e-6) {
+                const double turn = glm::degrees(std::atan2(prev.x * d.y - prev.y * d.x, glm::dot(prev, d)));
+                text += std::format(", turn {:+.1f} deg (inner {:.1f})", turn, 180.0 - std::abs(turn));
+            }
+        }
+    }
+    if (pts.size() > 2) text += std::format("\ntotal {:.2f} m", total);
+    return text;
+}
+
 std::optional<Command> TrackEditor::updateFences(const EditorInput& in) {
     m_zoneCursorShown = in.hasCursor;
     m_zoneCursor = in.cursor;
@@ -959,6 +1003,13 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
             }
         }
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
+    }
+    if (m_tool == EditorTool::Ruler) {
+        const glm::dvec3 up(0.0, 0.3, 0.0);
+        for (std::size_t k = 0; k + 1 < m_rulerPoints.size(); ++k) r.debugLine(m_rulerPoints[k] + up, m_rulerPoints[k + 1] + up, rgba(255, 230, 40));
+        for (const glm::dvec3& p : m_rulerPoints) drawCross(r, p, 0.5, rgba(255, 230, 40));
+        if (!m_rulerPoints.empty() && m_zoneCursorShown) r.debugLine(m_rulerPoints.back() + up, m_zoneCursor + up, rgba(255, 160, 40));
+        if (m_zoneCursorShown) drawCross(r, m_zoneCursor, 0.3, rgba(255, 160, 40));
     }
     if (m_tool == EditorTool::Fences) {
         if (m_fences) {

@@ -182,7 +182,7 @@ struct SetProfileCommand {
     double cantStartMm = 0.0;
     double cantEndMm = 0.0;
 };
-// Platforms (not covered by undo yet).
+// Platforms.
 struct AddPlatformCommand {
     double x0 = 0, z0 = 0, x1 = 0, z1 = 0, width = 4.0, height = 0.76;
 };

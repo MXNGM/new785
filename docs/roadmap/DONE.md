@@ -161,3 +161,5 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: FPS w tytule okna (bez ImGui, co 0,5 s); F10 = tryb bez interfejsu (żadnych okien ImGui) do sprawdzania maksymalnych FPS (z V = vsync off).
 - 2026-12-10: limit FPS (suwak F1, domyślnie 240, 0 = brak, zapis w `settings.txt`), działa bez vsync.
 - 2026-12-10: LOD pojazdów: > 300 m bez wnętrza i części < 0,5 m (lampy zostają), > 1 km jedna bryła (oprócz prowadzonego).
+- 2026-12-10: edytor: undo/redo obejmuje perony, obiekty, strefy roślinności i płoty (jedna migawka stanu).
+- 2026-12-10: edytor: miarka `\` (długości, suma, kierunek, kąt między odcinkami; przyciąga do końców toru).

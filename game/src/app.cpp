@@ -804,6 +804,7 @@ void App::handleEditorInput() {
     if (in.wasPressed(Key::D0)) m_editor.setTool(EditorTool::Props);
     if (in.wasPressed(Key::Minus)) m_editor.setTool(EditorTool::Zones);
     if (in.wasPressed(Key::Equal)) m_editor.setTool(EditorTool::Fences);
+    if (in.wasPressed(Key::Backslash)) m_editor.setTool(EditorTool::Ruler);
     if (in.wasPressed(Key::F2)) setPlanView(!m_planView);
     if (in.wasPressed(Key::R)) m_editor.toggleReverse();
     if (in.wasPressed(Key::G)) m_editor.togglePrecise();
@@ -2268,8 +2269,8 @@ void App::drawEditorPanel() {
     int tool = static_cast<int>(m_editor.tool());
     static constexpr const char* kTools[] = {"1 Lay track", "2 Switch", "3 Delete", "4 Grade / cant", "5 Platform",
                                              "6 Parallel", "7 Select / copy", "8 Numbers / stops", "9 Handles",
-                                             "0 Props", "- Vegetation", "= Fences"};
-    for (int i = 0; i < 12; ++i) {
+                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler"};
+    for (int i = 0; i < 13; ++i) {
         if (i % 2 == 1) ImGui::SameLine(190.f);
         ImGui::RadioButton(kTools[i], &tool, i);
     }
