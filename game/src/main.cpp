@@ -2,6 +2,8 @@
 #include "import_panel.hpp"
 
 #include "te/assets/e3d_import.hpp"
+#include "te/dyn/fiz_import.hpp"
+#include "te/dyn/vehicle_io.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -11,7 +13,24 @@
 // Headless import: 785.exe --import-e3d <file.e3d|.mmd|.fiz> <vehicles dir>/<name> [all|skin=number,skin=number,...]
 // or 785.exe --import-e3d <MaSzyna vehicle folder> <vehicles dir>/<name> (all .mmd variants and paintings).
 // Sounds only: 785.exe --import-sounds <file.mmd> <vehicles dir>/<name>/model
+// Brake fields of a .veh again from its .fiz: 785.exe --fix-brakes <file.fiz> <file.veh>
 int main(int argc, char** argv) {
+    if (argc >= 4 && std::strcmp(argv[1], "--fix-brakes") == 0) {
+        auto veh = te::dyn::loadVehicleDef(argv[3]);
+        auto fiz = te::dyn::vehicleDefFromFiz(argv[2]);
+        if (!veh || !fiz) {
+            std::printf("blad: %s\n", !veh ? veh.error().message.c_str() : fiz.error().message.c_str());
+            return 1;
+        }
+        te::dyn::VehicleDef d = veh.value();
+        d.maxBrakeForce = fiz.value().maxBrakeForce;
+        d.handBrakeForce = d.handBrakeForce > 0.0 ? fiz.value().handBrakeForce : 0.0;
+        d.air.maxCylinder = fiz.value().air.maxCylinder;
+        d.air.distributor = fiz.value().air.distributor;
+        if (auto r = te::dyn::saveVehicleDef(argv[3], d); !r) return 1;
+        std::printf("%s: %.1f kN, %.2f bar\n", argv[3], d.maxBrakeForce / 1000.0, d.air.maxCylinder);
+        return 0;
+    }
     if (argc >= 4 && std::strcmp(argv[1], "--import-sounds") == 0) {
         const int n = te::assets::importE3dSounds(argv[2], argv[3]);
         std::printf("sounds.txt: %d\n", n);

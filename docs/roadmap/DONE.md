@@ -152,3 +152,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: dym gęstszy; zimny silnik / rozruch (pierwsze ~10 s) kopci czarno, gęsto i ciężko (opada); suwaki F1 „Dym”. Launcher: konflikt ID ImGui w „Postawione składy”.
 - 2026-12-10: dym opływa pojazdy (wypychany z pudła, ciągnięty wzdłuż przez ruch), domyślnie 2× gęstszy i większy.
 - 2026-12-10: dym: zimny silnik = gęste, ciemne kłęby opadające i rozlewające się na boki, ciepły = lekkie jasne dymki; więcej/większy/gęstszy z obrotami; dryf na boki, dym opływa pojazdy zamiast stawać.
+- 2026-12-10: hamulce importowanych pojazdów: `MaxBP` w barach (było ×10 → cylinder 44 bar, siła ~10%), siła z układu `BCN/BCR/BCM/BRE` × tarcie 0,15, `KE` = rozrząd stopniowy; `785.exe --fix-brakes <fiz> <veh>` (poprawione 303d, 430wa_w2, bdhpumn, sm31, sp45).

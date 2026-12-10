@@ -186,3 +186,5 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   `kCtlCoupler1/2` + `kMotionHidden`, `kCtlBattery`, `kCtlSand`. Dym: `App::m_smoke` (kostki z alfą → dithering w `mesh.frag`).
   Reflektory: `Renderer::addSpotLight` (4 stożki w `FrameConstants`, `spotLight()` w `common.glsl`, w dzień ×0,15).
   Te funkcje wymagają ponownego importu pojazdu; `model.785m` SM42, ST44, 303D już podmienione (stare w scratchpadzie sesji).
+- Hamulce z `.fiz` (`fiz_import.cpp`): `MaxBP`/`TareMaxBP` w barach (MPa gdy `MaxBP` < 1,5), siła = 0,15 × nacisk klocków z `BCN/BCR/BCM/BRE` (`ASSUMPTION`), bez układu `MBF`.
+  Istniejące `.veh` naprawia `785.exe --fix-brakes <plik.fiz> <plik.veh>` (zmienia tylko pola hamulca).

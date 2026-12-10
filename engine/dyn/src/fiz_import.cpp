@@ -148,18 +148,31 @@ Result<VehicleDef> vehicleDefFromFizText(std::string_view text, const std::files
     d.axleBase = bd > ad && bd < d.length ? bd : d.rigidFrame && ad > 0.0 ? ad : bd > 0.0 ? bd : d.axleBase;
     if (!(d.axleBase > 0.0 && d.axleBase < d.length)) d.axleBase = d.length * 0.7; // ASSUMPTION: no usable Bd/Ad in the .fiz
 
-    const double maxBp = num(brake, "maxbp", 0.0);
-    const double tareBp = num(brake, "taremaxbp", 0.0);
+    // MaxBP / TareMaxBP: bar in the .fiz (4.4), MPa in old files (0.38).
+    const double rawMax = num(brake, "maxbp", 0.0);
+    const double unit = rawMax > 0.0 && rawMax < 1.5 ? 10.0 : 1.0;
+    const double maxBp = rawMax * unit;
+    const double tareBp = num(brake, "taremaxbp", 0.0) * unit;
+    const double cylBar = tareBp > 0.0 ? tareBp : maxBp; // empty wagon: load-weighing valve at tare
     double mbf = num(brake, "mbf", 0.0) * 1000.0;
-    if (tareBp > 0.0 && maxBp > 0.0) mbf *= tareBp / maxBp; // empty wagon: load-weighing valve at tare
+    if (tareBp > 0.0 && maxBp > 0.0) mbf *= tareBp / maxBp;
+    // Brake rigging (BCN cylinders of radius BCR, lever ratio BCM, efficiency BRE): shoe force at cylBar;
+    // ASSUMPTION: shoe friction 0.15 (cast iron at speed) turns it into the retarding force. MBF only without rigging.
+    const double bcn = num(brake, "bcn", 0.0), bcr = num(brake, "bcr", 0.0), bcm = num(brake, "bcm", 0.0);
+    if (bcn > 0.0 && bcr > 0.0 && bcm > 0.0 && cylBar > 0.0) {
+        const double shoe = bcn * 3.14159265 * bcr * bcr * cylBar * 1e5 * bcm * num(brake, "bre", 1.0);
+        mbf = 0.15 * shoe;
+    }
     d.maxBrakeForce = mbf;
     const bool manual = str(cntrl, "manualbrake") == "yes" || str(cntrl, "localbrake") == "manualbrake";
     d.handBrakeForce = manual ? 0.5 * mbf : 0.0; // ASSUMPTION: hand brake about half of the air brake
     const std::string valve = str(brake, "brakevalve");
+    // KE (Knorr) is a graduated-release distributor like the ESt; W / K are direct-release triple valves.
     d.air.distributor = valve.empty() || valve == "nobrake" ? Distributor::None
+                        : valve == "ke" || valve.starts_with("est") || valve.starts_with("lst") ? Distributor::OerlikonESt
                         : (valve.starts_with("w") || valve.starts_with("k")) ? Distributor::WestinghouseTriple
                                                                               : Distributor::OerlikonESt;
-    if (maxBp > 0.0) d.air.maxCylinder = (tareBp > 0.0 ? tareBp : maxBp) * 10.0;
+    if (cylBar > 0.0) d.air.maxCylinder = cylBar;
     const std::string handle = str(cntrl, "brakehandle");
     d.air.driverValve = handle == "fv4a" || handle == "fvel6" || handle == "fd1" ? DriverValve::OerlikonFV4a
                         : handle.empty()                                         ? DriverValve::None

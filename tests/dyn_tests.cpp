@@ -582,4 +582,16 @@ TEST_CASE("fiz import: SM42-like loco and an empty wagon") {
     CHECK(w.value().handBrakeForce > 0.0);
     CHECK(w.value().air.distributor == te::dyn::Distributor::OerlikonESt);
     CHECK(w.value().air.driverValve == te::dyn::DriverValve::None);
+    CHECK(l.value().air.maxCylinder == doctest::Approx(4.0));
+    CHECK(w.value().air.maxCylinder == doctest::Approx(1.3));
+    const char* coach = "Param. Category=train M=42200 Vmax=120\n"
+                        "Dimensions: L=26.8 H=4.6 W=2.8 Cx=0.1\n"
+                        "Wheels: D=0.92 Tw=1.435 Axle=2'2' Bd=19\n"
+                        "Brake: BrakeValve=KE MBF=15 MaxBP=3.8 TareMaxBP=2.3 BCN=12 BCR=0.127 BCM=1.5\n"
+                        "Cntrl. BrakeSystem=Pneumatic\n";
+    auto c = te::dyn::vehicleDefFromFizText(coach);
+    REQUIRE(c);
+    CHECK(c.value().air.maxCylinder == doctest::Approx(2.3));
+    CHECK(c.value().maxBrakeForce == doctest::Approx(0.15 * 12 * 3.14159265 * 0.127 * 0.127 * 2.3e5 * 1.5));
+    CHECK(c.value().air.distributor == te::dyn::Distributor::OerlikonESt);
 }
