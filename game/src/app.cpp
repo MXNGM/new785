@@ -1274,7 +1274,7 @@ void App::submitScene(double alpha) {
                 const double start = veh.diesel.cranking ? 1.0 : std::clamp(1.0 - veh.diesel.runTime / 10.0, 0.0, 1.0);
                 const double cold = std::clamp(std::max(start, (60.0 - veh.diesel.coolant) / 45.0) * ss.cold, 0.0, 1.0);
                 double& emit = m_smokeEmit[veh.id];
-                emit += m_frameSeconds * (12.0 + 23.0 * load + 25.0 * cold) * ss.density;
+                emit += m_frameSeconds * (8.0 + 30.0 * rpmFrac + 12.0 * load + 25.0 * cold) * ss.density;
                 for (; emit >= 1.0; emit -= 1.0) {
                     for (const glm::vec3& at : model->smoke) {
                         if (m_smoke.size() >= 1500) break;
@@ -1285,14 +1285,23 @@ void App::submitScene(double alpha) {
                         SmokePuff p;
                         p.position = center + glm::dvec3(mi.rotation * at);
                         const auto c = static_cast<float>(cold);
-                        p.velocity = glm::dvec3((rnd() - 0.5f) * 0.6f, (1.8f + 1.6f * static_cast<float>(load)) * (1.f - 0.6f * c) * ss.rise,
-                                                (rnd() - 0.5f) * 0.6f);
-                        p.life = (3.f + rnd() * 2.f) * (1.f + 0.6f * c) * ss.life;
-                        p.size = (0.3f + 0.12f * rnd()) * (1.f + 0.5f * c) * ss.size;
+                        const auto rf = static_cast<float>(rpmFrac);
+                        const auto ld = static_cast<float>(load);
+                        // Warm: light, see-through wisps that rise; more revs = more, bigger, thicker. Cold: dense dark
+                        // clouds that hardly rise, sink and spread out sideways.
+                        const float spreadAngle = rnd() * 6.2831853f;
+                        const float spread = 0.25f + 0.4f * rf + 1.6f * c * (0.6f + 0.4f * rnd());
+                        p.velocity = glm::dvec3(std::cos(spreadAngle) * spread, glm::mix(2.0f + 3.0f * rf, 0.5f, c) * ss.rise,
+                                                std::sin(spreadAngle) * spread);
+                        p.life = (2.5f + rnd() * 1.5f) * (1.f + 1.2f * c) * ss.life;
+                        p.size = (0.22f + 0.35f * rf + 0.45f * c) * (0.85f + 0.3f * rnd()) * ss.size;
+                        p.growth = 2.5f + 2.f * rf + 3.f * c;
                         p.spin = rnd() * 6.28f;
+                        p.drift = glm::dvec3(std::cos(spreadAngle), 0.0, std::sin(spreadAngle)) * static_cast<double>(0.5f + 0.7f * rnd());
                         p.heavy = c;
+                        p.alpha = std::clamp(glm::mix(0.35f + 0.35f * rf + 0.2f * ld, 1.f, c), 0.f, 1.f);
                         p.floor = center.y + 0.6; // ASSUMPTION: settles about rail height, spreads along the ground
-                        p.shade = std::clamp(static_cast<float>(0.5 - 0.25 * load) * (1.f - 0.75f * c) / ss.darkness, 0.03f, 0.9f) + 0.04f * rnd();
+                        p.shade = std::clamp(glm::mix(0.62f - 0.2f * ld - 0.12f * rf, 0.07f, c) / ss.darkness, 0.03f, 0.9f) + 0.04f * rnd();
                         m_smoke.push_back(p);
                     }
                 }
@@ -1352,15 +1361,17 @@ void App::submitScene(double alpha) {
             p.age += dt;
             p.position += p.velocity * static_cast<double>(dt);
             p.velocity *= std::exp(-0.6 * dt);
-            p.velocity.y -= 0.9 * p.heavy * dt; // cold smoke is heavier than air and drifts down
+            p.velocity.y -= 1.2 * p.heavy * dt; // cold smoke is heavier than air and drifts down
             if (p.position.y < p.floor) {
                 p.position.y = p.floor;
                 p.velocity.y = 0.0;
             }
             p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
+            // turbulence: each puff drifts its own way and the cloud widens as it ages (cold smoke spreads most)
+            p.velocity += p.drift * ((0.6 + 1.4 * p.heavy) * dt);
             // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor)
             // and dragged along the surface by the vehicle's motion.
-            const float r = 0.3f * p.size * (1.f + p.age / p.life * 5.f);
+            const float r = 0.3f * p.size * (1.f + p.age / p.life * p.growth);
             for (const SmokeBody& b : m_smokeBodies) {
                 const glm::dquat inv = glm::inverse(b.rotation);
                 glm::dvec3 l = inv * (p.position - b.center);
@@ -1381,8 +1392,20 @@ void App::submitScene(double alpha) {
                 const glm::dvec3 nw = b.rotation * n;
                 glm::dvec3 rel = p.velocity - b.velocity;
                 const double into = glm::dot(rel, nw);
-                if (into < 0.0) rel -= nw * into;
-                p.velocity = b.velocity * 0.85 + rel * 0.6; // ASSUMPTION: boundary layer drags the smoke along
+                if (into < 0.0) {
+                    rel -= nw * into;
+                    // flow that hits a face goes round it: sideways (the side the puff is on) and up, never stops
+                    const glm::dvec3 up = b.rotation * glm::dvec3(0.0, 1.0, 0.0);
+                    const glm::dvec3 across = b.rotation * glm::dvec3(k <= 1 ? 0.0 : (l.x >= 0.0 ? 1.0 : -1.0), 0.0,
+                                                                      k <= 1 ? (l.z >= 0.0 ? 1.0 : -1.0) : 0.0);
+                    rel += (across * 0.8 + up * (k == 2 ? 0.0 : 0.5)) * -into;
+                }
+                if (k == 2 && p.heavy > 0.f) {
+                    // sinking onto the roof: roll off to the side it is on
+                    const glm::dvec3 side = b.rotation * glm::dvec3(l.x >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
+                    rel += side * (1.5 * p.heavy * dt);
+                }
+                p.velocity = b.velocity + rel * std::exp(-1.5 * dt); // ASSUMPTION: boundary layer drags the smoke along
             }
         }
         std::erase_if(m_smoke, [](const SmokePuff& p) { return p.age >= p.life; });
@@ -1391,10 +1414,10 @@ void App::submitScene(double alpha) {
             te::render::Instance inst;
             inst.position = p.position;
             inst.rotation = glm::angleAxis(p.spin + t * 1.5f, glm::normalize(glm::vec3(0.3f, 1.f, 0.2f)));
-            const float size = p.size * (1.f + t * 5.f);
+            const float size = p.size * (1.f + t * p.growth);
             inst.scale = glm::vec3(size);
             const auto g = static_cast<te::u8>(std::clamp(p.shade + t * 0.25f, 0.f, 1.f) * 255.f);
-            const float puffAlpha = m_smokeSettings.opacity * (0.85f + 0.15f * p.heavy) * (1.f - t) * std::min(1.f, t * 8.f);
+            const float puffAlpha = m_smokeSettings.opacity * p.alpha * (1.f - t * t) * std::min(1.f, t * 10.f);
             inst.color = rgba(g, g, g, static_cast<te::u8>(std::clamp(puffAlpha, 0.f, 1.f) * 255.f));
             m_renderer->drawMesh(m_box, inst);
         }

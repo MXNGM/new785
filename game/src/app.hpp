@@ -229,8 +229,9 @@ private:
     struct SmokePuff {
         glm::dvec3 position{0.0};
         glm::dvec3 velocity{0.0};
-        float age = 0.f, life = 3.f, size = 0.3f, spin = 0.f, shade = 0.5f, heavy = 0.f;
+        float age = 0.f, life = 3.f, size = 0.3f, spin = 0.f, shade = 0.5f, heavy = 0.f, alpha = 1.f, growth = 4.f;
         double floor = -1e9;
+        glm::dvec3 drift{0.0}; // own horizontal turbulence direction
     };
     struct SmokeSettings {
         float density = 2.f, opacity = 1.f, size = 1.3f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
