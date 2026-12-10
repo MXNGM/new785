@@ -39,6 +39,9 @@ public:
     void setSpatial(SoundId id, bool spatial);                // false: no position, plays at the listener
     void setListener(const glm::vec3& forward, const glm::vec3& up);
     void setMasterVolume(float volume);
+    // Muffled sounds go through one shared low-pass filter (cab walls); cutoff in Hz, high = open.
+    void setMuffled(SoundId id, bool muffled);
+    void setMuffleCutoff(float hz);
 
 private:
     struct Impl;

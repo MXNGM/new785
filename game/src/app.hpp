@@ -151,6 +151,7 @@ private:
     glm::quat m_cabRotation{1.f, 0.f, 0.f, 0.f};
     int m_cabHover = -1;  // part under the mouse in the cab view
     te::u8 m_cabHold = 0; // control held with the mouse (buttons)
+    bool m_cabHornHigh = false; // right button held on the horn lever (high tone)
     std::map<te::u32, double> m_wheelTravel; // vehicle id -> metres rolled (wheel animation)
     double m_frameSeconds = 0.0;
     [[nodiscard]] double shownRpm(const te::dyn::TrainVehicle& veh) const;
@@ -216,6 +217,7 @@ private:
     bool m_cabCamera = false;
     bool m_cabAim = false;
     std::optional<glm::dvec3> m_cabEye;
+    std::optional<float> m_cabHeading; // loco heading last frame (cab view follows its turns)
     bool m_showDebugPanel = true;
     // Vehicle bodies of the current frame (for side labels).
     struct BodyPose {

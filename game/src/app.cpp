@@ -602,6 +602,23 @@ void App::buildTestScene() {
 
 void App::handleInput() {
     const auto& in = m_window->input();
+    {
+        // Held controls also from the F3 panel buttons and the cab (ImGui holds the keyboard while a button is pressed).
+        const bool keys = !m_ui->wantsKeyboard();
+        const te::TickIndex next = m_sim.currentTick() + 1;
+        const te::dyn::TrainControls& c = m_sim.train().controls;
+        const bool low = (keys && m_actions.isDown(Action::Horn, in)) || m_panelHorn || m_cabHold == te::assets::kCtlHorn;
+        const bool high = (keys && m_actions.isDown(Action::HornHigh, in)) || m_panelHornHigh || m_cabHornHigh;
+        const auto tones = static_cast<te::u8>((low ? 1 : 0) | (high ? 2 : 0));
+        if (tones != m_sim.hornTones()) m_commands.push(next, 0, SetHornCommand{tones});
+        if (const bool held = (keys && m_actions.isDown(Action::Releaser, in)) || m_panelReleaser || m_cabHold == te::assets::kCtlReleaser;
+            held != c.air.releaser) {
+            m_commands.push(next, 0, SetReleaserCommand{held});
+        }
+        if (const bool held = (keys && m_actions.isDown(Action::Sand, in)) || m_panelSand; held != c.sand) {
+            m_commands.push(next, 0, SetSandCommand{held});
+        }
+    }
     if (m_ui->wantsKeyboard()) {
         return;
     }
@@ -645,18 +662,6 @@ void App::handleInput() {
         m_commands.push(nextTick, 0, SetIndependentBrakeCommand{static_cast<te::u8>(std::max(indep - 25, 0))});
     }
     handleCabMouse(nextTick);
-    {
-        const bool low = m_actions.isDown(Action::Horn, in) || m_panelHorn || m_cabHold == te::assets::kCtlHorn;
-        const bool high = m_actions.isDown(Action::HornHigh, in) || m_panelHornHigh;
-        const auto tones = static_cast<te::u8>((low ? 1 : 0) | (high ? 2 : 0));
-        if (tones != m_sim.hornTones()) m_commands.push(nextTick, 0, SetHornCommand{tones});
-    }
-    if (const bool held = m_actions.isDown(Action::Releaser, in) || m_panelReleaser || m_cabHold == te::assets::kCtlReleaser; held != ctl.air.releaser) {
-        m_commands.push(nextTick, 0, SetReleaserCommand{held});
-    }
-    if (const bool held = m_actions.isDown(Action::Sand, in) || m_panelSand; held != ctl.sand) {
-        m_commands.push(nextTick, 0, SetSandCommand{held});
-    }
     if (m_actions.wasPressed(Action::ToggleLights, in)) {
         const te::u16 m = m_sim.lightMask();
         m_commands.push(nextTick, 0, SetLightsCommand{m == kLightsOff ? kLightsDrive : m == kLightsDrive ? kLightsAllWhite : kLightsOff});
@@ -823,7 +828,9 @@ void App::updateCamera(double frameSeconds) {
         if (glm::dot(move, move) > 0.0) m_camera.position += glm::normalize(move) * speed * frameSeconds;
         return;
     }
-    const bool look = in.isDown(MouseButton::Right) && !m_ui->wantsMouse();
+    const bool hornHover = m_cabCamera && m_cabModel && m_cabHover >= 0 &&
+                           m_cabModel->parts[static_cast<std::size_t>(m_cabHover)].control == te::assets::kCtlHorn;
+    const bool look = in.isDown(MouseButton::Right) && !m_ui->wantsMouse() && !m_cabHornHigh && !(hornHover && !m_window->cursorCaptured());
     m_window->setCursorCaptured(look || (m_window->cursorCaptured() && in.isDown(MouseButton::Right)));
     if (m_window->cursorCaptured()) {
         constexpr float kSensitivity = 0.0025f;
@@ -867,6 +874,7 @@ void App::handleCabMouse(te::TickIndex next) {
         m_cabHold = 0;
     };
     if (m_cabHold != 0 && !in.isDown(te::platform::MouseButton::Left)) release();
+    if (m_cabHornHigh && !in.isDown(te::platform::MouseButton::Right)) m_cabHornHigh = false;
     m_cabHover = -1;
     if (!m_cabCamera || !m_cabModel || !cab || m_ui->wantsMouse() || m_window->cursorCaptured()) return;
     const auto ws = m_window->windowSize();
@@ -943,6 +951,7 @@ void App::handleCabMouse(te::TickIndex next) {
             m_cabHold = ctl;
         }
     }
+    if (ctl == kCtlHorn && in.wasPressed(te::platform::MouseButton::Right)) m_cabHornHigh = true;
 }
 
 // Engine speed as heard and shown: the governor never holds it perfectly still (presentation only).
@@ -1222,11 +1231,16 @@ void App::submitScene(double alpha) {
                         break;
                     }
                     m_cabEye = center + glm::dvec3(mi.rotation * eye);
+                    const glm::vec3 ahead = mi.rotation * glm::vec3(0.f, 0.f, 1.f);
+                    const float heading = std::atan2(-ahead.x, -ahead.z);
                     if (m_cabAim) {
-                        const glm::vec3 ahead = mi.rotation * glm::vec3(0.f, 0.f, 1.f);
-                        m_camera.yaw = std::atan2(-ahead.x, -ahead.z);
+                        m_camera.yaw = heading;
                         m_cabAim = false;
+                    } else if (m_cabHeading) {
+                        const float turn = std::remainder(heading - *m_cabHeading, 6.2831853f);
+                        if (std::abs(turn) < 0.5f) m_camera.yaw += turn; // view turns with the cab (a jump = other loco)
                     }
+                    m_cabHeading = heading;
                 }
             }
             continue;

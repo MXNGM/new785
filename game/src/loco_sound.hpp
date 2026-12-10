@@ -80,7 +80,7 @@ private:
     Horn m_horns[2];
     std::vector<std::pair<Id, float>> m_level; // faded volume per looping sound
     float m_dt = 0.f;
-    float m_outside = 1.f;
+    float m_cab = 0.f; // 0 outside .. 1 in the cab (smoothed)
     void once(te::audio::AudioEngine& audio, Id id, float volume, const glm::vec3& at);
     void controlSounds(te::audio::AudioEngine& audio, const std::array<float, te::assets::kCtlCount>& c, const glm::vec3& at);
 

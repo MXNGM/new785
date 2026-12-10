@@ -30,6 +30,7 @@ void AmbientSound::load(te::audio::AudioEngine& audio, const std::filesystem::pa
                 continue;
             }
             audio.setSpatial(id.value(), false);
+            audio.setMuffled(id.value(), true);
             m_loops.push_back({id.value(), volume, kind == "forest"});
         }
     }

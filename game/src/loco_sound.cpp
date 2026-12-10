@@ -107,6 +107,14 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
     std::sort(m_engine.begin(), m_engine.end());
     std::sort(m_brake.begin(), m_brake.end());
     std::sort(m_tacho.begin(), m_tacho.end());
+    for (const Id id : m_all) audio.setMuffled(id, true);
+    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick}) audio.setMuffled(id, false);
+    for (const auto& [v, id] : m_tacho) audio.setMuffled(id, false);
+    for (const Control& c : m_ctl) {
+        audio.setMuffled(c.inc, false);
+        audio.setMuffled(c.dec, false);
+        for (const auto& [p, id] : c.positions) audio.setMuffled(id, false);
+    }
     std::sort(m_squeal.begin(), m_squeal.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
     TE_LOG_INFO("audio", "{}: {} sounds", (modelDir / "sounds.txt").string(), m_all.size());
 }
@@ -165,7 +173,7 @@ void LocoSound::controlSounds(te::audio::AudioEngine& audio, const std::array<fl
         const int step = static_cast<int>(std::lround(c[i] * scale));
         const int was = m_ctlStep[i];
         m_ctlStep[i] = step;
-        if (!m_ctlSeen || step == was || (k.inc == kNone && k.dec == kNone && k.positions.empty())) continue;
+        if (i == te::assets::kCtlHorn || !m_ctlSeen || step == was || (k.inc == kNone && k.dec == kNone && k.positions.empty())) continue;
         Id id = kNone;
         for (const auto& [p, s] : k.positions) {
             if (p == step) id = s;
@@ -183,8 +191,10 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     if (m_all.empty()) return;
     const auto f = [](double v) { return static_cast<float>(v); };
     m_dt = f(std::min(s.dt, 0.1));
-    m_outside += ((s.inCab ? 0.35f : 1.f) - m_outside) * (1.f - std::exp(-m_dt * 4.f)); // ASSUMPTION: cab soundproofing
-    const float out = m_outside;
+    m_cab += ((s.inCab ? 1.f : 0.f) - m_cab) * (1.f - std::exp(-m_dt * 4.f));
+    // ASSUMPTION: cab walls ~30% for low sounds, a 1st-order low-pass at 2.5 kHz takes highs down to ~15-20%
+    const float out = 1.f - 0.7f * m_cab;
+    audio.setMuffleCutoff(20000.f * std::pow(2500.f / 20000.f, m_cab));
 
     const bool turning = s.engine && s.rpm > 50.0;
     for (std::size_t i = 0; i < m_engine.size(); ++i) {
