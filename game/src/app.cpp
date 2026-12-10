@@ -1360,8 +1360,9 @@ void App::submitScene(double alpha) {
         const float dt = static_cast<float>(std::min(m_frameSeconds, 0.1));
         for (SmokePuff& p : m_smoke) {
             p.age += dt;
-            p.position += p.velocity * static_cast<double>(dt);
+            p.position += (p.velocity + p.deflect) * static_cast<double>(dt);
             p.velocity *= std::exp(-0.6 * dt);
+            p.deflect *= std::exp(-4.0 * dt); // back to its own motion ~0.3 s after leaving an obstacle
             {
                 // a puff gets lighter as it spreads: cold smoke first sinks, then lifts as it thins out
                 const double t = p.age / p.life;
@@ -1375,8 +1376,7 @@ void App::submitScene(double alpha) {
             p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
             // turbulence: each puff drifts its own way and the cloud widens as it ages (cold smoke spreads most)
             p.velocity += p.drift * ((0.12 + 0.3 * p.heavy) * dt);
-            // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor)
-            // and dragged along the surface by the vehicle's motion.
+            // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor).
             const float r = 0.3f * p.size * (1.f + p.age / p.life * p.growth);
             for (const SmokeBody& b : m_smokeBodies) {
                 const glm::dquat inv = glm::inverse(b.rotation);
@@ -1395,23 +1395,16 @@ void App::submitScene(double alpha) {
                 if (k == 3) l.z = lo.z, n.z = -1.0;
                 if (k == 4) l.z = hi.z, n.z = 1.0;
                 p.position = b.center + b.rotation * l;
+                // Smoke goes round the body: its own inward motion is removed and a small, short-lived deflection
+                // (mostly up, a little to the side it is on) is added; the vehicle never drags or flings it.
                 const glm::dvec3 nw = b.rotation * n;
-                glm::dvec3 rel = p.velocity - b.velocity;
-                const double into = glm::dot(rel, nw);
-                if (into < 0.0) {
-                    rel -= nw * into;
-                    // flow that hits a face goes round it: sideways (the side the puff is on) and up, never stops
-                    const glm::dvec3 up = b.rotation * glm::dvec3(0.0, 1.0, 0.0);
-                    const glm::dvec3 across = b.rotation * glm::dvec3(k <= 1 ? 0.0 : (l.x >= 0.0 ? 1.0 : -1.0), 0.0,
-                                                                      k <= 1 ? (l.z >= 0.0 ? 1.0 : -1.0) : 0.0);
-                    rel += (across * 1.2 + up * (k == 2 ? 0.0 : 0.5)) * -into;
-                }
-                if (k == 2 && p.heavy > 0.f) {
-                    // sinking onto the roof: roll off to the side it is on
-                    const glm::dvec3 side = b.rotation * glm::dvec3(l.x >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
-                    rel += side * (1.5 * p.heavy * dt);
-                }
-                p.velocity = b.velocity + rel * std::exp(-1.5 * dt); // ASSUMPTION: boundary layer drags the smoke along
+                if (const double into = glm::dot(p.velocity, nw); into < 0.0) p.velocity -= nw * into;
+                const double hit = std::min(std::max(0.0, -glm::dot(p.velocity + p.deflect - b.velocity, nw)), 1.5); // ASSUMPTION
+                const glm::dvec3 up = b.rotation * glm::dvec3(0.0, 1.0, 0.0);
+                const glm::dvec3 side = b.rotation * glm::dvec3(l.x >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
+                glm::dvec3 target = k == 2 ? side * (0.4 * p.heavy) : (up * 0.8 + side * 0.4) * hit;
+                if (glm::length(target) > 1.5) target = glm::normalize(target) * 1.5;
+                p.deflect += (target - p.deflect) * std::min(1.0, 8.0 * dt);
             }
         }
         std::erase_if(m_smoke, [](const SmokePuff& p) { return p.age >= p.life; });
