@@ -128,17 +128,33 @@ std::string folderVehicleName(const fs::path& dir) {
     return cleanName(n);
 }
 
-std::string importFolder(const std::vector<te::assets::VehicleVariant>& variants, const fs::path& vehicleDir, bool normals) {
-    auto r = te::assets::importVehicleFolder(variants, vehicleDir / "model", normals);
-    if (!r) return "Blad: " + r.error().message;
-    return "Gotowe: " + r.value() + "\n" + writeVehicleFromFiz(variants.front().mmd, vehicleDir);
+std::string groupVehicleName(const std::vector<te::assets::VehicleGroup>& groups, const te::assets::VehicleGroup& g, const std::string& name) {
+    return groups.size() == 1 && g.name.empty() ? name : cleanName(name + "_" + g.name);
+}
+
+std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const fs::path& vehiclesDir, const std::string& name, bool normals) {
+    if (groups.empty()) return "Blad: brak .mmd z istniejacym modelem w folderze";
+    std::string out;
+    int ok = 0;
+    for (const te::assets::VehicleGroup& g : groups) {
+        const std::string vname = groupVehicleName(groups, g, name);
+        const fs::path vehicleDir = vehiclesDir / vname;
+        auto r = te::assets::importVehicleFolder(g.variants, vehicleDir / "model", normals);
+        if (!r) {
+            out += "\n" + vname + ": blad: " + r.error().message;
+            continue;
+        }
+        ++ok;
+        out += "\n" + vname + ": " + r.value().substr(0, r.value().find('\n')) + "; " + writeVehicleFromFiz(g.variants.front().mmd, vehicleDir);
+    }
+    return (ok > 0 ? "Gotowe: " : "Blad: ") + std::to_string(ok) + "/" + std::to_string(groups.size()) + " pojazdow" + out;
 }
 
 std::string writeVehicleFromFiz(const fs::path& mmdOrE3d, const fs::path& vehicleDir) {
     const std::string name = vehicleDir.filename().string();
     const fs::path veh = vehicleDir / (name + ".veh");
     std::error_code ec;
-    if (fs::exists(veh, ec)) return name + ".veh juz jest (bez zmian)";
+    if (fs::exists(veh, ec) && te::dyn::loadVehicleDef(veh)) return name + ".veh juz jest (bez zmian)";
     fs::path fiz = mmdOrE3d;
     fiz.replace_extension(".fiz");
     auto def = te::dyn::vehicleDefFromFiz(fiz);
@@ -225,7 +241,7 @@ void ImportPanel::finishPs2() {
         std::ifstream f(m_ps2Out / "folder.txt");
         std::string rel;
         std::getline(f, rel);
-        m_message = importFolder(te::assets::scanVehicleFolder(m_ps2Out / rel), m_vehiclesDir / m_ps2Name, false);
+        m_message = importFolder(te::assets::scanVehicleFolder(m_ps2Out / rel), m_vehiclesDir, m_ps2Name, false);
         m_imported = m_message.starts_with("Gotowe");
     }
     m_message += "\nKompresja PS1/PS2: raport w " + (m_ps2Out / "PS2_raport.txt").string();
@@ -304,7 +320,7 @@ void ImportPanel::drawPs2Options() {
 void ImportPanel::scanFolder() {
     const fs::path dir = vehicleFolder(m_autoPath);
     m_variantsDir = dir;
-    m_variants = dir.empty() ? std::vector<te::assets::VehicleVariant>{} : te::assets::scanVehicleFolder(dir);
+    m_variants = dir.empty() ? std::vector<te::assets::VehicleGroup>{} : te::assets::scanVehicleFolder(dir);
 }
 
 void ImportPanel::drawAuto() {
@@ -329,11 +345,15 @@ void ImportPanel::drawAuto() {
         if (m_variants.empty()) {
             ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Brak .mmd z istniejacym modelem (models:) w %s", m_variantsDir.string().c_str());
         } else {
-            ImGui::BeginChild("variants", {0.f, 150.f}, ImGuiChildFlags_Borders);
-            for (te::usize i = 0; i < m_variants.size(); ++i) {
-                const auto& v = m_variants[i];
-                ImGui::Text("%s%s  %s  (%d malowan)", v.name.c_str(), i == 0 ? " [domyslny]" : "", v.e3d.filename().string().c_str(),
-                            static_cast<int>(v.skins.size()));
+            if (m_variants.size() > 1) ImGui::TextUnformatted("Zespol (EZT): kazdy czlon to osobny pojazd.");
+            ImGui::BeginChild("variants", {0.f, 180.f}, ImGuiChildFlags_Borders);
+            for (const te::assets::VehicleGroup& g : m_variants) {
+                if (m_variants.size() > 1) ImGui::TextColored({0.6f, 0.85f, 1.f, 1.f}, "%s", groupVehicleName(m_variants, g, cleanName(m_name)).c_str());
+                for (te::usize i = 0; i < g.variants.size(); ++i) {
+                    const auto& v = g.variants[i];
+                    ImGui::Text("  %s%s  %s  (%d malowan)", v.name.c_str(), i == 0 ? " [domyslny]" : "", v.e3d.filename().string().c_str(),
+                                static_cast<int>(v.skins.size()));
+                }
             }
             ImGui::EndChild();
         }
@@ -345,7 +365,7 @@ void ImportPanel::drawAuto() {
         if (m_ps2) {
             startPs2(m_variantsDir, name, false);
         } else {
-            m_message = importFolder(m_variants, m_vehiclesDir / name, true);
+            m_message = importFolder(m_variants, m_vehiclesDir, name, true);
             m_imported = m_message.starts_with("Gotowe");
         }
     }

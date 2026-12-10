@@ -215,6 +215,13 @@ bool App::init() {
     if (m_options.depot) {
         m_launcherActive = false;
         startDepot();
+    } else if (!m_options.scenarioPath.empty()) {
+        if (auto sc = te::world::loadScenarioFile(m_options.scenarioPath)) {
+            m_launcherActive = false;
+            startScenario(sc.value());
+        } else {
+            TE_LOG_ERROR("app", "{}", sc.error().message);
+        }
     }
     if (m_launcherActive) initLauncher();
     if (m_options.autostart) m_commands.push(1, 0, AutostartCommand{m_sim.cabVehicle()});
@@ -251,8 +258,11 @@ void App::initLauncher() {
     }
 }
 
-void App::startFromLauncher() {
-    const te::world::Scenario& scenario = m_launcher.scenario();
+void App::startFromLauncher() { startScenario(m_launcher.scenario()); }
+
+void App::startScenario(const te::world::Scenario& scenario) {
+    m_depot = false;
+    m_sim.setViewOnly(false);
     buildStation(scenario.station);
     std::string error;
     if (!m_sim.applyScenario(scenario, error)) {
@@ -326,18 +336,88 @@ void App::drawDepotWindow() {
         initLauncher();
     }
     ImGui::Separator();
+    std::string removeVehicle, removeVehicleOf, removePainting;
     for (const auto& [stem, skins] : m_vehicleSkins) {
         const bool current = stem == m_depotVehicle;
         if (current) ImGui::SetNextItemOpen(true, ImGuiCond_Appearing);
-        if (!ImGui::TreeNode(stem.c_str())) continue;
+        const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 40.f;
+        const bool open = ImGui::TreeNode(stem.c_str());
+        ImGui::SameLine(right);
+        ImGui::PushID(stem.c_str());
+        if (ImGui::SmallButton("usun")) m_depotConfirm = stem;
+        ImGui::PopID();
+        if (!open) continue;
         if (skins.empty() && ImGui::Selectable("(bez malowania)", current)) placeDepotVehicle(stem, {});
         for (const te::assets::SkinEntry& e : skins) {
-            const std::string label = (e.number.empty() ? e.stem : e.number) + (e.model.empty() ? "" : "  [" + e.model + "]") + "##" + e.stem;
-            if (ImGui::Selectable(label.c_str(), current && e.stem == m_depotSkin)) placeDepotVehicle(stem, e.stem);
+            ImGui::PushID(e.stem.c_str());
+            const std::string label = (e.number.empty() ? e.stem : e.number) + (e.model.empty() ? "" : "  [" + e.model + "]");
+            if (ImGui::Selectable(label.c_str(), current && e.stem == m_depotSkin, 0, {ImGui::GetContentRegionAvail().x - 30.f, 0.f})) {
+                placeDepotVehicle(stem, e.stem);
+            }
+            ImGui::SameLine();
+            ImGui::BeginDisabled(skins.size() < 2);
+            if (ImGui::SmallButton("x")) m_depotConfirm = stem + "@" + e.stem;
+            ImGui::EndDisabled();
+            ImGui::PopID();
         }
         ImGui::TreePop();
     }
+    if (!m_depotConfirm.empty()) ImGui::OpenPopup("depotConfirm");
+    if (ImGui::BeginPopupModal("depotConfirm", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const auto at = m_depotConfirm.find('@');
+        const bool painting = at != std::string::npos;
+        const std::string veh = m_depotConfirm.substr(0, at);
+        if (painting) {
+            ImGui::Text("Usunac malowanie %s z pojazdu %s?", m_depotConfirm.substr(at + 1).c_str(), veh.c_str());
+        } else {
+            ImGui::Text("Usunac pojazd %s razem z folderem?", veh.c_str());
+            if (const auto d = m_vehicleDirs.find(veh); d != m_vehicleDirs.end()) ImGui::TextDisabled("%s", d->second.string().c_str());
+        }
+        ImGui::TextDisabled("Tego nie da sie cofnac.");
+        if (ImGui::Button("Usun", {100.f, 0.f})) {
+            if (painting) {
+                removePainting = m_depotConfirm.substr(at + 1);
+                removeVehicleOf = veh;
+            } else {
+                removeVehicle = veh;
+            }
+            m_depotConfirm.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Anuluj", {100.f, 0.f})) {
+            m_depotConfirm.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
     ImGui::End();
+    if (!removeVehicle.empty() || !removePainting.empty()) {
+        const std::string veh = removeVehicle.empty() ? removeVehicleOf : removeVehicle;
+        const auto d = m_vehicleDirs.find(veh);
+        if (d != m_vehicleDirs.end()) {
+            std::error_code ec;
+            if (!removeVehicle.empty()) {
+                std::filesystem::remove_all(d->second, ec);
+            } else if (auto r = te::assets::removeSkin(d->second / "model", removePainting); !r) {
+                m_mapMessage = r.error().message;
+            }
+        }
+        reloadVehicles();
+        if (m_vehicleSkins.contains(m_depotVehicle)) {
+            const auto& skins = m_vehicleSkins[m_depotVehicle];
+            const bool still = std::any_of(skins.begin(), skins.end(), [&](const te::assets::SkinEntry& e) { return e.stem == m_depotSkin; });
+            placeDepotVehicle(m_depotVehicle, still ? m_depotSkin : std::string{});
+        } else if (!m_vehicleSkins.empty()) {
+            placeDepotVehicle(m_vehicleSkins.begin()->first, {});
+        }
+    }
+}
+
+void App::reloadVehicles() {
+    m_modelPaths.clear();
+    m_vehicleModels.clear();
+    loadVehicles();
 }
 
 void App::scanStations() {
@@ -1030,13 +1110,15 @@ void App::submitScene(double alpha) {
         }
         m_editor.drawOverlay(*m_renderer, track);
     }
-    // World axes at the origin.
-    m_renderer->debugLine({0, 0, 0}, {5, 0, 0}, rgba(255, 0, 0));
-    m_renderer->debugLine({0, 0, 0}, {0, 5, 0}, rgba(0, 255, 0));
-    m_renderer->debugLine({0, 0, 0}, {0, 0, 5}, rgba(0, 0, 255));
+    if (m_showDebugObjects) {
+        m_renderer->debugLine({0, 0, 0}, {5, 0, 0}, rgba(255, 0, 0));
+        m_renderer->debugLine({0, 0, 0}, {0, 5, 0}, rgba(0, 255, 0));
+        m_renderer->debugLine({0, 0, 0}, {0, 0, 5}, rgba(0, 0, 255));
+    }
 
     // Switch indicators: 12 m of the route that is set, drawn above the rails.
     for (const te::rail::TrackNode& n : track.nodes()) {
+        if (!m_showDebugObjects) break;
         if (n.kind != te::rail::NodeKind::Switch) continue;
         const te::rail::EndRef route = n.ends[n.state == te::rail::SwitchState::Straight ? 1 : 2];
         te::rail::TrackPosition p{route.segment, route.end == te::rail::End::Start ? 0.0
@@ -1050,7 +1132,9 @@ void App::submitScene(double alpha) {
         }
     }
 
-    for (const te::render::Instance& b : m_bufferStops) m_renderer->drawMesh(m_box, b);
+    if (m_showDebugObjects) {
+        for (const te::render::Instance& b : m_bufferStops) m_renderer->drawMesh(m_box, b);
+    }
     if (m_editorActive && m_showFouling) {
         for (const TrackLabel& l : m_trackLabels) {
             if (l.kind == TrackLabel::Fouling) m_renderer->debugLine(l.a + glm::dvec3(0, 0.3, 0), l.b + glm::dvec3(0, 0.3, 0), rgba(255, 70, 60));
@@ -1213,6 +1297,8 @@ const te::render::VehicleModel* App::vehicleModel(const std::string& vehicleName
 
 void App::loadVehicles() {
     const std::filesystem::path dir = m_assetsDir / "mods" / "vehicles";
+    m_vehicleSkins.clear();
+    m_vehicleDirs.clear();
     if (m_options.exportVehicles) {
         std::filesystem::create_directories(dir);
         for (const auto& [stem, def] : te::dyn::builtinVehicles()) {
@@ -1231,6 +1317,7 @@ void App::loadVehicles() {
             continue;
         }
         const std::filesystem::path model = file.parent_path() / "model" / "model.785m";
+        m_vehicleDirs[file.stem().string()] = file.parent_path();
         if (std::filesystem::is_regular_file(model)) {
             m_modelPaths[def.value().name] = model;
             m_vehicleSkins[file.stem().string()] = te::assets::loadSkinList(model.parent_path());
@@ -1753,7 +1840,7 @@ void App::drawWorldLabels() {
     };
     // Loco series on both sides of the body, when that side faces the camera.
     for (const BodyPose& b : m_bodies) {
-        if (b.def->label.empty()) continue;
+        if (!m_showDebugObjects || b.def->label.empty()) continue;
         const glm::dvec3 side = glm::normalize(glm::cross(b.dir, glm::dvec3(0, 1, 0)));
         for (const double s : {1.0, -1.0}) {
             const glm::dvec3 p = b.center + side * (s * (b.def->width * 0.5 + 0.02));
@@ -1941,6 +2028,8 @@ void App::drawDebugPanel() {
     }
     ImGui::SameLine();
     ImGui::Checkbox("Track / switch numbers (N)", &m_showTrackLabels);
+    ImGui::SameLine();
+    ImGui::Checkbox("Show debug objects", &m_showDebugObjects);
 
     ImGui::SeparatorText("Render");
     const auto& rs = m_renderer->stats();

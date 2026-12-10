@@ -180,6 +180,8 @@ bool DemoSim::placeScenario(std::string& error) {
     m_trains.clear();
     m_driver = {};
     te::u32 fallback = 0;
+    te::u32 anyVehicle = 0;
+    bool anyPlayer = false;
     bool playerFound = false;
     for (std::size_t i = 0; i < m_scenario->consists.size(); ++i) {
         const te::world::ScenarioConsist& c = m_scenario->consists[i];
@@ -243,6 +245,8 @@ bool DemoSim::placeScenario(std::string& error) {
         for (std::size_t k = 0; k < c.skins.size() && k < c.vehicles.size(); ++k) {
             if (!c.skins[k].empty()) m_skins[first + static_cast<te::u32>(k)] = c.skins[k];
         }
+        if (anyVehicle == 0 || (c.player && !anyPlayer)) anyVehicle = first;
+        anyPlayer = anyPlayer || c.player;
         if (!hasPowered) continue;
         if (c.player && !playerFound) {
             m_driver.vehicle = first + poweredIndex;
@@ -251,7 +255,7 @@ bool DemoSim::placeScenario(std::string& error) {
             fallback = first + poweredIndex;
         }
     }
-    if (!playerFound) m_driver.vehicle = fallback;
+    if (!playerFound) m_driver.vehicle = fallback != 0 ? fallback : anyVehicle;
     return error.empty();
 }
 

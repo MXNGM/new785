@@ -12,7 +12,8 @@
 // or 785.exe --import-e3d <MaSzyna vehicle folder> <vehicles dir>/<name> (all .mmd variants and paintings).
 int main(int argc, char** argv) {
     if (argc >= 4 && std::strcmp(argv[1], "--import-e3d") == 0 && std::filesystem::is_directory(argv[2])) {
-        const std::string r = game::importFolder(te::assets::scanVehicleFolder(argv[2]), argv[3], true);
+        const std::filesystem::path target = argv[3];
+        const std::string r = game::importFolder(te::assets::scanVehicleFolder(argv[2]), target.parent_path(), target.filename().string(), true);
         std::printf("%s\n", r.c_str());
         return r.starts_with("Gotowe") ? 0 : 1;
     }

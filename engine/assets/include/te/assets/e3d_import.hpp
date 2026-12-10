@@ -58,8 +58,13 @@ struct VehicleVariant {
 };
 // The E3D of `models:` in an .mmd (includes and (pN) expanded); "" = none.
 [[nodiscard]] std::filesystem::path mmdModelE3d(const std::filesystem::path& mmd);
-// All variants of a vehicle folder; the first one (most paintings) is the default.
-[[nodiscard]] std::vector<VehicleVariant> scanVehicleFolder(const std::filesystem::path& dir);
+// Vehicles of a folder with their variants; the first variant (most paintings) is the default. One vehicle with an
+// empty name, except multiple units (textures.txt "!=z,<member>,..."): one vehicle per member (31we-a, 31we-b, ...).
+struct VehicleGroup {
+    std::string name;
+    std::vector<VehicleVariant> variants;
+};
+[[nodiscard]] std::vector<VehicleGroup> scanVehicleFolder(const std::filesystem::path& dir);
 // The whole folder as one vehicle: model.785m (default variant) and <variant>.785m (other models; variants with
 // the same E3D, cab and interior share one), all paintings in skins.txt with their variant.
 [[nodiscard]] Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const std::filesystem::path& outDir,
@@ -70,6 +75,10 @@ struct VehicleVariant {
 // Adds paintings from srcDir to an existing model folder (model/skins/, model/skins.txt); same stem = replaced.
 [[nodiscard]] Result<std::string> addSkins(const std::filesystem::path& modelDir, const std::filesystem::path& srcDir,
                                            const std::vector<SkinEntry>& skins);
+
+// Removes a painting from model/skins.txt and deletes its textures (skins/<file>[,N].dds) and its variant model
+// (<model>.785m) when no other painting uses them. model.785m is never deleted.
+[[nodiscard]] Result<bool> removeSkin(const std::filesystem::path& modelDir, const std::string& stem);
 
 // Writes outDir/model.785m, outDir/tex, outDir/skins, outDir/normals. Returns a short report.
 [[nodiscard]] Result<std::string> importE3d(const E3dImportOptions& options);

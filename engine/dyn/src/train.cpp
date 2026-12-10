@@ -182,12 +182,26 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
 
     // Move along the track, leading vehicle first so it is the one that forces trailing points.
     scratch.moved.assign(n, 0.0);
+    bool stopped = false;
+    double stopMove = 0.0;
     for (std::size_t k = 0; k < n; ++k) {
         const std::size_t i = trainSpeed >= 0.0 ? k : n - 1 - k;
         TrainVehicle& veh = train.vehicles[i];
-        veh.v = scratch.bodies[i].v;
+        veh.v = stopped ? 0.0 : scratch.bodies[i].v;
         veh.previous = veh.pos;
-        const double ds = veh.v * dt;
+        // Behind a vehicle stopped by the end of the track the rest only closes up as far as it moved.
+        double ds = stopped ? stopMove : veh.v * dt;
+        // The end vehicles stop with their ends (not their centres) at the end of the track.
+        bool endReached = false;
+        if ((i == 0 || i == n - 1) && ds != 0.0) {
+            const double reach = std::copysign(veh.def.length * 0.5, ds);
+            const rail::AdvanceResult probe = track.advance(veh.pos, reach + ds);
+            if (probe.blocked) {
+                ds -= probe.unused;
+                if (ds * reach < 0.0) ds = 0.0;
+                endReached = true;
+            }
+        }
         scratch.crossings.clear();
         const rail::AdvanceResult r = track.advance(veh.pos, ds, &scratch.crossings);
         for (const rail::NodeCrossing& c : scratch.crossings) {
@@ -201,10 +215,17 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         veh.pos = r.position;
         veh.lastMove = ds - r.unused;
         scratch.moved[i] = veh.lastMove;
-        if (r.blocked) {
+        if (r.blocked || endReached) {
             veh.v = 0.0;
             train.blocked = true;
+            if (!stopped) {
+                stopped = true;
+                stopMove = veh.lastMove;
+            }
         }
+    }
+    if (stopped) {
+        for (TrainVehicle& veh : train.vehicles) veh.v = 0.0;
     }
     for (std::size_t j = 0; j + 1 < n; ++j) {
         train.links[j].gap += scratch.moved[j] - scratch.moved[j + 1];

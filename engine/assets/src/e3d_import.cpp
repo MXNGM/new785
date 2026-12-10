@@ -881,6 +881,24 @@ Result<std::string> addSkins(const fs::path& modelDir, const fs::path& srcDir, c
     return failed;
 }
 
+Result<bool> removeSkin(const fs::path& modelDir, const std::string& stem) {
+    std::vector<SkinEntry> list = loadSkinList(modelDir);
+    const auto it = std::find_if(list.begin(), list.end(), [&](const SkinEntry& e) { return e.stem == stem; });
+    if (it == list.end()) return Error{"no painting " + stem};
+    const SkinEntry gone = *it;
+    list.erase(it);
+    if (auto r = saveSkinList(modelDir, list); !r) return r.error();
+    std::error_code ec;
+    if (std::none_of(list.begin(), list.end(), [&](const SkinEntry& e) { return e.texture() == gone.texture(); })) {
+        fs::remove(modelDir / "skins" / (gone.texture() + ".dds"), ec);
+        for (int slot = 2; slot <= 4; ++slot) fs::remove(modelDir / "skins" / (gone.texture() + "," + std::to_string(slot) + ".dds"), ec);
+    }
+    if (!gone.model.empty() && std::none_of(list.begin(), list.end(), [&](const SkinEntry& e) { return e.model == gone.model; })) {
+        fs::remove(modelDir / gone.modelFile(), ec);
+    }
+    return true;
+}
+
 Result<std::string> importE3d(const E3dImportOptions& o) {
     std::ifstream in(o.e3dFile, std::ios::binary);
     if (!in) return Error{"Cannot open " + o.e3dFile.string()};
@@ -1010,14 +1028,14 @@ bool skinLike(const std::string& lowerStem) {
 
 } // namespace
 
-std::vector<VehicleVariant> scanVehicleFolder(const fs::path& dir) {
+std::vector<VehicleGroup> scanVehicleFolder(const fs::path& dir) {
     std::vector<VehicleVariant> out;
     std::error_code ec;
     for (const auto& e : fs::directory_iterator(dir, ec)) {
         if (!e.is_regular_file() || lower(e.path().extension().string()) != ".mmd") continue;
         if (const fs::path e3d = mmdModelE3d(e.path()); !e3d.empty()) out.push_back({e.path().stem().string(), e.path(), e3d, {}});
     }
-    if (out.empty()) return out;
+    if (out.empty()) return {};
     std::sort(out.begin(), out.end(), [](const VehicleVariant& a, const VehicleVariant& b) { return lower(a.name) < lower(b.name); });
     std::map<std::string, usize> byName;
     for (usize i = 0; i < out.size(); ++i) byName.emplace(lower(out[i].name), i);
@@ -1032,15 +1050,17 @@ std::vector<VehicleVariant> scanVehicleFolder(const fs::path& dir) {
         found.emplace_back(v == byName.end() ? std::nullopt : std::optional<usize>(v->second), SkinEntry{l, number, {}, {}});
     };
     std::ifstream txt(dir / "textures.txt", std::ios::binary);
+    std::vector<std::string> header;
     for (std::string line; std::getline(txt, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (header.empty() && line.starts_with("!=")) header = splitComma(lower(line.substr(2)));
         const auto eq = line.find('=');
         if (line.empty() || eq == std::string::npos || std::strchr("!*@/", line[0])) continue;
         const fs::path left = line.substr(0, eq);
         const std::string ext = lower(left.extension().string());
         if (ext != ".dds" && ext != ".mat" && ext != ".tga") continue;
         const std::vector<std::string> f = splitComma(line.substr(eq + 1));
-        add(left.stem().string(), f[0], f.size() > 3 && !f[3].empty() ? f[3] : left.stem().string());
+        add(left.stem().string(), f[0], f.size() > 3 && !f[3].empty() && f[3] != "?" ? f[3] : left.stem().string());
     }
     if (found.empty()) {
         for (const auto& e : fs::directory_iterator(dir / "skins", ec)) {
@@ -1056,25 +1076,59 @@ std::vector<VehicleVariant> scanVehicleFolder(const fs::path& dir) {
     }
     std::string series = lower(dir.filename().string());
     if (const auto v = series.rfind("_v"); v != std::string::npos) series.resize(v);
-    usize def = 0;
+    // Multiple units ("!=z,<member>,<member>,..."): every member (31WE-A, 31WE-B, ...) is a vehicle of its own.
+    const bool units = header.size() > 2 && header[0] == "z";
+    std::vector<std::string> groupOf(out.size());
+    if (units) {
+        for (usize i = 0; i < out.size(); ++i) {
+            const std::string n = lower(out[i].name);
+            for (usize k = 1; k < header.size(); ++k) {
+                if (n.starts_with(header[k]) && header[k].size() > groupOf[i].size()) groupOf[i] = header[k];
+            }
+            if (groupOf[i].empty()) groupOf[i] = n.substr(0, n.find('_'));
+        }
+    }
+    std::vector<std::string> keys;
+    for (const std::string& g : groupOf) {
+        if (std::find(keys.begin(), keys.end(), g) == keys.end()) keys.push_back(g);
+    }
     std::vector<usize> count(out.size(), 0);
     for (const auto& [v, s] : found) {
         if (v) ++count[*v];
     }
-    auto better = [&](usize a, usize b) {
-        if (count[a] != count[b]) return count[a] > count[b];
-        return lower(out[a].name).starts_with(series) && !lower(out[b].name).starts_with(series);
-    };
-    for (usize i = 1; i < out.size(); ++i) {
-        if (better(i, def)) def = i;
+    std::vector<VehicleGroup> groups;
+    for (const std::string& key : keys) {
+        std::vector<usize> idx;
+        for (usize i = 0; i < out.size(); ++i) {
+            if (groupOf[i] == key) idx.push_back(i);
+        }
+        auto better = [&](usize a, usize b) {
+            if (count[a] != count[b]) return count[a] > count[b];
+            return lower(out[a].name).starts_with(series) && !lower(out[b].name).starts_with(series);
+        };
+        usize def = idx.front();
+        for (usize i : idx) {
+            if (better(i, def)) def = i;
+        }
+        VehicleGroup g;
+        g.name = key;
+        g.variants.push_back(out[def]);
+        for (usize i : idx) {
+            if (i != def) g.variants.push_back(out[i]);
+        }
+        for (const auto& [v, s] : found) {
+            if (v ? std::find(idx.begin(), idx.end(), *v) != idx.end() : !units) {
+                const usize at = v ? static_cast<usize>(std::find_if(g.variants.begin(), g.variants.end(), [&](const VehicleVariant& x) { return x.mmd == out[*v].mmd; }) - g.variants.begin()) : 0;
+                g.variants[at].skins.push_back(s);
+            }
+        }
+        for (usize i = 1; i < g.variants.size(); ++i) {
+            if (!g.variants[i].skins.empty()) continue;
+            for (const SkinEntry& s : g.variants[0].skins) g.variants[i].skins.push_back({lower(g.variants[i].name) + "_" + s.stem, s.number, {}, s.texture()});
+        }
+        groups.push_back(std::move(g));
     }
-    for (auto& [v, s] : found) out[v.value_or(def)].skins.push_back(s);
-    std::rotate(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(def), out.begin() + static_cast<std::ptrdiff_t>(def) + 1);
-    for (usize i = 1; i < out.size(); ++i) {
-        if (!out[i].skins.empty()) continue;
-        for (const SkinEntry& s : out[0].skins) out[i].skins.push_back({lower(out[i].name) + "_" + s.stem, s.number, {}, s.stem});
-    }
-    return out;
+    return groups;
 }
 
 Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const fs::path& outDir, bool normals) {

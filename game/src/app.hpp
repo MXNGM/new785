@@ -55,6 +55,7 @@ struct LaunchOptions {
     bool launcher = false; // force the launcher (default when no --station/--map/--editor/--screenshot)
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
+    std::string scenarioPath;   // start from a .scn file (as the launcher's "Graj")
     bool depot = false;         // Lokomotywownia: vehicle viewer on a straight track
     std::string depotVehicle;   // "<veh>[@<painting>]" shown first
 };
@@ -88,6 +89,7 @@ private:
     void launchEditorTool(bool generator);
     void drawEditorWindow();
     void startFromLauncher();
+    void startScenario(const te::world::Scenario& scenario);
     void startDepot();
     void placeDepotVehicle(const std::string& vehicle, const std::string& skin);
     void drawDepotWindow();
@@ -173,6 +175,9 @@ private:
     std::map<std::string, std::optional<te::render::VehicleModel>> m_vehicleModels;
     [[nodiscard]] const te::render::VehicleModel* vehicleModel(const std::string& vehicleName, const std::string& skin);
     std::map<std::string, std::vector<te::assets::SkinEntry>> m_vehicleSkins; // .veh stem -> paintings (launcher)
+    std::map<std::string, std::filesystem::path> m_vehicleDirs;              // .veh stem -> its folder
+    void reloadVehicles();
+    std::string m_depotConfirm; // "veh" or "veh@painting" waiting for confirmation
     std::filesystem::path m_assetsDir;
     TrackVisuals m_trackVisuals;
     // Static scenery of the loaded station (not simulation state); connectors refer to its track ids.
@@ -220,6 +225,7 @@ private:
     glm::dvec2 m_minimapPan{0.0}; // map drag offsets [m]
     glm::dvec2 m_fullMapPan{0.0};
     bool m_showTrackLabels = false; // track and switch numbers outside the editor (N)
+    bool m_showDebugObjects = false; // origin axes, set switch routes, buffer stop boxes
     double m_minimapRange = 400.0; // half width shown [m]
     std::vector<std::vector<glm::dvec2>> m_minimapLines;
 

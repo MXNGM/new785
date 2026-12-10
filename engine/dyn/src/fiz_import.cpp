@@ -144,7 +144,9 @@ Result<VehicleDef> vehicleDefFromFizText(std::string_view text, const std::files
     d.dragArea = std::max(cx, 0.3) * d.width * num(dim, "h", 3.0); // ASSUMPTION: MaSzyna Cx is lower than a real drag coefficient
     d.gauge = num(wheels, "tw", d.gauge);
     axles(str(wheels, "axle"), d);
-    d.axleBase = d.rigidFrame ? num(wheels, "ad", d.axleBase) : num(wheels, "bd", d.axleBase);
+    const double ad = num(wheels, "ad", 0.0), bd = num(wheels, "bd", 0.0);
+    d.axleBase = bd > ad && bd < d.length ? bd : d.rigidFrame && ad > 0.0 ? ad : bd > 0.0 ? bd : d.axleBase;
+    if (!(d.axleBase > 0.0 && d.axleBase < d.length)) d.axleBase = d.length * 0.7; // ASSUMPTION: no usable Bd/Ad in the .fiz
 
     const double maxBp = num(brake, "maxbp", 0.0);
     const double tareBp = num(brake, "taremaxbp", 0.0);
@@ -174,9 +176,13 @@ Result<VehicleDef> vehicleDefFromFizText(std::string_view text, const std::files
         d.air.governorOff = num(brake, "maxcp", 8.0);
     }
 
-    const double ft = num(engine, "ftmax", 0.0);
-    const double pwr = num(param, "pwr", 0.0);
-    if (ft > 0.0 || pwr > 0.0) {
+    double ft = num(engine, "ftmax", 0.0);
+    const double pmax = num(engine, "pmax", 0.0);
+    const double pwr = std::max(num(param, "pwr", 0.0), pmax);
+    const std::string engineType = str(engine, "enginetype");
+    const bool hasEngine = ft > 0.0 || (!engineType.empty() && engineType != "none" && engineType != "dumb");
+    if (hasEngine && pwr > 0.0) {
+        if (ft <= 0.0) ft = 0.25 * d.mass * 9.81; // ASSUMPTION: no Ftmax (e.g. induction motors), 0.25 g of the mass
         d.maxTractiveForce = ft;
         d.maxPower = pwr * 1000.0 * 0.8; // ASSUMPTION: engine power -> rail power
         d.maxSpeed = num(param, "vmax", 0.0) / 3.6;

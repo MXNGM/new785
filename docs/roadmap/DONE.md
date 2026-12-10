@@ -137,3 +137,6 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: kompresor PS1/PS2 ok. 10x szybszy (QEM na zwykłych floatach, normalne wektorowo, pula procesów): SM42 ~110 s → 10 s.
 - 2026-12-10: import całego folderu MaSzyny jako jeden pojazd: każdy `.mmd` = wariant (`model/<wariant>.785m`, identyczne e3d wspólne), malowania z `textures.txt`, `include` z parametrami `(pN)`, BOM, wymienne tekstury 2–4 (`<malowanie>,N.mat`); PS1/PS2 dla folderu; naprawiony nieaktywny przycisk „Importuj”.
 - 2026-12-10: Lokomotywownia (launcher, `--depot [pojazd@malowanie]`): prosty tor, lista pojazdów i malowań, tylko światła/bateria, kamera C: pojazd ↔ kabina.
+- 2026-12-10: „Show debug objects” (F1): osie XYZ, przebieg rozjazdów, kozły, napis serii na pudle; domyślnie ukryte.
+- 2026-12-10: Lokomotywownia: usuwanie pojazdów i malowań (z potwierdzeniem), wagony bez crasha; `--scenario <plik.scn>`.
+- 2026-12-10: koniec toru zatrzymuje skład czołem skrajnego pojazdu, reszta nie najeżdża na zatrzymany (wcześniej wagon wyjeżdżał za tor, a loko w niego wjeżdżało).

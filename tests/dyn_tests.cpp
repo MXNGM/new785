@@ -125,6 +125,28 @@ TEST_CASE("train: pushing into a buffer stop compresses buffers, nothing explode
     CHECK(std::abs(train.vehicles[0].v) < 0.5);
 }
 
+TEST_CASE("train: pushing wagons against the track end, nobody runs into the stopped one") {
+    TrackNetwork net;
+    net.addSegment(CubicCurve::straight({0, 0, 0}, {300, 0, 0}), kGauge785);
+    Train train = placeTrain(net, {0, 250.0, 1}, freightTrain(4, false));
+    train.controls = {8, -1, {}};
+    TrainScratch scratch;
+    bool hit = false;
+    for (int i = 0; i < 60 * 120; ++i) {
+        stepTrain(train, net, kDt, scratch);
+        hit = hit || train.blocked;
+    }
+    REQUIRE(hit);
+    const TrainVehicle& last = train.vehicles.back();
+    CHECK(last.pos.s - last.def.length * 0.5 >= -0.01); // its end stays on the track
+    for (std::size_t k = 0; k + 1 < train.vehicles.size(); ++k) {
+        const TrainVehicle& a = train.vehicles[k];
+        const TrainVehicle& b = train.vehicles[k + 1];
+        CHECK(a.pos.s - b.pos.s >= (a.def.length + b.def.length) * 0.5 - 0.5);
+        CHECK(std::abs(a.v) < 0.1);
+    }
+}
+
 TEST_CASE("train: 20 trains x 30 wagons fit the tick budget") {
     TrackNetwork net;
     for (int t = 0; t < 20; ++t) {

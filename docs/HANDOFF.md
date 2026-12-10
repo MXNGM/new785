@@ -164,4 +164,8 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Lokomotywownia: przycisk w launcherze / `--depot [pojazd@malowanie]` (`App::startDepot`, `DemoSim::setViewOnly`: tylko światła/bateria/pauza).
   Dźwięki tylko z wariantu domyślnego (Tbd). Testy 81/81.
 - Pułapka: `te_dyn.pdb` wychodzi „uszkodzony” (LNK4020) nawet po czystym, szeregowym buildzie; exe działa, przyczyna nieznana.
+  `te_tests` w RelWithDebInfo pada na ICE (LTCG, `binary_io.cpp`, LNK1000) mimo czyszczenia: testy puszczaj w Debug
+  (`cmake --build build/windows --config Debug --target te_tests`, 82/82).
+- Lokomotywownia: usuwanie pojazdów/malowań, wagony działają; „Show debug objects” w F1; `--scenario <plik.scn>` startuje grę z scenariusza.
+  Koniec toru zatrzymuje skład czołem skrajnego pojazdu (`stepTrain`). Impuls/EZT odłożone (Tbd).
 - Następny krok: właściciel przeimportuje pojazdy przez folder (ST44, 430wa, SM42) i obejrzy je w Lokomotywowni; potem T0.

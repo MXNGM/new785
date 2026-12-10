@@ -21,8 +21,12 @@ std::string writeVehicleFromFiz(const std::filesystem::path& mmdOrE3d, const std
 [[nodiscard]] std::filesystem::path vehicleFolder(const std::filesystem::path& picked);
 // "st44_v2" -> "st44".
 [[nodiscard]] std::string folderVehicleName(const std::filesystem::path& dir);
-// Whole folder as one vehicle (all .mmd variants and paintings) into <vehicleDir>/model and <name>.veh. Returns the report.
-std::string importFolder(const std::vector<te::assets::VehicleVariant>& variants, const std::filesystem::path& vehicleDir, bool normals);
+// Vehicle name of a folder group: `name`, or name_<member> for multiple units.
+[[nodiscard]] std::string groupVehicleName(const std::vector<te::assets::VehicleGroup>& groups, const te::assets::VehicleGroup& g,
+                                           const std::string& name);
+// Each vehicle of the folder (all .mmd variants and paintings) into <vehiclesDir>/<vehicle>/model and its .veh. Returns the report.
+std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const std::filesystem::path& vehiclesDir,
+                         const std::string& name, bool normals);
 // All paintings (numbers guessed from the names) and normal maps of the E3D.
 [[nodiscard]] te::assets::E3dImportOptions autoImportOptions(const std::filesystem::path& e3d, const std::filesystem::path& vehicleDir);
 
@@ -62,7 +66,7 @@ private:
 
     void drawAuto();
     void scanFolder();
-    std::vector<te::assets::VehicleVariant> m_variants;
+    std::vector<te::assets::VehicleGroup> m_variants;
     std::filesystem::path m_variantsDir;
     bool m_manual = false;
     char m_autoPath[512] = {};
