@@ -33,6 +33,7 @@ constexpr double kRoadY = 0.03; // + layer: wider roads lie over narrower ones, 
 constexpr double kSurroundY = -0.3;         // grass around the station tile
 constexpr double kSurroundMargin = 600.0;   // [m]
 constexpr double kChunkSize = 256.0;
+constexpr double kBuildingLodDistance = 600.0; // chunks farther than this draw buildings in flat palette colours
 constexpr double kUvCell = 64.0;     // grass UV restarts every cell (half-float UVs stay precise)
 constexpr double kUvPerMeter = 0.25; // grass texture repeats every 4 m
 constexpr double kTreeDistanceScale = 0.5;
@@ -728,13 +729,16 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     if (scenery.empty() && connectors.empty()) return;
     if (!m_shared) createShared(renderer, assetsDir);
 
-    auto upload = [&](const MeshData& mesh, const glm::dvec3& origin, te::render::MaterialHandle material, const char* name) {
+    // from / to: draw the chunk only while its 256 m cell is that far from the camera (0 = no limit), for LOD.
+    auto upload = [&](const MeshData& mesh, const glm::dvec3& origin, te::render::MaterialHandle material, const char* name,
+                      double from = 0.0, double to = 0.0) {
         if (mesh.indices.empty()) return;
         const te::render::MeshHandle h = renderer.createMesh(mesh, name, material);
         te::render::Instance inst;
         inst.position = origin;
         m_meshes.push_back(h);
-        m_sets.push_back(renderer.createInstanceSet(h, {&inst, 1}));
+        m_sets.push_back(renderer.createInstanceSet(h, {&inst, 1}, 1024, kChunkSize, 1.0));
+        if (from > 0.0 || to > 0.0) renderer.setInstanceSetCellRange(m_sets.back(), from, to);
         ++m_stats.meshes;
         m_stats.triangles += static_cast<u32>(mesh.indices.size() / 3);
     };
@@ -770,8 +774,22 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     ChunkedMeshes walls;
     ChunkedMeshes roofs;
     for (const te::world::Building& b : scenery.buildings) addBuilding(walls, roofs, b);
-    walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_facades, "walls"); });
-    roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs"); });
+    walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_facades, "walls", 0.0, kBuildingLodDistance); });
+    roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs", 0.0, kBuildingLodDistance); });
+    // Far LOD: walls and roofs of a chunk in one mesh with flat palette colours (one draw, no facade textures).
+    ChunkedMeshes farBuildings;
+    auto addFlat = [&](const glm::dvec3& origin, const MeshData& mesh, glm::vec2 uv) {
+        MeshData& out = farBuildings.at(origin.x + 1.0, origin.z + 1.0);
+        const auto base = static_cast<u32>(out.vertices.size());
+        for (te::assets::MeshVertex v : mesh.vertices) {
+            v.uv = uv;
+            out.vertices.push_back(v);
+        }
+        for (const u32 i : mesh.indices) out.indices.push_back(base + i);
+    };
+    walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { addFlat(origin, mesh, paletteUv(kWall0 + 1)); });
+    roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { addFlat(origin, mesh, paletteUv(kRoof)); });
+    farBuildings.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "buildings_far", kBuildingLodDistance, 0.0); });
 
 
 

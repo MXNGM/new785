@@ -29,6 +29,7 @@ public:
 private:
     bool m_shared = false;
     te::render::MaterialHandle m_rail;
+    te::render::MaterialHandle m_far; // plain colour, far LOD strip
     te::render::MaterialHandle m_ballast;
     te::render::MaterialHandle m_bed;
     te::render::MaterialHandle m_sleeper;

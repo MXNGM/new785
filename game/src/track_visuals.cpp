@@ -28,6 +28,7 @@ constexpr float kUvPerMeter = 0.5f; // track textures repeat every 2 m
 // bed.dds paints 4 sleepers per repeat, so the bed looks right where the 3D sleepers are culled.
 constexpr int kBedSleepersPerRepeat = 4;
 constexpr double kSleeperDistanceScale = 1.0; // 3D sleepers as far as everything else (owner: no cut-off line)
+constexpr double kTrackLodDistance = 500.0;     // owner: beyond this the track is one flat strip of one colour
 constexpr double kCurveSampleStep = 2.0; // meters between rings on curved segments
 
 struct ProfilePoint {
@@ -110,6 +111,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         m_rail = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_rail.dds", 110, 105, 100)});
         m_ballast = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_ballast.dds", 125, 118, 105)});
         m_bed = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_bed.dds", 125, 118, 105)});
+        m_far = renderer.createMaterial({});
         m_sleeper = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_sleeper.dds", 150, 148, 145)});
     }
     TrackVisualStats& stats = m_stats;
@@ -120,7 +122,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
     // Rails, ballast and bed of all segments in a 256 m tile go into one mesh each (fewer draw calls).
     struct Tile {
         glm::dvec3 origin{0.0};
-        te::render::MeshData rails, ballast, bed;
+        te::render::MeshData rails, ballast, bed, far;
     };
     constexpr double kTile = 256.0;
     std::map<std::pair<long long, long long>, Tile> tiles;
@@ -161,6 +163,8 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         te::render::MeshData& bedTop = tile.bed;
         const ProfilePoint bed[] = {{-top, kBallastTop}, {top, kBallastTop}};
         extrude(bedTop, seg, origin, bed, {0.5f / top, static_cast<float>(1.0 / (step * kBedSleepersPerRepeat))});
+        const ProfilePoint flat[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop}, {bottom, kBallastBottom}};
+        extrude(tile.far, seg, origin, flat);
 
 
         for (int i = 0; i < count; ++i) {
@@ -187,17 +191,23 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
             te::render::MaterialHandle material;
             const te::render::Instance* instance;
         };
-        const Part parts[] = {{&tile.rails, m_rail, &railInst}, {&tile.ballast, m_ballast, &ballastInst}, {&tile.bed, m_bed, &ballastInst}};
+        const te::render::Instance farInst = at(tile.origin, rgba(128, 118, 104));
+        const Part parts[] = {{&tile.rails, m_rail, &railInst}, {&tile.ballast, m_ballast, &ballastInst}, {&tile.bed, m_bed, &ballastInst},
+                              {&tile.far, m_far, &farInst}};
         for (const Part& part : parts) {
             if (part.mesh->indices.empty()) continue;
             const auto handle = renderer.createMesh(*part.mesh, name, part.material);
             m_meshes.push_back(handle);
-            m_sets.push_back(renderer.createInstanceSet(handle, {part.instance, 1}));
+            m_sets.push_back(renderer.createInstanceSet(handle, {part.instance, 1}, 1024, kTile, 1.0));
+            // LOD: the full track up to kTrackLodDistance, then one flat strip in a single colour per tile
+            if (part.mesh == &tile.far) renderer.setInstanceSetCellRange(m_sets.back(), kTrackLodDistance, 0.0);
+            else renderer.setInstanceSetCellRange(m_sets.back(), 0.0, kTrackLodDistance);
             ++stats.meshes;
         }
     }
     if (!sleepers.empty()) {
         m_sets.push_back(renderer.createInstanceSet(sleeperMesh, sleepers, 1024, 64.0, kSleeperDistanceScale));
+        renderer.setInstanceSetCellRange(m_sets.back(), 0.0, kTrackLodDistance);
     }
     stats.sleepers = static_cast<u32>(sleepers.size());
 }
