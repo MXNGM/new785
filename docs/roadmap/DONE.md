@@ -141,3 +141,5 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: Lokomotywownia: usuwanie pojazdów i malowań (z potwierdzeniem), wagony bez crasha; `--scenario <plik.scn>`.
 - 2026-12-10: koniec toru zatrzymuje skład czołem skrajnego pojazdu, reszta nie najeżdża na zatrzymany (wcześniej wagon wyjeżdżał za tor, a loko w niego wjeżdżało).
 - 2026-12-10: Retro Nature Pack: nowe krzaki (zamiast `tree_pack`) i kępki trawy (rodzaj 3) rozsiane po terenie stacji, generowane tylko w 70 m wokół kamery (`GrassField`, `tools/retro_nature.py`).
+- 2026-12-10: trawa = płaty `grass_patch` (rozjaśnione) co 2,2 m, 200 m wokół kamery, renderer zostawia tylko widoczne; drzewa/trawa tylko na wielokącie terenu stacji, bez pasa lasu 40 m.
+- 2026-12-10: usunięte wiaty peronowe (generatory Python/C++ i `.stn`); podkłady 3D na całym zasięgu.

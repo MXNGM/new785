@@ -20,8 +20,8 @@ constexpr double kMaxScatterDensity = 2500.0;
 constexpr double kTreeDensityScale = 10.0;
 constexpr double kOpenZoneMax = 50.0;
 constexpr double kFieldBushScale = 20.0;
-constexpr double kGrassCell = 2.5;   // one grass tuft per cell [m]
-constexpr double kGrassMargin = 0.3; // past the ballast edge (kTrackHalf), roads and walls [m]
+constexpr double kGrassCell = 2.2;   // one 2 m grass patch per cell [m]
+constexpr double kGrassMargin = 1.0; // patch half-width past the ballast edge (kTrackHalf), roads and walls [m]
 constexpr double kTrackHalf = 3.5; // track axis to the edge of the ballast and a bit [m]
 
 te::u32 mix(te::u32 h) {
@@ -82,8 +82,6 @@ private:
 
 namespace {
 
-constexpr double kBorderWidth = 40.0;     // forest band outside the station ground [m]
-constexpr double kBorderDensity = 250.0;
 
 struct ScatterParams {
     double densityScale = 1.0;
@@ -102,7 +100,7 @@ struct VegetationObstacles {
     PieceIndex tracks, roads, walls;
     std::vector<std::vector<Point2>> buildings, ground;
     std::unordered_map<std::int64_t, std::vector<te::u32>> buildingCells;
-    double gx0 = -1e18, gx1 = 1e18, gz0 = -1e18, gz1 = 1e18; // ground bounds (zones are cut to them plus the border band)
+    double gx0 = -1e18, gx1 = 1e18, gz0 = -1e18, gz1 = 1e18; // ground bounds (zones are cut to them)
 
     static std::int64_t cellOf(double v) { return static_cast<std::int64_t>(std::floor(v / kIndexCell)); }
 
@@ -114,9 +112,10 @@ struct VegetationObstacles {
         return std::any_of(it->second.begin(), it->second.end(),
                            [&](te::u32 bi) { return te::world::pointInPolygon(buildings[bi], q.x, q.y); });
     }
+    // On the station ground itself (not its bounding box): nothing grows behind the last buildings.
     [[nodiscard]] bool onGround(const glm::dvec2& q) const {
         if (ground.empty()) return true;
-        if (q.x >= gx0 - kBorderWidth && q.x <= gx1 + kBorderWidth && q.y >= gz0 - kBorderWidth && q.y <= gz1 + kBorderWidth) return true;
+        if (q.x < gx0 || q.x > gx1 || q.y < gz0 || q.y > gz1) return false;
         return std::any_of(ground.begin(), ground.end(), [&](const auto& g) { return te::world::pointInPolygon(g, q.x, q.y); });
     }
     [[nodiscard]] bool clear(const glm::dvec2& q, double margin) const {
@@ -131,26 +130,7 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
                                      const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
                                      std::span<const te::world::Connector> connectors, const ScatterParams& sp) {
     std::vector<te::world::Tree> out;
-    std::vector<te::world::VegetationZone> zones(sceneZones.begin(), sceneZones.end());
-    if (!scenery.ground.empty()) {
-        double bx0 = 1e18, bx1 = -1e18, bz0 = 1e18, bz1 = -1e18;
-        for (const te::world::GroundPolygon& g : scenery.ground) {
-            for (const Point2& p : g.points) {
-                bx0 = std::min(bx0, p.x);
-                bx1 = std::max(bx1, p.x);
-                bz0 = std::min(bz0, p.z);
-                bz1 = std::max(bz1, p.z);
-            }
-        }
-        const double w = kBorderWidth;
-        auto band = [&](double x0, double z0, double x1, double z1) {
-            zones.push_back({kBorderDensity, {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}}});
-        };
-        band(bx0 - w, bz0 - w, bx0, bz1 + w);
-        band(bx1, bz0 - w, bx1 + w, bz1 + w);
-        band(bx0, bz0 - w, bx1, bz0);
-        band(bx0, bz1, bx1, bz1 + w);
-    }
+    const std::vector<te::world::VegetationZone> zones(sceneZones.begin(), sceneZones.end());
     if (zones.empty()) return out;
     VegetationObstacles obs;
     obs.build(scenery, track, platforms, connectors);
@@ -179,10 +159,10 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
             z0 = std::min(z0, p.z);
             z1 = std::max(z1, p.z);
         }
-        x0 = std::max(x0, gx0 - kBorderWidth);
-        x1 = std::min(x1, gx1 + kBorderWidth);
-        z0 = std::max(z0, gz0 - kBorderWidth);
-        z1 = std::min(z1, gz1 + kBorderWidth);
+        x0 = std::max(x0, gx0);
+        x1 = std::min(x1, gx1);
+        z0 = std::max(z0, gz0);
+        z1 = std::min(z1, gz1);
         if (x0 > x1 || z0 > z1) continue;
         for (auto iz = static_cast<std::int64_t>(std::floor(z0 / cell)); iz <= static_cast<std::int64_t>(std::floor(z1 / cell)); ++iz) {
             for (auto ix = static_cast<std::int64_t>(std::floor(x0 / cell)); ix <= static_cast<std::int64_t>(std::floor(x1 / cell)); ++ix) {
@@ -308,8 +288,7 @@ void GrassField::query(double x, double z, double radius, std::vector<te::world:
             const te::u32 h2 = mix(h ^ 0x9e3779b9u);
             const glm::dvec2 q((static_cast<double>(ix) + unit(h)) * kGrassCell, (static_cast<double>(iz) + unit(h2)) * kGrassCell);
             const double dx = q.x - x, dz = q.y - z;
-            if (dx * dx + dz * dz > radius * radius || q.x < o.gx0 || q.x > o.gx1 || q.y < o.gz0 || q.y > o.gz1) continue;
-            if (!o.clear(q, kGrassMargin)) continue;
+            if (dx * dx + dz * dz > radius * radius || !o.onGround(q) || !o.clear(q, kGrassMargin)) continue;
             out.push_back({q.x, q.y, static_cast<te::u8>(te::world::kGrassVariant)});
         }
     }

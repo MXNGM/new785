@@ -170,6 +170,6 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Koniec toru zatrzymuje skład czołem skrajnego pojazdu (`stepTrain`). Impuls/EZT odłożone (Tbd).
 - Roślinność: `assets/pack/retro_nature` (krzaki = rodzaj 2, trawa = rodzaj 3, `te::world::kGrassVariant`), regeneracja
   `python -I tools/retro_nature.py <retro_nature_pack> --out assets/pack/retro_nature` + `texcook … nature.dds --format bc3`.
-  Trawa: `GrassField` (`vegetation.*`) robi kępki co 2,5 m tylko w 70 m od kamery (cała stacja to ~1 mln), odświeżanie co 8 m
+  Trawa: `GrassField` (`vegetation.*`) robi płaty `grass_patch` co 2,2 m w 200 m od kamery (renderer obcina do widoku), odświeżanie co 20 m
   (`App::kGrassRadius`, `kGrassRefresh`, `SceneryVisuals::rebuildGrass`).
 - Następny krok: właściciel przeimportuje pojazdy przez folder (ST44, 430wa, SM42) i obejrzy je w Lokomotywowni; potem T0.

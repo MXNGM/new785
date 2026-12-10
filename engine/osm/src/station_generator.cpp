@@ -1659,15 +1659,12 @@ private:
         double along = 0.0;
         bool havePrev = false;
         V prevEnd{0.0};
-        usize runId = 0;
-        std::set<usize> shelterDone;
         for (usize pi = 0; pi < m_platforms.size(); ++pi) {
             const Platform& pl = m_platforms[pi];
             const double len = dist(pl.a, pl.b);
             if (len < 0.5) continue;
             if (!havePrev || dist(prevEnd, pl.a) > 1.0) {
                 along = kLampSpacing / 2 * std::fmod(static_cast<double>(pi) * 0.618034, 1.0);
-                runId = pi;
             }
             havePrev = true;
             prevEnd = pl.b;
@@ -1681,10 +1678,6 @@ private:
                     if (k % 2 == 0 && pl.w >= 3.2) {
                         const V bq = q + d * (kLampSpacing / 2);
                         if (s0 + kLampSpacing / 2 < len) m_props.push_back({"bench", bq, yaw + ((k / 2) % 2 == 0 ? 180.0 : 0.0)});
-                    }
-                    if (k % 4 == 3 && pl.w >= 5.0 && !shelterDone.contains(runId) && s0 + 6.0 < len) {
-                        shelterDone.insert(runId);
-                        m_props.push_back({"shelter", q + d * 5.0, yaw + (runId % 2 == 0 ? 180.0 : 0.0)});
                     }
                 }
                 ++k;

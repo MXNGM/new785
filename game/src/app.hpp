@@ -189,8 +189,8 @@ private:
     std::vector<te::world::Tree> m_grassTufts;
     glm::dvec2 m_grassCenter{1e18};
     bool m_grassDirty = false;
-    static constexpr double kGrassRadius = 70.0;  // grass tufts around the camera [m]
-    static constexpr double kGrassRefresh = 8.0;  // camera move that remakes them [m]
+    static constexpr double kGrassRadius = 200.0; // grass around the camera; the renderer keeps only what is in view [m]
+    static constexpr double kGrassRefresh = 20.0; // camera move that remakes it [m]
     te::u64 m_trackVersionSeen = 0;
     te::u64 m_platformVersionSeen = 0;
     te::u64 m_propVersionSeen = 0;

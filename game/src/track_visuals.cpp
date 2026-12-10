@@ -26,7 +26,7 @@ constexpr float kBallastBottom = -0.45f;
 constexpr float kUvPerMeter = 0.5f; // track textures repeat every 2 m
 // bed.dds paints 4 sleepers per repeat, so the bed looks right where the 3D sleepers are culled.
 constexpr int kBedSleepersPerRepeat = 4;
-constexpr double kSleeperDistanceScale = 0.012; // 3D sleepers up to 1.2% of the draw distance (72 m on High); further they alias into moire
+constexpr double kSleeperDistanceScale = 1.0; // 3D sleepers as far as everything else (owner: no cut-off line)
 constexpr double kCurveSampleStep = 2.0; // meters between rings on curved segments
 
 struct ProfilePoint {

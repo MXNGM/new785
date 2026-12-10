@@ -16,10 +16,10 @@ from tree_pack import fmt, png_read, png_write  # noqa: E402
 
 TILE = 128
 COLUMNS = 8
-# model -> (kind, texture, scale); ASSUMPTION: bushes ~1.2-1.5 m, grass tufts 0.3-0.6 m
+# model -> (kind, texture, scale); ASSUMPTION: bushes ~1.2-1.5 m; grass as 2 m patches (owner: no single tufts)
 MODELS = {f"bush0{i}": (2, f"bush{i}_summer", 1.4) for i in range(1, 9)}
-MODELS.update({f"grass0{i}": (3, "grass_summer", 1.1) for i in range(1, 10)})
-MODELS["grass_bush"] = (3, "grass_bush_summer", 1.0)
+MODELS["grass_patch"] = (3, "grass_patch_summer", 1.0)
+MODELS["grass_patch_corner"] = (3, "grass_patch_summer", 1.0)
 
 
 def obj_tris(path):
@@ -62,6 +62,12 @@ def main(argv=None):
         if (w, h) != (TILE, TILE):
             raise SystemExit(f"{tex}.png: expected {TILE}x{TILE}")
         tx, ty = (slot % COLUMNS) * TILE, (slot // COLUMNS) * TILE
+        if tex.startswith("grass_patch"):  # ASSUMPTION: brightened to sit on the game's ground texture
+            for row in px:
+                for i in range(0, len(row), 4):
+                    row[i] = min(255, int(row[i] * 1.6) + 18)
+                    row[i + 1] = min(255, int(row[i + 1] * 1.4))
+                    row[i + 2] = min(255, int(row[i + 2] * 1.3) + 6)
         for y in range(TILE):
             atlas[ty + y][tx * 4:(tx + TILE) * 4] = px[y]
 
@@ -84,6 +90,8 @@ def main(argv=None):
             base = len(verts)
             for j in order:
                 (x, y, z), (nx, ny, nz), (u, v) = p[j], tri[j][1], tri[j][2]
+                if kind == 3:
+                    nx, ny, nz = 0.0, 1.0, 0.0  # grass lit like the ground under it
                 u = (tx + min(max(u, 0.0), 1.0) * TILE) / aw
                 v = (ty + (1.0 - min(max(v, 0.0), 1.0)) * TILE) / ah
                 verts.append(f"v {fmt(x)} {fmt(y)} {fmt(z)} {fmt(nx)} {fmt(ny)} {fmt(nz)} {u:.5f} {v:.5f}")

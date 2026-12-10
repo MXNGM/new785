@@ -917,17 +917,15 @@ class Generator:
                 self.props.append((rnd.choice(("trash-bag", "cardboard-box", "barrel")), q, rnd.uniform(0, 360)))
 
     def build_lineside(self):
-        """Benches and shelters on platforms (models from tools/psx_models.py)."""
+        """Benches on platforms (models from tools/psx_models.py)."""
         along = 0.0
         prev_end = None
-        shelter_done = set()
         for pi, ((x0, z0), (x1, z1), w) in enumerate(self.platforms):
             L = math.dist((x0, z0), (x1, z1))
             if L < 0.5:
                 continue
             if prev_end is None or math.dist(prev_end, (x0, z0)) > 1.0:
                 along = LAMP_SPACING / 2 * ((pi * 0.618034) % 1.0)
-                run_id = pi
             prev_end = (x1, z1)
             d = ((x1 - x0) / L, (z1 - z0) / L)
             yaw = math.degrees(math.atan2(-d[1], d[0]))
@@ -940,10 +938,6 @@ class Generator:
                         b = (q[0] + d[0] * LAMP_SPACING / 2, q[1] + d[1] * LAMP_SPACING / 2)
                         if s0 + LAMP_SPACING / 2 < L:
                             self.props.append(("bench", b, yaw + (180.0 if (k // 2) % 2 == 0 else 0.0)))
-                    if k % 4 == 3 and w >= 5.0 and run_id not in shelter_done and s0 + 6.0 < L:
-                        shelter_done.add(run_id)
-                        c = (q[0] + d[0] * 5.0, q[1] + d[1] * 5.0)
-                        self.props.append(("shelter", c, yaw + (180.0 if run_id % 2 == 0 else 0.0)))
                 k += 1
             along += L
 
