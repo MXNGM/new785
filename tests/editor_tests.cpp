@@ -227,3 +227,15 @@ TEST_CASE("editor: undo and redo cover platforms and props, the track stays") {
     e.apply(EditRedoCommand{});
     CHECK(e.sim.props().size() == 1);
 }
+
+TEST_CASE("editor: a node is turned in place by the handles command") {
+    Editor e;
+    e.apply(MoveEndCommand{{600, kTrackHeight, 0}, {600, kTrackHeight, 0}, 10.0});
+    const auto& c = e.track().segment(0).curve;
+    const glm::dvec3 t = c.tangent(c.length());
+    CHECK(glm::degrees(std::atan2(t.z, t.x)) == doctest::Approx(10.0).epsilon(0.01));
+    CHECK(e.track().endPosition({0, te::rail::End::Finish}).x == doctest::Approx(600.0));
+    e.apply(EditUndoCommand{});
+    const auto& u = e.track().segment(0).curve;
+    CHECK(u.tangent(u.length()).z == doctest::Approx(0.0));
+}

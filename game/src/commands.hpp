@@ -156,6 +156,7 @@ struct BufferStopCommand {
 struct MoveEndCommand {
     glm::dvec3 from{0.0};
     glm::dvec3 to{0.0};
+    double angleDeg = 0.0; // the node's direction turns by this (+ = clockwise seen from above)
 };
 // New length / radius of the segment under `point`, rebuilt from its connected end (the other end must be free).
 struct ReshapeSegmentCommand {

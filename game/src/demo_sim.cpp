@@ -859,7 +859,7 @@ void DemoSim::applyEdit(const MoveEndCommand& cmd) {
         const std::size_t a = e.end == End::Start ? 0 : 3;
         const std::size_t b = e.end == End::Start ? 1 : 2;
         c[a] += delta;
-        c[b] += delta;
+        c[b] = c[a] + rotateFlat(c[b] + delta - c[a], cmd.angleDeg);
         const CubicCurve curve(c[0], c[1], c[2], c[3]);
         if (curve.length() < 1.0) {
             m_lastEditError = "handle: a segment would be shorter than 1 m";

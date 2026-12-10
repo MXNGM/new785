@@ -1268,6 +1268,7 @@ void App::submitScene(double alpha) {
             ei.click = in.wasPressed(MouseButton::Left);
         }
         ei.straight = in.isDown(Key::LeftShift);
+        if (!m_ui->wantsKeyboard()) ei.rotate = (in.wasPressed(Key::Period) ? 1 : 0) - (in.wasPressed(Key::Comma) ? 1 : 0);
         m_editor.setPlatforms(&m_sim.platforms());
         m_editor.setZones(&m_sim.zones());
         m_editor.setFences(&m_sim.fences());

@@ -27,6 +27,7 @@ struct EditorInput {
     glm::dvec3 cursor{0.0}; // ground point at top-of-rail height
     bool click = false;
     bool straight = false; // Shift: extend straight
+    int rotate = 0;        // , and . : -1 / +1 step
 };
 
 // Numeric input of the next piece (the "professional" way: exact lengths and radii).
@@ -137,6 +138,7 @@ private:
     int m_number = 1;
     bool m_handlePicked = false;
     glm::dvec3 m_handleFrom{0.0};
+    double m_handleAngle = 0.0;
     std::optional<glm::dvec3> m_handleHover;
     std::optional<glm::dvec3> m_reshapePoint;
     double m_reshapeLength = 50.0;

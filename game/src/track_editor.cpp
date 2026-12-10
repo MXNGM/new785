@@ -343,6 +343,16 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
     }
     if (m_tool == EditorTool::Handles) {
         ImGui::TextUnformatted("Click a node or track end to move it; click a track to edit it:");
+        if (m_handlePicked) {
+            ImGui::SetNextItemWidth(90);
+            ImGui::InputDouble("turn deg##h", &m_handleAngle, 0.0, 0.0, "%.1f");
+            m_handleAngle = std::clamp(m_handleAngle, -90.0, 90.0);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("turn in place (Enter)") || ImGui::IsKeyPressed(ImGuiKey_Enter, false)) {
+                m_handlePicked = false;
+                return MoveEndCommand{m_handleFrom, m_handleFrom, m_handleAngle};
+            }
+        }
         if (m_reshapePoint) {
             ImGui::SetNextItemWidth(90);
             ImGui::InputDouble("length m##rs", &m_reshapeLength, 0.0, 0.0, "%.1f");
@@ -594,6 +604,7 @@ std::optional<Command> TrackEditor::updateHandles(const EditorInput& in, const t
                                                   std::round(in.cursor.z * 10.0) / 10.0)
                                      : in.cursor;
     if (m_handlePicked) {
+        m_handleAngle = std::clamp(m_handleAngle + in.rotate * (in.straight ? 0.1 : 1.0), -90.0, 90.0);
         const glm::dvec3 delta(cur.x - m_handleFrom.x, 0.0, cur.z - m_handleFrom.z);
         for (SegmentId i = 0; i < track.segments().size(); ++i) {
             auto c = track.segment(i).curve.controlPoints();
@@ -603,16 +614,17 @@ std::optional<Command> TrackEditor::updateHandles(const EditorInput& in, const t
                 if (std::hypot(q.x - m_handleFrom.x, q.z - m_handleFrom.z) > 0.5) continue;
                 const std::size_t a = e == End::Start ? 0 : 3, b = e == End::Start ? 1 : 2;
                 c[a] += delta;
-                c[b] += delta;
+                c[b] = c[a] + rotateFlat(c[b] + delta - c[a], m_handleAngle);
                 moved = true;
             }
             if (moved) m_preview.push_back(CubicCurve(c[0], c[1], c[2], c[3]));
         }
         m_previewValid = true;
-        m_status = std::format("moving by {:.1f} m: click to drop (Esc cancels)", glm::length(delta));
+        m_status = std::format("moving by {:.1f} m, turn {:+.1f} deg (, . turn, Shift fine): click to drop (Esc cancels)",
+                               glm::length(delta), m_handleAngle);
         if (in.click) {
             m_handlePicked = false;
-            return MoveEndCommand{m_handleFrom, glm::dvec3(cur.x, m_handleFrom.y, cur.z)};
+            return MoveEndCommand{m_handleFrom, glm::dvec3(cur.x, m_handleFrom.y, cur.z), m_handleAngle};
         }
         return std::nullopt;
     }
@@ -634,6 +646,7 @@ std::optional<Command> TrackEditor::updateHandles(const EditorInput& in, const t
         if (in.click) {
             m_handlePicked = true;
             m_handleFrom = *best;
+            m_handleAngle = 0.0;
         }
         return std::nullopt;
     }

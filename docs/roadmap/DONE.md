@@ -163,3 +163,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-10: LOD pojazdów: > 300 m bez wnętrza i części < 0,5 m (lampy zostają), > 1 km jedna bryła (oprócz prowadzonego).
 - 2026-12-10: edytor: undo/redo obejmuje perony, obiekty, strefy roślinności i płoty (jedna migawka stanu).
 - 2026-12-10: edytor: miarka `\` (długości, suma, kierunek, kąt między odcinkami; przyciąga do końców toru).
+- 2026-12-10: edytor: obrót węzła w narzędziu 9 (podniesiony węzeł: `,` `.` po 1°, z Shift 0,1°, pole stopni, Enter = obrót w miejscu).
