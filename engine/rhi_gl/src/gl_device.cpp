@@ -751,6 +751,16 @@ void GlDevice::submit(const CommandList& list) {
                             c.firstInstance);
                     }
                 },
+                [&](const cmd::DrawIndexedIndirect& c) {
+                    const GlBuffer* b = m_buffers.get(c.buffer);
+                    if (pipeline && b && c.drawCount > 0) {
+                        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, b->id);
+                        glMultiDrawElementsIndirect(pipeline->topology, indexType == IndexType::U16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+                                                    reinterpret_cast<const void*>(static_cast<uintptr_t>(c.offset)),
+                                                    static_cast<GLsizei>(c.drawCount), static_cast<GLsizei>(c.stride));
+                        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+                    }
+                },
                 [&](const cmd::PushDebugGroup& c) { glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, c.name); },
                 [&](const cmd::PopDebugGroup&) { glPopDebugGroup(); },
             },

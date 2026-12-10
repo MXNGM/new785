@@ -14,3 +14,5 @@
 - Dźwięki per wariant pojazdu (np. inna syrena ST44-2137): teraz `sounds.txt` tylko z wariantu domyślnego.
 - EZT / Impuls (odłożone przez właściciela): import dzieli folder `!=z` na człony (`impuls_31we-a`…), `.veh` z `ASSUMPTION` (moc z `Pmax`, siła 0,25 g); zostało: sterowanie zespołem, sprawdzenie w grze, czas importu (~200 s).
 - Launcher: nie pozwalać stawiać składu, którego koniec wystaje poza koniec toru.
+- LOD pojazdów: dalej niż ~300 m tylko pudło z wózkami (bez kabiny, wnętrza, drobnicy), dalej niż ~1 km prostopadłościan.
+- Wydajność: „render CPU” ~16 ms na Wrocławiu przy 260 wywołaniach rysowania — zmierzyć Tracy, gdzie idzie czas (prawdopodobnie `submitScene` / pojazdy / scenografia, nie rysowanie).

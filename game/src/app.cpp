@@ -5,6 +5,7 @@
 #include "vegetation.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <random>
 #include <vector>
 
@@ -1172,6 +1173,7 @@ void App::submitScene(double alpha) {
         const auto bushes = zoneBushes(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
         trees.insert(trees.end(), bushes.begin(), bushes.end());
         m_sceneryVisuals.rebuildZoneTrees(*m_renderer, trees, m_assetsDir);
+        if (m_grassJob.valid()) m_grassJob.get(); // the worker reads the field: finish before rebuilding it
         m_grassField.build(m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
         m_grassDirty = true;
         std::vector<glm::dvec2> near;
@@ -1181,12 +1183,20 @@ void App::submitScene(double alpha) {
         m_ambientSound.setTrees(near);
     }
     {
+        // Grass around the camera is picked on a worker thread; only the GPU upload stays on this one.
+        if (m_grassJob.valid() && m_grassJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            m_grassTufts = m_grassJob.get();
+            m_sceneryVisuals.rebuildGrass(*m_renderer, m_grassTufts, m_assetsDir);
+        }
         const glm::dvec2 cam(m_camera.position.x, m_camera.position.z);
-        if (m_grassDirty || glm::length(cam - m_grassCenter) > kGrassRefresh) {
+        if (!m_grassJob.valid() && (m_grassDirty || glm::length(cam - m_grassCenter) > kGrassRefresh)) {
             m_grassDirty = false;
             m_grassCenter = cam;
-            m_grassField.query(cam.x, cam.y, kGrassRadius, m_grassTufts);
-            m_sceneryVisuals.rebuildGrass(*m_renderer, m_grassTufts, m_assetsDir);
+            m_grassJob = std::async(std::launch::async, [this, cam] {
+                std::vector<te::world::Tree> out;
+                m_grassField.query(cam.x, cam.y, kGrassRadius, out);
+                return out;
+            });
         }
     }
 
@@ -1327,7 +1337,8 @@ void App::submitScene(double alpha) {
                     if (glm::length(vel) > 80.0) vel = glm::dvec3(0.0);
                 }
                 m_smokeBodyPrev[veh.id] = center;
-                m_smokeBodies.push_back({center, glm::dquat(mi.rotation), model->boundsMin, model->boundsMax, vel});
+                const glm::vec3 ext = glm::max(glm::abs(model->boundsMin), glm::abs(model->boundsMax));
+                m_smokeBodies.push_back({center, glm::dquat(mi.rotation), model->boundsMin, model->boundsMax, vel, glm::length(glm::dvec3(ext))});
             }
             const int hover = veh.id == m_sim.cabVehicle() && m_cabCamera ? m_cabHover : -1;
             m_renderer->drawVehicleModel(*model, mi, mask, inside, controls, static_cast<float>(glm::length(m_camera.position - center)), hover);
@@ -1451,6 +1462,9 @@ void App::submitScene(double alpha) {
             // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor).
             const float r = 0.3f * p.size * (1.f + p.age / p.life * p.growth);
             for (const SmokeBody& b : m_smokeBodies) {
+                const glm::dvec3 d = p.position - b.center;
+                const double reach = b.radius + static_cast<double>(r);
+                if (glm::dot(d, d) > reach * reach) continue; // only vehicles next to the puff
                 const glm::dquat inv = glm::inverse(b.rotation);
                 glm::dvec3 l = inv * (p.position - b.center);
                 const glm::dvec3 lo = glm::dvec3(b.min) - static_cast<double>(r), hi = glm::dvec3(b.max) + static_cast<double>(r);

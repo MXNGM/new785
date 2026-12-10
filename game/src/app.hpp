@@ -24,6 +24,7 @@
 
 #include <array>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -194,6 +195,7 @@ private:
     std::vector<te::world::Tree> m_grassTufts;
     glm::dvec2 m_grassCenter{1e18};
     bool m_grassDirty = false;
+    std::future<std::vector<te::world::Tree>> m_grassJob; // grass query running on a worker thread
     static constexpr double kGrassRadius = 200.0; // grass around the camera; the renderer keeps only what is in view [m]
     static constexpr double kGrassRefresh = 20.0; // camera move that remakes it [m]
     te::u64 m_trackVersionSeen = 0;
@@ -247,6 +249,7 @@ private:
         glm::dquat rotation{1.0, 0.0, 0.0, 0.0};
         glm::vec3 min{0.f}, max{0.f}; // model bounds
         glm::dvec3 velocity{0.0};
+        double radius = 0.0; // bounding sphere around center (broad phase)
     };
     std::vector<SmokeBody> m_smokeBodies;
     glm::dvec3 m_wind{0.0}; // light breeze, random direction and strength per launch // vehicle boxes this frame (smoke flows around them)

@@ -1,4 +1,5 @@
 #version 450
+#extension GL_ARB_shader_draw_parameters : require
 #include "common.glsl"
 
 layout(location = 0) in vec3 aPosition;
@@ -27,7 +28,7 @@ layout(location = 7) out vec3 vTint;
 vec3 rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
 void main() {
-    Instance inst = instances[gl_InstanceID];
+    Instance inst = instances[gl_InstanceID + gl_BaseInstanceARB]; // base instance: chunk start in a multi-draw
     vec3 rel = draw.chunkOrigin.xyz + inst.position.xyz + rotate(inst.rotation, aPosition * inst.scale);
     vec3 n = normalize(rotate(inst.rotation, aNormal.xyz / inst.scale));
     vec4 c = unpackUnorm4x8(inst.color);

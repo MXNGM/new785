@@ -189,6 +189,8 @@ struct Renderer::Impl {
         double distanceScale = 1.0;
         double cellSize = 128.0;
         double cellFrom = 0.0, cellTo = 0.0; // draw cells whose nearest point lies in (from, to]; 0 = no limit
+        glm::dvec3 origin{0.0}; // instance positions are relative to this (one origin for the whole multi-draw)
+        u32 instanceBytes = 0;
     };
     struct PipelineEntry {
         std::string vsFile;
@@ -569,6 +571,14 @@ InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<c
     set.mesh = meshHandle;
     set.distanceScale = distanceScale;
     set.cellSize = cellSize;
+    {
+        glm::dvec3 lo(std::numeric_limits<double>::max()), hi(std::numeric_limits<double>::lowest());
+        for (const Instance& inst : instances) {
+            lo = glm::min(lo, inst.position);
+            hi = glm::max(hi, inst.position);
+        }
+        set.origin = (lo + hi) * 0.5;
+    }
     std::vector<GpuInstance> gpu;
     gpu.reserve(instances.size() + instances.size() / 8);
 
@@ -598,11 +608,12 @@ InstanceSetHandle Renderer::createInstanceSet(MeshHandle meshHandle, std::span<c
             const glm::dvec3 rel = inst.position - chunk.center;
             const float s = std::max({inst.scale.x, inst.scale.y, inst.scale.z});
             chunk.radius = std::max(chunk.radius, glm::length(rel) + static_cast<double>(mesh->radius * s));
-            gpu.push_back(toGpu(glm::vec3(rel), inst));
+            gpu.push_back(toGpu(glm::vec3(inst.position - set.origin), inst));
         }
         set.chunks.push_back(chunk);
         i = end;
     }
+    set.instanceBytes = static_cast<u32>(gpu.size() * sizeof(GpuInstance));
     set.instances = m_device.createBuffer({.size = gpu.size() * sizeof(GpuInstance),
                                            .usage = rhi::BufferUsage::Storage,
                                            .initialData = gpu.data(),
@@ -747,15 +758,21 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
     cmd.pushDebugGroup("instance sets");
     MaterialHandle currentMaterial;
     cmd.bindPipeline(s.pipelines[kMesh].handle);
+    // One multi-draw per set: every visible chunk is a command whose firstInstance points at its instances.
+    struct IndirectCommand {
+        u32 indexCount, instanceCount, firstIndex;
+        i32 vertexOffset;
+        u32 firstInstance;
+    };
+    static_assert(sizeof(IndirectCommand) == 20);
+    std::vector<IndirectCommand> commands;
     s.sets.forEach([&](auto, Impl::InstanceSet& set) {
         const Impl::Mesh* mesh = s.meshes.get(set.mesh);
         if (!mesh) {
             return;
         }
-        cmd.bindVertexBuffer(0, mesh->vertices);
-        s.bindMaterial(cmd, mesh->material, currentMaterial);
-        cmd.bindIndexBuffer(mesh->indices, rhi::IndexType::U32);
         m_stats.chunksTotal += static_cast<u32>(set.chunks.size());
+        commands.clear();
         for (const Impl::Chunk& chunk : set.chunks) {
             const glm::dvec3 relD = chunk.center - camera.position;
             if (glm::length(relD) - chunk.radius > m_quality.drawDistance * set.distanceScale) {
@@ -767,24 +784,27 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
                 const double cellDist = glm::length(d);
                 if ((set.cellTo > 0.0 && cellDist > set.cellTo) || (set.cellFrom > 0.0 && cellDist <= set.cellFrom)) continue;
             }
-            const glm::vec3 rel(relD);
-            if (!sphereVisible(planes, rel, static_cast<float>(chunk.radius))) {
+            if (!sphereVisible(planes, glm::vec3(relD), static_cast<float>(chunk.radius))) {
                 continue;
             }
-            const rhi::TransientAllocation origin = m_device.allocateTransient(sizeof(glm::vec4));
-            if (!origin.data) {
-                break;
-            }
-            const glm::vec4 o(rel, 0.f);
-            std::memcpy(origin.data, &o, sizeof(o));
-            cmd.bindUniformBuffer(2, 1, origin);
-            cmd.bindStorageBuffer(2, 0, set.instances, chunk.first * static_cast<u32>(sizeof(GpuInstance)),
-                                  chunk.count * static_cast<u32>(sizeof(GpuInstance)));
-            cmd.drawIndexed(mesh->indexCount, chunk.count);
-            ++m_stats.drawCalls;
+            commands.push_back({mesh->indexCount, chunk.count, 0, 0, chunk.first});
             ++m_stats.chunksVisible;
             m_stats.instancesDrawn += chunk.count;
         }
+        if (commands.empty()) return;
+        const rhi::TransientAllocation origin = m_device.allocateTransient(sizeof(glm::vec4));
+        const rhi::TransientAllocation indirect = m_device.allocateTransient(static_cast<u32>(commands.size() * sizeof(IndirectCommand)));
+        if (!origin.data || !indirect.data) return;
+        const glm::vec4 o(glm::vec3(set.origin - camera.position), 0.f);
+        std::memcpy(origin.data, &o, sizeof(o));
+        std::memcpy(indirect.data, commands.data(), commands.size() * sizeof(IndirectCommand));
+        cmd.bindVertexBuffer(0, mesh->vertices);
+        s.bindMaterial(cmd, mesh->material, currentMaterial);
+        cmd.bindIndexBuffer(mesh->indices, rhi::IndexType::U32);
+        cmd.bindUniformBuffer(2, 1, origin);
+        cmd.bindStorageBuffer(2, 0, set.instances, 0, set.instanceBytes);
+        cmd.drawIndexedIndirect(indirect, static_cast<u32>(commands.size()));
+        ++m_stats.drawCalls;
     });
     cmd.popDebugGroup();
 

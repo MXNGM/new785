@@ -39,6 +39,8 @@ constexpr double kUvPerMeter = 0.25; // grass texture repeats every 4 m
 constexpr double kTreeDistanceScale = 0.5;
 constexpr double kImpostorDistance = 200.0; // grid cells farther than this draw impostors
 constexpr double kImpostorDistanceScale = 0.8;
+constexpr double kCarpetDistance = 1500.0; // owner: beyond this a forest is one flat green "carpet", no tree cards
+constexpr double kCarpetCell = 32.0;       // canopy blocks on this grid where trees stand
 constexpr double kTreeCell = 128.0;
 constexpr double kGrassCell = 32.0;     // grass patches: small cells, so only the ones in view are drawn
 constexpr double kGrassDistance = 200.0;
@@ -769,7 +771,13 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
 
     ChunkedMeshes built;
     for (std::size_t i = 0; i < scenery.roads.size(); ++i) addRoad(built, scenery.roads[i], i);
-    built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roads, "roads"); });
+    built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roads, "roads", 0.0, kBuildingLodDistance); });
+    // Far LOD: roads in one flat palette colour (no texture).
+    built.forEach([&](const glm::dvec3& origin, const MeshData& mesh) {
+        MeshData flat = mesh;
+        for (te::assets::MeshVertex& v : flat.vertices) v.uv = paletteUv(kAsphalt);
+        upload(flat, origin, m_palette, "roads_far", kBuildingLodDistance, 0.0);
+    });
 
     ChunkedMeshes walls;
     ChunkedMeshes roofs;
@@ -799,13 +807,13 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         if (addConnectorStrip(strip, origin, track, c)) upload(strip, origin, m_palette, "connector");
     }
 
-    m_stats.trees = addTrees(renderer, scenery.trees, m_sets);
+    m_stats.trees = addTrees(renderer, scenery.trees, m_sets, &m_meshes);
     TE_LOG_INFO("app", "scenery: {} meshes, {} triangles, {} trees, {} connectors", m_stats.meshes, m_stats.triangles,
                 m_stats.trees, connectors.size());
 }
 
 u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> list,
-                             std::vector<te::render::InstanceSetHandle>& sets) {
+                             std::vector<te::render::InstanceSetHandle>& sets, std::vector<te::render::MeshHandle>* carpet) {
     std::vector<std::vector<te::render::Instance>> trees(m_treeMeshes.size());
     std::vector<std::vector<te::render::Instance>> impostors(m_impostorMeshes.size());
     std::vector<bool> grass(m_treeMeshes.size(), false);
@@ -843,7 +851,49 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
     for (std::size_t m = 0; m < impostors.size(); ++m) {
         if (impostors[m].empty()) continue;
         sets.push_back(renderer.createInstanceSet(m_impostorMeshes[m], impostors[m], 8192, kTreeCell, kImpostorDistanceScale));
-        renderer.setInstanceSetCellRange(sets.back(), kImpostorDistance, 0.0);
+        renderer.setInstanceSetCellRange(sets.back(), kImpostorDistance, carpet ? kCarpetDistance : 0.0);
+    }
+    if (carpet) {
+        // Far forest: a canopy block (PS1-style) over each 32 m cell with trees, merged per 256 m chunk.
+        std::map<std::pair<i64, i64>, int> cells;
+        for (const te::world::Tree& t : list) {
+            if (t.variant == te::world::kGrassVariant) continue;
+            ++cells[{static_cast<i64>(std::floor(t.x / kCarpetCell)), static_cast<i64>(std::floor(t.z / kCarpetCell))}];
+        }
+        ChunkedMeshes blocks;
+        for (const auto& [key, n] : cells) {
+            if (n < 2) continue;
+            const double x0 = static_cast<double>(key.first) * kCarpetCell, z0 = static_cast<double>(key.second) * kCarpetCell;
+            const float top = 7.f + std::min(6.f, static_cast<float>(n) * 0.4f); // ASSUMPTION: denser cells read taller
+            MeshData& m = blocks.at(x0 + 1.0, z0 + 1.0);
+            const glm::vec3 a = ChunkedMeshes::local(x0, kGroundY, z0);
+            const glm::vec3 b = a + glm::vec3(static_cast<float>(kCarpetCell), 0.f, static_cast<float>(kCarpetCell));
+            const glm::vec2 uv = paletteUv(kCrown1);
+            auto quad = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 n) {
+                const auto base = static_cast<u32>(m.vertices.size());
+                for (const glm::vec3& p : {p0, p1, p2, p3}) m.vertices.push_back({p, n, uv});
+                if (glm::dot(glm::cross(p1 - p0, p2 - p0), n) >= 0.f) {
+                    m.indices.insert(m.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+                } else {
+                    m.indices.insert(m.indices.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
+                }
+            };
+            const float y0 = a.y + 1.f, y1 = a.y + top;
+            quad({a.x, y1, a.z}, {a.x, y1, b.z}, {b.x, y1, b.z}, {b.x, y1, a.z}, {0.f, 1.f, 0.f});
+            quad({a.x, y0, a.z}, {a.x, y1, a.z}, {b.x, y1, a.z}, {b.x, y0, a.z}, {0.f, 0.f, -1.f});
+            quad({b.x, y0, b.z}, {b.x, y1, b.z}, {a.x, y1, b.z}, {a.x, y0, b.z}, {0.f, 0.f, 1.f});
+            quad({a.x, y0, b.z}, {a.x, y1, b.z}, {a.x, y1, a.z}, {a.x, y0, a.z}, {-1.f, 0.f, 0.f});
+            quad({b.x, y0, a.z}, {b.x, y1, a.z}, {b.x, y1, b.z}, {b.x, y0, b.z}, {1.f, 0.f, 0.f});
+        }
+        blocks.forEach([&](const glm::dvec3& origin, const MeshData& mesh) {
+            if (mesh.indices.empty()) return;
+            const te::render::MeshHandle h = renderer.createMesh(mesh, "forest_far", m_palette);
+            carpet->push_back(h);
+            te::render::Instance inst;
+            inst.position = origin;
+            sets.push_back(renderer.createInstanceSet(h, {&inst, 1}, 1024, kChunkSize, 1.0));
+            renderer.setInstanceSetCellRange(sets.back(), kCarpetDistance, 0.0);
+        });
     }
     return count;
 }
@@ -896,11 +946,13 @@ void SceneryVisuals::rebuildGrass(te::render::Renderer& renderer, std::span<cons
 void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
                                       const std::filesystem::path& assetsDir) {
     for (auto set : m_zoneSets) renderer.destroyInstanceSet(set);
+    for (auto mesh : m_zoneMeshes) renderer.destroyMesh(mesh);
     m_zoneSets.clear();
+    m_zoneMeshes.clear();
     m_stats.zoneTrees = 0;
     if (trees.empty()) return;
     if (!m_shared) createShared(renderer, assetsDir);
-    m_stats.zoneTrees = addTrees(renderer, trees, m_zoneSets);
+    m_stats.zoneTrees = addTrees(renderer, trees, m_zoneSets, &m_zoneMeshes);
 }
 
 } // namespace game

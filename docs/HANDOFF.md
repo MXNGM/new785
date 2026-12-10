@@ -188,3 +188,5 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
   Te funkcje wymagają ponownego importu pojazdu; `model.785m` SM42, ST44, 303D już podmienione (stare w scratchpadzie sesji).
 - Hamulce z `.fiz` (`fiz_import.cpp`): `MaxBP`/`TareMaxBP` w barach (MPa gdy `MaxBP` < 1,5), siła = 0,15 × nacisk klocków z `BCN/BCR/BCM/BRE` (`ASSUMPTION`), bez układu `MBF`.
   Istniejące `.veh` naprawia `785.exe --fix-brakes <plik.fiz> <plik.veh>` (zmienia tylko pola hamulca).
+- Render: zestawy instancji = jeden multi-draw na zestaw (`cmd::DrawIndexedIndirect`, pozycje instancji względem `InstanceSet::origin`,
+  shader wymaga `GL_ARB_shader_draw_parameters`). LOD: tor > 500 m pas, budynki/drogi > 600 m paleta, las > 1,5 km bryły (`kCarpetDistance`).

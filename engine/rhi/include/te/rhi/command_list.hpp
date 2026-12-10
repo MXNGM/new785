@@ -23,13 +23,15 @@ struct BindStorageBuffer { u32 group, slot; BufferHandle buffer; u32 offset, siz
 struct BindTexture { u32 group, slot; TextureHandle texture; SamplerHandle sampler; };
 struct Draw { u32 vertexCount, instanceCount, firstVertex, firstInstance; };
 struct DrawIndexed { u32 indexCount, instanceCount, firstIndex; i32 vertexOffset; u32 firstInstance; };
+// drawCount commands {indexCount, instanceCount, firstIndex, vertexOffset, firstInstance} (5 x u32) in `buffer` at `offset`.
+struct DrawIndexedIndirect { BufferHandle buffer; u32 offset, drawCount, stride; };
 struct PushDebugGroup { const char* name; };
 struct PopDebugGroup {};
 } // namespace cmd
 
 using Command = std::variant<cmd::BeginRenderPass, cmd::EndRenderPass, cmd::SetViewport, cmd::BindPipeline,
                              cmd::BindVertexBuffer, cmd::BindIndexBuffer, cmd::BindUniformBuffer,
-                             cmd::BindStorageBuffer, cmd::BindTexture, cmd::Draw, cmd::DrawIndexed,
+                             cmd::BindStorageBuffer, cmd::BindTexture, cmd::Draw, cmd::DrawIndexed, cmd::DrawIndexedIndirect,
                              cmd::PushDebugGroup, cmd::PopDebugGroup>;
 
 class CommandList {
@@ -70,6 +72,10 @@ public:
     void drawIndexed(u32 indexCount, u32 instanceCount = 1, u32 firstIndex = 0, i32 vertexOffset = 0,
                      u32 firstInstance = 0) {
         m_commands.emplace_back(cmd::DrawIndexed{indexCount, instanceCount, firstIndex, vertexOffset, firstInstance});
+    }
+    // Many indexed draws in one call; the shader sees the command's firstInstance as gl_BaseInstanceARB.
+    void drawIndexedIndirect(const TransientAllocation& commands, u32 drawCount) {
+        m_commands.emplace_back(cmd::DrawIndexedIndirect{commands.buffer, commands.offset, drawCount, 20});
     }
     void pushDebugGroup(const char* name) { m_commands.emplace_back(cmd::PushDebugGroup{name}); }
     void popDebugGroup() { m_commands.emplace_back(cmd::PopDebugGroup{}); }

@@ -45,8 +45,9 @@ public:
 
 private:
     void createShared(te::render::Renderer& renderer, const std::filesystem::path& assetsDir);
+    // carpet: meshes of the far forest LOD go here (nullptr = no far LOD, e.g. grass)
     te::u32 addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
-                     std::vector<te::render::InstanceSetHandle>& sets);
+                     std::vector<te::render::InstanceSetHandle>& sets, std::vector<te::render::MeshHandle>* carpet = nullptr);
     void loadFenceModels(te::render::Renderer& renderer, const std::filesystem::path& assetsDir);
 
     bool m_shared = false;
@@ -68,6 +69,7 @@ private:
     std::vector<te::render::MeshHandle> m_meshes;
     std::vector<te::render::InstanceSetHandle> m_sets;
     std::vector<te::render::InstanceSetHandle> m_zoneSets;
+    std::vector<te::render::MeshHandle> m_zoneMeshes; // far forest carpet of the zone trees
     std::vector<te::render::InstanceSetHandle> m_grassSets;
     std::vector<te::render::InstanceSetHandle> m_fenceSets;
     std::vector<te::render::MeshHandle> m_fenceMeshes;
