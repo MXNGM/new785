@@ -753,6 +753,7 @@ void App::handleInput() {
     }
     if (!m_editorActive && in.wasPressed(Key::F2)) m_showDashboard = !m_showDashboard;
     if (!m_editorActive && in.wasPressed(Key::F3)) m_showCabPanel = !m_showCabPanel;
+    if (in.wasPressed(Key::F10)) m_bareMode = !m_bareMode; // no ImGui windows at all (max FPS check)
     if (m_editorActive) {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
@@ -2715,13 +2716,15 @@ int App::run() {
         m_renderer->pollShaderHotReload();
         submitScene(m_clock.alpha());
         profileMark("scena: kamera, inne");
-        drawWorldLabels();
-        drawMinimap();
-        drawCabDashboard();
-        drawCabPanel();
-        drawDebugPanel();
-        drawEditorWindow();
-        if (m_depot) drawDepotWindow();
+        if (!m_bareMode) {
+            drawWorldLabels();
+            drawMinimap();
+            drawCabDashboard();
+            drawCabPanel();
+            drawDebugPanel();
+            drawEditorWindow();
+            if (m_depot) drawDepotWindow();
+        }
         if (m_options.editorApp) {
             if (const auto stn = m_generator.draw()) {
                 scanStations();
@@ -2744,6 +2747,16 @@ int App::run() {
         m_window->swapBuffers();
         profileMark("swap (czekanie na GPU / vsync)");
         profileFrameEnd(frameSeconds);
+        // FPS in the window title: costs nothing on the GPU and does not need ImGui.
+        ++m_titleFrames;
+        m_titleTime += frameSeconds;
+        if (m_titleTime >= 0.5) {
+            const double fps = m_titleFrames / m_titleTime;
+            m_window->setTitle(std::format("785 | {:.0f} FPS ({:.2f} ms){}{}", fps, 1000.0 / fps, m_window->vsync() ? "" : " | vsync off",
+                                           m_bareMode ? " | bez UI (F10)" : ""));
+            m_titleFrames = 0;
+            m_titleTime = 0.0;
+        }
     }
     logProfile();
     m_ui.reset();

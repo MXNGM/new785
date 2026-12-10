@@ -225,6 +225,9 @@ private:
     std::optional<glm::dvec3> m_cabEye;
     std::optional<float> m_cabHeading; // loco heading last frame (cab view follows its turns)
     bool m_showDebugPanel = true;
+    bool m_bareMode = false; // F10: no ImGui windows (FPS check)
+    int m_titleFrames = 0;
+    double m_titleTime = 0.0;
     // Vehicle bodies of the current frame (for side labels).
     struct BodyPose {
         glm::dvec3 center;
