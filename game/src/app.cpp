@@ -1277,7 +1277,7 @@ void App::submitScene(double alpha) {
                 emit += m_frameSeconds * (8.0 + 30.0 * rpmFrac + 12.0 * load + 25.0 * cold) * ss.density;
                 for (; emit >= 1.0; emit -= 1.0) {
                     for (const glm::vec3& at : model->smoke) {
-                        if (m_smoke.size() >= 1500) break;
+                        if (m_smoke.size() >= 4000) break;
                         auto rnd = [&] {
                             m_smokeSeed = m_smokeSeed * 1664525u + 1013904223u;
                             return static_cast<float>(m_smokeSeed >> 8) / 16777216.f;
@@ -1290,10 +1290,10 @@ void App::submitScene(double alpha) {
                         // Warm: light, see-through wisps that rise; more revs = more, bigger, thicker. Cold: dense dark
                         // clouds that hardly rise, sink and spread out sideways.
                         const float spreadAngle = rnd() * 6.2831853f;
-                        const float spread = 0.25f + 0.4f * rf + 1.6f * c * (0.6f + 0.4f * rnd());
+                        const float spread = (0.12f + 0.2f * rf + 0.3f * c) * (0.6f + 0.4f * rnd());
                         p.velocity = glm::dvec3(std::cos(spreadAngle) * spread, glm::mix(2.0f + 3.0f * rf, 0.5f, c) * ss.rise,
                                                 std::sin(spreadAngle) * spread);
-                        p.life = (2.5f + rnd() * 1.5f) * (1.f + 1.2f * c) * ss.life;
+                        p.life = (7.f + rnd() * 3.f) * (1.f + 0.8f * c) * ss.life;
                         p.size = (0.22f + 0.35f * rf + 0.45f * c) * (0.85f + 0.3f * rnd()) * ss.size;
                         p.growth = 2.5f + 2.f * rf + 3.f * c;
                         p.spin = rnd() * 6.28f;
@@ -1368,7 +1368,7 @@ void App::submitScene(double alpha) {
             }
             p.velocity.x += 0.4 * dt; // ASSUMPTION: light constant breeze
             // turbulence: each puff drifts its own way and the cloud widens as it ages (cold smoke spreads most)
-            p.velocity += p.drift * ((0.6 + 1.4 * p.heavy) * dt);
+            p.velocity += p.drift * ((0.12 + 0.3 * p.heavy) * dt);
             // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor)
             // and dragged along the surface by the vehicle's motion.
             const float r = 0.3f * p.size * (1.f + p.age / p.life * p.growth);
@@ -1398,7 +1398,7 @@ void App::submitScene(double alpha) {
                     const glm::dvec3 up = b.rotation * glm::dvec3(0.0, 1.0, 0.0);
                     const glm::dvec3 across = b.rotation * glm::dvec3(k <= 1 ? 0.0 : (l.x >= 0.0 ? 1.0 : -1.0), 0.0,
                                                                       k <= 1 ? (l.z >= 0.0 ? 1.0 : -1.0) : 0.0);
-                    rel += (across * 0.8 + up * (k == 2 ? 0.0 : 0.5)) * -into;
+                    rel += (across * 1.2 + up * (k == 2 ? 0.0 : 0.5)) * -into;
                 }
                 if (k == 2 && p.heavy > 0.f) {
                     // sinking onto the roof: roll off to the side it is on
