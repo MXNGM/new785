@@ -838,6 +838,13 @@ void App::applySettingsState(const SettingsState& s) {
     m_settingsSaveAt = te::nowSeconds() + 1.0;
 }
 
+std::string App::stationTitle(const std::string& stem) const {
+    for (const StationEntry& s : m_stations) {
+        if (s.first == stem) return s.second;
+    }
+    return stem;
+}
+
 MenuInfo App::menuInfo() const {
     MenuInfo info;
     const auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir));
@@ -2899,6 +2906,25 @@ int App::run() {
             saveSettings();
         }
         m_ui->beginFrame();
+        if (m_pendingScenario || m_pendingDepot) {
+            MainMenu::drawLoading(m_pendingDepot ? std::string("Lokomotywownia") : stationTitle(m_pendingScenario->station));
+            m_ui->endFrame();
+            m_window->swapBuffers();
+            if (++m_pendingFrames >= 2) {
+                m_pendingFrames = 0;
+                m_launcherActive = false;
+                if (m_pendingDepot) {
+                    m_pendingDepot = false;
+                    startDepot();
+                } else {
+                    const te::world::Scenario sc = std::move(*m_pendingScenario);
+                    m_pendingScenario.reset();
+                    startScenario(sc);
+                }
+            }
+            last = te::nowSeconds();
+            continue;
+        }
         if (m_launcherActive && !m_advancedLauncher && !m_options.launcher) {
             drawMenuScreen(frameSeconds);
             SettingsState settings = settingsState();
@@ -2908,13 +2934,10 @@ int App::run() {
             if (changed) applySettingsState(settings);
             switch (action) {
             case MenuAction::Play:
-                if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
-                    m_launcherActive = false;
-                    startScenario(lastScenario.value());
-                }
+                if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) m_pendingScenario = std::move(lastScenario).value();
                 break;
             case MenuAction::Choose: m_advancedLauncher = true; break;
-            case MenuAction::Depot: m_launcherActive = false; startDepot(); break;
+            case MenuAction::Depot: m_pendingDepot = true; break;
             case MenuAction::Editor: launchEditorTool(false); break;
             case MenuAction::Generator: launchEditorTool(true); break;
             case MenuAction::Quit: m_window->requestClose(); break;
@@ -2949,8 +2972,8 @@ int App::run() {
                 m_vehicleModels.clear();
                 loadVehicles();
             }
-            if (play) startFromLauncher();
-            if (m_launcher.takeDepotRequest()) startDepot();
+            if (play) m_pendingScenario = m_launcher.scenario();
+            if (m_launcher.takeDepotRequest()) m_pendingDepot = true;
             if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2);
             if (m_launcher.quitRequested()) m_window->requestClose();
             const auto fb = m_window->framebufferSize();

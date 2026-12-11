@@ -38,6 +38,8 @@ class MainMenu {
 public:
     [[nodiscard]] MenuAction drawMain(const MenuInfo& info, SettingsState& settings, bool& settingsChanged);
     [[nodiscard]] MenuAction drawPause(SettingsState& settings, bool& settingsChanged);
+    // Full screen while a station loads: its name on a station sign.
+    static void drawLoading(const std::string& station);
     [[nodiscard]] bool settingsOpen() const noexcept { return m_settings; }
     void closeSettings() noexcept { m_settings = false; }
 

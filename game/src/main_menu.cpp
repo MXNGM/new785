@@ -247,6 +247,25 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
     return action;
 }
 
+void MainMenu::drawLoading(const std::string& station) {
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled({0.f, 0.f}, screen, ui::kNavyDeep);
+    const float size = std::clamp(screen.y * 0.075f, 40.f, 96.f);
+    const ImVec2 text = ui::displayFont()->CalcTextSizeA(size, FLT_MAX, 0.f, station.c_str());
+    const ImVec2 pad{size * 0.7f, size * 0.38f};
+    const ImVec2 c{screen.x * 0.5f, screen.y * 0.46f};
+    const ImVec2 a{c.x - text.x * 0.5f - pad.x, c.y - text.y * 0.5f - pad.y};
+    const ImVec2 b{c.x + text.x * 0.5f + pad.x, c.y + text.y * 0.5f + pad.y};
+    dl->AddRectFilled(a, b, ui::kNavy);
+    const float inset = size * 0.12f;
+    dl->AddRect({a.x + inset, a.y + inset}, {b.x - inset, b.y - inset}, ui::kSignWhite, 0.f, std::max(2.f, size * 0.05f));
+    dl->AddText(ui::displayFont(), size, {c.x - text.x * 0.5f, c.y - text.y * 0.5f}, ui::kSignWhite, station.c_str());
+    const char* loading = "Ładowanie…";
+    const ImVec2 lt = ui::textFont()->CalcTextSizeA(22.f, FLT_MAX, 0.f, loading);
+    dl->AddText(ui::textFont(), 22.f, {c.x - lt.x * 0.5f, b.y + size * 0.6f}, ui::kConcrete, loading);
+}
+
 MenuAction MainMenu::drawPause(SettingsState& settings, bool& settingsChanged) {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     MenuAction action = MenuAction::None;

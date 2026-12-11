@@ -119,6 +119,11 @@ private:
     [[nodiscard]] MenuInfo menuInfo() const;
     void drawMenuScreen(double frameSeconds);
     void syncWorldVisuals();
+    // Start requested from a menu: one frame shows the loading screen, the next one loads.
+    std::optional<te::world::Scenario> m_pendingScenario;
+    bool m_pendingDepot = false;
+    int m_pendingFrames = 0;
+    [[nodiscard]] std::string stationTitle(const std::string& stem) const;
     void setPauseMenu(bool open);
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;
