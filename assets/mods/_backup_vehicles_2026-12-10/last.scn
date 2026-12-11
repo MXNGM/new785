@@ -1,0 +1,6 @@
+scenario 1
+station wroclaw_glowny
+consist 1959 3.686 -1 player
+v sp45 bdhpumn bdhpumn bdhpumn bdhpumn
+consist 80 15.522 1
+v sm31 sm31 sm31 sm31 sm31 sm31 sm31 sm31 sm31 sm31

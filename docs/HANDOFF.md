@@ -1,6 +1,6 @@
 # Notatka przekazania — projekt 785 / TEngine
 
-Stan na 2026-12-10. Priorytet: `docs/roadmap/NOW.md`, przegląd: `docs/ROADMAP.md`, decyzje: `docs/DECISIONS.md`, SCS: `docs/SCS.md`, zasady pracy i architektura: `.claude/skills/tengine/SKILL.md`.
+Stan na 2026-12-11. Priorytet: `docs/roadmap/NOW.md`, przegląd: `docs/ROADMAP.md`, decyzje: `docs/DECISIONS.md`, SCS: `docs/SCS.md`, zasady pracy i architektura: `.claude/skills/tengine/SKILL.md`.
 
 ## Co to jest
 - **785** to realistyczny symulator kolei, wąskotorowej (785 mm) i normalnotorowej.
@@ -20,7 +20,7 @@ Pełne komendy i flagi: `.claude/skills/tengine/references/build.md`. W skrócie
 ```
 cmake --preset windows
 cmake --build build/windows --config RelWithDebInfo
-build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
+build/windows/bin/Debug/te_tests.exe                 # 88/88 testów zielonych (Debug)
 ```
 
 ## Struktura
@@ -60,11 +60,28 @@ build/windows/bin/RelWithDebInfo/te_tests.exe        # 53/53 testów zielonych
 - Pułapka builda: po crashu `cl.exe` wisi (zakleszczenie z `mspdbsrv`). Naprawa w `.claude/skills/tengine/references/build.md`. `cmake` nie jest w PATH basha, używaj PowerShell.
 - W chmurze (Linux) da się zbudować i odpalić grę clangiem pod Xvfb (Mesa GL 4.5): osobny CMakeLists poza repo, opis w `references/build.md`.
 
-## Stan bieżący
+## Stan bieżący (2026-12-11, `main` = `dev`)
+- Wszystko wypchnięte do `main` (decyzja właściciela): kod, `assets/pack/{baseanim,baseplayer,footsteps,untamed_nature}`, `docs/img`,
+  modele SM42 i 430Wa, kopia `assets/mods/_backup_vehicles_2026-12-10` bez folderów `model/` (te zostają lokalnie).
+- **Edytor (T2 zrobione):** undo obejmuje całą scenę (`DemoSim::Snapshot`), miarka `\`, obrót węzła w 9 (`,` `.`),
+  budynki/drogi/drzewa `'` (przesuń, obróć, usuń), złącza `;`, połączenie na łuku, regeneracja OSM scala tor per odcinek
+  (`te/osm/station_merge.hpp`, fallback: tor w całości). Drabinka na łuku → `CD.md`.
+- **T3 zrobione:** malowanie podłoża `/` (`te::world::PaintCell`, rekord `gp`, `SceneryVisuals::rebuildPaint`), generator daje startowe
+  malowanie z OSM, asfaltowe przejazdy (`addLevelCrossings`), `--camera at:x,y,z,yaw,pitch`.
+- **T3.5 UI alfa (w toku):** styl polskiej kolei (żółty plakat odjazdów, granat tablic), Bahnschrift + Segoe UI z Windows
+  (`assets/fonts/ui.ttf` / `display.ttf` mają pierwszeństwo). `game/src/ui_theme.*` (styl, `ui::menuRow` z animacją, `ui::toast`,
+  `ui::DebugStyle` dla okien debug), `game/src/main_menu.*` (menu główne, pauza Esc, ustawienia z zakładkami Obraz/Wygląd/Dym/Dźwięk,
+  ekran ładowania). Pasek jazdy `App::drawHud`, komunikaty w rogu. Stary launcher pod „Nowa jazda” i `--launcher`; `--menu` wymusza menu.
+  Okno F1 zapamiętane w `settings.txt` (`debug_panel`), domyślnie ukryte. Zostało: `docs/roadmap/T3.5.md` (ekran „Nowa jazda”,
+  głośności, klawisze, pasek narzędzi edytora, mapa).
+- Właściciel nie chce w UI tekstów-podpowiedzi (np. „F1 debug”): objaśnienia tylko w rozmowie.
+- Następny krok: dokończyć T3.5 (od kroku 3), potem T4 (`docs/roadmap/T4.md`).
+
+## Stan bieżący (wcześniej)
 - **Pojazdy `.785m` i F3 (2026-12-09, `dev`):** import E3D w C++ (`engine/assets/src/e3d_import.cpp`, `model785.cpp`; przycisk
   „Importuj E3D” w launcherze, zakładki „Nowy model” i „Dodaj malowanie”; headless `785.exe --import-e3d <e3d> <vehicles>/<nazwa> [skin=numer,...]`).
   Pojazd = `assets/mods/vehicles/<nazwa>/<nazwa>.veh` + `model/` (`model.785m`, `tex/`, `skins/`, `skins.txt`, `normals/`, `sounds/`);
-  `model/` jest w `.gitignore` (licencja MaSzyny), SM42 trzeba zaimportować lokalnie: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
+  `model/` jest w `.gitignore` (licencja MaSzyny) oprócz `sm42` i `430wa` (w repo od 2026-12-11, decyzja właściciela); inne pojazdy importować lokalnie: `785.exe --import-e3d I:\MaSZyna\dynamic\pkp\sm42_v1\6d.e3d assets\mods\vehicles\sm42 "6d-099=099,6d-1076=1076"`.
   Zostały tylko SM42 i `430wa`; narrow gauge bez pociągu. Reflektory: L (`SetLightsCommand`), F3 = klikalny pulpit (`App::drawCabPanel`) z wyborem malowania;
   UV z E3D bez odwracania. `sm42.veh` poprawiony wg `6d.fiz`. Folderu `I:\MaSZyna` nie modyfikować (tylko odczyt).
   Zostało (`roadmap/M+.md`): animacje kół/sprzęgów, dźwięk (skopiowane, nie grają), tekstury 2048 do zmniejszenia, `.fiz`→`.veh`, kabina 3D, wybór malowania w launcherze/komendach.

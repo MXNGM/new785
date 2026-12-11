@@ -124,3 +124,4 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-10 | Trawa wraca: kępki z Retro Nature Pack na całym terenie stacji, tylko w 70 m wokół kamery; krzaki z tej paczki zamiast `tree_pack` | prośba właściciela |
 | 2026-12-10 | Bez wiat peronowych, bez pasa lasu wokół stacji, roślinność tylko na terenie stacji; podkłady 3D bez limitu odległości; trawa płatami do 200 m | decyzja właściciela |
 | 2026-12-10 | Regeneracja: tor scalany per odcinek po geometrii (1 cm); złącza, zwrotnice, kozły z bieżącego pliku najpierw; gdy wynik się nie waliduje → stary tryb (bieżący tor w całości) | ręczne poprawki toru nie blokują nowych danych z OSM |
+| 2026-12-11 | Modele SM42 i 430Wa (`model/`) w repo, reszta modeli MaSZyny lokalnie; wszystko z `dev` wypchnięte do `main` | decyzja właściciela |

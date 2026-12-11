@@ -33,3 +33,6 @@ tools/osm_cache/
 
 # imported vehicle models (MaSzyna data, licence unclear): local only
 assets/mods/vehicles/*/model/
+!assets/mods/vehicles/sm42/model/
+!assets/mods/vehicles/430wa/model/
+assets/mods/_backup_vehicles_*/*/model/
