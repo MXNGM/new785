@@ -584,8 +584,8 @@ void App::saveStation() {
         else ++dropped;
     }
     const auto ok = te::world::saveStationFile(m_stationPath, st);
-    m_mapMessage = ok ? std::format("saved {}{}", m_stationPath.string(), dropped ? std::format(" ({} connectors no longer fit the track, dropped)", dropped) : "")
-                      : ok.error().message;
+    m_mapMessage = ok ? std::format("Zapisano {}{}", m_stationPath.filename().string(), dropped ? std::format(", usunięte złącza niepasujące do toru: {}", dropped) : "")
+                      : "Nie zapisano: " + ok.error().message;
     TE_LOG_INFO("app", "{}", m_mapMessage);
 }
 
@@ -3105,6 +3105,14 @@ int App::run() {
         submitScene(m_clock.alpha());
         profileMark("scena: kamera, inne");
         if (!m_bareMode) {
+            if (m_sim.lastEditError() != m_toastEditError) {
+                m_toastEditError = m_sim.lastEditError();
+                ui::toast(m_toastEditError, true);
+            }
+            if (m_mapMessage != m_toastMapMessage) {
+                m_toastMapMessage = m_mapMessage;
+                if (m_editorActive) ui::toast(m_toastMapMessage);
+            }
             drawWorldLabels();
             drawHud();
             drawMinimap();
@@ -3117,6 +3125,7 @@ int App::run() {
                 if (m_depot) drawDepotWindow();
             }
         }
+        if (!m_bareMode) ui::drawToasts();
         if (m_pauseMenu) {
             SettingsState settings = settingsState();
             bool changed = false;

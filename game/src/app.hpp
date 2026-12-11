@@ -119,6 +119,7 @@ private:
     [[nodiscard]] MenuInfo menuInfo() const;
     void drawMenuScreen(double frameSeconds);
     void syncWorldVisuals();
+    std::string m_toastEditError, m_toastMapMessage; // last texts turned into toasts
     void drawHud(); // driving strip at the bottom: speed, reverser, controller, PG/CH, valve, vigilance
     // Start requested from a menu: one frame shows the loading screen, the next one loads.
     std::optional<te::world::Scenario> m_pendingScenario;
