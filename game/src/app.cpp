@@ -2053,6 +2053,99 @@ void App::drawCabDashboard() {
     ImGui::End();
 }
 
+void App::drawHud() {
+    if (m_editorActive || m_options.hideUi || m_pauseMenu || !m_sim.hasVehicle() || m_depot) return;
+    const te::dyn::Train& train = m_sim.train();
+    const te::dyn::TrainControls& c = train.controls;
+    const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
+    const te::dyn::AirState& air = cab ? cab->air : train.vehicles.front().air;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImFont* display = ui::displayFont();
+    ImFont* text = ui::textFont();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float h = 92.f, margin = 20.f;
+    const ImVec2 o{margin, screen.y - margin - h};
+    auto textAt = [&](ImFont* f, float size, ImVec2 at, ImU32 color, const char* s) { dl->AddText(f, size, at, color, s); };
+    auto width = [&](ImFont* f, float size, const char* s) { return f->CalcTextSizeA(size, FLT_MAX, 0.f, s).x; };
+    dl->ChannelsSplit(2);
+    dl->ChannelsSetCurrent(1);
+    float x = o.x + 22.f;
+    const float top = o.y + 12.f;
+    std::vector<float> dividers;
+    // speed
+    char buf[48];
+    std::snprintf(buf, sizeof(buf), "%.0f", std::abs(train.speed()) * 3.6);
+    const float speedRight = x + width(display, 64.f, "000");
+    textAt(display, 64.f, {speedRight - width(display, 64.f, buf), top - 4.f}, ui::kSignWhite, buf);
+    textAt(text, 18.f, {speedRight + 8.f, top + 38.f}, ui::kConcrete, "km/h");
+    x = speedRight + 8.f + width(text, 18.f, "km/h") + 18.f;
+    static constexpr const char* kRev[] = {"T", "0", "P"};
+    const int rev = std::clamp<int>(c.reverser, -1, 1);
+    const ImVec2 plate{x, top + 10.f};
+    dl->AddRectFilled(plate, {plate.x + 40.f, plate.y + 44.f}, rev == 0 ? ui::kNavy : ui::kPoster);
+    const char* rs = kRev[rev + 1];
+    textAt(display, 32.f, {plate.x + 20.f - width(display, 32.f, rs) * 0.5f, plate.y + 5.f}, rev == 0 ? ui::kSignWhite : ui::kNavy, rs);
+    x += 40.f + 24.f;
+    dividers.push_back(x - 12.f);
+    // controller notches
+    const int maxNotch = std::max(1, train.maxNotch());
+    textAt(text, 17.f, {x, top}, ui::kConcrete, "Nastawnik");
+    const float segW = std::clamp(150.f / static_cast<float>(maxNotch), 6.f, 22.f);
+    for (int i = 0; i < maxNotch; ++i) {
+        const ImVec2 a{x + i * segW, top + 30.f};
+        dl->AddRectFilled(a, {a.x + segW - 3.f, a.y + 26.f}, i < c.notch ? ui::kPoster : ui::kNavy);
+    }
+    std::snprintf(buf, sizeof(buf), "%d", c.notch);
+    const float segEnd = x + maxNotch * segW;
+    textAt(display, 30.f, {segEnd + 8.f, top + 26.f}, ui::kSignWhite, buf);
+    x = segEnd + 8.f + width(display, 30.f, "00") + 24.f;
+    dividers.push_back(x - 12.f);
+    // brake pipe and cylinder
+    auto bar = [&](const char* name, double value, double full, ImU32 color, float y) {
+        textAt(text, 17.f, {x, y}, ui::kConcrete, name);
+        const ImVec2 a{x + 34.f, y + 6.f};
+        const float w = 150.f;
+        dl->AddRectFilled(a, {a.x + w, a.y + 10.f}, ui::kNavy);
+        dl->AddRectFilled(a, {a.x + w * static_cast<float>(std::clamp(value / full, 0.0, 1.0)), a.y + 10.f}, color);
+        char v[16];
+        std::snprintf(v, sizeof(v), "%.2f", value);
+        textAt(display, 20.f, {a.x + w + 10.f, y - 2.f}, ui::kSignWhite, v);
+    };
+    bar("PG", air.pipe, 6.0, ui::kSignWhite, top + 4.f);
+    bar("CH", air.brakeCylinder(), 4.0, ui::kSignal, top + 38.f);
+    x += 34.f + 150.f + 10.f + width(display, 20.f, "0.00") + 24.f;
+    dividers.push_back(x - 12.f);
+    // driver's brake valve
+    const auto notches = valveNotches(cabValve(train));
+    textAt(text, 17.f, {x, top}, ui::kConcrete, "Kran");
+    const char* valve = notches.empty() ? "" : notches[static_cast<std::size_t>(currentNotch(notches, c.air))].name;
+    textAt(display, 26.f, {x, top + 28.f}, ui::kSignWhite, valve);
+    x += std::max(width(display, 26.f, valve), width(text, 17.f, "Kran")) + 24.f;
+    // vigilance
+    if (cab && cab->def.diesel.present && cab->diesel.vigilanceOn && (cab->diesel.vigilanceWarn || cab->diesel.vigilanceTripped)) {
+        dividers.push_back(x - 12.f);
+        const bool tripped = cab->diesel.vigilanceTripped;
+        const bool blinkOn = tripped || std::fmod(ImGui::GetTime(), 0.6) < 0.35;
+        const ImVec2 a{x, top + 8.f};
+        const float w = width(display, 26.f, "Czuwak") + 28.f;
+        if (blinkOn) dl->AddRectFilled(a, {a.x + w, a.y + 48.f}, tripped ? ui::kSignal : ui::kPoster);
+        textAt(display, 26.f, {a.x + 14.f, a.y + 9.f}, blinkOn ? (tripped ? ui::kSignWhite : ui::kNavy) : ui::kPoster, "Czuwak");
+        x += w + 24.f;
+    }
+    if (c.air.releaser || c.sand) {
+        dividers.push_back(x - 12.f);
+        const char* what = c.air.releaser && c.sand ? "Odluźniacz, piasek" : c.air.releaser ? "Odluźniacz" : "Piasek";
+        textAt(display, 24.f, {x, top + 26.f}, ui::kPoster, what);
+        x += width(display, 24.f, what) + 24.f;
+    }
+    const ImVec2 end{x - 2.f, o.y + h};
+    for (const float dx : dividers) dl->AddLine({dx, o.y + 16.f}, {dx, end.y - 16.f}, IM_COL32(244, 244, 239, 40));
+    dl->ChannelsSetCurrent(0);
+    dl->AddRectFilled(o, end, IM_COL32(11, 30, 58, 225));
+    dl->AddRectFilled(o, {o.x + 4.f, end.y}, ui::kPoster);
+    dl->ChannelsMerge();
+}
+
 // Clickable control desk of the driven loco (F3 in play mode).
 void App::drawCabPanel() {
     if (!m_showCabPanel || m_editorActive || m_options.hideUi || !m_sim.hasVehicle()) {
@@ -2172,7 +2265,7 @@ void App::drawMinimap() {
     }
     ImGui::SetNextWindowSize({size, size + 28.f}, ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(full ? 0.9f : 0.75f);
-    if (!ImGui::Begin(full ? "Mapa (M)##full" : "Mapa (M)", nullptr,
+    if (!ImGui::Begin(full ? "Mapa##full" : "Mapa", nullptr,
                       ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
@@ -2186,7 +2279,7 @@ void App::drawMinimap() {
     ImGui::Text("%.0f m", range * 2.0);
     glm::dvec2& pan = full ? m_fullMapPan : m_minimapPan;
     ImGui::SameLine();
-    if (ImGui::SmallButton(full ? "srodek stacji" : "na pociag")) pan = glm::dvec2(0.0);
+    if (ImGui::SmallButton(full ? "Środek stacji" : "Do pociągu")) pan = glm::dvec2(0.0);
 
     const te::rail::TrackNetwork& track = m_sim.track();
     const te::dyn::TrainVehicle* cab = m_sim.trains().findVehicle(m_sim.cabVehicle());
@@ -3013,6 +3106,7 @@ int App::run() {
         profileMark("scena: kamera, inne");
         if (!m_bareMode) {
             drawWorldLabels();
+            drawHud();
             drawMinimap();
             {
                 ui::DebugStyle debugStyle;
