@@ -114,10 +114,11 @@ private:
     double m_orbitAngle = 0.0, m_orbitRadius = 300.0;
     glm::dvec3 m_orbitCenter{0.0};
     float m_volume = 1.f;
-    [[nodiscard]] PlayerSettings playerSettings() const;
-    void applyPlayerSettings(const PlayerSettings& s);
+    [[nodiscard]] SettingsState settingsState() const;
+    void applySettingsState(const SettingsState& s);
     [[nodiscard]] MenuInfo menuInfo() const;
     void drawMenuScreen(double frameSeconds);
+    void syncWorldVisuals();
     void setPauseMenu(bool open);
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;
@@ -265,9 +266,7 @@ private:
         glm::dvec3 drift{0.0}; // own horizontal turbulence direction
         glm::dvec3 deflect{0.0}; // extra velocity from obstacles, fades out
     };
-    struct SmokeSettings {
-        float density = 3.f, opacity = 1.f, size = 1.3f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
-    };
+    using SmokeSettings = game::SmokeSettings;
     SmokeSettings m_smokeSettings; // F1 "Dym" sliders
     struct SmokeBody {
         glm::dvec3 center{0.0};

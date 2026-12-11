@@ -1,15 +1,16 @@
 #include "ui_theme.hpp"
 
-#include <imgui.h>
-
+#include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <system_error>
+#include <utility>
 
 namespace game::ui {
 namespace {
 
 ImFont* g_text = nullptr;
-ImFont* g_bold = nullptr;
+ImFont* g_display = nullptr;
 
 ImFont* loadFirst(std::initializer_list<std::filesystem::path> paths) {
     ImGuiIO& io = ImGui::GetIO();
@@ -21,74 +22,80 @@ ImFont* loadFirst(std::initializer_list<std::filesystem::path> paths) {
     return nullptr;
 }
 
-constexpr ImVec4 rgb(int r, int g, int b, float a = 1.f) { return {r / 255.f, g / 255.f, b / 255.f, a}; }
+ImVec4 col(ImU32 c, float a = -1.f) {
+    ImVec4 v = ImGui::ColorConvertU32ToFloat4(c);
+    if (a >= 0.f) v.w = a;
+    return v;
+}
 
 void gameStyle() {
     ImGuiStyle& s = ImGui::GetStyle();
     s = ImGuiStyle();
-    s.WindowPadding = {14.f, 12.f};
-    s.FramePadding = {10.f, 6.f};
-    s.ItemSpacing = {10.f, 8.f};
-    s.ItemInnerSpacing = {8.f, 6.f};
-    s.ScrollbarSize = 14.f;
-    s.GrabMinSize = 12.f;
-    s.WindowRounding = 2.f;
-    s.ChildRounding = 2.f;
-    s.FrameRounding = 2.f;
-    s.PopupRounding = 2.f;
-    s.ScrollbarRounding = 2.f;
+    s.WindowPadding = {28.f, 24.f};
+    s.FramePadding = {10.f, 7.f};
+    s.ItemSpacing = {12.f, 10.f};
+    s.ItemInnerSpacing = {10.f, 6.f};
+    s.ScrollbarSize = 12.f;
+    s.GrabMinSize = 14.f;
+    s.WindowRounding = 0.f;
+    s.ChildRounding = 0.f;
+    s.FrameRounding = 1.f;
+    s.PopupRounding = 0.f;
+    s.ScrollbarRounding = 0.f;
     s.GrabRounding = 1.f;
-    s.TabRounding = 2.f;
-    s.WindowBorderSize = 1.f;
+    s.TabRounding = 0.f;
+    s.WindowBorderSize = 0.f;
     s.FrameBorderSize = 0.f;
-    s.WindowTitleAlign = {0.02f, 0.5f};
+    s.TabBarBorderSize = 2.f;
+    s.WindowTitleAlign = {0.f, 0.5f};
     s.FontSizeBase = kTextSize;
     ImVec4* c = s.Colors;
-    const ImVec4 accent = rgb(240, 192, 40);
-    c[ImGuiCol_Text] = rgb(232, 228, 214);
-    c[ImGuiCol_TextDisabled] = rgb(140, 136, 124);
-    c[ImGuiCol_WindowBg] = rgb(22, 24, 26, 0.94f);
-    c[ImGuiCol_ChildBg] = rgb(0, 0, 0, 0.f);
-    c[ImGuiCol_PopupBg] = rgb(28, 30, 33, 0.97f);
-    c[ImGuiCol_Border] = rgb(240, 192, 40, 0.28f);
-    c[ImGuiCol_BorderShadow] = rgb(0, 0, 0, 0.f);
-    c[ImGuiCol_FrameBg] = rgb(44, 47, 51);
-    c[ImGuiCol_FrameBgHovered] = rgb(62, 66, 70);
-    c[ImGuiCol_FrameBgActive] = rgb(78, 82, 86);
-    c[ImGuiCol_TitleBg] = rgb(30, 32, 35);
-    c[ImGuiCol_TitleBgActive] = rgb(46, 42, 26);
-    c[ImGuiCol_TitleBgCollapsed] = rgb(30, 32, 35, 0.8f);
-    c[ImGuiCol_MenuBarBg] = rgb(30, 32, 35);
-    c[ImGuiCol_ScrollbarBg] = rgb(18, 19, 21, 0.6f);
-    c[ImGuiCol_ScrollbarGrab] = rgb(70, 72, 76);
-    c[ImGuiCol_ScrollbarGrabHovered] = rgb(96, 98, 102);
-    c[ImGuiCol_ScrollbarGrabActive] = accent;
-    c[ImGuiCol_CheckMark] = accent;
-    c[ImGuiCol_SliderGrab] = rgb(200, 160, 40);
-    c[ImGuiCol_SliderGrabActive] = accent;
-    c[ImGuiCol_Button] = rgb(48, 51, 55);
-    c[ImGuiCol_ButtonHovered] = rgb(120, 96, 28);
-    c[ImGuiCol_ButtonActive] = rgb(176, 138, 30);
-    c[ImGuiCol_Header] = rgb(60, 56, 40);
-    c[ImGuiCol_HeaderHovered] = rgb(120, 96, 28);
-    c[ImGuiCol_HeaderActive] = rgb(176, 138, 30);
-    c[ImGuiCol_Separator] = rgb(240, 192, 40, 0.25f);
-    c[ImGuiCol_SeparatorHovered] = rgb(240, 192, 40, 0.6f);
-    c[ImGuiCol_SeparatorActive] = accent;
-    c[ImGuiCol_ResizeGrip] = rgb(240, 192, 40, 0.2f);
-    c[ImGuiCol_ResizeGripHovered] = rgb(240, 192, 40, 0.6f);
-    c[ImGuiCol_ResizeGripActive] = accent;
-    c[ImGuiCol_Tab] = rgb(40, 42, 46);
-    c[ImGuiCol_TabHovered] = rgb(120, 96, 28);
-    c[ImGuiCol_TabSelected] = rgb(70, 62, 36);
-    c[ImGuiCol_PlotHistogram] = accent;
-    c[ImGuiCol_TextSelectedBg] = rgb(240, 192, 40, 0.35f);
-    c[ImGuiCol_NavCursor] = accent;
-    c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.55f);
+    c[ImGuiCol_Text] = col(kSignWhite);
+    c[ImGuiCol_TextDisabled] = col(kConcrete);
+    c[ImGuiCol_WindowBg] = col(kNavyDeep, 0.97f);
+    c[ImGuiCol_ChildBg] = col(kNavyDeep, 0.f);
+    c[ImGuiCol_PopupBg] = col(kNavyDeep, 0.99f);
+    c[ImGuiCol_Border] = col(kPoster, 0.35f);
+    c[ImGuiCol_BorderShadow] = col(kNavyDeep, 0.f);
+    c[ImGuiCol_FrameBg] = col(kNavy);
+    c[ImGuiCol_FrameBgHovered] = ImVec4{0.14f, 0.32f, 0.56f, 1.f};
+    c[ImGuiCol_FrameBgActive] = ImVec4{0.18f, 0.38f, 0.64f, 1.f};
+    c[ImGuiCol_TitleBg] = col(kNavy);
+    c[ImGuiCol_TitleBgActive] = col(kNavy);
+    c[ImGuiCol_TitleBgCollapsed] = col(kNavy, 0.8f);
+    c[ImGuiCol_MenuBarBg] = col(kNavy);
+    c[ImGuiCol_ScrollbarBg] = col(kNavyDeep, 0.f);
+    c[ImGuiCol_ScrollbarGrab] = col(kNavy);
+    c[ImGuiCol_ScrollbarGrabHovered] = ImVec4{0.18f, 0.38f, 0.64f, 1.f};
+    c[ImGuiCol_ScrollbarGrabActive] = col(kPoster);
+    c[ImGuiCol_CheckMark] = col(kPoster);
+    c[ImGuiCol_SliderGrab] = col(kPoster);
+    c[ImGuiCol_SliderGrabActive] = col(kSignWhite);
+    c[ImGuiCol_Button] = col(kNavy);
+    c[ImGuiCol_ButtonHovered] = ImVec4{0.18f, 0.38f, 0.64f, 1.f};
+    c[ImGuiCol_ButtonActive] = col(kPoster);
+    c[ImGuiCol_Header] = col(kNavy);
+    c[ImGuiCol_HeaderHovered] = ImVec4{0.18f, 0.38f, 0.64f, 1.f};
+    c[ImGuiCol_HeaderActive] = ImVec4{0.22f, 0.44f, 0.72f, 1.f};
+    c[ImGuiCol_Separator] = col(kSignWhite, 0.14f);
+    c[ImGuiCol_SeparatorHovered] = col(kPoster, 0.6f);
+    c[ImGuiCol_SeparatorActive] = col(kPoster);
+    c[ImGuiCol_ResizeGrip] = col(kPoster, 0.2f);
+    c[ImGuiCol_ResizeGripHovered] = col(kPoster, 0.6f);
+    c[ImGuiCol_ResizeGripActive] = col(kPoster);
+    c[ImGuiCol_Tab] = col(kNavyDeep, 0.f);
+    c[ImGuiCol_TabHovered] = col(kNavy);
+    c[ImGuiCol_TabSelected] = col(kNavy);
+    c[ImGuiCol_TabSelectedOverline] = col(kPoster);
+    c[ImGuiCol_PlotHistogram] = col(kPoster);
+    c[ImGuiCol_TextSelectedBg] = col(kPoster, 0.35f);
+    c[ImGuiCol_NavCursor] = col(kPoster);
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4{0.f, 0.f, 0.f, 0.55f};
 }
 
 // Debug windows: the old dark ImGui look, compact.
 constexpr std::array kDebugColors{
+    std::pair{ImGuiCol_Text, ImVec4{1.f, 1.f, 1.f, 1.f}},
     std::pair{ImGuiCol_WindowBg, ImVec4{0.06f, 0.07f, 0.09f, 0.92f}},
     std::pair{ImGuiCol_TitleBg, ImVec4{0.09f, 0.12f, 0.20f, 1.f}},
     std::pair{ImGuiCol_TitleBgActive, ImVec4{0.16f, 0.29f, 0.48f, 1.f}},
@@ -97,55 +104,108 @@ constexpr std::array kDebugColors{
     std::pair{ImGuiCol_FrameBgHovered, ImVec4{0.26f, 0.59f, 0.98f, 0.4f}},
     std::pair{ImGuiCol_Button, ImVec4{0.26f, 0.59f, 0.98f, 0.4f}},
     std::pair{ImGuiCol_ButtonHovered, ImVec4{0.26f, 0.59f, 0.98f, 1.f}},
+    std::pair{ImGuiCol_ButtonActive, ImVec4{0.06f, 0.53f, 0.98f, 1.f}},
     std::pair{ImGuiCol_Header, ImVec4{0.26f, 0.59f, 0.98f, 0.31f}},
     std::pair{ImGuiCol_HeaderHovered, ImVec4{0.26f, 0.59f, 0.98f, 0.8f}},
     std::pair{ImGuiCol_CheckMark, ImVec4{0.26f, 0.59f, 0.98f, 1.f}},
     std::pair{ImGuiCol_SliderGrab, ImVec4{0.24f, 0.52f, 0.88f, 1.f}},
+    std::pair{ImGuiCol_SliderGrabActive, ImVec4{0.26f, 0.59f, 0.98f, 1.f}},
 };
 
 } // namespace
 
 void setup(const std::filesystem::path& assetsDir) {
     g_text = loadFirst({assetsDir / "fonts" / "ui.ttf", "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"});
-    g_bold = loadFirst({assetsDir / "fonts" / "ui_bold.ttf", "C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf"});
+    g_display = loadFirst({assetsDir / "fonts" / "display.ttf", "C:/Windows/Fonts/bahnschrift.ttf", "C:/Windows/Fonts/segoeuib.ttf"});
     if (!g_text) g_text = ImGui::GetIO().Fonts->AddFontDefault();
-    if (!g_bold) g_bold = g_text;
+    if (!g_display) g_display = g_text;
     ImGui::GetIO().FontDefault = g_text;
     gameStyle();
 }
 
 ImFont* textFont() { return g_text; }
-ImFont* boldFont() { return g_bold; }
+ImFont* displayFont() { return g_display; }
 
 DebugStyle::DebugStyle() {
     ImGui::PushFont(nullptr, kDebugTextSize);
-    for (const auto& [col, value] : kDebugColors) ImGui::PushStyleColor(col, value);
+    for (const auto& [c, value] : kDebugColors) ImGui::PushStyleColor(c, value);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {7.f, 6.f});
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {5.f, 2.f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.f, 4.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 3.f);
 }
 
 DebugStyle::~DebugStyle() {
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar(5);
     ImGui::PopStyleColor(static_cast<int>(kDebugColors.size()));
     ImGui::PopFont();
 }
 
-bool menuButton(const char* label, float width, bool enabled) {
-    ImGui::PushFont(g_bold, 22.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {0.f, 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {20.f, 6.f});
+bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled) {
+    const bool hasDetail = detail && *detail;
+    const float height = hasDetail ? 74.f : 54.f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::PushID(label);
+    const ImGuiID id = ImGui::GetID("##anim");
     ImGui::BeginDisabled(!enabled);
-    const bool clicked = ImGui::Button(label, {width, 46.f});
+    const bool clicked = ImGui::InvisibleButton("##row", {width, height});
     ImGui::EndDisabled();
-    ImGui::PopStyleVar(2);
-    ImGui::PopFont();
-    return clicked;
+    ImGui::PopID();
+    const bool hot = enabled && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
+    const bool held = hot && ImGui::IsItemActive();
+    // Hover: the bar slides in from the left, letters change colour where it has passed; click: a short flash.
+    ImGuiStorage* st = ImGui::GetStateStorage();
+    float& t = *st->GetFloatRef(id, 0.f);
+    float& flash = *st->GetFloatRef(id + 1, 0.f);
+    const float dt = std::min(ImGui::GetIO().DeltaTime, 0.1f);
+    t = hot ? std::min(1.f, t + dt * 7.f) : std::max(0.f, t - dt * 5.f);
+    if (clicked) flash = 1.f;
+    flash = std::max(0.f, flash - dt * 4.f);
+    const float e = 1.f - (1.f - t) * (1.f - t) * (1.f - t);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 q{p.x + width, p.y + height};
+    const bool onPoster = style != RowStyle::Panel;
+    const ImU32 text = !enabled ? (onPoster ? IM_COL32(18, 48, 90, 90) : IM_COL32(154, 160, 166, 110)) : onPoster ? kNavy : kSignWhite;
+    const ImU32 sub = !enabled ? text : onPoster ? IM_COL32(18, 48, 90, 170) : kConcrete;
+    const ImU32 fill = style == RowStyle::Poster ? kNavy : style == RowStyle::Danger ? kSignal : kPoster;
+    const ImU32 hotText = style == RowStyle::Poster ? kPoster : style == RowStyle::Danger ? kSignWhite : kNavy;
+    const ImU32 hotSub = style == RowStyle::Poster ? IM_COL32(242, 194, 0, 210) : style == RowStyle::Danger ? kSignWhite : IM_COL32(18, 48, 90, 210);
+    const ImU32 rule = onPoster ? IM_COL32(18, 48, 90, 70) : IM_COL32(244, 244, 239, 28);
+    dl->AddLine({p.x, q.y - 0.5f}, {q.x, q.y - 0.5f}, rule);
+    const float edge = p.x + width * e;
+    if (e > 0.001f) {
+        dl->AddRectFilled(p, {edge, q.y}, fill);
+        if (e < 0.999f) dl->AddRectFilled({edge - 3.f, p.y}, {edge, q.y}, kSignWhite);
+    }
+    if (flash > 0.f) dl->AddRectFilled(p, q, IM_COL32(255, 255, 255, static_cast<int>(flash * 90.f)));
+    if (held) dl->AddRectFilled(p, {p.x + 6.f, q.y}, onPoster ? kPoster : kNavyDeep);
+    const float shift = 10.f * e;
+    const ImVec2 at{p.x + 16.f + shift, p.y + 10.f};
+    const ImVec2 subAt{p.x + 16.f + shift, p.y + 44.f};
+    auto drawText = [&](ImU32 main, ImU32 second) {
+        dl->AddText(g_display, 30.f, at, main, label);
+        if (hasDetail) dl->AddText(g_text, 19.f, subAt, second, detail);
+    };
+    if (e < 0.999f) {
+        dl->PushClipRect({edge, p.y}, q, true);
+        drawText(text, sub);
+        dl->PopClipRect();
+    }
+    if (e > 0.001f) {
+        dl->PushClipRect(p, {edge, q.y}, true);
+        drawText(hotText, hotSub);
+        dl->PopClipRect();
+    }
+    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return clicked && enabled;
 }
 
-void heading(const char* text, float size) {
-    ImGui::PushFont(g_bold, size);
+void display(const char* text, float size, ImU32 color) {
+    ImGui::PushFont(g_display, size);
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
     ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
     ImGui::PopFont();
 }
 

@@ -1,21 +1,30 @@
 #pragma once
 
-// Look of the player UI (T3.5 alpha): graphite panels, railway yellow accent, sharp corners, a readable font
-// with Polish letters. Debug windows (F1, F2, F3, tools) keep a compact blue-grey style via DebugStyle.
+// Look of the player UI (T3.5 alpha), taken from Polish railway signage: the yellow departures poster and
+// the navy station signs with white letters. Bahnschrift (DIN) for headings, menu rows and numbers,
+// Segoe UI for small text. Debug windows (F1, F2, F3, tools) keep a compact blue-grey style via DebugStyle.
+
+#include <imgui.h>
 
 #include <filesystem>
 
-struct ImFont;
-
 namespace game::ui {
 
-inline constexpr float kTextSize = 18.f;
+inline constexpr float kTextSize = 19.f;
 inline constexpr float kDebugTextSize = 14.f;
 
-// Loads the UI font (assets/fonts/ui.ttf, else Segoe UI / Arial from Windows, else ImGui's own) and sets the style.
+inline constexpr ImU32 kPoster = IM_COL32(242, 194, 0, 255);  // departures poster yellow
+inline constexpr ImU32 kNavy = IM_COL32(18, 48, 90, 255);     // station sign navy
+inline constexpr ImU32 kNavyDeep = IM_COL32(11, 30, 58, 255); // panels
+inline constexpr ImU32 kSignWhite = IM_COL32(244, 244, 239, 255);
+inline constexpr ImU32 kConcrete = IM_COL32(154, 160, 166, 255);
+inline constexpr ImU32 kSignal = IM_COL32(200, 16, 46, 255);
+
+// Loads the fonts (assets/fonts/ui.ttf and display.ttf first, else Segoe UI and Bahnschrift from Windows)
+// and sets the style.
 void setup(const std::filesystem::path& assetsDir);
 [[nodiscard]] ImFont* textFont();
-[[nodiscard]] ImFont* boldFont();
+[[nodiscard]] ImFont* displayFont();
 
 // Scope: windows drawn inside look like debug tools (smaller text, blue-grey frames).
 class DebugStyle {
@@ -26,9 +35,11 @@ public:
     DebugStyle& operator=(const DebugStyle&) = delete;
 };
 
-// Big menu button, full `width`; returns true when clicked.
-bool menuButton(const char* label, float width, bool enabled = true);
-// Text in the bold font at `size` pixels.
-void heading(const char* text, float size);
+enum class RowStyle { Poster, Panel, Danger };
+// One menu row, full `width`: label in the display font, optional `detail` line under it. Hover and keyboard
+// focus fill the row. Returns true when clicked.
+bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled = true);
+// Text in the display font at `size` pixels and `color`.
+void display(const char* text, float size, ImU32 color);
 
 } // namespace game::ui

@@ -1,40 +1,51 @@
 #pragma once
 
-// Player menus (T3.5 alpha): main menu over an orbiting view of a station, pause menu (Esc) and settings.
-// The full launcher stays behind "Wybierz stację i skład" (debug style).
+// Player menus (T3.5 alpha): main menu as a departures poster over an orbiting view of a station, pause menu
+// (Esc) and settings (basic and advanced). The full launcher stays behind "Nowa jazda".
+
+#include "te/render/renderer.hpp"
 
 #include <string>
+#include <vector>
 
 namespace game {
 
 enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu };
 
 struct MenuInfo {
-    std::string lastStation; // "" = no last session
-    std::string lastConsist;
+    std::string lastJourney; // "Wrocław Główny, sm42 + 4 × 430wa"; "" = no last session
     bool canPlay = false;
-    bool loading = false; // the background station is still loading
 };
 
-// Player settings shown in the menus (the app applies and saves them).
-struct PlayerSettings {
+struct SmokeSettings {
+    float density = 3.f, opacity = 1.f, size = 1.3f, darkness = 1.f, rise = 1.f, life = 1.f, cold = 1.f;
+};
+
+// Everything the settings window edits (the app applies and saves it).
+struct SettingsState {
     bool vsync = true;
     int fpsLimit = 240;
     float volume = 1.f; // 0..1 of the master volume
-    bool vertexSnap = false;
-    bool nearestTextures = false;
-    bool fxaa = true;
+    int quality = 2;    // te::render::QualityPreset
+    te::render::LookSettings look;
+    SmokeSettings smoke;
+    std::vector<std::string> skies;
+    int sky = -1; // -1 = plain gradient
+    float skyTurn = 0.f;
 };
 
 class MainMenu {
 public:
-    [[nodiscard]] MenuAction drawMain(const MenuInfo& info, PlayerSettings& settings, bool& settingsChanged);
-    [[nodiscard]] MenuAction drawPause(PlayerSettings& settings, bool& settingsChanged);
+    [[nodiscard]] MenuAction drawMain(const MenuInfo& info, SettingsState& settings, bool& settingsChanged);
+    [[nodiscard]] MenuAction drawPause(SettingsState& settings, bool& settingsChanged);
+    [[nodiscard]] bool settingsOpen() const noexcept { return m_settings; }
     void closeSettings() noexcept { m_settings = false; }
 
 private:
-    bool drawSettings(PlayerSettings& settings);
+    bool drawSettings(SettingsState& settings, float left);
     bool m_settings = false;
+    bool m_confirmReset = false;
+    int m_tab = 0;
 };
 
 } // namespace game

@@ -789,7 +789,7 @@ void App::handleInput() {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
         if (m_options.editorApp) m_window->requestClose();
-        else setPauseMenu(!m_pauseMenu);
+        else if (!m_menu.settingsOpen()) setPauseMenu(!m_pauseMenu);
     }
 }
 
@@ -807,34 +807,47 @@ void App::setPauseMenu(bool open) {
     }
 }
 
-PlayerSettings App::playerSettings() const {
-    const te::render::LookSettings& l = m_renderer->look();
-    return {m_window->vsync(), m_fpsLimit, m_volume, l.vertexSnap, l.nearestTextures, l.fxaa};
+SettingsState App::settingsState() const {
+    SettingsState s;
+    s.vsync = m_window->vsync();
+    s.fpsLimit = m_fpsLimit;
+    s.volume = m_volume;
+    s.quality = static_cast<int>(m_renderer->quality().preset);
+    s.look = m_renderer->look();
+    s.smoke = m_smokeSettings;
+    for (const auto& sky : m_skies) s.skies.push_back(sky.name);
+    s.sky = m_sky;
+    s.skyTurn = m_options.skyTurn;
+    return s;
 }
 
-void App::applyPlayerSettings(const PlayerSettings& s) {
+void App::applySettingsState(const SettingsState& s) {
     if (s.vsync != m_window->vsync()) m_window->setVsync(s.vsync);
     m_fpsLimit = std::clamp(s.fpsLimit, 0, 1000);
     m_volume = std::clamp(s.volume, 0.f, 1.f);
     if (m_audio) m_audio->setMasterVolume(0.45f * m_volume);
-    te::render::LookSettings look = m_renderer->look();
-    look.vertexSnap = s.vertexSnap;
-    look.nearestTextures = s.nearestTextures;
-    look.fxaa = s.fxaa;
-    m_renderer->setLook(look);
+    if (s.quality != static_cast<int>(m_renderer->quality().preset)) {
+        m_renderer->setQuality(te::render::QualitySettings::forPreset(static_cast<te::render::QualityPreset>(std::clamp(s.quality, 0, 3))));
+    }
+    m_renderer->setLook(s.look);
+    m_smokeSettings = s.smoke;
+    if (s.sky != m_sky || s.skyTurn != m_options.skyTurn) {
+        m_options.skyTurn = s.skyTurn;
+        selectSky(s.sky);
+    }
     m_settingsSaveAt = te::nowSeconds() + 1.0;
 }
 
 MenuInfo App::menuInfo() const {
     MenuInfo info;
-    info.loading = m_menuBackground < 2;
     const auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir));
     if (!last) return info;
     const te::world::Scenario& sc = last.value();
-    info.lastStation = sc.station;
+    std::string station = sc.station;
     for (const StationEntry& s : m_stations) {
-        if (s.first == sc.station) info.lastStation = s.second;
+        if (s.first == sc.station) station = s.second;
     }
+    std::string consist;
     for (const te::world::ScenarioConsist& c : sc.consists) {
         if (!c.player || c.vehicles.empty()) continue;
         std::map<std::string, int> count;
@@ -843,11 +856,12 @@ MenuInfo App::menuInfo() const {
             if (count[v]++ == 0) order.push_back(v);
         }
         for (const std::string& v : order) {
-            if (!info.lastConsist.empty()) info.lastConsist += " + ";
-            info.lastConsist += count[v] > 1 ? std::format("{} × {}", count[v], v) : v;
+            if (!consist.empty()) consist += " + ";
+            consist += count[v] > 1 ? std::format("{} × {}", count[v], v) : v;
         }
     }
-    info.canPlay = m_stationFiles.contains(sc.station) && !info.lastConsist.empty();
+    info.canPlay = m_stationFiles.contains(sc.station) && !consist.empty();
+    if (info.canPlay) info.lastJourney = station + ", " + consist;
     return info;
 }
 
@@ -869,14 +883,20 @@ void App::drawMenuScreen(double frameSeconds) {
         }
         if (lo.x < hi.x) {
             m_orbitCenter = (lo + hi) * 0.5;
-            m_orbitRadius = std::clamp(glm::length(glm::dvec2(hi.x - lo.x, hi.z - lo.z)) * 0.3, 150.0, 650.0);
+            m_orbitRadius = std::clamp(glm::length(glm::dvec2(hi.x - lo.x, hi.z - lo.z)) * 0.12, 120.0, 300.0);
+        }
+        const auto& segs = m_sim.track().segments();
+        if (m_stationStart.segment < segs.size()) {
+            const auto& c = segs[m_stationStart.segment].curve;
+            m_orbitCenter = c.position(std::clamp(m_stationStart.s, 0.0, c.length()));
         }
         m_menuBackground = 2;
     } else if (m_menuBackground == 0) {
         m_menuBackground = 1;
     }
+    syncWorldVisuals();
     m_orbitAngle += std::min(frameSeconds, 0.1) * 0.025;
-    const glm::dvec3 eye = m_orbitCenter + glm::dvec3(std::cos(m_orbitAngle) * m_orbitRadius, m_orbitRadius * 0.32,
+    const glm::dvec3 eye = m_orbitCenter + glm::dvec3(std::cos(m_orbitAngle) * m_orbitRadius, m_orbitRadius * 0.42,
                                                       std::sin(m_orbitAngle) * m_orbitRadius);
     const glm::dvec3 d = m_orbitCenter - eye;
     m_camera.position = eye;
@@ -1317,10 +1337,9 @@ void App::profileFrameEnd(double frameSeconds) {
     m_profileWindow = 0.0;
 }
 
-void App::submitScene(double alpha) {
-    TE_PROFILE_ZONE();
-    updateSound();
-    profileMark("scena: dzwiek");
+// Rebuilds the visuals of whatever the simulation changed (track, platforms, props, fences, map objects,
+// ground paint, vegetation zones).
+void App::syncWorldVisuals() {
     const te::rail::TrackNetwork& track = m_sim.track();
     if (m_sim.trackVersion() != m_trackVersionSeen) {
         m_trackVersionSeen = m_sim.trackVersion();
@@ -1371,6 +1390,14 @@ void App::submitScene(double alpha) {
         for (const te::world::Tree& t : m_scenery.trees) near.emplace_back(t.x, t.z);
         m_ambientSound.setTrees(near);
     }
+}
+
+void App::submitScene(double alpha) {
+    TE_PROFILE_ZONE();
+    updateSound();
+    profileMark("scena: dzwiek");
+    const te::rail::TrackNetwork& track = m_sim.track();
+    syncWorldVisuals();
     {
         // Grass around the camera is picked on a worker thread; only the GPU upload stays on this one.
         if (m_grassJob.valid() && m_grassJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -2874,11 +2901,11 @@ int App::run() {
         m_ui->beginFrame();
         if (m_launcherActive && !m_advancedLauncher && !m_options.launcher) {
             drawMenuScreen(frameSeconds);
-            PlayerSettings settings = playerSettings();
+            SettingsState settings = settingsState();
             bool changed = false;
             const MenuInfo info = menuInfo();
             const MenuAction action = m_menu.drawMain(info, settings, changed);
-            if (changed) applyPlayerSettings(settings);
+            if (changed) applySettingsState(settings);
             switch (action) {
             case MenuAction::Play:
                 if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
@@ -2974,10 +3001,10 @@ int App::run() {
             }
         }
         if (m_pauseMenu) {
-            PlayerSettings settings = playerSettings();
+            SettingsState settings = settingsState();
             bool changed = false;
             const MenuAction action = m_menu.drawPause(settings, changed);
-            if (changed) applyPlayerSettings(settings);
+            if (changed) applySettingsState(settings);
             if (action == MenuAction::Resume) setPauseMenu(false);
             if (action == MenuAction::BackToMenu) {
                 setPauseMenu(false);
