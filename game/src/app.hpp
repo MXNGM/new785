@@ -39,6 +39,11 @@ struct LaunchOptions {
     std::string sky = "sky_day_cumulus"; // assets/pack/*/sky/sky.txt name, "none" = gradient
     float skyTurn = -80.f;               // degrees, turns the sky and the sun (default: start view lit from behind)
     int screenshotFrame = 60;
+    int windowWidth = 0, windowHeight = 0; // --window WxH (0 = default)
+    std::string recordDir;     // --record <dir> <seconds>: every frame to <dir>/f_00000.png at 30 fps (fixed step)
+    double recordSeconds = 0.0;
+    double recordDelay = 3.0;  // --record-delay <s>: game time before the first saved frame
+    std::string cameraPath;    // --camera-path <file>: lines "t x y z yaw pitch" [s, m, rad]; camera follows them
     std::string cameraPreset = "origin";
     bool vsync = true;
     int throttle = 0; // initial notch (tests/screenshots)
@@ -119,6 +124,16 @@ private:
     [[nodiscard]] MenuInfo menuInfo() const;
     void drawMenuScreen(double frameSeconds);
     void syncWorldVisuals();
+    // Trailer capture (--record, --camera-path).
+    struct CameraKey {
+        double t = 0.0;
+        glm::dvec3 pos{0.0};
+        double yaw = 0.0, pitch = 0.0;
+    };
+    std::vector<CameraKey> m_cameraPath;
+    int m_recordFrame = 0; // frames rendered in record mode (the first kRecordWarmup are not saved)
+    void applyCameraPath();
+    void recordFrame(te::u32 width, te::u32 height);
     std::string m_toastEditError, m_toastMapMessage; // last texts turned into toasts
     void drawHud(); // driving strip at the bottom: speed, reverser, controller, PG/CH, valve, vigilance
     // Start requested from a menu: one frame shows the loading screen, the next one loads.

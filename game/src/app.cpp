@@ -118,6 +118,10 @@ bool App::init() {
     wd.title = m_options.editorApp ? "785 editor" : "785";
     if (m_options.editorApp) m_options.editor = true;
     wd.vsync = m_options.vsync;
+    if (m_options.windowWidth > 0 && m_options.windowHeight > 0) {
+        wd.width = m_options.windowWidth;
+        wd.height = m_options.windowHeight;
+    }
 #if defined(TE_ENABLE_ASSERTS)
     wd.debugContext = true;
 #endif
@@ -148,14 +152,26 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     m_assetsDir = assets.value();
     if (!m_options.editorApp && m_options.screenshotPath.empty()) loadSettings();
-    if (!m_options.screenshotPath.empty()) m_fpsLimit = 0; // screenshots / measurements run uncapped
+    if (!m_options.screenshotPath.empty() || !m_options.recordDir.empty()) m_fpsLimit = 0; // screenshots / measurements run uncapped
+    if (!m_options.cameraPath.empty()) {
+        std::ifstream in(m_options.cameraPath);
+        std::string line;
+        while (std::getline(in, line)) {
+            std::istringstream ls(line);
+            CameraKey k;
+            if (line.empty() || line[0] == '#' || !(ls >> k.t >> k.pos.x >> k.pos.y >> k.pos.z >> k.yaw >> k.pitch)) continue;
+            m_cameraPath.push_back(k);
+        }
+        std::sort(m_cameraPath.begin(), m_cameraPath.end(), [](const CameraKey& a, const CameraKey& b) { return a.t < b.t; });
+        TE_LOG_INFO("app", "camera path: {} keys", m_cameraPath.size());
+    }
     if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
     m_skies = loadSkyList(m_assetsDir);
     m_skyTextures.assign(m_skies.size(), {});
     for (int i = 0; i < static_cast<int>(m_skies.size()); ++i) {
         if (m_skies[static_cast<std::size_t>(i)].name == m_options.sky) selectSky(i);
     }
-    if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty()) {
+    if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty() && m_options.recordDir.empty()) {
         m_audio = std::make_unique<te::audio::AudioEngine>();
         m_audio->setMasterVolume(0.45f * m_volume); // ASSUMPTION: headroom, many loops at once clipped
         m_ambientSound.load(*m_audio, m_assetsDir);
@@ -227,7 +243,7 @@ bool App::init() {
     m_showDebugPanel = m_debugPanelSaved && !m_options.hideUi && !m_options.editorApp && !m_options.noDebug;
     m_showDashboard = m_options.dashboard;
     m_launcherActive = m_options.launcher || m_options.menu || (m_options.station.empty() && m_options.mapPath.empty() &&
-                                              m_options.screenshotPath.empty() && !m_options.editor);
+                                              m_options.screenshotPath.empty() && m_options.recordDir.empty() && !m_options.editor);
     if (m_options.depot) {
         m_launcherActive = false;
         startDepot();
@@ -668,6 +684,55 @@ void App::saveScreenshot(te::u32 width, te::u32 height) {
     const int ok = stbi_write_png(m_options.screenshotPath.c_str(), static_cast<int>(width), static_cast<int>(height),
                                   4, pixels.data(), static_cast<int>(width * 4));
     TE_LOG_INFO("app", "Screenshot {} -> {}", ok ? "saved" : "FAILED", m_options.screenshotPath);
+}
+
+
+// Camera keys: Catmull-Rom through the positions, smoothstep between angles; time = seconds of the recording.
+void App::applyCameraPath() {
+    if (m_cameraPath.empty()) return;
+    const int warmup = static_cast<int>(m_options.recordDelay * 30.0);
+    const double t = std::max(0, m_recordFrame - warmup) / 30.0;
+    const auto& k = m_cameraPath;
+    std::size_t i = 0;
+    while (i + 1 < k.size() && k[i + 1].t <= t) ++i;
+    m_followTrain = false;
+    m_cabCamera = false;
+    if (i + 1 >= k.size()) {
+        m_camera.position = k.back().pos;
+        m_camera.yaw = static_cast<float>(k.back().yaw);
+        m_camera.pitch = static_cast<float>(k.back().pitch);
+        return;
+    }
+    const double span = std::max(1e-6, k[i + 1].t - k[i].t);
+    const double u = std::clamp((t - k[i].t) / span, 0.0, 1.0);
+    const glm::dvec3 p0 = k[i > 0 ? i - 1 : i].pos, p1 = k[i].pos, p2 = k[i + 1].pos, p3 = k[i + 2 < k.size() ? i + 2 : i + 1].pos;
+    const double u2 = u * u, u3 = u2 * u;
+    m_camera.position = 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3);
+    const double s = u * u * (3.0 - 2.0 * u);
+    m_camera.yaw = static_cast<float>(k[i].yaw + (k[i + 1].yaw - k[i].yaw) * s);
+    m_camera.pitch = static_cast<float>(k[i].pitch + (k[i + 1].pitch - k[i].pitch) * s);
+}
+
+void App::recordFrame(te::u32 width, te::u32 height) {
+    if (m_options.recordDir.empty()) return;
+    const int warmup = static_cast<int>(m_options.recordDelay * 30.0);
+    ++m_recordFrame;
+    if (m_recordFrame % 30 == 0 && m_sim.hasVehicle()) {
+        const auto& front = m_sim.train().vehicles.front();
+        const glm::dvec3 p = m_sim.track().worldPosition(front.pos);
+        TE_LOG_INFO("rec", "t {:.1f} front {:.1f} {:.1f} {:.1f} speed {:.1f} km/h", (m_recordFrame - warmup) / 30.0, p.x, p.y, p.z,
+                    std::abs(front.v) * 3.6);
+    }
+    if (m_recordFrame <= warmup) return;
+    const int index = m_recordFrame - warmup - 1;
+    if (index == 0) std::filesystem::create_directories(m_options.recordDir);
+    const std::vector<te::u8> pixels = m_device->readBackbuffer(width, height);
+    const std::string path = std::format("{}/f_{:05}.png", m_options.recordDir, index);
+    stbi_write_png(path.c_str(), static_cast<int>(width), static_cast<int>(height), 4, pixels.data(), static_cast<int>(width * 4));
+    if (index + 1 >= static_cast<int>(m_options.recordSeconds * 30.0)) {
+        TE_LOG_INFO("app", "recorded {} frames -> {}", index + 1, m_options.recordDir);
+        m_window->requestClose();
+    }
 }
 
 void App::buildTestScene() {
@@ -2990,7 +3055,7 @@ int App::run() {
     while (!m_window->shouldClose()) {
         TE_PROFILE_FRAME();
         const double now = te::nowSeconds();
-        const double frameSeconds = now - last;
+        const double frameSeconds = m_options.recordDir.empty() ? now - last : 1.0 / 30.0;
         last = now;
 
         m_window->pollEvents();
@@ -3043,6 +3108,7 @@ int App::run() {
                 saveScreenshot(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
                 m_window->requestClose();
             }
+            recordFrame(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
             m_window->swapBuffers();
             last = te::nowSeconds();
             continue;
@@ -3076,6 +3142,7 @@ int App::run() {
                 saveScreenshot(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
                 m_window->requestClose();
             }
+            recordFrame(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
             m_window->swapBuffers();
             last = te::nowSeconds();
             continue;
@@ -3083,6 +3150,7 @@ int App::run() {
         profileMark("ImGui nowa klatka");
         handleInput();
         updateCamera(frameSeconds);
+        applyCameraPath();
         profileMark("wejscie + kamera");
 
         // --- Simulation: fixed 60 Hz ---
@@ -3157,6 +3225,7 @@ int App::run() {
             logProfile();
             m_window->requestClose();
         }
+        recordFrame(static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
         m_window->swapBuffers();
         profileMark("swap (czekanie na GPU / vsync)");
         profileFrameEnd(frameSeconds);

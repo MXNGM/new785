@@ -1,13 +1,17 @@
 #include "app.hpp"
 
 #include <cstdlib>
+#include <string>
 #include <string_view>
 
 // Options:
 //   --screenshot <file.png>  save a PNG after --frames N frames (default 60), then exit
 //   --launcher               open the old launcher (debug)
 //   --menu                   open the main menu (default without --station/--map/--editor/--screenshot)
-//   --camera origin|train|cab|station|ladder|plan  starting camera preset
+//   --camera origin|train|cab|station|ladder|plan|at:x,y,z,yaw,pitch  starting camera preset
+//   --record <dir> <seconds>  trailer capture: fixed 1/30 s steps, every frame saved as PNG, then exit
+//   --window WxH              window size (e.g. 540x960 for a vertical video)
+//   --camera-path <file>      camera keys "t x y z yaw pitch" (seconds of the recording, metres, radians)
 game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
     game::LaunchOptions options;
     for (int i = 1; i < argc; ++i) {
@@ -64,6 +68,20 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.vsync = false;
         } else if (arg == "--camera" && hasValue) {
             options.cameraPreset = argv[++i];
+        } else if (arg == "--record" && i + 2 < argc) {
+            options.recordDir = argv[++i];
+            options.recordSeconds = std::atof(argv[++i]);
+        } else if (arg == "--window" && hasValue) {
+            const std::string_view v = argv[++i];
+            const auto x = v.find('x');
+            if (x != std::string_view::npos) {
+                options.windowWidth = std::atoi(std::string(v.substr(0, x)).c_str());
+                options.windowHeight = std::atoi(std::string(v.substr(x + 1)).c_str());
+            }
+        } else if (arg == "--record-delay" && hasValue) {
+            options.recordDelay = std::atof(argv[++i]);
+        } else if (arg == "--camera-path" && hasValue) {
+            options.cameraPath = argv[++i];
         }
     }
     return options;
