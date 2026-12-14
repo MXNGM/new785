@@ -153,6 +153,23 @@ bool App::init() {
     m_assetsDir = assets.value();
     if (!m_options.editorApp && m_options.screenshotPath.empty()) loadSettings();
     if (!m_options.screenshotPath.empty() || !m_options.recordDir.empty()) m_fpsLimit = 0; // screenshots / measurements run uncapped
+    if (!m_options.driveScript.empty()) {
+        std::ifstream in(m_options.driveScript);
+        std::string line, what;
+        while (std::getline(in, line)) {
+            std::istringstream ls(line);
+            double t = 0.0;
+            int a = 0, b = 0;
+            if (line.empty() || line[0] == '#' || !(ls >> t >> what >> a)) continue;
+            ls >> b;
+            if (what == "notch") m_driveScript.emplace_back(t, SetThrottleCommand{static_cast<te::i8>(a)});
+            else if (what == "brake") m_driveScript.emplace_back(t, SetBrakeValveCommand{static_cast<te::u8>(a), static_cast<te::u8>(b)});
+            else if (what == "horn") m_driveScript.emplace_back(t, SetHornCommand{static_cast<te::u8>(a)});
+            else if (what == "independent") m_driveScript.emplace_back(t, SetIndependentBrakeCommand{static_cast<te::u8>(a)});
+            else if (what == "reverser") m_driveScript.emplace_back(t, SetReverserCommand{static_cast<te::i8>(a)});
+        }
+        std::stable_sort(m_driveScript.begin(), m_driveScript.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    }
     if (!m_options.cameraPath.empty()) {
         std::ifstream in(m_options.cameraPath);
         std::string line;
@@ -163,6 +180,10 @@ bool App::init() {
             m_cameraPath.push_back(k);
         }
         std::sort(m_cameraPath.begin(), m_cameraPath.end(), [](const CameraKey& a, const CameraKey& b) { return a.t < b.t; });
+        for (std::size_t i = 1; i < m_cameraPath.size(); ++i) { // unwrap: no spin through +-180 degrees
+            while (m_cameraPath[i].yaw - m_cameraPath[i - 1].yaw > glm::pi<double>()) m_cameraPath[i].yaw -= 2.0 * glm::pi<double>();
+            while (m_cameraPath[i].yaw - m_cameraPath[i - 1].yaw < -glm::pi<double>()) m_cameraPath[i].yaw += 2.0 * glm::pi<double>();
+        }
         TE_LOG_INFO("app", "camera path: {} keys", m_cameraPath.size());
     }
     if (m_options.ps1) m_renderer->setLook(te::render::LookSettings::ps1());
@@ -708,9 +729,12 @@ void App::applyCameraPath() {
     const glm::dvec3 p0 = k[i > 0 ? i - 1 : i].pos, p1 = k[i].pos, p2 = k[i + 1].pos, p3 = k[i + 2 < k.size() ? i + 2 : i + 1].pos;
     const double u2 = u * u, u3 = u2 * u;
     m_camera.position = 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3);
-    const double s = u * u * (3.0 - 2.0 * u);
-    m_camera.yaw = static_cast<float>(k[i].yaw + (k[i + 1].yaw - k[i].yaw) * s);
-    m_camera.pitch = static_cast<float>(k[i].pitch + (k[i + 1].pitch - k[i].pitch) * s);
+    auto spline = [&](double a0, double a1, double a2, double a3) {
+        return 0.5 * ((2.0 * a1) + (-a0 + a2) * u + (2.0 * a0 - 5.0 * a1 + 4.0 * a2 - a3) * u2 + (-a0 + 3.0 * a1 - 3.0 * a2 + a3) * u3);
+    };
+    const std::size_t i0 = i > 0 ? i - 1 : i, i3 = i + 2 < k.size() ? i + 2 : i + 1;
+    m_camera.yaw = static_cast<float>(spline(k[i0].yaw, k[i].yaw, k[i + 1].yaw, k[i3].yaw));
+    m_camera.pitch = static_cast<float>(spline(k[i0].pitch, k[i].pitch, k[i + 1].pitch, k[i3].pitch));
 }
 
 void App::recordFrame(te::u32 width, te::u32 height) {
@@ -3151,6 +3175,10 @@ int App::run() {
         handleInput();
         updateCamera(frameSeconds);
         applyCameraPath();
+        m_driveTime += frameSeconds;
+        while (m_driveNext < m_driveScript.size() && m_driveScript[m_driveNext].first <= m_driveTime) {
+            m_commands.push(m_sim.currentTick() + 1, 0, m_driveScript[m_driveNext++].second);
+        }
         profileMark("wejscie + kamera");
 
         // --- Simulation: fixed 60 Hz ---

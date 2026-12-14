@@ -43,7 +43,8 @@ struct LaunchOptions {
     std::string recordDir;     // --record <dir> <seconds>: every frame to <dir>/f_00000.png at 30 fps (fixed step)
     double recordSeconds = 0.0;
     double recordDelay = 3.0;  // --record-delay <s>: game time before the first saved frame
-    std::string cameraPath;    // --camera-path <file>: lines "t x y z yaw pitch" [s, m, rad]; camera follows them
+    std::string cameraPath;
+    std::string driveScript;   // --drive <file>: "t notch N" / "t brake POS SERVICE%" / "t horn TONES" / "t independent PCT"    // --camera-path <file>: lines "t x y z yaw pitch" [s, m, rad]; camera follows them
     std::string cameraPreset = "origin";
     bool vsync = true;
     int throttle = 0; // initial notch (tests/screenshots)
@@ -131,6 +132,9 @@ private:
         double yaw = 0.0, pitch = 0.0;
     };
     std::vector<CameraKey> m_cameraPath;
+    std::vector<std::pair<double, Command>> m_driveScript; // sorted by time
+    std::size_t m_driveNext = 0;
+    double m_driveTime = 0.0;
     int m_recordFrame = 0; // frames rendered in record mode (the first kRecordWarmup are not saved)
     void applyCameraPath();
     void recordFrame(te::u32 width, te::u32 height);

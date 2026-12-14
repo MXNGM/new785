@@ -11,6 +11,7 @@
 //   --camera origin|train|cab|station|ladder|plan|at:x,y,z,yaw,pitch  starting camera preset
 //   --record <dir> <seconds>  trailer capture: fixed 1/30 s steps, every frame saved as PNG, then exit
 //   --window WxH              window size (e.g. 540x960 for a vertical video)
+//   --drive <file>            timed controls: "t notch N", "t brake POS SERVICE%", "t horn TONES", "t independent PCT"
 //   --camera-path <file>      camera keys "t x y z yaw pitch" (seconds of the recording, metres, radians)
 game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
     game::LaunchOptions options;
@@ -80,6 +81,8 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             }
         } else if (arg == "--record-delay" && hasValue) {
             options.recordDelay = std::atof(argv[++i]);
+        } else if (arg == "--drive" && hasValue) {
+            options.driveScript = argv[++i];
         } else if (arg == "--camera-path" && hasValue) {
             options.cameraPath = argv[++i];
         }
