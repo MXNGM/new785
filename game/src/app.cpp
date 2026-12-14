@@ -375,7 +375,7 @@ void App::startScenario(const te::world::Scenario& scenario) {
     }
     std::error_code ec;
     std::filesystem::create_directories(lastScenarioPath(m_assetsDir).parent_path(), ec);
-    if (auto r = te::world::saveScenarioFile(lastScenarioPath(m_assetsDir), scenario); !r) {
+    if (auto r = m_options.recordDir.empty() ? te::world::saveScenarioFile(lastScenarioPath(m_assetsDir), scenario) : te::Result<bool>(true); !r) {
         TE_LOG_WARN("app", "{}", r.error().message);
     }
     m_launcherActive = false;

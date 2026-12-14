@@ -174,3 +174,4 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-11: UI: menu główne jako żółty plakat odjazdów (Bahnschrift, granat/żółć), animowane wiersze (pasek wjeżdża, litery zmieniają kolor), ustawienia z zakładkami Obraz/Wygląd/Dym/Dźwięk (zaawansowane z F1), bez podpowiedzi typu „F1 debug”.
 - 2026-12-11: UI: ekran ładowania (nazwa stacji na tablicy stacyjnej), pasek jazdy na dole (prędkość, kierunek, nastawnik, PG/CH, kran, czuwak).
 - 2026-12-11: UI: komunikaty w prawym górnym rogu (wsuwają się, znikają po 4 s; błędy edycji na czerwono, zapis stacji po polsku).
+- 2026-12-14: stacja Zawiercie z OSM (`assets/mods/stations/zawiercie.stn`, 403 odcinki, 36 zwrotnic); nagrywanie zwiastunów: `--record`, `--record-delay`, `--camera-path`, `--drive`, `--window`; zwiastun TikTok w Zawierciu.

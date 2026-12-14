@@ -11,6 +11,7 @@ Czytanie w Pythonie: `json.load(gzip.open(path, "rt", encoding="utf-8"))`.
 | `bedzin.json.gz` | 50.305, 19.095, 50.338, 19.170 | 217 478 | Będzin Miasto + Będzin Ksawera i szlak; w OSM nie ma węzła `railway=station` „Będzin” |
 | `dabrowa_gornicza.json.gz` | 50.318, 19.160, 50.343, 19.215 | 172 161 | stacja 50.330374, 19.184823 |
 | `wroclaw_glowny.json.gz` | 51.084, 17.015, 51.108, 17.072 | 224 369 | cała wschodnia głowica (pobrane ponownie ~14:40 UTC), stacja 51.097916, 17.037951 |
+| `zawiercie.json.gz` | 50.476, 19.392, 50.505, 19.452 | 105 887 | pobrał właściciel 2026-12-14 (maps.mail.ru), stacja 50.480637, 19.423162; zapytanie `zawiercie_query.txt`; płoty: 504, brak |
 
 Zapytanie (bbox podstawiony z tabeli):
 
