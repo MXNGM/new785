@@ -355,11 +355,15 @@ void App::initLauncher() {
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setVehicleSkins(&m_vehicleSkins);
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
-    m_launcher.setStations(std::move(stations));
+    m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
+    m_journey.setVehicles(&m_sim.vehicles());
+    m_journey.setStations(std::move(stations));
     if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
+        m_journey.select(last.value().station);
         m_launcher.setScenario(std::move(last).value());
     }
+    m_journeyOpen = m_options.newJourney;
 }
 
 void App::startFromLauncher() { startScenario(m_launcher.scenario()); }
@@ -3102,6 +3106,8 @@ int App::run() {
                     const te::world::Scenario sc = std::move(*m_pendingScenario);
                     m_pendingScenario.reset();
                     startScenario(sc);
+                    if (m_pendingCab) setCameraPreset("cab");
+                    m_pendingCab = false;
                 }
             }
             last = te::nowSeconds();
@@ -3112,13 +3118,30 @@ int App::run() {
             SettingsState settings = settingsState();
             bool changed = false;
             const MenuInfo info = menuInfo();
-            const MenuAction action = m_menu.drawMain(info, settings, changed);
+            MenuAction action = MenuAction::None;
+            if (m_journeyOpen) {
+                switch (m_journey.draw()) {
+                case JourneyAction::Play:
+                    m_pendingScenario = m_journey.scenario();
+                    m_pendingCab = m_journey.startInCab();
+                    m_journeyOpen = false;
+                    break;
+                case JourneyAction::Back: m_journeyOpen = false; break;
+                case JourneyAction::Advanced:
+                    m_journeyOpen = false;
+                    m_advancedLauncher = true;
+                    break;
+                default: break;
+                }
+            } else {
+                action = m_menu.drawMain(info, settings, changed);
+            }
             if (changed) applySettingsState(settings);
             switch (action) {
             case MenuAction::Play:
                 if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) m_pendingScenario = std::move(lastScenario).value();
                 break;
-            case MenuAction::Choose: m_advancedLauncher = true; break;
+            case MenuAction::Choose: m_journeyOpen = true; break;
             case MenuAction::Depot: m_pendingDepot = true; break;
             case MenuAction::Editor: launchEditorTool(false); break;
             case MenuAction::Generator: launchEditorTool(true); break;

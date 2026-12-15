@@ -6,6 +6,7 @@
 #include "generator_panel.hpp"
 #include "launcher.hpp"
 #include "main_menu.hpp"
+#include "new_journey.hpp"
 #include "ambient_sound.hpp"
 #include "loco_sound.hpp"
 #include "platform_visuals.hpp"
@@ -63,6 +64,7 @@ struct LaunchOptions {
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
     bool launcher = false; // force the old launcher (debug: lists of stations, consists, configs)
     bool menu = false;     // force the main menu (default when no --station/--map/--editor/--screenshot)
+    bool newJourney = false;
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
     std::string scenarioPath;   // start from a .scn file (as the launcher's "Graj")
@@ -114,6 +116,9 @@ private:
     // Player menus (T3.5): main menu over an orbiting station view, the old launcher behind "Wybierz".
     MainMenu m_menu;
     bool m_advancedLauncher = false;
+    NewJourney m_journey;
+    bool m_journeyOpen = false;
+    bool m_pendingCab = false;
     bool m_pauseMenu = false;
     bool m_pausedBeforeMenu = false;
     int m_menuBackground = 0; // 0 load a station view on the next frame, 1 loading, 2 ready

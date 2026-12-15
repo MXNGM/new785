@@ -151,7 +151,7 @@ DebugStyle::~DebugStyle() {
     ImGui::PopFont();
 }
 
-bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled) {
+bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled, bool selected) {
     const bool hasDetail = detail && *detail;
     const float height = hasDetail ? 74.f : 54.f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -182,6 +182,10 @@ bool menuRow(const char* label, const char* detail, float width, RowStyle style,
     const ImU32 hotSub = style == RowStyle::Poster ? IM_COL32(242, 194, 0, 210) : style == RowStyle::Danger ? kSignWhite : IM_COL32(18, 48, 90, 210);
     const ImU32 rule = onPoster ? IM_COL32(18, 48, 90, 70) : IM_COL32(244, 244, 239, 28);
     dl->AddLine({p.x, q.y - 0.5f}, {q.x, q.y - 0.5f}, rule);
+    if (selected) {
+        dl->AddRectFilled(p, q, onPoster ? IM_COL32(18, 48, 90, 34) : IM_COL32(244, 244, 239, 18));
+        dl->AddRectFilled(p, {p.x + 6.f, q.y}, onPoster ? kNavy : kPoster);
+    }
     const float edge = p.x + width * e;
     if (e > 0.001f) {
         dl->AddRectFilled(p, {edge, q.y}, fill);

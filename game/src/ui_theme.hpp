@@ -39,7 +39,7 @@ public:
 enum class RowStyle { Poster, Panel, Danger };
 // One menu row, full `width`: label in the display font, optional `detail` line under it. Hover and keyboard
 // focus fill the row. Returns true when clicked.
-bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled = true);
+bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled = true, bool selected = false);
 // Short message in the top right corner for a few seconds (error = red bar, else yellow).
 void toast(std::string text, bool error = false);
 void drawToasts();

@@ -8,6 +8,7 @@
 //   --screenshot <file.png>  save a PNG after --frames N frames (default 60), then exit
 //   --launcher               open the old launcher (debug)
 //   --menu                   open the main menu (default without --station/--map/--editor/--screenshot)
+//   --new-journey            open the main menu on the "Nowa jazda" screen
 //   --camera origin|train|cab|station|ladder|plan|at:x,y,z,yaw,pitch  starting camera preset
 //   --record <dir> <seconds>  trailer capture: fixed 1/30 s steps, every frame saved as PNG, then exit
 //   --window WxH              window size (e.g. 540x960 for a vertical video)
@@ -46,6 +47,9 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.launcher = true;
         } else if (arg == "--menu") {
             options.menu = true;
+        } else if (arg == "--new-journey") {
+            options.menu = true;
+            options.newJourney = true;
         } else if (arg == "--autostart") {
             options.autostart = true;
         } else if (arg == "--sky" && i + 1 < argc) {
