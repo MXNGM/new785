@@ -6,6 +6,7 @@
 #include "vegetation.hpp"
 
 #include <algorithm>
+#include <ctime>
 #include <chrono>
 #include <thread>
 #include <random>
@@ -1085,6 +1086,75 @@ void App::applySettingsState(const SettingsState& s) {
     m_settingsSaveAt = te::nowSeconds() + 1.0;
 }
 
+std::vector<std::pair<std::filesystem::path, std::string>> App::listSaves() const {
+    if (m_saveListAt >= 0.0 && te::nowSeconds() - m_saveListAt < 1.0) return m_saveList;
+    std::vector<std::pair<std::filesystem::path, std::string>> out;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(m_assetsDir / "mods" / "saves", ec)) {
+        if (!e.is_regular_file(ec) || e.path().extension() != ".scn") continue;
+        const auto sc = te::world::loadScenarioFile(e.path());
+        if (!sc) continue;
+        const std::string title = sc.value().world.empty() ? stationTitle(sc.value().station) : worldTitle(sc.value().world);
+        const std::string stem = e.path().stem().string();
+        std::string when = stem;
+        if (stem.size() >= 15) when = std::format("{}.{}.{} {}:{}", stem.substr(8, 2), stem.substr(5, 2), stem.substr(0, 4), stem.substr(11, 2), stem.substr(13, 2));
+        out.emplace_back(e.path(), title + "  ·  " + when);
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first.stem().string() > b.first.stem().string(); });
+    m_saveList = out;
+    m_saveListAt = te::nowSeconds();
+    return out;
+}
+
+void App::saveGame() {
+    te::world::Scenario sc;
+    if (!m_worldStem.empty()) sc.world = m_worldStem;
+    else if (!m_stationPath.empty() && !m_depot) sc.station = m_stationPath.stem().string();
+    if (sc.world.empty() && sc.station.empty()) {
+        ui::toast("Tu nie da się zapisać gry.", true);
+        return;
+    }
+    const te::rail::TrackNetwork& track = m_sim.track();
+    for (te::rail::NodeId id = 0; id < track.nodes().size(); ++id) {
+        if (track.node(id).kind == te::rail::NodeKind::Switch) sc.switches.push_back({id, track.node(id).state == te::rail::SwitchState::Diverging});
+    }
+    for (const te::dyn::Train& t : m_sim.trains().trains()) {
+        if (t.vehicles.empty()) continue;
+        te::world::ScenarioConsist c;
+        c.front = t.vehicles.front().pos;
+        for (const te::dyn::TrainVehicle& v : t.vehicles) {
+            std::string stem;
+            for (const auto& [id, def] : m_sim.vehicles()) {
+                if (def.name == v.def.name) stem = id;
+            }
+            if (stem.empty()) continue;
+            c.vehicles.push_back(stem);
+            c.skins.push_back(m_sim.skin(v.id));
+            c.handbrake = c.handbrake || v.handbrakeOn;
+            c.player = c.player || v.id == m_sim.cabVehicle();
+        }
+        if (!c.vehicles.empty()) sc.consists.push_back(std::move(c));
+    }
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char stamp[32];
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H%M%S", &local);
+    const std::filesystem::path path = m_assetsDir / "mods" / "saves" / (std::string(stamp) + ".scn");
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (const auto r = te::world::saveScenarioFile(path, sc); !r) {
+        ui::toast(r.error().message, true);
+        return;
+    }
+    m_saveListAt = -1.0;
+    ui::toast("Gra zapisana.");
+}
+
 std::string App::worldTitle(const std::string& stem) const {
     for (const StationEntry& w : m_worlds) {
         if (w.first == stem) return w.second;
@@ -1101,6 +1171,7 @@ std::string App::stationTitle(const std::string& stem) const {
 
 MenuInfo App::menuInfo() const {
     MenuInfo info;
+    for (const auto& save : listSaves()) info.saves.push_back(save.second);
     const auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir));
     if (!last) return info;
     const te::world::Scenario& sc = last.value();
@@ -3407,6 +3478,24 @@ int App::run() {
                 if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) m_pendingScenario = std::move(lastScenario).value();
                 break;
             case MenuAction::Choose: m_journeyOpen = true; break;
+            case MenuAction::LoadSave:
+            case MenuAction::DeleteSave: {
+                const auto saves = listSaves();
+                const int pick = m_menu.pickedSave();
+                if (pick >= 0 && pick < static_cast<int>(saves.size())) {
+                    const auto& file = saves[static_cast<std::size_t>(pick)].first;
+                    if (action == MenuAction::DeleteSave) {
+                        std::error_code ec;
+                        std::filesystem::remove(file, ec);
+                        m_saveListAt = -1.0;
+                    } else if (auto sc = te::world::loadScenarioFile(file)) {
+                        m_pendingScenario = std::move(sc).value();
+                    } else {
+                        ui::toast(sc.error().message, true);
+                    }
+                }
+                break;
+            }
             case MenuAction::Depot: m_pendingDepot = true; break;
             case MenuAction::Editor: launchEditorTool(false); break;
             case MenuAction::Generator: launchEditorTool(true); break;
@@ -3521,6 +3610,10 @@ int App::run() {
             const MenuAction action = m_menu.drawPause(settings, changed);
             if (changed) applySettingsState(settings);
             if (action == MenuAction::Resume) setPauseMenu(false);
+            if (action == MenuAction::Save) {
+                saveGame();
+                setPauseMenu(false);
+            }
             if (action == MenuAction::BackToMenu) {
                 setPauseMenu(false);
                 returnToLauncher();

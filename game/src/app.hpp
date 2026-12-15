@@ -106,6 +106,10 @@ private:
     void scanWorlds();
     bool buildWorld(const std::string& stem);
     void leaveWorld();
+    void saveGame();
+    mutable std::vector<std::pair<std::filesystem::path, std::string>> m_saveList;
+    mutable double m_saveListAt = -1.0;
+    [[nodiscard]] std::vector<std::pair<std::filesystem::path, std::string>> listSaves() const;
     void refreshWorldScenery(const glm::dvec3& at, bool force);
     void saveStation();
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);

@@ -295,7 +295,7 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
         ImGui::PopFont();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 40.f);
         const float w = kWidth - kInset;
-        ImGui::BeginDisabled(m_settings);
+        ImGui::BeginDisabled(m_settings || m_saves);
         auto row = [&](const char* text, const char* detail, ui::RowStyle style, bool enabled) {
             ImGui::SetCursorPosX(kInset - 16.f);
             return ui::menuRow(text, detail, w, style, enabled);
@@ -304,6 +304,7 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
         ImGui::GetWindowDrawList()->AddLine({top.x + kInset - 16.f, top.y}, {top.x + kWidth, top.y}, IM_COL32(18, 48, 90, 70));
         if (row("Jedź dalej", info.lastJourney.c_str(), ui::RowStyle::Poster, info.canPlay)) action = MenuAction::Play;
         if (row("Nowa jazda", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Choose;
+        if (row("Wczytaj grę", nullptr, ui::RowStyle::Poster, !info.saves.empty())) m_saves = true;
         if (row("Lokomotywownia", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Depot;
         if (row("Edytor stacji", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Editor;
         if (row("Generator stacji", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Generator;
@@ -319,8 +320,54 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
     if (m_settings) {
         dim(0.35f);
         settingsChanged = drawSettings(settings, kWidth);
+    } else if (m_saves) {
+        dim(0.35f);
+        drawSaves(info, kWidth, action);
     }
     return action;
+}
+
+bool MainMenu::drawSaves(const MenuInfo& info, float left, MenuAction& action) {
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const ImVec2 size{std::min(640.f, screen.x - left - 40.f), std::min(620.f, screen.y - 40.f)};
+    ImGui::SetNextWindowPos({left + (screen.x - left) * 0.5f, screen.y * 0.5f}, ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize(size);
+    if (ImGui::Begin("##saves", nullptr, kPanel)) {
+        ui::display("Wczytaj grę", 40.f, ui::kSignWhite);
+        ImGui::Dummy({0.f, 8.f});
+        ImGui::BeginChild("##list", {0.f, -64.f}, ImGuiChildFlags_None);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
+        const float w = ImGui::GetContentRegionAvail().x;
+        for (int i = 0; i < static_cast<int>(info.saves.size()); ++i) {
+            ImGui::PushID(i);
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            if (ui::menuRow(info.saves[static_cast<std::size_t>(i)].c_str(), nullptr, w - 44.f, ui::RowStyle::Panel, true)) {
+                m_pickedSave = i;
+                action = MenuAction::LoadSave;
+                m_saves = false;
+            }
+            const ImVec2 after = ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos({p.x + w - 36.f, p.y + 12.f});
+            if (ui::chip("##del", "×")) {
+                m_pickedSave = i;
+                action = MenuAction::DeleteSave;
+            }
+            ImGui::SetCursorScreenPos(after);
+            ImGui::Dummy({0.f, 0.f});
+            ImGui::PopID();
+        }
+        ImGui::PopStyleVar();
+        ImGui::EndChild();
+        ImGui::Separator();
+        ImGui::Dummy({0.f, 2.f});
+        ImGui::PushFont(ui::displayFont(), 21.f);
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 28.f - 160.f);
+        if (ImGui::Button("Zamknij", {160.f, 38.f}) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_saves = false;
+        ImGui::PopFont();
+        if (info.saves.empty()) m_saves = false;
+    }
+    ImGui::End();
+    return m_saves;
 }
 
 void MainMenu::drawLoading(const std::string& station) {
@@ -367,6 +414,7 @@ MenuAction MainMenu::drawPause(SettingsState& settings, bool& settingsChanged) {
             return ui::menuRow(text, nullptr, kWidth - 24.f, ui::RowStyle::Panel, true);
         };
         if (row("Wróć do jazdy")) action = MenuAction::Resume;
+        if (row("Zapisz grę")) action = MenuAction::Save;
         if (row("Ustawienia")) m_settings = true;
         if (row("Wyjdź do menu")) action = MenuAction::BackToMenu;
         if (row("Wyjdź z gry")) action = MenuAction::Quit;

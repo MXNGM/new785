@@ -10,11 +10,12 @@
 
 namespace game {
 
-enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu };
+enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu, Save, LoadSave, DeleteSave };
 
 struct MenuInfo {
     std::string lastJourney; // "Wrocław Główny, sm42 + 4 × 430wa"; "" = no last session
     bool canPlay = false;
+    std::vector<std::string> saves; // labels of saved games, newest first
 };
 
 struct SmokeSettings {
@@ -43,11 +44,16 @@ public:
     // Full screen while a station loads: its name on a station sign.
     static void drawLoading(const std::string& station);
     [[nodiscard]] bool settingsOpen() const noexcept { return m_settings; }
+    // Index into MenuInfo::saves after LoadSave / DeleteSave.
+    [[nodiscard]] int pickedSave() const noexcept { return m_pickedSave; }
     void closeSettings() noexcept { m_settings = false; }
 
 private:
     bool drawSettings(SettingsState& settings, float left);
+    bool drawSaves(const MenuInfo& info, float left, MenuAction& action);
     bool m_settings = false;
+    bool m_saves = false;
+    int m_pickedSave = -1;
     bool m_confirmReset = false;
     int m_tab = 0;
 };
