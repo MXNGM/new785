@@ -93,6 +93,10 @@ private:
     void drawDieselPanel(const te::dyn::Train& train);
     void saveMap(const std::filesystem::path& path);
     void drawEditorPanel();
+    void drawEditorFiles();
+    void drawEditorToolbar();
+    void drawToolPanel();
+    void drawToolOptions();
     void buildStation(const std::string& name);
     void saveStation();
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);

@@ -226,12 +226,12 @@ void toast(std::string text, bool error) {
     if (g_toasts.size() > 4) g_toasts.erase(g_toasts.begin());
 }
 
-void drawToasts() {
+void drawToasts(float top, float right) {
     const double now = ImGui::GetTime();
     std::erase_if(g_toasts, [&](const Toast& t) { return now - t.born > kToastLife; });
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    float y = 24.f;
+    float y = top;
     constexpr float kSize = 21.f, kPad = 16.f;
     for (const Toast& t : g_toasts) {
         const double age = now - t.born;
@@ -240,7 +240,7 @@ void drawToasts() {
         const float slide = (1.f - (1.f - in) * (1.f - in)) * out;
         const ImVec2 ts = g_display->CalcTextSizeA(kSize, FLT_MAX, std::min(520.f, screen.x * 0.4f), t.text.c_str());
         const float w = ts.x + kPad * 2.f + 6.f, h = ts.y + kPad * 1.4f;
-        const float x = screen.x - 24.f - w * slide;
+        const float x = screen.x - right - w * slide;
         const int a = static_cast<int>(out * 235.f);
         dl->AddRectFilled({x, y}, {x + w, y + h}, IM_COL32(11, 30, 58, a));
         dl->AddRectFilled({x, y}, {x + 6.f, y + h}, t.error ? IM_COL32(200, 16, 46, a) : IM_COL32(242, 194, 0, a));

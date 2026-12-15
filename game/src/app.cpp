@@ -2651,24 +2651,90 @@ void App::drawWorldLabels() {
     }
 }
 
+namespace {
+struct ToolInfo {
+    const char* key;
+    const char* name;
+};
+constexpr ToolInfo kEditorTools[] = {{"1", "Tor"},        {"2", "Rozjazd"}, {"3", "Usuń"},    {"4", "Profil"},  {"5", "Peron"},
+                                     {"6", "Równoległy"}, {"7", "Zaznacz"}, {"8", "Numery"},  {"9", "Uchwyty"}, {"0", "Detale"},
+                                     {"-", "Zieleń"},     {"=", "Płoty"},   {"\\", "Miarka"}, {"'", "Budynki"}, {";", "Złącza"},
+                                     {"/", "Malowanie"}};
+constexpr float kToolPanelWidth = 380.f;
+constexpr float kEditorWindowWidth = 460.f;
+} // namespace
+
+void App::drawEditorToolbar() {
+    if (!m_editorActive) return;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float left = m_options.editorApp ? kEditorWindowWidth : 0.f;
+    const float right = screen.x - kToolPanelWidth - 8.f;
+    constexpr int kPerRow = 8;
+    const float tileW = std::clamp((right - left - 40.f) / kPerRow, 64.f, 92.f);
+    const float tileH = 52.f;
+    const float width = tileW * kPerRow + 16.f;
+    ImGui::SetNextWindowPos({left + std::max(8.f, (right - left - width) * 0.5f), 8.f});
+    ImGui::SetNextWindowSize({width, tileH * 2.f + 16.f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(11, 30, 58, 235));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.f, 8.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+    if (ImGui::Begin("##editor_toolbar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        for (int i = 0; i < 16; ++i) {
+            if (i % kPerRow != 0) ImGui::SameLine();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::PushID(i);
+            if (ImGui::InvisibleButton("##tool", {tileW, tileH})) m_editor.setTool(static_cast<EditorTool>(i));
+            ImGui::PopID();
+            const bool on = static_cast<int>(m_editor.tool()) == i;
+            const bool hot = ImGui::IsItemHovered();
+            const ImVec2 q{p.x + tileW, p.y + tileH};
+            if (on) dl->AddRectFilled(p, q, ui::kPoster);
+            else if (hot) dl->AddRectFilled(p, q, IM_COL32(244, 244, 239, 30));
+            dl->AddRect(p, q, IM_COL32(11, 30, 58, 255), 0.f, 1.f);
+            dl->AddText(ui::displayFont(), 15.f, {p.x + 6.f, p.y + 4.f}, on ? IM_COL32(18, 48, 90, 170) : ui::kConcrete, kEditorTools[i].key);
+            const float fs = 17.f;
+            const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, kEditorTools[i].name);
+            dl->AddText(ui::displayFont(), fs, {p.x + std::max(4.f, (tileW - t.x) * 0.5f), p.y + tileH - t.y - 7.f}, on ? ui::kNavy : ui::kSignWhite,
+                        kEditorTools[i].name);
+            if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor();
+}
+
+void App::drawToolPanel() {
+    if (!m_editorActive) return;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({screen.x - kToolPanelWidth - 8.f, 8.f});
+    ImGui::SetNextWindowSizeConstraints({kToolPanelWidth, 0.f}, {kToolPanelWidth, screen.y * 0.7f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(11, 30, 58, 235));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.f, 14.f});
+    if (ImGui::Begin("##editor_tool", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                                   ImGuiWindowFlags_AlwaysAutoResize)) {
+        ui::display(kEditorTools[static_cast<int>(m_editor.tool())].name, 30.f, ui::kPoster);
+        ImGui::Dummy({0.f, 4.f});
+        drawToolOptions();
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+}
+
 void App::drawEditorPanel() {
     ImGui::SeparatorText("Editor (Tab exits)");
-    int tool = static_cast<int>(m_editor.tool());
-    static constexpr const char* kTools[] = {"1 Lay track", "2 Switch", "3 Delete", "4 Grade / cant", "5 Platform",
-                                             "6 Parallel", "7 Select / copy", "8 Numbers / stops", "9 Handles",
-                                             "0 Props", "- Vegetation", "= Fences", "\\ Ruler", "' Buildings / roads / trees", "; Connectors", "/ Paint ground"};
-    for (int i = 0; i < 16; ++i) {
-        if (i % 2 == 1) ImGui::SameLine(190.f);
-        ImGui::RadioButton(kTools[i], &tool, i);
-    }
     bool plan = m_planView;
     if (ImGui::Checkbox("2D plan view (F2)", &plan)) setPlanView(plan);
     ImGui::Checkbox("Dimensions", &m_showDimensions);
     ImGui::SameLine(190.f);
     ImGui::Checkbox("Fouling points", &m_showFouling);
-    if (tool != static_cast<int>(m_editor.tool())) {
-        m_editor.setTool(static_cast<EditorTool>(tool));
-    }
+    drawEditorFiles();
+}
+
+void App::drawToolOptions() {
     if (m_editor.tool() == EditorTool::Switch) {
         bool reverse = m_editor.reverse();
         if (ImGui::Checkbox("Reverse (R)", &reverse)) m_editor.toggleReverse();
@@ -2721,7 +2787,9 @@ void App::drawEditorPanel() {
     ImGui::BeginDisabled(!m_sim.canRedo());
     if (ImGui::Button("Redo (Ctrl+Y)")) m_commands.push(nextTick, 0, EditRedoCommand{});
     ImGui::EndDisabled();
+}
 
+void App::drawEditorFiles() {
     ImGui::SetNextItemWidth(-1.f);
     ImGui::InputText("##map", m_mapPathBuf.data(), m_mapPathBuf.size());
     if (ImGui::Button("Save")) saveMap(resolveMapPath(m_mapPathBuf.data()));
@@ -3074,7 +3142,7 @@ void App::drawEditorWindow() {
     if (!m_options.editorApp || !m_editorActive) return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({0.f, 0.f}, ImGuiCond_Always);
-    ImGui::SetNextWindowSize({520.f, display.y}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({kEditorWindowWidth, display.y}, ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.9f);
     ImGui::Begin("Editor", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
@@ -3246,16 +3314,21 @@ int App::run() {
             drawWorldLabels();
             drawHud();
             drawMinimap();
+            drawEditorToolbar();
             {
                 ui::DebugStyle debugStyle;
                 drawCabDashboard();
                 drawCabPanel();
                 drawDebugPanel();
                 drawEditorWindow();
+                drawToolPanel();
                 if (m_depot) drawDepotWindow();
             }
         }
-        if (!m_bareMode) ui::drawToasts();
+        if (!m_bareMode) {
+            if (m_editorActive) ui::drawToasts(140.f, kToolPanelWidth + 24.f);
+            else ui::drawToasts();
+        }
         if (m_pauseMenu) {
             SettingsState settings = settingsState();
             bool changed = false;

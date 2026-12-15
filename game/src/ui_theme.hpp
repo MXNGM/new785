@@ -42,7 +42,7 @@ enum class RowStyle { Poster, Panel, Danger };
 bool menuRow(const char* label, const char* detail, float width, RowStyle style, bool enabled = true, bool selected = false);
 // Short message in the top right corner for a few seconds (error = red bar, else yellow).
 void toast(std::string text, bool error = false);
-void drawToasts();
+void drawToasts(float top = 24.f, float right = 24.f);
 
 // Text in the display font at `size` pixels and `color`.
 void display(const char* text, float size, ImU32 color);
