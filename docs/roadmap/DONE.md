@@ -180,3 +180,5 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-15: przejazdy: jedna płyta wzdłuż drogi przez wszystkie tory (zamiast klocka na każdym torze), podjazdy tylko na końcach.
 - 2026-12-15: T4: generator w stylu gry na pełnym ekranie, prawdziwa mapa w tle (OSM / satelita Esri, libcurl, pamięć na dysku), mapa także bez wczytanych danych (zapytanie Overpass dla widoku), kozły i numery torów z OSM na mapie.
 - 2026-12-15: T5: świat z kafli (`te/world/world_file.hpp`, `.wld`, `tile ... auto`, łączenie złączy, przejście 2→1 tor przez rozjazd), sceneria kafli w promieniu 2,5 km, kreator świata (`--world-creator`), światy w „Nowej jeździe”, zapis/wczytanie gry (składy, zwrotnice; `assets/mods/saves/`).
+- 2026-12-15: generator sam pobiera dane OSM (Overpass z zapasowymi serwerami), wyjazdy jako punkty z nazwami na mapie, bez przycisków zapytań, „Generuj” zawsze dostępny.
+- 2026-12-15: menu główne „Narzędzia” (edytor, generator, kreator światów, import pojazdu E3D w stylu gry); release v0.2.0-alpha z narzędziami (`tools/`, Python, texcook, stationgen).

@@ -22,6 +22,8 @@ w stylu gier z ery PS1/PS2: low-poly, małe tekstury, czytelne kolory.
 
 Gotowa wersja dla Windows: [Releases](https://github.com/MXNGM/new785/releases). Rozpakuj zip i uruchom `785.exe`.
 Paczka nie zawiera modeli pojazdów, więc lokomotywy i wagony są prostymi bryłami.
+W paczce są też narzędzia (`tools/`: skrypty Pythona, `texcook.exe`, `stationgen.exe`), opis w `tools/README.md`.
+W grze: **Menu główne → Narzędzia** (edytor i generator stacji, kreator światów, import pojazdu E3D).
 
 ## Wymagania
 

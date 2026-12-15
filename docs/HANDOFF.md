@@ -80,6 +80,9 @@ build/windows/bin/Debug/te_tests.exe                 # 88/88 testów zielonych (
 - Właściciel nie chce w UI tekstów-podpowiedzi (np. „F1 debug”): objaśnienia tylko w rozmowie.
 - **T4 zrobione:** `game/src/map_tiles.*` (kafelki OSM / Esri, libcurl w wątku, `assets/osm/tiles/`), generator (`generator_panel.*`) na pełnym ekranie w stylu gry, kozły i numery torów z OSM na mapie. `ui::heading/bigButton/chip/tile/textLink` w `ui_theme`.
 - **T5 zrobione:** `te/world/world_file.*` (świat `.wld`, `placeStation`, `snapPlacement`, `assembleWorld`), `App::buildWorld/refreshWorldScenery/saveGame`, `game/src/world_creator.*`, światy w `new_journey.*`, `assets/mods/worlds/zaglebie.wld`. `--world <nazwa>`, `--world-creator`.
+- **Generator (po T5):** sam pobiera dane OSM przy „Generuj” (`GeneratorPanel::startFetch`, Overpass z serwerami zapasowymi, libcurl, `assets/osm/<nazwa>.json`); wyjazdy to punkty na mapie (podgląd w tle `pollPreview`), klik → nazwa trafia do złącza w `.stn`. Przy testach jedno pobranie małego obszaru (ban IP na overpass-api.de).
+- **Narzędzia w menu głównym:** edytor, generator, kreator światów (uruchamiają `785editor.exe` z flagą, `launchEditorProcess(flag)`), import pojazdu E3D (`ImportPanel` w stylu gry, w `App::m_import`).
+- **Release `v0.2.0-alpha`:** zip z `tools/` (Python, `texcook.exe`, `stationgen.exe`, `tools/README.md`), bez modeli pojazdów. Paczka budowana w `QC/release/785/` (git archive `assets tools README.md`, bez `_backup_vehicles_*` i `tools/linux_check`).
 - Następny krok: T6 (`docs/roadmap/T6.md`); launcher z aktualizacją w `T7.md`.
 
 ## Stan bieżący (wcześniej)
