@@ -319,3 +319,132 @@ TEST_CASE("ground paint: strokes, erasing and the station file") {
     CHECK(paintStroke(paint, line, 3.0, 0) > 0);
     CHECK(paint.empty());
 }
+
+#include "te/world/world_file.hpp"
+
+namespace {
+// Straight station track along -z: 150 m line, then the connector tracks (50 m) ending at z = -200.
+te::world::StationFile lineStation(int tracks) {
+    using namespace te::world;
+    StationFile st;
+    st.name = tracks == 2 ? "Double" : "Single";
+    for (int i = 0; i < tracks; ++i) {
+        const double x = tracks == 2 ? (i == 0 ? -2.0 : 2.0) : 0.0;
+        const auto a = st.net.addSegment(te::rail::CubicCurve::straight({x, 0.45, 0.0}, {x, 0.45, -150.0}), 1.435);
+        const auto b = st.net.addSegment(te::rail::CubicCurve::straight({x, 0.45, -150.0}, {x, 0.45, -200.0}), 1.435);
+        st.net.connect({a, te::rail::End::Finish}, {b, te::rail::End::Start});
+    }
+    Connector c;
+    c.name = "North";
+    c.tracks = tracks;
+    c.ends[0] = {1, te::rail::End::Finish};
+    if (tracks == 2) c.ends[1] = {3, te::rail::End::Finish};
+    st.connectors.push_back(c);
+    st.start = {0, 50.0, -1};
+    return st;
+}
+} // namespace
+
+TEST_CASE("world file: parse and format") {
+    using namespace te::world;
+    World w;
+    w.name = "Zagłębie test";
+    w.tiles = {{"bedzin", {0.0, 0.0, 0.0}}, {"dabrowa_gornicza", {1200.5, -30.25, 90.0}}};
+    w.links = {{0, 1, 1, 0}};
+    const auto back = parseWorld(formatWorld(w));
+    REQUIRE(back);
+    CHECK(back.value().name == w.name);
+    REQUIRE(back.value().tiles.size() == 2);
+    CHECK(back.value().tiles[1].station == "dabrowa_gornicza");
+    CHECK(back.value().tiles[1].place.x == doctest::Approx(1200.5));
+    CHECK(back.value().tiles[1].place.yawDeg == doctest::Approx(90.0));
+    REQUIRE(back.value().links.size() == 1);
+    CHECK(back.value().links[0].connectorA == 1);
+    CHECK_FALSE(parseWorld("tile a 0 0 0\n"));
+    CHECK_FALSE(parseWorld("world 1\nlink 0 0 1 0\n"));
+}
+
+TEST_CASE("world: two tiles snapped connector to connector make one network") {
+    using namespace te::world;
+    for (int tracks : {1, 2}) {
+        const StationFile a = lineStation(tracks);
+        const StationFile b = lineStation(tracks);
+        const auto place = snapPlacement(a, 0, b, 0);
+        REQUIRE(place);
+        CHECK(std::abs(std::abs(place.value().yawDeg) - 180.0) < 1e-6);
+        World w;
+        w.tiles = {{"a", {}}, {"b", place.value()}};
+        w.links = {{0, 0, 1, 0}};
+        auto world = assembleWorld(w, {a, b});
+        REQUIRE_MESSAGE(world, (world ? std::string() : world.error().message));
+        const auto& net = world.value().net;
+        CHECK(net.validate().empty());
+        CHECK(net.segments().size() == static_cast<std::size_t>(4 * tracks));
+        CHECK(world.value().openConnectors.empty());
+        te::rail::TrackPosition pos{0, 10.0, -1};
+        pos.direction = 1;
+        const auto r = net.advance(pos, 300.0);
+        CHECK_FALSE(r.blocked);
+        CHECK(r.position.segment >= static_cast<te::rail::SegmentId>(2 * tracks));
+    }
+}
+
+TEST_CASE("world: a double and a single connector are joined through a turnout") {
+    using namespace te::world;
+    const StationFile a = lineStation(2);
+    const StationFile b = lineStation(1);
+    const auto place = snapPlacement(a, 0, b, 0);
+    REQUIRE(place);
+    World w;
+    w.tiles = {{"a", {}}, {"b", place.value()}};
+    w.links = {{0, 0, 1, 0}};
+    auto world = assembleWorld(w, {a, b});
+    REQUIRE_MESSAGE(world, (world ? std::string() : world.error().message));
+    const auto& net = world.value().net;
+    const auto problems = net.validate();
+    CHECK_MESSAGE(problems.empty(), (problems.empty() ? std::string() : problems.front()));
+    const auto switches = std::count_if(net.nodes().begin(), net.nodes().end(), [](const te::rail::TrackNode& n) { return n.kind == te::rail::NodeKind::Switch; });
+    CHECK(switches == 1);
+    for (te::rail::SegmentId from : {te::rail::SegmentId{0}, te::rail::SegmentId{2}}) {
+        te::world::AssembledWorld& aw = world.value();
+        for (const auto& n : aw.net.nodes()) {
+            if (n.kind == te::rail::NodeKind::Switch) {
+                const auto id = static_cast<te::rail::NodeId>(&n - aw.net.nodes().data());
+                aw.net.setSwitch(id, from == 0 ? te::rail::SwitchState::Diverging : te::rail::SwitchState::Straight);
+            }
+        }
+        const auto r = aw.net.advance({from, 10.0, 1}, 380.0);
+        CHECK_FALSE(r.blocked);
+        CHECK(r.position.segment >= aw.tiles[1].firstSegment);
+        CHECK(r.position.segment < aw.tiles[1].firstSegment + aw.tiles[1].segmentCount);
+    }
+}
+
+TEST_CASE("world: Będzin and Dąbrowa Górnicza joined at their shared connector") {
+    using namespace te::world;
+    const std::filesystem::path dir = std::filesystem::path(TE_SOURCE_DIR) / "assets" / "mods" / "stations";
+    auto a = loadStationFile(dir / "bedzin.stn");
+    auto b = loadStationFile(dir / "dabrowa_gornicza.stn");
+    REQUIRE(a);
+    REQUIRE(b);
+    auto findExit = [](const StationFile& s, std::string_view name) {
+        for (std::size_t i = 0; i < s.connectors.size(); ++i) {
+            if (s.connectors[i].name.find(name) != std::string::npos) return i;
+        }
+        return s.connectors.size();
+    };
+    const std::size_t ca = findExit(a.value(), "Dąbrowa");
+    const std::size_t cb = findExit(b.value(), "Będzin");
+    REQUIRE(ca < a.value().connectors.size());
+    REQUIRE(cb < b.value().connectors.size());
+    const auto place = snapPlacement(a.value(), ca, b.value(), cb);
+    REQUIRE(place);
+    World w;
+    w.tiles = {{"bedzin", {}}, {"dabrowa_gornicza", place.value()}};
+    w.links = {{0, ca, 1, cb}};
+    auto world = assembleWorld(w, {a.value(), b.value()});
+    REQUIRE_MESSAGE(world, (world ? std::string() : world.error().message));
+    const std::size_t before = a.value().net.validate().size() + b.value().net.validate().size();
+    CHECK(world.value().net.validate().size() <= before);
+    CHECK(world.value().openConnectors.size() == a.value().connectors.size() + b.value().connectors.size() - 2);
+}
