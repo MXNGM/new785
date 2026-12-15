@@ -17,6 +17,7 @@
 #include "vegetation.hpp"
 
 #include "te/assets/model785.hpp"
+#include "te/world/world_file.hpp"
 #include "te/core/clock.hpp"
 #include "te/debugui/debug_ui.hpp"
 #include "te/platform/action_map.hpp"
@@ -62,6 +63,7 @@ struct LaunchOptions {
     bool hideUi = false; // start with the debug panel hidden (screenshots)
     bool ps1 = false;    // hard PS1 effects on (480 lines, vertex snap, unfiltered textures)
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
+    std::string world;   // load mods/worlds/<name>.wld
     bool launcher = false; // force the old launcher (debug: lists of stations, consists, configs)
     bool menu = false;     // force the main menu (default when no --station/--map/--editor/--screenshot)
     bool newJourney = false;
@@ -98,6 +100,10 @@ private:
     void drawToolPanel();
     void drawToolOptions();
     void buildStation(const std::string& name);
+    void scanWorlds();
+    bool buildWorld(const std::string& stem);
+    void leaveWorld();
+    void refreshWorldScenery(const glm::dvec3& at, bool force);
     void saveStation();
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     void scanStations();
@@ -159,6 +165,12 @@ private:
     void setPauseMenu(bool open);
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;
+    std::vector<StationEntry> m_worlds; // world file stem, display name
+    std::map<std::string, std::filesystem::path> m_worldFiles;
+    std::string m_worldStem; // non-empty while a world is loaded
+    std::vector<te::world::WorldTileData> m_worldTiles;
+    std::vector<te::world::Connector> m_worldConnectors;
+    std::vector<bool> m_worldActive;
     std::map<std::string, std::filesystem::path> m_stationFiles; // file stem -> path (found recursively)
     void loadVehicles();
     void loadTurnouts();

@@ -202,6 +202,7 @@ bool App::init() {
     loadVehicles();
     loadTurnouts();
     scanStations();
+    scanWorlds();
     if (m_options.editorApp) {
         m_generator.setAssetsDir(m_assetsDir);
         if (m_options.openGenerator) m_generator.open();
@@ -256,7 +257,9 @@ bool App::init() {
     std::strncpy(m_mapPathBuf.data(), m_options.mapPath.empty() ? defaultMap.c_str() : m_options.mapPath.c_str(),
                  m_mapPathBuf.size() - 1);
     const auto mapPath = resolveMapPath(m_mapPathBuf.data());
-    if (!m_options.station.empty()) {
+    if (!m_options.world.empty()) {
+        buildWorld(m_options.world);
+    } else if (!m_options.station.empty()) {
         buildStation(m_options.station);
     } else if (!m_options.mapPath.empty() || std::filesystem::exists(mapPath)) {
         loadMap(mapPath);
@@ -265,7 +268,7 @@ bool App::init() {
     setEditorActive(m_options.editor);
     m_showDebugPanel = m_debugPanelSaved && !m_options.hideUi && !m_options.editorApp && !m_options.noDebug;
     m_showDashboard = m_options.dashboard;
-    m_launcherActive = m_options.launcher || m_options.menu || (m_options.station.empty() && m_options.mapPath.empty() &&
+    m_launcherActive = m_options.launcher || m_options.menu || (m_options.station.empty() && m_options.world.empty() && m_options.mapPath.empty() &&
                                               m_options.screenshotPath.empty() && m_options.recordDir.empty() && !m_options.editor);
     if (m_options.depot) {
         m_launcherActive = false;
@@ -376,7 +379,13 @@ void App::startFromLauncher() { startScenario(m_launcher.scenario()); }
 void App::startScenario(const te::world::Scenario& scenario) {
     m_depot = false;
     m_sim.setViewOnly(false);
-    buildStation(scenario.station);
+    if (!scenario.world.empty()) buildWorld(scenario.world);
+    else buildStation(scenario.station);
+    for (const te::world::ScenarioSwitch& sw : scenario.switches) {
+        if (sw.node < m_sim.track().nodes().size() && m_sim.track().node(sw.node).kind == te::rail::NodeKind::Switch &&
+            (m_sim.track().node(sw.node).state == te::rail::SwitchState::Diverging) != sw.diverging)
+            toggleSwitch(sw.node);
+    }
     std::string error;
     if (!m_sim.applyScenario(scenario, error)) {
         m_mapMessage = "scenario: " + error;
@@ -554,8 +563,134 @@ void App::scanStations() {
     std::sort(m_stations.begin(), m_stations.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
 }
 
+void App::scanWorlds() {
+    m_worlds.clear();
+    m_worldFiles.clear();
+    for (const std::filesystem::path& file : te::world::scanModFiles(m_assetsDir / "mods" / "worlds", ".wld")) {
+        std::string name = file.stem().string();
+        if (auto w = te::world::loadWorldFile(file); w && !w.value().name.empty()) name = w.value().name;
+        m_worlds.push_back({file.stem().string(), name});
+        m_worldFiles[file.stem().string()] = file;
+    }
+    std::sort(m_worlds.begin(), m_worlds.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+}
+
+bool App::buildWorld(const std::string& stem) {
+    const auto file = m_worldFiles.find(stem);
+    if (file == m_worldFiles.end()) {
+        m_mapMessage = "unknown world: " + stem + " (assets/mods/worlds/*.wld)";
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return false;
+    }
+    auto world = te::world::loadWorldFile(file->second);
+    if (!world) {
+        m_mapMessage = world.error().message;
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return false;
+    }
+    std::vector<te::world::StationFile> stations;
+    for (const te::world::WorldTile& t : world.value().tiles) {
+        const auto path = m_stationFiles.find(t.station);
+        if (path == m_stationFiles.end()) {
+            m_mapMessage = std::format("world {}: no station {}", stem, t.station);
+            TE_LOG_ERROR("app", "{}", m_mapMessage);
+            return false;
+        }
+        auto st = te::world::loadStationFile(path->second);
+        if (!st) {
+            m_mapMessage = st.error().message;
+            TE_LOG_ERROR("app", "{}", m_mapMessage);
+            return false;
+        }
+        stations.push_back(std::move(st).value());
+    }
+    auto assembled = te::world::assembleWorld(world.value(), std::move(stations));
+    if (!assembled) {
+        m_mapMessage = std::format("world {}: {}", stem, assembled.error().message);
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        return false;
+    }
+    te::world::AssembledWorld& aw = assembled.value();
+    const auto errors = aw.net.validate();
+    TE_LOG_INFO("app", "world {}: {} tiles, {} segments, {} validation messages", stem, aw.tiles.size(), aw.net.segments().size(), errors.size());
+    for (std::size_t i = 0; i < errors.size() && i < 10; ++i) TE_LOG_WARN("app", "{}", errors[i]);
+    m_sim.resetTrack(std::move(aw.net), aw.start, std::move(aw.platforms));
+    m_worldStem = stem;
+    m_worldTiles = std::move(aw.tiles);
+    m_worldConnectors = std::move(aw.openConnectors);
+    m_worldActive.assign(m_worldTiles.size(), false);
+    m_stationPath.clear();
+    m_stationName = world.value().name.empty() ? stem : world.value().name;
+    m_stationStart = aw.start;
+    if (m_editorActive) setEditorActive(false);
+    glm::dvec2 lo(1e18), hi(-1e18);
+    for (const te::world::WorldTileData& t : m_worldTiles) {
+        lo = glm::min(lo, t.lo);
+        hi = glm::max(hi, t.hi);
+    }
+    m_mapCenter = (lo + hi) * 0.5;
+    for (std::size_t i = 0; i < aw.places.size(); ++i) {
+        TE_LOG_INFO("app", "  tile {} {}: x {:.1f} z {:.1f} yaw {:.1f}", i, m_worldTiles[i].station, aw.places[i].x, aw.places[i].z, aw.places[i].yawDeg);
+    }
+    refreshWorldScenery(m_sim.track().worldPosition(aw.start), true);
+    m_mapMessage = m_stationName + " loaded.";
+    setCameraPreset(m_options.cameraPreset == "cab" || m_options.cameraPreset.starts_with("at:") ? m_options.cameraPreset : std::string("train"));
+    return true;
+}
+
+void App::leaveWorld() {
+    m_worldStem.clear();
+    m_worldTiles.clear();
+    m_worldConnectors.clear();
+    m_worldActive.clear();
+}
+
+// Scenery of the tiles near `at` only: built when one comes within range, dropped when far away.
+void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
+    if (m_worldStem.empty()) return;
+    constexpr double kLoad = 2500.0, kDrop = 3500.0;
+    bool changed = force;
+    for (std::size_t i = 0; i < m_worldTiles.size(); ++i) {
+        const te::world::WorldTileData& t = m_worldTiles[i];
+        const double dx = std::max({t.lo.x - at.x, 0.0, at.x - t.hi.x});
+        const double dz = std::max({t.lo.y - at.z, 0.0, at.z - t.hi.y});
+        const double d = std::hypot(dx, dz);
+        const bool want = m_worldActive[i] ? d < kDrop : d < kLoad;
+        if (want != m_worldActive[i]) {
+            m_worldActive[i] = want;
+            changed = true;
+        }
+    }
+    if (!changed) return;
+    te::world::Scenery all;
+    for (std::size_t i = 0; i < m_worldTiles.size(); ++i) {
+        if (!m_worldActive[i]) continue;
+        const te::world::Scenery& s = m_worldTiles[i].scenery;
+        all.ground.insert(all.ground.end(), s.ground.begin(), s.ground.end());
+        all.roads.insert(all.roads.end(), s.roads.begin(), s.roads.end());
+        all.buildings.insert(all.buildings.end(), s.buildings.begin(), s.buildings.end());
+        all.trees.insert(all.trees.end(), s.trees.begin(), s.trees.end());
+        all.fences.insert(all.fences.end(), s.fences.begin(), s.fences.end());
+        all.zones.insert(all.zones.end(), s.zones.begin(), s.zones.end());
+        all.props.insert(all.props.end(), s.props.begin(), s.props.end());
+        all.paint.insert(all.paint.end(), s.paint.begin(), s.paint.end());
+    }
+    std::sort(all.paint.begin(), all.paint.end(), [](const te::world::PaintCell& a, const te::world::PaintCell& b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+    const double started = te::nowSeconds();
+    m_sim.resetProps(std::move(all.props));
+    m_sim.resetZones(std::move(all.zones));
+    m_sim.resetFences(std::move(all.fences));
+    all.props.clear();
+    all.zones.clear();
+    all.fences.clear();
+    setScenery(std::move(all), m_worldConnectors);
+    TE_LOG_INFO("app", "world scenery: {} of {} tiles, {:.0f} ms", std::count(m_worldActive.begin(), m_worldActive.end(), true), m_worldTiles.size(),
+                (te::nowSeconds() - started) * 1000.0);
+}
+
 // A station from assets/mods/stations: `name` = file stem, or its start ("czestochowa").
 void App::buildStation(const std::string& name) {
+    leaveWorld();
     const StationEntry* found = nullptr;
     for (const StationEntry& s : m_stations) {
         if (s.first == name) found = &s;
@@ -1507,6 +1642,7 @@ void App::submitScene(double alpha) {
     TE_PROFILE_ZONE();
     updateSound();
     profileMark("scena: dzwiek");
+    refreshWorldScenery(m_camera.position, false);
     const te::rail::TrackNetwork& track = m_sim.track();
     syncWorldVisuals();
     {
@@ -3377,6 +3513,7 @@ int App::run() {
         if (m_options.editorApp) {
             if (const auto stn = m_generator.draw()) {
                 scanStations();
+                scanWorlds();
                 buildStation(stn->stem().string());
                 setEditorActive(true);
             }

@@ -5,6 +5,8 @@
 //   world 1                                   format version (first record)
 //   name <text...>                            display name
 //   tile <station stem> <x> <z> <yaw deg>     tile i (in order): station file placed at (x, z), turned by yaw
+//   tile <station stem> auto                  placed by its first link to an already placed tile (snapPlacement);
+//                                             the first tile, if auto, stays at the origin
 //   link <tile a> <connector a> <tile b> <connector b>   indices; joins the two connectors
 // Placement turns the station about its local origin by yaw (rotation about +Y, as rail::transformedCurve), then
 // moves it by (x, z). Connectors with the same track count meet end to end (joined directly when they touch, else
@@ -34,6 +36,7 @@ struct Placement {
 struct WorldTile {
     std::string station;
     Placement place;
+    bool autoPlace = false;
 };
 
 struct WorldLink {
@@ -77,6 +80,7 @@ struct AssembledWorld {
     std::vector<PlatformPiece> platforms;
     std::vector<Connector> openConnectors; // connectors not used by links (world segment ids)
     std::vector<WorldTileData> tiles;
+    std::vector<Placement> places; // resolved placement of every tile (auto ones included)
 };
 
 // Joins the stations (one per world tile, in tile order, as loaded from their files) into one network.

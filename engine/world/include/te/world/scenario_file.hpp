@@ -4,6 +4,8 @@
 // line, '#' = comment, unknown record = error:
 //   scenario 1                         format version (first record)
 //   station <stem>                     station file stem (mods/stations/**/<stem>.stn)
+//   world <stem>                       or a world of station tiles (mods/worlds/<stem>.wld), segment ids of the world
+//   switch <node> <0|1>                switch set straight / diverging (saved games)
 //   consist <segment> <s> <dir> [player] [handbrake]   front vehicle centre on a segment, dir 1|-1
 //   v <id>[@skin] <id> ...             vehicles of the last consist, front first (ids = .veh stems,
 //                                      skin = painting stem from model/skins.txt, default = first)
@@ -27,9 +29,16 @@ struct ScenarioConsist {
     bool handbrake = false;
 };
 
+struct ScenarioSwitch {
+    rail::NodeId node = rail::kInvalidId;
+    bool diverging = false;
+};
+
 struct Scenario {
     std::string station;
+    std::string world; // set instead of station for a world
     std::vector<ScenarioConsist> consists;
+    std::vector<ScenarioSwitch> switches;
 };
 
 [[nodiscard]] Result<Scenario> parseScenario(std::string_view text);

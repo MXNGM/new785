@@ -79,7 +79,14 @@ Result<World> parseWorld(std::string_view text) {
             while (!w.name.empty() && (w.name.back() == '\r' || w.name.back() == ' ')) w.name.pop_back();
         } else if (kind == "tile") {
             WorldTile t;
-            ok = static_cast<bool>(ls >> t.station >> t.place.x >> t.place.z >> t.place.yawDeg);
+            std::string x;
+            ok = static_cast<bool>(ls >> t.station >> x);
+            if (ok && x == "auto") {
+                t.autoPlace = true;
+            } else if (ok) {
+                std::istringstream xs(x);
+                ok = static_cast<bool>(xs >> t.place.x) && static_cast<bool>(ls >> t.place.z >> t.place.yawDeg);
+            }
             if (ok) w.tiles.push_back(std::move(t));
         } else if (kind == "link") {
             WorldLink l;
@@ -100,7 +107,10 @@ Result<World> parseWorld(std::string_view text) {
 std::string formatWorld(const World& world) {
     std::string out = "world 1\n";
     if (!world.name.empty()) out += "name " + world.name + "\n";
-    for (const WorldTile& t : world.tiles) out += std::format("tile {} {:.3f} {:.3f} {:.3f}\n", t.station, t.place.x, t.place.z, t.place.yawDeg);
+    for (const WorldTile& t : world.tiles) {
+        out += t.autoPlace ? std::format("tile {} auto\n", t.station)
+                           : std::format("tile {} {:.3f} {:.3f} {:.3f}\n", t.station, t.place.x, t.place.z, t.place.yawDeg);
+    }
     for (const WorldLink& l : world.links) out += std::format("link {} {} {} {}\n", l.tileA, l.connectorA, l.tileB, l.connectorB);
     return out;
 }
@@ -212,12 +222,37 @@ Result<Placement> snapPlacement(const StationFile& a, usize ca, const StationFil
 Result<AssembledWorld> assembleWorld(const World& world, std::vector<StationFile> stations) {
     if (stations.size() != world.tiles.size()) return Error{"one station per tile expected"};
     if (world.tiles.empty()) return Error{"the world has no tiles"};
+    std::vector<Placement> places(world.tiles.size());
+    std::vector<bool> placed(world.tiles.size(), false);
+    for (usize t = 0; t < world.tiles.size(); ++t) {
+        places[t] = world.tiles[t].place;
+        placed[t] = !world.tiles[t].autoPlace || t == 0;
+    }
+    for (bool progress = true; progress;) {
+        progress = false;
+        for (const WorldLink& l : world.links) {
+            if (l.tileA >= places.size() || l.tileB >= places.size() || placed[l.tileA] == placed[l.tileB]) continue;
+            const usize from = placed[l.tileA] ? l.tileA : l.tileB, to = placed[l.tileA] ? l.tileB : l.tileA;
+            const usize cFrom = from == l.tileA ? l.connectorA : l.connectorB, cTo = from == l.tileA ? l.connectorB : l.connectorA;
+            StationFile anchor = stations[from];
+            placeStation(anchor, places[from]);
+            auto p = snapPlacement(anchor, cFrom, stations[to], cTo);
+            if (!p) return Error{std::format("tile {} ({}): {}", to + 1, world.tiles[to].station, p.error().message)};
+            places[to] = p.value();
+            placed[to] = true;
+            progress = true;
+        }
+    }
+    for (usize t = 0; t < placed.size(); ++t) {
+        if (!placed[t]) return Error{std::format("tile {} ({}): auto placement needs a link to a placed tile", t + 1, world.tiles[t].station)};
+    }
     AssembledWorld out;
+    out.places = places;
     std::vector<std::vector<Connector>> connectors(stations.size());
     std::vector<std::vector<bool>> used(stations.size());
     for (usize t = 0; t < stations.size(); ++t) {
         StationFile& st = stations[t];
-        placeStation(st, world.tiles[t].place);
+        placeStation(st, places[t]);
         const usize offset = out.net.segments().size();
         for (const rail::TrackSegment& seg : st.net.segments()) {
             const rail::SegmentId id = out.net.addSegment(seg.curve, seg.gauge);

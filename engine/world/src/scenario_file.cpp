@@ -27,6 +27,15 @@ Result<Scenario> parseScenario(std::string_view text) {
         } else if (kind == "station") {
             ss >> out.station;
             ok = static_cast<bool>(ss);
+        } else if (kind == "world") {
+            ss >> out.world;
+            ok = static_cast<bool>(ss);
+        } else if (kind == "switch") {
+            long long node = -1;
+            int state = -1;
+            ss >> node >> state;
+            ok = ss && node >= 0 && node < static_cast<long long>(rail::kInvalidId) && (state == 0 || state == 1);
+            if (ok) out.switches.push_back({static_cast<rail::NodeId>(node), state == 1});
         } else if (kind == "consist") {
             long long seg = -1;
             ScenarioConsist c;
@@ -65,7 +74,7 @@ Result<Scenario> parseScenario(std::string_view text) {
         if (!ok) return Error{std::format("line {}: bad '{}' record", lineNo, kind)};
     }
     if (!versioned) return Error{"missing 'scenario <version>' record"};
-    if (out.station.empty()) return Error{"missing 'station' record"};
+    if (out.station.empty() && out.world.empty()) return Error{"missing 'station' or 'world' record"};
     for (std::size_t i = 0; i < out.consists.size(); ++i) {
         if (out.consists[i].vehicles.empty()) return Error{std::format("consist {} has no vehicles", i)};
     }
@@ -74,7 +83,9 @@ Result<Scenario> parseScenario(std::string_view text) {
 
 std::string formatScenario(const Scenario& scenario) {
     std::string out = "scenario 1\n";
-    out += std::format("station {}\n", scenario.station);
+    if (!scenario.world.empty()) out += std::format("world {}\n", scenario.world);
+    else out += std::format("station {}\n", scenario.station);
+    for (const ScenarioSwitch& s : scenario.switches) out += std::format("switch {} {}\n", s.node, s.diverging ? 1 : 0);
     for (const ScenarioConsist& c : scenario.consists) {
         out += std::format("consist {} {:.3f} {}", c.front.segment, c.front.s, c.front.direction < 0 ? -1 : 1);
         if (c.player) out += " player";

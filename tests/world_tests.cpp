@@ -448,3 +448,16 @@ TEST_CASE("world: Będzin and Dąbrowa Górnicza joined at their shared connecto
     CHECK(world.value().net.validate().size() <= before);
     CHECK(world.value().openConnectors.size() == a.value().connectors.size() + b.value().connectors.size() - 2);
 }
+
+TEST_CASE("world: auto placed tile follows its link") {
+    using namespace te::world;
+    auto w = parseWorld("world 1\ntile a auto\ntile b auto\nlink 0 0 1 0\n");
+    REQUIRE(w);
+    CHECK(w.value().tiles[1].autoPlace);
+    CHECK(formatWorld(w.value()).find("tile b auto") != std::string::npos);
+    auto world = assembleWorld(w.value(), {lineStation(2), lineStation(2)});
+    REQUIRE_MESSAGE(world, (world ? std::string() : world.error().message));
+    CHECK(world.value().net.validate().empty());
+    CHECK(world.value().places[1].z == doctest::Approx(-400.0));
+    CHECK_FALSE(assembleWorld(parseWorld("world 1\ntile a auto\ntile b auto\n").value(), {lineStation(1), lineStation(1)}));
+}
