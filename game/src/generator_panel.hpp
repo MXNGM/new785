@@ -13,6 +13,10 @@
 #include <imgui.h>
 
 #include <array>
+#include <atomic>
+#include <future>
+#include <mutex>
+#include <thread>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -24,6 +28,10 @@ namespace game {
 
 class GeneratorPanel {
 public:
+    GeneratorPanel() = default;
+    ~GeneratorPanel();
+    GeneratorPanel(const GeneratorPanel&) = delete;
+    GeneratorPanel& operator=(const GeneratorPanel&) = delete;
     void setAssetsDir(std::filesystem::path assets);
     // Draws the window while open. Returns the written .stn to load, once.
     std::optional<std::filesystem::path> draw();
@@ -44,6 +52,19 @@ private:
     void loadData(te::usize index);
     void loadPolygonFile(const std::filesystem::path& path);
     void drawMap();
+    struct ExitPoint {
+        glm::dvec2 p{0.0};    // map coordinates
+        std::string name;     // given by the user ("" = auto)
+        std::string autoName; // from the generator
+        int tracks = 1;
+    };
+    [[nodiscard]] std::vector<std::pair<double, double>> ringLonLat() const;
+    [[nodiscard]] bool dataCovers() const;
+    [[nodiscard]] std::string stationName() const;
+    void startFetch();
+    void pollFetch(std::optional<std::filesystem::path>& result);
+    void pollPreview();
+    void runGenerate(std::optional<std::filesystem::path>& result);
     void drawTiles(ImDrawList* dl, glm::dvec2 vlo, glm::dvec2 vhi, const std::function<ImVec2(glm::dvec2)>& toScreen);
     [[nodiscard]] glm::dvec2 toLocal(double lat, double lon) const;
     [[nodiscard]] std::pair<double, double> toLonLat(glm::dvec2 p) const;
@@ -82,10 +103,23 @@ private:
     std::array<char, 96> m_name{};
     std::array<char, 16> m_startTrack{'1'};
     double m_newLat = 50.32, m_newLon = 19.13, m_newHalf = 1500.0; // area for a new Overpass query
-    std::array<char, 256> m_exitsBuf{};
     std::string m_message;
     std::string m_query;
     std::unique_ptr<MapTiles> m_tiles;
+    double m_dataW = 0.0, m_dataE = 0.0, m_dataS = 0.0, m_dataN = 0.0;
+    std::vector<ExitPoint> m_exits;
+    int m_selectedExit = -1;
+    std::array<char, 64> m_exitName{};
+    std::future<std::vector<ExitPoint>> m_previewJob;
+    std::size_t m_previewHash = 0;
+    double m_previewDue = -1.0;
+    std::thread m_fetch;
+    std::atomic<int> m_fetchState{0}; // 0 idle, 1 downloading, 2 done, 3 failed
+    std::atomic<long long> m_fetchBytes{0};
+    std::mutex m_fetchMutex;
+    std::string m_fetchError;
+    std::filesystem::path m_fetchPath;
+    bool m_generateAfterFetch = false;
     int m_background = 1; // 0 none, 1 map, 2 satellite
     bool m_showLines = true;
     glm::dvec2 m_viewLo{0.0}, m_viewHi{0.0};

@@ -4,9 +4,12 @@
 
 #include "ui_theme.hpp"
 
+#include <curl/curl.h>
+
 #include "te/core/log.hpp"
 #include "te/osm/station_generator.hpp"
 #include "te/osm/station_merge.hpp"
+#include "te/world/station_file.hpp"
 #include "te/world/mods.hpp"
 
 #include <imgui.h>
@@ -88,6 +91,8 @@ std::pair<double, double> GeneratorPanel::toLonLat(glm::dvec2 p) const {
 }
 
 void GeneratorPanel::loadData(te::usize index) {
+    if (m_previewJob.valid()) m_previewJob.wait();
+    m_exits.clear();
     const auto& path = m_dataFiles[index];
     std::string stem = path.filename().string();
     stem = stem.substr(0, stem.find('.'));
@@ -123,6 +128,10 @@ void GeneratorPanel::loadData(te::usize index) {
         m_message = "no ways in " + path.filename().string();
         return;
     }
+    m_dataS = s;
+    m_dataN = n;
+    m_dataW = w;
+    m_dataE = e;
     m_lat0 = (s + n) / 2;
     m_lon0 = (w + e) / 2;
     m_kx = 111320.0 * std::cos(m_lat0 * kPi / 180.0);
@@ -179,14 +188,19 @@ void GeneratorPanel::loadPolygonFile(const std::filesystem::path& path) {
     }
     m_polygon.clear();
     for (const auto& [lon, lat] : p.value().lonLat) m_polygon.push_back(toLocal(lat, lon));
+    if (m_polygon.size() >= 3) {
+        glm::dvec2 lo(1e18), hi(-1e18);
+        for (const auto& q : m_polygon) {
+            lo = glm::min(lo, q);
+            hi = glm::max(hi, q);
+        }
+        m_center = (lo + hi) * 0.5;
+        m_scale = std::clamp(700.0 / std::max(1.0, std::max(hi.x - lo.x, hi.y - lo.y)), 0.02, 20.0);
+    }
     if (!p.value().name.empty()) {
         std::memset(m_name.data(), 0, m_name.size());
         std::strncpy(m_name.data(), p.value().name.c_str(), m_name.size() - 1);
     }
-    std::string ex;
-    for (const auto& [k, v] : p.value().exits) ex += (ex.empty() ? "" : "; ") + k + "=" + v;
-    std::memset(m_exitsBuf.data(), 0, m_exitsBuf.size());
-    std::strncpy(m_exitsBuf.data(), ex.c_str(), m_exitsBuf.size() - 1);
 }
 
 GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& stationsDir, const te::osm::PolygonFile& polygon,
@@ -245,6 +259,218 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
     out.message = std::format("{} -> {} ({})\n{}", in.name, out.stn.filename().string(), how, gen.summary);
     if (!gen.warnings.empty()) out.message += std::format("\n{} warning(s), first: {}", gen.warnings.size(), gen.warnings.front());
     return out;
+}
+
+GeneratorPanel::~GeneratorPanel() {
+    if (m_previewJob.valid()) m_previewJob.wait();
+    if (m_fetch.joinable()) m_fetch.join();
+}
+
+std::vector<std::pair<double, double>> GeneratorPanel::ringLonLat() const {
+    std::vector<std::pair<double, double>> ll;
+    for (const auto& p : m_polygon) ll.push_back(toLonLat(p));
+    return ll;
+}
+
+bool GeneratorPanel::dataCovers() const {
+    if (m_data.elements.empty() || m_polygon.size() < 3) return false;
+    for (const auto& [lon, lat] : ringLonLat()) {
+        if (lon < m_dataW || lon > m_dataE || lat < m_dataS || lat > m_dataN) return false;
+    }
+    return true;
+}
+
+std::string GeneratorPanel::stationName() const {
+    std::string name = m_name.data();
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    return name.empty() ? std::string("Nowa stacja") : name;
+}
+
+void GeneratorPanel::startFetch() {
+    if (m_fetchState == 1) return;
+    if (m_fetch.joinable()) m_fetch.join();
+    static const bool curlReady = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+    (void)curlReady;
+    const std::string query = te::osm::overpassQuery(ringLonLat());
+    m_fetchPath = m_assets / "osm" / (te::osm::slugName(stationName()) + ".json");
+    m_fetchBytes = 0;
+    m_fetchState = 1;
+    m_fetch = std::thread([this, query, path = m_fetchPath] {
+        static const char* kServers[] = {"https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                                         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+                                         "https://overpass.private.coffee/api/interpreter"};
+        CURL* curl = curl_easy_init();
+        std::string error = "brak połączenia";
+        bool ok = false;
+        for (const char* server : kServers) {
+            if (!curl) break;
+            std::string body;
+            char* escaped = curl_easy_escape(curl, query.c_str(), static_cast<int>(query.size()));
+            const std::string post = std::string("data=") + (escaped ? escaped : "");
+            curl_free(escaped);
+            curl_easy_reset(curl);
+            curl_easy_setopt(curl, CURLOPT_URL, server);
+            curl_easy_setopt(curl, CURLOPT_USERAGENT, "785editor/0.1 (railway simulator station editor)");
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post.c_str());
+            curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 240L);
+            curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
+            struct Sink {
+                std::string* body;
+                std::atomic<long long>* bytes;
+            } sink{&body, &m_fetchBytes};
+            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, +[](char* data, size_t size, size_t count, void* user) -> size_t {
+                auto* s = static_cast<Sink*>(user);
+                s->body->append(data, size * count);
+                *s->bytes = static_cast<long long>(s->body->size());
+                return size * count;
+            });
+            curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+            const CURLcode rc = curl_easy_perform(curl);
+            long status = 0;
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+            if (rc != CURLE_OK) {
+                error = curl_easy_strerror(rc);
+                continue;
+            }
+            if (status != 200 || body.find("\"elements\"") == std::string::npos) {
+                error = std::format("serwer odpowiedział {}", status);
+                continue;
+            }
+            std::error_code ec;
+            std::filesystem::create_directories(path.parent_path(), ec);
+            ok = writeFile(path, body);
+            if (!ok) error = "nie da się zapisać " + path.string();
+            break;
+        }
+        if (curl) curl_easy_cleanup(curl);
+        {
+            std::lock_guard lock(m_fetchMutex);
+            m_fetchError = error;
+        }
+        m_fetchState = ok ? 2 : 3;
+    });
+}
+
+void GeneratorPanel::pollFetch(std::optional<std::filesystem::path>& result) {
+    const int state = m_fetchState;
+    if (state < 2) return;
+    if (m_fetch.joinable()) m_fetch.join();
+    m_fetchState = 0;
+    if (state == 3) {
+        std::lock_guard lock(m_fetchMutex);
+        m_message = "Nie udało się pobrać danych OSM: " + m_fetchError;
+        m_generateAfterFetch = false;
+        return;
+    }
+    const auto ring = ringLonLat();
+    const std::string name = m_name.data();
+    scanData();
+    const auto it = std::find(m_dataFiles.begin(), m_dataFiles.end(), m_fetchPath);
+    if (it == m_dataFiles.end()) {
+        m_message = "Pobrany plik zniknął.";
+        return;
+    }
+    m_selected = static_cast<int>(it - m_dataFiles.begin());
+    loadData(static_cast<te::usize>(m_selected));
+    m_polygon.clear();
+    for (const auto& [lon, lat] : ring) m_polygon.push_back(toLocal(lat, lon));
+    std::memset(m_name.data(), 0, m_name.size());
+    std::strncpy(m_name.data(), name.c_str(), m_name.size() - 1);
+    if (m_generateAfterFetch) {
+        m_generateAfterFetch = false;
+        runGenerate(result);
+    }
+}
+
+void GeneratorPanel::pollPreview() {
+    std::size_t hash = m_polygon.size();
+    for (const auto& p : m_polygon) hash = hash * 1000003u ^ std::hash<double>{}(p.x) ^ (std::hash<double>{}(p.y) << 1);
+    hash ^= std::hash<const void*>{}(m_data.elements.data());
+    const double now = ImGui::GetTime();
+    if (hash != m_previewHash) {
+        m_previewHash = hash;
+        m_previewDue = now + 0.6;
+    }
+    if (m_previewJob.valid() && m_previewJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        std::vector<ExitPoint> fresh = m_previewJob.get();
+        for (ExitPoint& e : fresh) {
+            for (const ExitPoint& old : m_exits) {
+                if (!old.name.empty() && glm::length(old.p - e.p) < 60.0) e.name = old.name;
+            }
+        }
+        m_exits = std::move(fresh);
+        m_selectedExit = -1;
+    }
+    if (m_previewDue < 0.0 || now < m_previewDue || m_previewJob.valid()) return;
+    m_previewDue = -1.0;
+    if (!dataCovers()) {
+        m_exits.clear();
+        return;
+    }
+    te::osm::GeneratorInput in;
+    in.ringLonLat = ringLonLat();
+    in.name = te::osm::asciiName(stationName());
+    in.startTrack = m_startTrack.data();
+    std::tie(in.lat0, in.lon0) = te::osm::polygonOrigin(in.ringLonLat);
+    const double lat0 = m_lat0, lon0 = m_lon0, kx = m_kx;
+    m_previewJob = std::async(std::launch::async, [in, data = &m_data, lat0, lon0, kx] {
+        std::vector<ExitPoint> out;
+        const auto gen = te::osm::generateStation(*data, in);
+        auto st = te::world::parseStationFile(gen.text);
+        if (!st) return out;
+        const double kxg = 111320.0 * std::cos(in.lat0 * kPi / 180.0);
+        for (const te::world::Connector& c : st.value().connectors) {
+            glm::dvec3 mid(0.0);
+            for (int k = 0; k < c.tracks; ++k) mid += st.value().net.endPosition(c.ends[static_cast<std::size_t>(k)]);
+            mid /= static_cast<double>(std::max(1, c.tracks));
+            const double lon = in.lon0 + mid.x / kxg, lat = in.lat0 - mid.z / 110540.0;
+            ExitPoint e;
+            e.p = {(lon - lon0) * kx, -(lat - lat0) * 110540.0};
+            e.autoName = c.name;
+            std::replace(e.autoName.begin(), e.autoName.end(), '_', ' ');
+            e.tracks = c.tracks;
+            out.push_back(std::move(e));
+        }
+        return out;
+    });
+}
+
+void GeneratorPanel::runGenerate(std::optional<std::filesystem::path>& result) {
+    if (m_previewJob.valid()) m_previewJob.wait();
+    te::osm::PolygonFile pf;
+    pf.name = te::osm::asciiName(stationName());
+    pf.lonLat = ringLonLat();
+    const Outcome r = generate(m_assets / "mods" / "stations", pf, m_data);
+    m_message = r.message;
+    if (!r.ok) return;
+    if (auto st = te::world::loadStationFile(r.stn)) {
+        te::world::StationFile& f = st.value();
+        std::string title = stationName();
+        std::replace(title.begin(), title.end(), ' ', '_');
+        f.name = title;
+        const auto [glat, glon] = te::osm::polygonOrigin(pf.lonLat);
+        const double kxg = 111320.0 * std::cos(glat * kPi / 180.0);
+        for (te::world::Connector& c : f.connectors) {
+            glm::dvec3 mid(0.0);
+            for (int k = 0; k < c.tracks; ++k) mid += f.net.endPosition(c.ends[static_cast<std::size_t>(k)]);
+            mid /= static_cast<double>(std::max(1, c.tracks));
+            const glm::dvec2 p = toLocal(glat - mid.z / 110540.0, glon + mid.x / kxg);
+            const ExitPoint* best = nullptr;
+            for (const ExitPoint& e : m_exits) {
+                if (!e.name.empty() && glm::length(e.p - p) < 60.0 && (!best || glm::length(e.p - p) < glm::length(best->p - p))) best = &e;
+            }
+            if (best) {
+                c.name = best->name;
+                std::replace(c.name.begin(), c.name.end(), ' ', '_');
+            }
+        }
+        if (const auto w = te::world::saveStationFile(r.stn, f); !w) m_message = w.error().message;
+    }
+    writeFile(m_assets / "osm" / (r.stn.stem().string() + ".geojson"), te::osm::formatPolygonGeoJson(pf));
+    result = r.stn;
+    m_open = false;
 }
 
 void GeneratorPanel::drawTiles(ImDrawList* dl, glm::dvec2 vlo, glm::dvec2 vhi, const std::function<ImVec2(glm::dvec2)>& toScreen) {
@@ -317,7 +543,22 @@ void GeneratorPanel::drawMap() {
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
         m_center -= glm::dvec2{io.MouseDelta.x, io.MouseDelta.y} / m_scale;
     }
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_polygon.push_back(toWorld(io.MousePos));
+    int hoverExit = -1;
+    for (int i = 0; i < static_cast<int>(m_exits.size()); ++i) {
+        const ImVec2 sp = toScreen(m_exits[static_cast<std::size_t>(i)].p);
+        if (hovered && std::hypot(io.MousePos.x - sp.x, io.MousePos.y - sp.y) < 14.f) hoverExit = i;
+    }
+    if (hoverExit >= 0) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (hoverExit >= 0) {
+            m_selectedExit = hoverExit;
+            const ExitPoint& e = m_exits[static_cast<std::size_t>(hoverExit)];
+            std::memset(m_exitName.data(), 0, m_exitName.size());
+            std::strncpy(m_exitName.data(), (e.name.empty() ? e.autoName : e.name).c_str(), m_exitName.size() - 1);
+        } else {
+            m_polygon.push_back(toWorld(io.MousePos));
+        }
+    }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && !m_polygon.empty()) m_polygon.pop_back();
 
     const glm::dvec2 vlo = toWorld(o), vhi = toWorld({o.x + canvas.x, o.y + canvas.y});
@@ -359,6 +600,18 @@ void GeneratorPanel::drawMap() {
                         static_cast<ImDrawFlags>(pts.size() >= 3 ? ImDrawFlags_Closed : ImDrawFlags_None));
         for (const ImVec2& p : pts) dl->AddCircleFilled(p, 4.f, IM_COL32(220, 40, 160, 255));
     }
+    for (int i = 0; i < static_cast<int>(m_exits.size()); ++i) {
+        const ExitPoint& e = m_exits[static_cast<std::size_t>(i)];
+        const ImVec2 sp = toScreen(e.p);
+        const bool sel = i == m_selectedExit;
+        dl->AddCircleFilled(sp, sel ? 11.f : 9.f, IM_COL32(242, 194, 0, 255));
+        dl->AddCircle(sp, sel ? 11.f : 9.f, IM_COL32(18, 48, 90, 255), 0, 2.f);
+        const std::string name = e.name.empty() ? e.autoName : e.name;
+        const ImVec2 ts = ui::displayFont()->CalcTextSizeA(18.f, FLT_MAX, 0.f, name.c_str());
+        const ImVec2 t0{sp.x + 14.f, sp.y - ts.y * 0.5f};
+        dl->AddRectFilled({t0.x - 5.f, t0.y - 2.f}, {t0.x + ts.x + 5.f, t0.y + ts.y + 2.f}, IM_COL32(18, 48, 90, 235));
+        dl->AddText(ui::displayFont(), 18.f, t0, IM_COL32(244, 244, 239, 255), name.c_str());
+    }
     // Scale bar.
     const double barM = std::pow(10.0, std::floor(std::log10(150.0 / m_scale)));
     const float barPx = static_cast<float>(barM * m_scale);
@@ -378,6 +631,9 @@ void GeneratorPanel::drawMap() {
 std::optional<std::filesystem::path> GeneratorPanel::draw() {
     if (!m_open) return std::nullopt;
     std::optional<std::filesystem::path> result;
+    pollFetch(result);
+    if (result) return result;
+    pollPreview();
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float panel = std::clamp(screen.x * 0.26f, 380.f, 460.f);
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
@@ -419,14 +675,6 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         }
         ImGui::Dummy({0.f, 6.f});
         if (ui::textLink("Odśwież listę")) scanData();
-        ImGui::SameLine(0.f, 24.f);
-        if (ui::textLink("Zapytanie Overpass dla widoku")) {
-            const auto [w, n] = toLonLat(m_viewLo);
-            const auto [e, s] = toLonLat(m_viewHi);
-            m_query = te::osm::overpassQuery({{w, s}, {e, s}, {e, n}, {w, n}});
-            ImGui::SetClipboardText(m_query.c_str());
-            m_message = "Zapytanie skopiowane. Wynik zapisz jako assets/osm/<nazwa>.json.gz.";
-        }
 
         ui::heading("Stacja");
         auto field = [&](const char* name, char* buf, std::size_t size, const char* hint) {
@@ -441,7 +689,6 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         };
         field("Nazwa", m_name.data(), m_name.size(), "");
         field("Tor startowy", m_startTrack.data(), m_startTrack.size(), "1");
-        field("Nazwy wyjazdów", m_exitsBuf.data(), m_exitsBuf.size(), "N=Myszków; S=Łazy");
 
         ui::heading("Mapa");
         const float third = (cw - 16.f) / 3.f;
@@ -468,15 +715,32 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         if (!m_polygon.empty() && ui::textLink("Cofnij punkt")) m_polygon.pop_back();
         ImGui::SameLine(0.f, 20.f);
         if (!m_polygon.empty() && ui::textLink("Wyczyść")) m_polygon.clear();
-        if (m_polygon.size() >= 3) {
-            ImGui::Dummy({0.f, 4.f});
-            if (ui::textLink("Zapytanie Overpass dla obrysu")) {
-                std::vector<std::pair<double, double>> ll;
-                for (const auto& p : m_polygon) ll.push_back(toLonLat(p));
-                m_query = te::osm::overpassQuery(ll);
-                ImGui::SetClipboardText(m_query.c_str());
-                m_message = "Zapytanie skopiowane. Wynik zapisz jako assets/osm/<nazwa>.json.gz.";
+        if (!m_exits.empty()) {
+            ui::heading("Wyjazdy");
+            for (int i = 0; i < static_cast<int>(m_exits.size()); ++i) {
+                ExitPoint& e = m_exits[static_cast<std::size_t>(i)];
+                ImGui::PushID(i + 500);
+                const std::string label = std::format("{}  ({} tor{})", e.name.empty() ? e.autoName : e.name, e.tracks, e.tracks == 2 ? "y" : "");
+                if (ui::tile(label.c_str(), cw, 36.f, i == m_selectedExit)) {
+                    m_selectedExit = i;
+                    std::memset(m_exitName.data(), 0, m_exitName.size());
+                    std::strncpy(m_exitName.data(), (e.name.empty() ? e.autoName : e.name).c_str(), m_exitName.size() - 1);
+                }
+                ImGui::Dummy({0.f, 4.f});
+                ImGui::PopID();
             }
+            if (m_selectedExit >= 0 && m_selectedExit < static_cast<int>(m_exits.size())) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+                ImGui::TextUnformatted("Dokąd prowadzi");
+                ImGui::PopStyleColor();
+                ImGui::SetNextItemWidth(cw);
+                if (ImGui::InputText("##exitname", m_exitName.data(), m_exitName.size())) m_exits[static_cast<std::size_t>(m_selectedExit)].name = m_exitName.data();
+            }
+        } else if (m_previewJob.valid() || m_previewDue >= 0.0) {
+            ImGui::Dummy({0.f, 6.f});
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::TextUnformatted("Szukanie wyjazdów…");
+            ImGui::PopStyleColor();
         }
         ImGui::EndChild();
 
@@ -489,33 +753,21 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
             ImGui::PopStyleColor();
         }
         ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
-        const bool ready = !m_data.elements.empty() && m_polygon.size() >= 3;
-        if (ui::bigButton("Generuj", {inner, 62.f}, ready)) {
-            te::osm::PolygonFile pf;
-            pf.name = m_name.data();
-            for (const auto& p : m_polygon) pf.lonLat.push_back(toLonLat(p));
-            std::string_view ex = m_exitsBuf.data();
-            while (!ex.empty()) {
-                const auto semi = ex.find(';');
-                std::string_view item = ex.substr(0, semi);
-                ex = semi == std::string_view::npos ? std::string_view{} : ex.substr(semi + 1);
-                const auto eq = item.find('=');
-                if (eq == std::string_view::npos) continue;
-                auto trim = [](std::string_view s) {
-                    while (!s.empty() && s.front() == ' ') s.remove_prefix(1);
-                    while (!s.empty() && s.back() == ' ') s.remove_suffix(1);
-                    return std::string(s);
-                };
-                std::string k = trim(item.substr(0, eq));
-                for (char& c : k) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-                pf.exits.emplace_back(k, trim(item.substr(eq + 1)));
-            }
-            const Outcome r = generate(m_assets / "mods" / "stations", pf, m_data);
-            m_message = r.message;
-            if (r.ok) {
-                writeFile(m_assets / "osm" / (r.stn.stem().string() + ".geojson"), te::osm::formatPolygonGeoJson(pf));
-                result = r.stn;
-                m_open = false;
+        const bool busy = m_fetchState == 1;
+        if (busy) {
+            ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f - 26.f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kPoster);
+            ImGui::Text("Pobieranie danych OSM… %.1f MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0);
+            ImGui::PopStyleColor();
+        }
+        ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
+        if (ui::bigButton(busy ? "Pobieranie…" : "Generuj", {inner, 62.f}, m_polygon.size() >= 3 && !busy)) {
+            if (dataCovers()) {
+                runGenerate(result);
+            } else {
+                m_generateAfterFetch = true;
+                m_message.clear();
+                startFetch();
             }
         }
         ImGui::Dummy({0.f, 8.f});
