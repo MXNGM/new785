@@ -359,8 +359,11 @@ static std::filesystem::path lastScenarioPath(const std::filesystem::path& asset
     return assets / "mods" / "scenarios" / "last.scn";
 }
 
-void App::launchEditorTool(bool generator) {
-    if (!launchEditorProcess(generator)) m_launcher.setMessage("Nie uruchomiono 785editor.exe (zbuduj: bar editor).");
+void App::launchEditorTool(const wchar_t* flag) {
+    if (!launchEditorProcess(flag)) {
+        m_launcher.setMessage("Nie uruchomiono 785editor.exe.");
+        ui::toast("Nie uruchomiono 785editor.exe.", true);
+    }
 }
 
 void App::initLauncher() {
@@ -369,6 +372,7 @@ void App::initLauncher() {
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setVehicleSkins(&m_vehicleSkins);
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
+    m_import.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
@@ -3470,7 +3474,15 @@ int App::run() {
                 default: break;
                 }
             } else {
+                ImGui::BeginDisabled(m_import.isOpen());
                 action = m_menu.drawMain(info, settings, changed);
+                ImGui::EndDisabled();
+                m_import.draw();
+                if (m_import.takeImported()) {
+                    m_modelPaths.clear();
+                    m_vehicleModels.clear();
+                    loadVehicles();
+                }
             }
             if (changed) applySettingsState(settings);
             switch (action) {
@@ -3497,8 +3509,10 @@ int App::run() {
                 break;
             }
             case MenuAction::Depot: m_pendingDepot = true; break;
-            case MenuAction::Editor: launchEditorTool(false); break;
-            case MenuAction::Generator: launchEditorTool(true); break;
+            case MenuAction::Editor: launchEditorTool(nullptr); break;
+            case MenuAction::Generator: launchEditorTool(L"--generator"); break;
+            case MenuAction::WorldCreator: launchEditorTool(L"--world-creator"); break;
+            case MenuAction::Import: m_import.open(); break;
             case MenuAction::Quit: m_window->requestClose(); break;
             default: break;
             }
@@ -3534,7 +3548,7 @@ int App::run() {
             }
             if (play) m_pendingScenario = m_launcher.scenario();
             if (m_launcher.takeDepotRequest()) m_pendingDepot = true;
-            if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2);
+            if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2 ? L"--generator" : nullptr);
             if (m_launcher.quitRequested()) m_window->requestClose();
             const auto fb = m_window->framebufferSize();
             if (!m_window->isMinimized()) m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));

@@ -115,7 +115,7 @@ private:
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     void scanStations();
     void initLauncher();
-    void launchEditorTool(bool generator);
+    void launchEditorTool(const wchar_t* flag);
     void drawEditorWindow();
     void startFromLauncher();
     void startScenario(const te::world::Scenario& scenario);
@@ -134,6 +134,7 @@ private:
     MainMenu m_menu;
     bool m_advancedLauncher = false;
     NewJourney m_journey;
+    ImportPanel m_import;
     WorldCreator m_worldCreator;
     bool m_journeyOpen = false;
     bool m_pendingCab = false;

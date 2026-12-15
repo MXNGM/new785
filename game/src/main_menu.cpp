@@ -295,7 +295,7 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
         ImGui::PopFont();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 40.f);
         const float w = kWidth - kInset;
-        ImGui::BeginDisabled(m_settings || m_saves);
+        ImGui::BeginDisabled(m_settings || m_saves || m_tools);
         auto row = [&](const char* text, const char* detail, ui::RowStyle style, bool enabled) {
             ImGui::SetCursorPosX(kInset - 16.f);
             return ui::menuRow(text, detail, w, style, enabled);
@@ -306,8 +306,7 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
         if (row("Nowa jazda", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Choose;
         if (row("Wczytaj grę", nullptr, ui::RowStyle::Poster, !info.saves.empty())) m_saves = true;
         if (row("Lokomotywownia", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Depot;
-        if (row("Edytor stacji", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Editor;
-        if (row("Generator stacji", nullptr, ui::RowStyle::Poster, true)) action = MenuAction::Generator;
+        if (row("Narzędzia", nullptr, ui::RowStyle::Poster, true)) m_tools = true;
         if (row("Ustawienia", nullptr, ui::RowStyle::Poster, true)) m_settings = true;
         ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY() + 24.f, screen.y - 48.f - 36.f));
         if (row("Wyjdź z gry", nullptr, ui::RowStyle::Danger, true)) action = MenuAction::Quit;
@@ -323,6 +322,9 @@ MenuAction MainMenu::drawMain(const MenuInfo& info, SettingsState& settings, boo
     } else if (m_saves) {
         dim(0.35f);
         drawSaves(info, kWidth, action);
+    } else if (m_tools) {
+        dim(0.35f);
+        drawTools(kWidth, action);
     }
     return action;
 }
@@ -368,6 +370,39 @@ bool MainMenu::drawSaves(const MenuInfo& info, float left, MenuAction& action) {
     }
     ImGui::End();
     return m_saves;
+}
+
+void MainMenu::drawTools(float left, MenuAction& action) {
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const ImVec2 size{std::min(640.f, screen.x - left - 40.f), std::min(520.f, screen.y - 40.f)};
+    ImGui::SetNextWindowPos({left + (screen.x - left) * 0.5f, screen.y * 0.5f}, ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize(size);
+    if (ImGui::Begin("##tools", nullptr, kPanel)) {
+        ui::display("Narzędzia", 40.f, ui::kSignWhite);
+        ImGui::Dummy({0.f, 8.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
+        const float w = ImGui::GetContentRegionAvail().x;
+        const std::pair<const char*, const char*> rows[] = {{"Edytor stacji", "tory, zwrotnice, perony, scenerie"},
+                                                            {"Generator stacji", "nowa stacja z OpenStreetMap"},
+                                                            {"Kreator światów", "stacje połączone w jeden świat"},
+                                                            {"Import pojazdu", "model E3D z MaSzyny"}};
+        const MenuAction actions[] = {MenuAction::Editor, MenuAction::Generator, MenuAction::WorldCreator, MenuAction::Import};
+        for (int i = 0; i < 4; ++i) {
+            if (ui::menuRow(rows[i].first, rows[i].second, w, ui::RowStyle::Panel, true)) {
+                action = actions[i];
+                m_tools = false;
+            }
+        }
+        ImGui::PopStyleVar();
+        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 64.f);
+        ImGui::Separator();
+        ImGui::Dummy({0.f, 2.f});
+        ImGui::PushFont(ui::displayFont(), 21.f);
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 28.f - 160.f);
+        if (ImGui::Button("Zamknij", {160.f, 38.f}) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_tools = false;
+        ImGui::PopFont();
+    }
+    ImGui::End();
 }
 
 void MainMenu::drawLoading(const std::string& station) {

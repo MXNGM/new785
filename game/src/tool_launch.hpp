@@ -4,6 +4,6 @@
 
 namespace game {
 
-bool launchEditorProcess(bool generator);
+bool launchEditorProcess(const wchar_t* flag); // flag: nullptr, L"--generator", L"--world-creator"
 
 }

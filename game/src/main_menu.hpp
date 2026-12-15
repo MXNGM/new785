@@ -10,7 +10,7 @@
 
 namespace game {
 
-enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu, Save, LoadSave, DeleteSave };
+enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu, Save, LoadSave, DeleteSave, WorldCreator, Import };
 
 struct MenuInfo {
     std::string lastJourney; // "Wrocław Główny, sm42 + 4 × 430wa"; "" = no last session
@@ -51,8 +51,10 @@ public:
 private:
     bool drawSettings(SettingsState& settings, float left);
     bool drawSaves(const MenuInfo& info, float left, MenuAction& action);
+    void drawTools(float left, MenuAction& action);
     bool m_settings = false;
     bool m_saves = false;
+    bool m_tools = false;
     int m_pickedSave = -1;
     bool m_confirmReset = false;
     int m_tab = 0;

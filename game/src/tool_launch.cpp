@@ -8,7 +8,7 @@
 
 namespace game {
 
-bool launchEditorProcess(bool generator) {
+bool launchEditorProcess(const wchar_t* flag) {
 #ifdef _WIN32
     wchar_t buffer[MAX_PATH] = {};
     if (GetModuleFileNameW(nullptr, buffer, MAX_PATH) == 0) return false;
@@ -16,7 +16,7 @@ bool launchEditorProcess(bool generator) {
     std::error_code ec;
     if (!std::filesystem::exists(exe, ec)) return false;
     std::wstring cmd = L"\"" + exe.wstring() + L"\"";
-    if (generator) cmd += L" --generator";
+    if (flag) cmd += std::wstring(L" ") + flag;
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
@@ -25,7 +25,7 @@ bool launchEditorProcess(bool generator) {
     CloseHandle(pi.hThread);
     return true;
 #else
-    (void)generator;
+    (void)flag;
     return false;
 #endif
 }

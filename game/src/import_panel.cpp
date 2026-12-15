@@ -4,6 +4,8 @@
 #include "te/dyn/fiz_import.hpp"
 #include "te/dyn/vehicle_io.hpp"
 
+#include "ui_theme.hpp"
+
 #include <imgui.h>
 
 #include <algorithm>
@@ -133,7 +135,7 @@ std::string groupVehicleName(const std::vector<te::assets::VehicleGroup>& groups
 }
 
 std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const fs::path& vehiclesDir, const std::string& name, bool normals) {
-    if (groups.empty()) return "Blad: brak .mmd z istniejacym modelem w folderze";
+    if (groups.empty()) return "Błąd: brak .mmd z modelem w folderze";
     std::string out;
     int ok = 0;
     for (const te::assets::VehicleGroup& g : groups) {
@@ -147,7 +149,7 @@ std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, co
         ++ok;
         out += "\n" + vname + ": " + r.value().substr(0, r.value().find('\n')) + "; " + writeVehicleFromFiz(g.variants.front().mmd, vehicleDir);
     }
-    return (ok > 0 ? "Gotowe: " : "Blad: ") + std::to_string(ok) + "/" + std::to_string(groups.size()) + " pojazdow" + out;
+    return (ok > 0 ? "Gotowe: " : "Błąd: ") + std::to_string(ok) + "/" + std::to_string(groups.size()) + " pojazdów" + out;
 }
 
 std::string writeVehicleFromFiz(const fs::path& mmdOrE3d, const fs::path& vehicleDir) {
@@ -161,7 +163,7 @@ std::string writeVehicleFromFiz(const fs::path& mmdOrE3d, const fs::path& vehicl
     if (!def) return "Brak " + name + ".veh: " + def.error().message;
     def.value().name = name;
     fs::create_directories(vehicleDir, ec);
-    if (auto r = te::dyn::saveVehicleDef(veh, def.value()); !r) return "Blad zapisu .veh: " + r.error().message;
+    if (auto r = te::dyn::saveVehicleDef(veh, def.value()); !r) return "Błąd zapisu .veh: " + r.error().message;
     return name + ".veh z " + fiz.filename().string();
 }
 
@@ -186,7 +188,7 @@ void ImportPanel::runImport(const te::assets::E3dImportOptions& o, const std::st
         m_message = "Gotowe: " + r.value() + "\n" + writeVehicleFromFiz(o.e3dFile, m_vehiclesDir / name);
         m_imported = true;
     } else {
-        m_message = "Blad: " + r.error().message;
+        m_message = "Błąd: " + r.error().message;
     }
 }
 
@@ -209,7 +211,7 @@ void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool ma
     const fs::path script = m_vehiclesDir / ".." / ".." / ".." / "tools" / "ps2_vehicle" / "ps2_vehicle.py";
     std::error_code ec;
     if (!fs::is_regular_file(script, ec)) {
-        m_message = "Blad: nie ma " + fs::weakly_canonical(script, ec).string();
+        m_message = "Błąd: nie ma " + fs::weakly_canonical(script, ec).string();
         return;
     }
     m_ps2E3d = e3d;
@@ -221,7 +223,7 @@ void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool ma
                              L" --int " + widen(kPs2Int[m_ps2Level]) + L" --skin-size " + widen(kPs2Skin[m_ps2Skin]) +
                              L" --tex-size " + widen(kPs2Tex[m_ps2Tex]);
     m_workerDone = false;
-    m_message = "Kompresja PS1/PS2 (Python), ok. 10-20 s...";
+    m_message = "Kompresja PS1…";
     m_worker = std::thread([this, cmd] {
         m_workerExit = runHidden(cmd);
         m_workerDone = true;
@@ -231,8 +233,8 @@ void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool ma
 void ImportPanel::finishPs2() {
     m_worker.join();
     if (m_workerExit != 0) {
-        m_message = m_workerExit == -1 ? "Blad: nie da sie uruchomic python (czy jest w PATH?)"
-                                       : "Blad kompresji, kod " + std::to_string(m_workerExit) + " (python, numpy, Pillow?)";
+        m_message = m_workerExit == -1 ? "Błąd: nie da się uruchomić Pythona"
+                                       : "Błąd kompresji, kod " + std::to_string(m_workerExit) + " (python, numpy, Pillow?)";
         return;
     }
     if (m_ps2Manual) {
@@ -244,7 +246,7 @@ void ImportPanel::finishPs2() {
         m_message = importFolder(te::assets::scanVehicleFolder(m_ps2Out / rel), m_vehiclesDir, m_ps2Name, false);
         m_imported = m_message.starts_with("Gotowe");
     }
-    m_message += "\nKompresja PS1/PS2: raport w " + (m_ps2Out / "PS2_raport.txt").string();
+    m_message += "\nRaport: " + (m_ps2Out / "PS2_raport.txt").string();
 }
 
 void ImportPanel::fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers) {
@@ -268,7 +270,7 @@ void ImportPanel::loadModelSources(const fs::path& e3d) {
     fill(m_skins, src.skins, true);
     fill(m_normals, src.normals, false);
     if (!m_skins.empty()) m_skins.front().selected = true;
-    m_message = "Wczytano: " + std::to_string(m_skins.size()) + " malowan, " + std::to_string(m_normals.size()) + " map normalnych.";
+    m_message = "Wczytano: " + std::to_string(m_skins.size()) + " malowań, " + std::to_string(m_normals.size()) + " map normalnych.";
 }
 
 void ImportPanel::loadSkinSources(const fs::path& anyDds) {
@@ -279,41 +281,51 @@ void ImportPanel::loadSkinSources(const fs::path& anyDds) {
 void ImportPanel::draw() {
     if (m_worker.joinable() && m_workerDone) finishPs2();
     if (!m_open) return;
-    ImGui::SetNextWindowSize({600.f, 600.f}, ImGuiCond_Appearing);
-    if (!ImGui::Begin("Importuj E3D", &m_open)) {
-        ImGui::End();
-        return;
-    }
-    if (ImGui::BeginTabBar("importTabs")) {
-        if (ImGui::BeginTabItem("Nowy model")) {
-            ImGui::Checkbox("Reczny import (wybor malowan i map normalnych)", &m_manual);
-            ImGui::Separator();
-            if (m_manual) drawNewModel();
-            else drawAuto();
-            ImGui::EndTabItem();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImGui::GetBackgroundDrawList()->AddRectFilled({0.f, 0.f}, screen, IM_COL32(0, 0, 0, 120));
+    const ImVec2 size{std::min(820.f, screen.x - 40.f), std::min(760.f, screen.y - 40.f)};
+    ImGui::SetNextWindowPos({screen.x * 0.5f, screen.y * 0.5f}, ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize(size);
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+    if (ImGui::Begin("##import", nullptr, kFlags)) {
+        ui::display("Import pojazdu", 40.f, ui::kSignWhite);
+        ImGui::Dummy({0.f, 6.f});
+        const char* tabs[] = {"Cały folder", "Jeden model", "Malowania"};
+        for (int i = 0; i < 3; ++i) {
+            if (i) ImGui::SameLine(0.f, 8.f);
+            if (ui::tile(tabs[i], 180.f, 40.f, m_tab == i)) m_tab = i;
         }
-        if (ImGui::BeginTabItem("Dodaj malowanie")) {
-            drawAddSkins();
-            ImGui::EndTabItem();
+        ImGui::Dummy({0.f, 10.f});
+        ImGui::BeginChild("##body", {0.f, -64.f}, ImGuiChildFlags_None);
+        if (m_tab == 0) drawAuto();
+        else if (m_tab == 1) drawNewModel();
+        else drawAddSkins();
+        if (!m_message.empty()) {
+            ImGui::Dummy({0.f, 8.f});
+            ImGui::TextWrapped("%s", m_message.c_str());
         }
-        ImGui::EndTabBar();
+        ImGui::EndChild();
+        ImGui::Separator();
+        ImGui::Dummy({0.f, 2.f});
+        ImGui::PushFont(ui::displayFont(), 21.f);
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 28.f - 160.f);
+        if (ImGui::Button("Zamknij", {160.f, 38.f}) || (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !m_worker.joinable())) m_open = false;
+        ImGui::PopFont();
     }
-    if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
     ImGui::End();
 }
 
 void ImportPanel::drawPs2Options() {
-    ImGui::Checkbox("Styl PS1/PS2 (kompresor tools/ps2_vehicle, Python)", &m_ps2);
+    ImGui::Checkbox("Styl PS1 (mniej trójkątów, małe tekstury)", &m_ps2);
     if (m_ps2) {
         ImGui::SetNextItemWidth(120.f);
-        ImGui::Combo("Kompresja modelu", &m_ps2Level, kPs2Levels, 3);
+        ImGui::Combo("Model", &m_ps2Level, kPs2Levels, 3);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(80.f);
-        ImGui::Combo("Malowanie px", &m_ps2Skin, kPs2Skin, 3);
+        ImGui::Combo("Malowanie", &m_ps2Skin, kPs2Skin, 3);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(70.f);
-        ImGui::Combo("Tekstury px", &m_ps2Tex, kPs2Tex, 3);
-        ImGui::TextDisabled("Bez normalmap. Wynik posredni w %%TEMP%%\\785_ps2.");
+        ImGui::Combo("Tekstury", &m_ps2Tex, kPs2Tex, 3);
     }
 }
 
@@ -324,15 +336,14 @@ void ImportPanel::scanFolder() {
 }
 
 void ImportPanel::drawAuto() {
-    ImGui::TextWrapped("Wskaz folder pojazdu MaSzyny (albo dowolny .mmd/.fiz/.e3d w nim): caly folder to jeden pojazd. "
-                       "Kazdy .mmd to wariant (inny model, np. ST44 z trzema trabkami), malowania przypisane wg textures.txt.");
+    ui::heading("Folder pojazdu");
     ImGui::SetNextItemWidth(400.f);
     if (ImGui::InputText("##autopath", m_autoPath, sizeof(m_autoPath))) {
         scanFolder();
         if (!m_variantsDir.empty()) setText(m_name, sizeof(m_name), folderVehicleName(m_variantsDir));
     }
     ImGui::SameLine();
-    if (ImGui::Button("Wybierz...##auto")) {
+    if (ImGui::Button("Wybierz…##auto")) {
         if (const std::string f = pickFile(false); !f.empty()) {
             setText(m_autoPath, sizeof(m_autoPath), fs::path(f).parent_path().string());
             scanFolder();
@@ -340,18 +351,18 @@ void ImportPanel::drawAuto() {
         }
     }
     ImGui::SetNextItemWidth(220.f);
-    ImGui::InputText("Nazwa pojazdu (folder i .veh)", m_name, sizeof(m_name));
+    ImGui::InputText("Nazwa", m_name, sizeof(m_name));
     if (m_autoPath[0]) {
         if (m_variants.empty()) {
-            ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Brak .mmd z istniejacym modelem (models:) w %s", m_variantsDir.string().c_str());
+            ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Brak pojazdu (.mmd z modelem) w %s", m_variantsDir.string().c_str());
         } else {
-            if (m_variants.size() > 1) ImGui::TextUnformatted("Zespol (EZT): kazdy czlon to osobny pojazd.");
+            if (m_variants.size() > 1) ImGui::TextUnformatted("Zespół: każdy człon to osobny pojazd.");
             ImGui::BeginChild("variants", {0.f, 180.f}, ImGuiChildFlags_Borders);
             for (const te::assets::VehicleGroup& g : m_variants) {
                 if (m_variants.size() > 1) ImGui::TextColored({0.6f, 0.85f, 1.f, 1.f}, "%s", groupVehicleName(m_variants, g, cleanName(m_name)).c_str());
                 for (te::usize i = 0; i < g.variants.size(); ++i) {
                     const auto& v = g.variants[i];
-                    ImGui::Text("  %s%s  %s  (%d malowan)", v.name.c_str(), i == 0 ? " [domyslny]" : "", v.e3d.filename().string().c_str(),
+                    ImGui::Text("  %s%s  %s  (malowania: %d)", v.name.c_str(), i == 0 ? " [domyślny]" : "", v.e3d.filename().string().c_str(),
                                 static_cast<int>(v.skins.size()));
                 }
             }
@@ -361,7 +372,7 @@ void ImportPanel::drawAuto() {
     drawPs2Options();
     const std::string name = cleanName(m_name);
     ImGui::BeginDisabled(m_variants.empty() || name.empty() || m_worker.joinable());
-    if (ImGui::Button(m_worker.joinable() ? "Kompresja..." : "Importuj", {160.f, 30.f})) {
+    if (ImGui::Button(m_worker.joinable() ? "Kompresja…" : "Importuj", {160.f, 30.f})) {
         if (m_ps2) {
             startPs2(m_variantsDir, name, false);
         } else {
@@ -373,10 +384,11 @@ void ImportPanel::drawAuto() {
 }
 
 void ImportPanel::drawNewModel() {
+    ui::heading("Model E3D");
     ImGui::SetNextItemWidth(400.f);
     ImGui::InputText("##path", m_path, sizeof(m_path));
     ImGui::SameLine();
-    if (ImGui::Button("Wybierz...")) {
+    if (ImGui::Button("Wybierz…")) {
         if (const std::string picked = pickFile(false); !picked.empty()) {
             const fs::path e = vehicleE3d(picked);
             const std::string f = e.empty() ? picked : e.string();
@@ -392,10 +404,9 @@ void ImportPanel::drawNewModel() {
         loadModelSources(e.empty() ? fs::path(m_path) : e);
     }
     ImGui::SetNextItemWidth(220.f);
-    ImGui::InputText("Nazwa lokomotywy (folder i .veh)", m_name, sizeof(m_name));
-    ImGui::TextDisabled("Np. SM42: jeden model (6d, 6d1...), wiele malowan z numerami.");
+    ImGui::InputText("Nazwa", m_name, sizeof(m_name));
 
-    ImGui::Text("Malowania (skins): zaznacz i wpisz numer");
+    ui::heading("Malowania");
     ImGui::BeginChild("skins", {0.f, 190.f}, ImGuiChildFlags_Borders);
     for (Choice& c : m_skins) {
         ImGui::PushID(c.name.c_str());
@@ -406,7 +417,7 @@ void ImportPanel::drawNewModel() {
         ImGui::PopID();
     }
     ImGui::EndChild();
-    ImGui::Text("Mapy normalnych (normals)");
+    ui::heading("Mapy normalnych");
     ImGui::BeginChild("normals", {0.f, 130.f}, ImGuiChildFlags_Borders);
     for (Choice& c : m_normals) ImGui::Checkbox(c.name.c_str(), &c.selected);
     ImGui::EndChild();
@@ -415,7 +426,7 @@ void ImportPanel::drawNewModel() {
 
     const std::string name = cleanName(m_name);
     ImGui::BeginDisabled(m_path[0] == 0 || name.empty() || m_worker.joinable());
-    if (ImGui::Button(m_worker.joinable() ? "Kompresja..." : "Importuj", {160.f, 30.f})) {
+    if (ImGui::Button(m_worker.joinable() ? "Kompresja…" : "Importuj", {160.f, 30.f})) {
         if (m_ps2) startPs2(m_path, name, true);
         else runImport(manualOptions(m_path, name, true), name);
     }
@@ -423,7 +434,7 @@ void ImportPanel::drawNewModel() {
 }
 
 void ImportPanel::drawAddSkins() {
-    if (ImGui::Button("Odswiez liste pojazdow") || m_existing.empty()) {
+    if (ImGui::Button("Odśwież listę") || m_existing.empty()) {
         m_existing.clear();
         std::error_code ec;
         for (const auto& e : fs::directory_iterator(m_vehiclesDir, ec)) {
@@ -433,13 +444,13 @@ void ImportPanel::drawAddSkins() {
         m_target = m_existing.empty() ? -1 : std::min(std::max(m_target, 0), static_cast<int>(m_existing.size()) - 1);
     }
     ImGui::SetNextItemWidth(260.f);
-    if (ImGui::BeginCombo("Pojazd", m_target >= 0 ? m_existing[static_cast<te::usize>(m_target)].c_str() : "(brak modeli)")) {
+    if (ImGui::BeginCombo("Pojazd", m_target >= 0 ? m_existing[static_cast<te::usize>(m_target)].c_str() : "(brak pojazdów)")) {
         for (int i = 0; i < static_cast<int>(m_existing.size()); ++i) {
             if (ImGui::Selectable(m_existing[static_cast<te::usize>(i)].c_str(), i == m_target)) m_target = i;
         }
         ImGui::EndCombo();
     }
-    if (ImGui::Button("Wybierz plik DDS z folderu z malowaniami...")) {
+    if (ImGui::Button("Wybierz plik DDS z malowaniami…")) {
         if (const std::string f = pickFile(true); !f.empty()) loadSkinSources(f);
     }
     if (!m_skinSourceDir.empty()) ImGui::TextDisabled("%s", m_skinSourceDir.string().c_str());
@@ -462,10 +473,10 @@ void ImportPanel::drawAddSkins() {
         const fs::path modelDir = m_vehiclesDir / m_existing[static_cast<te::usize>(m_target)] / "model";
         auto r = te::assets::addSkins(modelDir, m_skinSourceDir, chosen);
         if (r) {
-            m_message = "Dodano " + std::to_string(chosen.size()) + " malowan." + (r.value().empty() ? "" : "\nBlad: " + r.value());
+            m_message = "Dodano " + std::to_string(chosen.size()) + " malowań." + (r.value().empty() ? "" : "\nBłąd: " + r.value());
             m_imported = true;
         } else {
-            m_message = "Blad: " + r.error().message;
+            m_message = "Błąd: " + r.error().message;
         }
     }
     ImGui::EndDisabled();

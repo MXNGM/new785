@@ -38,6 +38,7 @@ public:
     ~ImportPanel();
     void setVehiclesDir(std::filesystem::path dir) { m_vehiclesDir = std::move(dir); }
     void open() { m_open = true; }
+    [[nodiscard]] bool isOpen() const noexcept { return m_open; }
     void draw();
     // True once after a successful import (the vehicle library must be reloaded).
     [[nodiscard]] bool takeImported() noexcept {
@@ -68,7 +69,7 @@ private:
     void scanFolder();
     std::vector<te::assets::VehicleGroup> m_variants;
     std::filesystem::path m_variantsDir;
-    bool m_manual = false;
+    int m_tab = 0;
     char m_autoPath[512] = {};
     bool m_ps2 = false;
     int m_ps2Level = 1;
