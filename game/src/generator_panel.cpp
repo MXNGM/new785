@@ -2,6 +2,8 @@
 
 #include <cfloat>
 
+#include "ui_theme.hpp"
+
 #include "te/core/log.hpp"
 #include "te/osm/station_generator.hpp"
 #include "te/osm/station_merge.hpp"
@@ -126,6 +128,16 @@ void GeneratorPanel::loadData(te::usize index) {
     m_kx = 111320.0 * std::cos(m_lat0 * kPi / 180.0);
     m_lines.clear();
     m_labels.clear();
+    m_markers.clear();
+    for (const auto& el : m_data.elements) {
+        if (el.type == te::osm::ElementType::Node && el.hasPos && el.tag("railway") == "buffer_stop") {
+            m_markers.push_back({toLocal(el.lat, el.lon), {}, true});
+        }
+        if (el.type == te::osm::ElementType::Way && el.tag("railway") == "rail" && !el.tag("railway:track_ref").empty() && el.nodes.size() >= 2) {
+            const auto it = nodes.find(el.nodes[el.nodes.size() / 2]);
+            if (it != nodes.end()) m_markers.push_back({toLocal(it->second->lat, it->second->lon), std::string(el.tag("railway:track_ref")), false});
+        }
+    }
     for (const auto& el : m_data.elements) {
         if (el.type == te::osm::ElementType::Node && el.hasPos && !el.tag("name").empty() &&
             (el.tag("railway") == "station" || el.tag("railway") == "halt")) {
@@ -235,6 +247,52 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
     return out;
 }
 
+void GeneratorPanel::drawTiles(ImDrawList* dl, glm::dvec2 vlo, glm::dvec2 vhi, const std::function<ImVec2(glm::dvec2)>& toScreen) {
+    if (m_background == 0 || m_lat0 == 0.0) return;
+    if (!m_tiles) m_tiles = std::make_unique<MapTiles>(m_assets / "osm" / "tiles");
+    m_tiles->update();
+    const TileSource src = m_background == 1 ? TileSource::Map : TileSource::Satellite;
+    auto tileX = [](double lon, int n) { return (lon + 180.0) / 360.0 * n; };
+    auto tileY = [&](double lat, int n) {
+        const double r = lat * kPi / 180.0;
+        return (1.0 - std::log(std::tan(r) + 1.0 / std::cos(r)) / kPi) * 0.5 * n;
+    };
+    auto lonOf = [](double x, int n) { return x / n * 360.0 - 180.0; };
+    auto latOf = [&](double y, int n) { return std::atan(std::sinh(kPi * (1.0 - 2.0 * y / n))) * 180.0 / kPi; };
+    const auto [lonMin, latMax] = toLonLat(vlo);
+    const auto [lonMax, latMin] = toLonLat(vhi);
+    int z = static_cast<int>(std::lround(std::log2(156543.03 * std::cos(m_lat0 * kPi / 180.0) * m_scale)));
+    z = std::clamp(z, 2, MapTiles::maxZoom(src));
+    int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    for (;; --z) {
+        const int n = 1 << z;
+        x0 = static_cast<int>(std::floor(tileX(lonMin, n)));
+        x1 = static_cast<int>(std::floor(tileX(lonMax, n)));
+        y0 = static_cast<int>(std::floor(tileY(latMax, n)));
+        y1 = static_cast<int>(std::floor(tileY(latMin, n)));
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 120 || z <= 2) break;
+    }
+    const int n = 1 << z;
+    for (int ty = std::max(y0, 0); ty <= std::min(y1, n - 1); ++ty) {
+        for (int tx = std::max(x0, 0); tx <= std::min(x1, n - 1); ++tx) {
+            const ImVec2 a = toScreen(toLocal(latOf(ty, n), lonOf(tx, n)));
+            const ImVec2 b = toScreen(toLocal(latOf(ty + 1, n), lonOf(tx + 1, n)));
+            if (const unsigned tex = m_tiles->texture(src, z, tx, ty)) {
+                dl->AddImage(static_cast<ImTextureID>(tex), a, b);
+                continue;
+            }
+            for (int up = 1; up <= 6 && z - up >= 0; ++up) {
+                const unsigned tex = m_tiles->cached(src, z - up, tx >> up, ty >> up);
+                if (!tex) continue;
+                const float k = 1.f / static_cast<float>(1 << up);
+                const float u = static_cast<float>(tx - ((tx >> up) << up)) * k, v = static_cast<float>(ty - ((ty >> up) << up)) * k;
+                dl->AddImage(static_cast<ImTextureID>(tex), a, b, {u, v}, {u + k, v + k});
+                break;
+            }
+        }
+    }
+}
+
 void GeneratorPanel::drawMap() {
     const ImVec2 size = ImGui::GetContentRegionAvail();
     const ImVec2 canvas{std::max(size.x, 200.f), std::max(size.y, 200.f)};
@@ -263,14 +321,31 @@ void GeneratorPanel::drawMap() {
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && !m_polygon.empty()) m_polygon.pop_back();
 
     const glm::dvec2 vlo = toWorld(o), vhi = toWorld({o.x + canvas.x, o.y + canvas.y});
+    m_viewLo = vlo;
+    m_viewHi = vhi;
+    drawTiles(dl, vlo, vhi, toScreen);
     std::vector<ImVec2> pts;
     for (const Line& l : m_lines) {
+        if (!m_showLines) break;
         if (l.hi.x < vlo.x || l.lo.x > vhi.x || l.hi.y < vlo.y || l.lo.y > vhi.y) continue;
         if ((l.hi.x - l.lo.x) * m_scale < 1.0 && (l.hi.y - l.lo.y) * m_scale < 1.0) continue;
         pts.clear();
         for (const auto& p : l.pts) pts.push_back(toScreen(p));
         dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), l.color, l.width,
                         static_cast<ImDrawFlags>(l.closed ? ImDrawFlags_Closed : ImDrawFlags_None));
+    }
+    if (m_scale > 0.25) {
+        for (const Marker& mk : m_markers) {
+            const ImVec2 sp = toScreen(mk.p);
+            if (mk.buffer) {
+                dl->AddRectFilled({sp.x - 5.f, sp.y - 5.f}, {sp.x + 5.f, sp.y + 5.f}, IM_COL32(200, 16, 46, 255));
+                dl->AddRect({sp.x - 5.f, sp.y - 5.f}, {sp.x + 5.f, sp.y + 5.f}, IM_COL32(255, 255, 255, 255));
+            } else if (m_scale > 0.6) {
+                const ImVec2 ts = ImGui::CalcTextSize(mk.text.c_str());
+                dl->AddRectFilled({sp.x - ts.x * 0.5f - 4.f, sp.y - ts.y * 0.5f - 1.f}, {sp.x + ts.x * 0.5f + 4.f, sp.y + ts.y * 0.5f + 1.f}, IM_COL32(18, 48, 90, 235));
+                dl->AddText({sp.x - ts.x * 0.5f, sp.y - ts.y * 0.5f}, IM_COL32(244, 244, 239, 255), mk.text.c_str());
+            }
+        }
     }
     for (const Label& lb : m_labels) {
         const ImVec2 s = toScreen(lb.p);
@@ -290,105 +365,175 @@ void GeneratorPanel::drawMap() {
     const ImVec2 b0{o.x + 12, o.y + canvas.y - 16};
     dl->AddLine(b0, {b0.x + barPx, b0.y}, IM_COL32(0, 0, 0, 255), 2.f);
     dl->AddText({b0.x, b0.y - 16}, IM_COL32(0, 0, 0, 255), std::format("{:.0f} m", barM).c_str());
+    if (m_background != 0) {
+        const char* credit = MapTiles::attribution(m_background == 1 ? TileSource::Map : TileSource::Satellite);
+        const ImVec2 ts = ImGui::CalcTextSize(credit);
+        const ImVec2 c0{o.x + canvas.x - ts.x - 10.f, o.y + canvas.y - ts.y - 6.f};
+        dl->AddRectFilled({c0.x - 4.f, c0.y - 2.f}, {o.x + canvas.x, o.y + canvas.y}, IM_COL32(255, 255, 255, 200));
+        dl->AddText(c0, IM_COL32(20, 20, 20, 255), credit);
+    }
     dl->PopClipRect();
 }
 
 std::optional<std::filesystem::path> GeneratorPanel::draw() {
     if (!m_open) return std::nullopt;
     std::optional<std::filesystem::path> result;
-    ImGui::SetNextWindowSize({std::min(900.f, ImGui::GetIO().DisplaySize.x - 550.f), 700}, ImGuiCond_Appearing);
-    ImGui::SetNextWindowPos({530, 20}, ImGuiCond_Appearing);
-    ImGui::SetNextWindowSizeConstraints({600, 400}, {FLT_MAX, FLT_MAX});
-    if (!ImGui::Begin("New station from OSM", &m_open)) {
-        ImGui::End();
-        return result;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float panel = std::clamp(screen.x * 0.26f, 380.f, 460.f);
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+    if (m_lat0 == 0.0) {
+        m_lat0 = m_newLat;
+        m_lon0 = m_newLon;
+        m_kx = 111320.0 * std::cos(m_lat0 * kPi / 180.0);
+        m_center = glm::dvec2(0.0);
     }
-    const std::string current = m_selected >= 0 && m_selected < static_cast<int>(m_dataFiles.size())
-                                    ? m_dataFiles[static_cast<te::usize>(m_selected)].filename().string()
-                                    : std::string("(pick assets/osm/*.json.gz)");
-    ImGui::SetNextItemWidth(260);
-    if (ImGui::BeginCombo("OSM data", current.c_str())) {
+
+    ImGui::SetNextWindowPos({0.f, 0.f});
+    ImGui::SetNextWindowSize({panel, screen.y});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavyDeep);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {24.f, 24.f});
+    if (ImGui::Begin("##generator_panel", nullptr, kFlags)) {
+        const float inner = panel - 48.f;
+        ui::display("Nowa stacja", 44.f, ui::kSignWhite);
+        ui::display("z OpenStreetMap", 20.f, ui::kConcrete);
+        ImGui::BeginChild("##gen_scroll", {0.f, -150.f}, ImGuiChildFlags_None);
+        const float cw = ImGui::GetContentRegionAvail().x - 2.f;
+        ui::heading("Dane OSM");
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
         for (te::usize i = 0; i < m_dataFiles.size(); ++i) {
-            if (ImGui::Selectable(m_dataFiles[i].filename().string().c_str(), static_cast<int>(i) == m_selected)) {
+            std::string label = m_dataFiles[i].filename().string();
+            label = label.substr(0, label.find('.'));
+            ImGui::PushID(static_cast<int>(i));
+            if (ui::menuRow(label.c_str(), nullptr, cw, ui::RowStyle::Panel, true, static_cast<int>(i) == m_selected) &&
+                static_cast<int>(i) != m_selected) {
                 m_selected = static_cast<int>(i);
                 loadData(i);
             }
+            ImGui::PopID();
         }
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Rescan")) scanData();
-    ImGui::SetNextItemWidth(200);
-    ImGui::InputText("Name", m_name.data(), m_name.size());
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(50);
-    ImGui::InputText("Start track", m_startTrack.data(), m_startTrack.size());
-    ImGui::SetNextItemWidth(420);
-    ImGui::InputText("Exit names", m_exitsBuf.data(), m_exitsBuf.size());
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Connector names by direction: N=Dabrowa Gornicza; S=Sosnowiec (or SW:137=...)");
-    ImGui::TextDisabled("LMB: add point   MMB: remove last   RMB drag: pan   wheel: zoom   points: %zu", m_polygon.size());
-    if (ImGui::Button("Clear polygon")) m_polygon.clear();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(m_polygon.size() < 3);
-    if (ImGui::Button("Overpass query")) {
-        std::vector<std::pair<double, double>> ll;
-        for (const auto& p : m_polygon) ll.push_back(toLonLat(p));
-        m_query = te::osm::overpassQuery(ll);
-        ImGui::SetClipboardText(m_query.c_str());
-        m_message = "Overpass query copied: run it on overpass-api.de, save the answer as assets/osm/<name>.json.gz";
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(m_data.elements.empty());
-    if (ImGui::Button("Generate")) {
-        te::osm::PolygonFile pf;
-        pf.name = m_name.data();
-        for (const auto& p : m_polygon) pf.lonLat.push_back(toLonLat(p));
-        std::string_view ex = m_exitsBuf.data();
-        while (!ex.empty()) {
-            const auto semi = ex.find(';');
-            std::string_view item = ex.substr(0, semi);
-            ex = semi == std::string_view::npos ? std::string_view{} : ex.substr(semi + 1);
-            const auto eq = item.find('=');
-            if (eq == std::string_view::npos) continue;
-            auto trim = [](std::string_view s) {
-                while (!s.empty() && s.front() == ' ') s.remove_prefix(1);
-                while (!s.empty() && s.back() == ' ') s.remove_suffix(1);
-                return std::string(s);
-            };
-            std::string k = trim(item.substr(0, eq));
-            for (char& c : k) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            pf.exits.emplace_back(k, trim(item.substr(eq + 1)));
+        ImGui::PopStyleVar();
+        if (m_dataFiles.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::TextWrapped("Brak plików w assets/osm.");
+            ImGui::PopStyleColor();
         }
-        const Outcome r = generate(m_assets / "mods" / "stations", pf, m_data);
-        m_message = r.message;
-        if (r.ok) {
-            writeFile(m_assets / "osm" / (r.stn.stem().string() + ".geojson"), te::osm::formatPolygonGeoJson(pf));
-            result = r.stn;
-        }
-    }
-    ImGui::EndDisabled();
-    ImGui::EndDisabled();
-    if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
-    if (m_data.elements.empty()) {
-        ImGui::TextWrapped("No data loaded. For a new area: give its centre and size, copy the Overpass query, run it on "
-                           "overpass-api.de (the editor has no network access) and save the answer as assets/osm/<name>.json.gz.");
-        ImGui::SetNextItemWidth(260);
-        ImGui::InputDouble("Centre lat", &m_newLat, 0.0, 0.0, "%.6f");
-        ImGui::SetNextItemWidth(260);
-        ImGui::InputDouble("Centre lon", &m_newLon, 0.0, 0.0, "%.6f");
-        ImGui::SetNextItemWidth(260);
-        ImGui::InputDouble("Half size [m]", &m_newHalf, 0.0, 0.0, "%.0f");
-        if (ImGui::Button("Copy Overpass query for this area")) {
-            const double dlat = m_newHalf / 110540.0, dlon = m_newHalf / (111320.0 * std::cos(m_newLat * kPi / 180.0));
-            m_query = te::osm::overpassQuery({{m_newLon - dlon, m_newLat - dlat}, {m_newLon + dlon, m_newLat - dlat},
-                                              {m_newLon + dlon, m_newLat + dlat}, {m_newLon - dlon, m_newLat + dlat}});
+        ImGui::Dummy({0.f, 6.f});
+        if (ui::textLink("Odśwież listę")) scanData();
+        ImGui::SameLine(0.f, 24.f);
+        if (ui::textLink("Zapytanie Overpass dla widoku")) {
+            const auto [w, n] = toLonLat(m_viewLo);
+            const auto [e, s] = toLonLat(m_viewHi);
+            m_query = te::osm::overpassQuery({{w, s}, {e, s}, {e, n}, {w, n}});
             ImGui::SetClipboardText(m_query.c_str());
-            m_message = "Overpass query copied.";
+            m_message = "Zapytanie skopiowane. Wynik zapisz jako assets/osm/<nazwa>.json.gz.";
         }
-    } else {
-        drawMap();
+
+        ui::heading("Stacja");
+        auto field = [&](const char* name, char* buf, std::size_t size, const char* hint) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::TextUnformatted(name);
+            ImGui::PopStyleColor();
+            ImGui::SetNextItemWidth(cw);
+            ImGui::PushID(name);
+            ImGui::InputTextWithHint("##v", hint, buf, size);
+            ImGui::PopID();
+            ImGui::Dummy({0.f, 4.f});
+        };
+        field("Nazwa", m_name.data(), m_name.size(), "");
+        field("Tor startowy", m_startTrack.data(), m_startTrack.size(), "1");
+        field("Nazwy wyjazdów", m_exitsBuf.data(), m_exitsBuf.size(), "N=Myszków; S=Łazy");
+
+        ui::heading("Mapa");
+        const float third = (cw - 16.f) / 3.f;
+        if (ui::tile("Brak", third, 40.f, m_background == 0)) m_background = 0;
+        ImGui::SameLine(0.f, 8.f);
+        if (ui::tile("Mapa", third, 40.f, m_background == 1)) m_background = 1;
+        ImGui::SameLine(0.f, 8.f);
+        if (ui::tile("Satelita", third, 40.f, m_background == 2)) m_background = 2;
+        ImGui::Dummy({0.f, 6.f});
+        if (ui::tile("Linie z pliku OSM", cw, 40.f, m_showLines)) m_showLines = !m_showLines;
+        if (m_tiles) {
+            const std::string err = m_tiles->lastError();
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            if (m_tiles->busy()) ImGui::TextUnformatted("Pobieranie mapy…");
+            else if (!err.empty()) ImGui::TextWrapped("Mapa: %s", err.c_str());
+            ImGui::PopStyleColor();
+        }
+
+        ui::heading("Obrys stacji");
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignWhite);
+        ImGui::Text("Punkty: %zu", m_polygon.size());
+        ImGui::PopStyleColor();
+        ImGui::SameLine(0.f, 20.f);
+        if (!m_polygon.empty() && ui::textLink("Cofnij punkt")) m_polygon.pop_back();
+        ImGui::SameLine(0.f, 20.f);
+        if (!m_polygon.empty() && ui::textLink("Wyczyść")) m_polygon.clear();
+        if (m_polygon.size() >= 3) {
+            ImGui::Dummy({0.f, 4.f});
+            if (ui::textLink("Zapytanie Overpass dla obrysu")) {
+                std::vector<std::pair<double, double>> ll;
+                for (const auto& p : m_polygon) ll.push_back(toLonLat(p));
+                m_query = te::osm::overpassQuery(ll);
+                ImGui::SetClipboardText(m_query.c_str());
+                m_message = "Zapytanie skopiowane. Wynik zapisz jako assets/osm/<nazwa>.json.gz.";
+            }
+        }
+        ImGui::EndChild();
+
+        ImGui::Dummy({0.f, 6.f});
+        if (!m_message.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
+            ImGui::TextUnformatted(m_message.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+        }
+        ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
+        const bool ready = !m_data.elements.empty() && m_polygon.size() >= 3;
+        if (ui::bigButton("Generuj", {inner, 62.f}, ready)) {
+            te::osm::PolygonFile pf;
+            pf.name = m_name.data();
+            for (const auto& p : m_polygon) pf.lonLat.push_back(toLonLat(p));
+            std::string_view ex = m_exitsBuf.data();
+            while (!ex.empty()) {
+                const auto semi = ex.find(';');
+                std::string_view item = ex.substr(0, semi);
+                ex = semi == std::string_view::npos ? std::string_view{} : ex.substr(semi + 1);
+                const auto eq = item.find('=');
+                if (eq == std::string_view::npos) continue;
+                auto trim = [](std::string_view s) {
+                    while (!s.empty() && s.front() == ' ') s.remove_prefix(1);
+                    while (!s.empty() && s.back() == ' ') s.remove_suffix(1);
+                    return std::string(s);
+                };
+                std::string k = trim(item.substr(0, eq));
+                for (char& c : k) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                pf.exits.emplace_back(k, trim(item.substr(eq + 1)));
+            }
+            const Outcome r = generate(m_assets / "mods" / "stations", pf, m_data);
+            m_message = r.message;
+            if (r.ok) {
+                writeFile(m_assets / "osm" / (r.stn.stem().string() + ".geojson"), te::osm::formatPolygonGeoJson(pf));
+                result = r.stn;
+                m_open = false;
+            }
+        }
+        ImGui::Dummy({0.f, 8.f});
+        if (ui::textLink("Zamknij")) m_open = false;
     }
     ImGui::End();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+
+    ImGui::SetNextWindowPos({panel, 0.f});
+    ImGui::SetNextWindowSize({screen.x - panel, screen.y});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(222, 218, 205, 255));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
+    if (ImGui::Begin("##generator_map", nullptr, kFlags | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar)) drawMap();
+    ImGui::End();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) m_open = false;
     return result;
 }
 

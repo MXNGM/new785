@@ -5,12 +5,17 @@
 // Regeneration keeps manual edits: the last generator output is kept as <name>.stn.gen and merged
 // (te/osm/station_merge.hpp).
 
+#include "map_tiles.hpp"
+
 #include "te/osm/osm_data.hpp"
 
 #include <glm/vec2.hpp>
+#include <imgui.h>
 
 #include <array>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -39,6 +44,7 @@ private:
     void loadData(te::usize index);
     void loadPolygonFile(const std::filesystem::path& path);
     void drawMap();
+    void drawTiles(ImDrawList* dl, glm::dvec2 vlo, glm::dvec2 vhi, const std::function<ImVec2(glm::dvec2)>& toScreen);
     [[nodiscard]] glm::dvec2 toLocal(double lat, double lon) const;
     [[nodiscard]] std::pair<double, double> toLonLat(glm::dvec2 p) const;
 
@@ -63,6 +69,12 @@ private:
         std::string text;
     };
     std::vector<Label> m_labels;
+    struct Marker {
+        glm::dvec2 p;
+        std::string text; // track number; empty for a buffer stop
+        bool buffer = false;
+    };
+    std::vector<Marker> m_markers;
 
     glm::dvec2 m_center{0.0};
     double m_scale = 0.5; // pixels per metre
@@ -73,6 +85,10 @@ private:
     std::array<char, 256> m_exitsBuf{};
     std::string m_message;
     std::string m_query;
+    std::unique_ptr<MapTiles> m_tiles;
+    int m_background = 1; // 0 none, 1 map, 2 satellite
+    bool m_showLines = true;
+    glm::dvec2 m_viewLo{0.0}, m_viewHi{0.0};
 };
 
 } // namespace game

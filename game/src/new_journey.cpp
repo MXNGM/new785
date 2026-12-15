@@ -31,70 +31,6 @@ std::string decimal(double v, int digits) {
     return s;
 }
 
-void heading(const char* text) {
-    ImGui::Dummy({0.f, 12.f});
-    ui::display(text, 24.f, ui::kPoster);
-    ImGui::Dummy({0.f, 4.f});
-}
-
-bool bigButton(const char* text, ImVec2 size, bool enabled) {
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::BeginDisabled(!enabled);
-    const bool clicked = ImGui::InvisibleButton(text, size);
-    ImGui::EndDisabled();
-    const bool hot = enabled && ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 fill = !enabled ? IM_COL32(242, 194, 0, 80) : ImGui::IsItemActive() ? IM_COL32(255, 214, 40, 255) : ui::kPoster;
-    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, fill);
-    if (hot) dl->AddRect({p.x + 4.f, p.y + 4.f}, {p.x + size.x - 4.f, p.y + size.y - 4.f}, ui::kNavy, 0.f, 2.f);
-    const float fs = size.y * 0.52f;
-    const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, text);
-    dl->AddText(ui::displayFont(), fs, {p.x + (size.x - t.x) * 0.5f, p.y + (size.y - t.y) * 0.5f}, ui::kNavy, text);
-    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    return clicked && enabled;
-}
-
-bool chip(const char* id, const char* symbol, float size = 30.f) {
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(id, {size, size});
-    const bool hot = ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (hot) dl->AddRectFilled(p, {p.x + size, p.y + size}, ui::kPoster);
-    else dl->AddRect(p, {p.x + size, p.y + size}, IM_COL32(244, 244, 239, 60), 0.f, 1.f);
-    const float fs = size * 0.7f;
-    const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, symbol);
-    dl->AddText(ui::displayFont(), fs, {p.x + (size - t.x) * 0.5f, p.y + (size - t.y) * 0.5f}, hot ? ui::kNavy : ui::kSignWhite, symbol);
-    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    return clicked;
-}
-
-bool tile(const char* text, float width, float height = 40.f, bool on = false) {
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool clicked = ImGui::InvisibleButton(text, {width, height});
-    const bool hot = ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, {p.x + width, p.y + height}, hot ? ui::kPoster : on ? IM_COL32(244, 244, 239, 30) : IM_COL32(11, 30, 58, 230));
-    dl->AddRect(p, {p.x + width, p.y + height}, on ? ui::kPoster : IM_COL32(244, 244, 239, 60), 0.f, on ? 2.f : 1.f);
-    const float fs = 21.f;
-    const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, text);
-    dl->AddText(ui::displayFont(), fs, {p.x + (width - t.x) * 0.5f, p.y + (height - t.y) * 0.5f}, hot ? ui::kNavy : ui::kSignWhite, text);
-    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    return clicked;
-}
-
-bool textLink(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
-    ImGui::TextUnformatted(text);
-    ImGui::PopStyleColor();
-    const bool hot = ImGui::IsItemHovered();
-    if (hot) {
-        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        ImGui::GetWindowDrawList()->AddLine({a.x, b.y}, b, ui::kConcrete);
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    }
-    return hot && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-}
-
 void frontArrow(ImDrawList* dl, glm::vec2 front, glm::vec2 back, ImU32 color) {
     glm::vec2 d = front - back;
     if (glm::length(d) < 1e-3f) return;
@@ -307,7 +243,7 @@ void NewJourney::drawStations(float width, float height) {
         }
         ImGui::EndChild();
         ImGui::SetCursorPos({32.f, height - 46.f});
-        if (textLink("Wróć do menu")) m_back = true;
+        if (ui::textLink("Wróć do menu")) m_back = true;
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
@@ -401,7 +337,7 @@ void NewJourney::drawMap(float x, float width, float height) {
             }
         }
         ImGui::SetCursorScreenPos({origin.x + 20.f, origin.y + height - 64.f});
-        const bool flip = tile("Obróć", 120.f, 44.f) || ImGui::IsKeyPressed(ImGuiKey_R, false);
+        const bool flip = ui::tile("Obróć", 120.f, 44.f) || ImGui::IsKeyPressed(ImGuiKey_R, false);
         if (flip && m_placed) {
             te::rail::TrackPosition flipped = m_front;
             flipped.direction = static_cast<te::i8>(-flipped.direction);
@@ -409,7 +345,7 @@ void NewJourney::drawMap(float x, float width, float height) {
             else m_error = "Po obróceniu skład się nie zmieści.";
         }
         ImGui::SetCursorScreenPos({origin.x + 150.f, origin.y + height - 64.f});
-        if (tile("Cała stacja", 160.f, 44.f)) fitView();
+        if (ui::tile("Cała stacja", 160.f, 44.f)) fitView();
         ImGui::SetCursorScreenPos({origin.x + 20.f, origin.y + 18.f});
         ui::display("Kliknij tor, aby postawić skład", 22.f, IM_COL32(244, 244, 239, 150));
     }
@@ -472,7 +408,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 mass += it->second.mass / 1000.0;
             }
         }
-        heading("Skład");
+        ui::heading("Skład");
         ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
         if (m_consist.empty()) ImGui::TextUnformatted("Pusty. Dodaj pojazdy poniżej.");
         else ImGui::Text("%zu pojazdów, %s m, %s t", m_consist.size(), decimal(length, 0).c_str(), decimal(mass, 0).c_str());
@@ -497,17 +433,17 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f, p.y + 5.f});
             ui::display(n.c_str(), 24.f, ui::kSignWhite);
             ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f + 4.f, p.y + 4.f});
-            if (chip("##minus", "-")) {
+            if (ui::chip("##minus", "-")) {
                 m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i));
                 changed = true;
             }
             ImGui::SameLine(0.f, 4.f);
-            if (chip("##plus", "+") && !changed) {
+            if (ui::chip("##plus", "+") && !changed) {
                 m_consist.insert(m_consist.begin() + static_cast<std::ptrdiff_t>(i), std::string(m_consist[i]));
                 changed = true;
             }
             ImGui::SameLine(0.f, 4.f);
-            if (chip("##del", "×") && !changed) {
+            if (ui::chip("##del", "×") && !changed) {
                 m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i), m_consist.begin() + static_cast<std::ptrdiff_t>(j));
                 changed = true;
             }
@@ -516,7 +452,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             ImGui::PopID();
             i = j;
         }
-        heading("Dodaj");
+        ui::heading("Dodaj");
         int k = 0;
         const float tileW = (cw - 8.f) * 0.5f;
         for (const auto& [id, def] : *m_vehicles) {
@@ -524,7 +460,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             const std::string label = "+ " + vehicleLabel(id);
             ImGui::PushID(id.c_str());
             if (k % 2 == 1) ImGui::SameLine(0.f, 8.f);
-            if (tile(label.c_str(), tileW, 44.f) && !changed) {
+            if (ui::tile(label.c_str(), tileW, 44.f) && !changed) {
                 if (def.powered() && !hasLoco()) m_consist.insert(m_consist.begin(), id);
                 else m_consist.push_back(id);
                 changed = true;
@@ -534,17 +470,17 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         }
         if (!m_consist.empty()) {
             ImGui::Dummy({0.f, 6.f});
-            if (textLink("Wyczyść skład") && !changed) {
+            if (ui::textLink("Wyczyść skład") && !changed) {
                 m_consist.clear();
                 changed = true;
             }
         }
         if (changed) consistChanged();
-        heading("Start");
+        ui::heading("Start");
         const float half = (cw - 8.f) * 0.5f;
-        if (tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
+        if (ui::tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
         ImGui::SameLine(0.f, 8.f);
-        if (tile("Z zewnątrz", half, 44.f, !m_cab)) m_cab = false;
+        if (ui::tile("Z zewnątrz", half, 44.f, !m_cab)) m_cab = false;
         ImGui::EndChild();
         ImGui::Dummy({0.f, 8.f});
         std::string problem = m_error;
@@ -556,7 +492,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         ImGui::PopStyleColor();
         ImGui::Dummy({0.f, 8.f});
         const bool ready = st.error.empty() && hasLoco() && m_placed;
-        if (bigButton("Jedź", {inner, 62.f}, ready)) {
+        if (ui::bigButton("Jedź", {inner, 62.f}, ready)) {
             m_scenario = {};
             m_scenario.station = s.stem;
             te::world::ScenarioConsist c;
@@ -567,7 +503,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             action = JourneyAction::Play;
         }
         ImGui::Dummy({0.f, 8.f});
-        if (textLink("Zaawansowane")) action = JourneyAction::Advanced;
+        if (ui::textLink("Zaawansowane")) action = JourneyAction::Advanced;
     }
     ImGui::End();
     ImGui::PopStyleVar();

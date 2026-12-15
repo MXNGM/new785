@@ -20,9 +20,10 @@ add_library(game785_common STATIC
     src/track_editor.cpp
     src/ui_theme.cpp
     src/main_menu.cpp
-    src/new_journey.cpp)
+    src/new_journey.cpp
+    src/map_tiles.cpp)
 target_include_directories(game785_common PUBLIC src)
-target_link_libraries(game785_common PUBLIC te::osm te::core te::platform te::sim te::rail te::dyn te::world te::rhi_gl te::render te::debugui te::audio stb)
+target_link_libraries(game785_common PUBLIC te::osm te::core te::platform te::sim te::rail te::dyn te::world te::rhi_gl te::render te::debugui te::audio stb glad CURL::libcurl)
 te_set_compile_options(game785_common)
 
 add_executable(game785 src/main.cpp)

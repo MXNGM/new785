@@ -44,6 +44,17 @@ bool menuRow(const char* label, const char* detail, float width, RowStyle style,
 void toast(std::string text, bool error = false);
 void drawToasts(float top = 24.f, float right = 24.f);
 
+// Section title in poster yellow with space around it.
+void heading(const char* text);
+// Big yellow button (primary action).
+bool bigButton(const char* text, ImVec2 size, bool enabled);
+// Small square button with a symbol (+, -, x).
+bool chip(const char* id, const char* symbol, float size = 30.f);
+// Outlined button; `on` = selected (yellow frame), yellow fill on hover.
+bool tile(const char* text, float width, float height = 40.f, bool on = false);
+// Grey text that underlines on hover; true when clicked.
+bool textLink(const char* text);
+
 // Text in the display font at `size` pixels and `color`.
 void display(const char* text, float size, ImU32 color);
 

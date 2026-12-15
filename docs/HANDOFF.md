@@ -78,7 +78,8 @@ build/windows/bin/Debug/te_tests.exe                 # 88/88 testów zielonych (
 - **Release:** `v0.1.0-alpha` na GitHubie (zip bez modeli pojazdów; bez modelu pojazd = bryła). Modele `model/` tylko lokalnie.
   Gałęzie: tylko `main` i `dev` (stare `claude/*` w `QC/backup_branches/*.bundle`).
 - Właściciel nie chce w UI tekstów-podpowiedzi (np. „F1 debug”): objaśnienia tylko w rozmowie.
-- Następny krok: T4 (`docs/roadmap/T4.md`); launcher z aktualizacją w `T7.md`.
+- **T4 zrobione:** `game/src/map_tiles.*` (kafelki OSM / Esri, libcurl w wątku, `assets/osm/tiles/`), generator (`generator_panel.*`) na pełnym ekranie w stylu gry, kozły i numery torów z OSM na mapie. `ui::heading/bigButton/chip/tile/textLink` w `ui_theme`.
+- Następny krok: T5 (`docs/roadmap/T5.md`, złącza w kreatorze świata); launcher z aktualizacją w `T7.md`.
 
 ## Stan bieżący (wcześniej)
 - **Pojazdy `.785m` i F3 (2026-12-09, `dev`):** import E3D w C++ (`engine/assets/src/e3d_import.cpp`, `model785.cpp`; przycisk

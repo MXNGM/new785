@@ -69,7 +69,38 @@ FetchContent_Declare(miniaudio
     GIT_SHALLOW    TRUE
     SOURCE_SUBDIR  _no_cmake_)
 
-FetchContent_MakeAvailable(glfw glm imgui tracy doctest stb cgltf miniaudio)
+# --- libcurl (map tiles in 785editor), static, HTTP(S) only; Windows TLS through Schannel ---
+set(BUILD_CURL_EXE      OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS   OFF CACHE BOOL "" FORCE)
+set(BUILD_STATIC_LIBS   ON  CACHE BOOL "" FORCE)
+set(BUILD_LIBCURL_DOCS  OFF CACHE BOOL "" FORCE)
+set(BUILD_MISC_DOCS     OFF CACHE BOOL "" FORCE)
+set(ENABLE_CURL_MANUAL  OFF CACHE BOOL "" FORCE)
+set(BUILD_EXAMPLES      OFF CACHE BOOL "" FORCE)
+set(HTTP_ONLY           ON  CACHE BOOL "" FORCE)
+set(CURL_USE_LIBPSL     OFF CACHE BOOL "" FORCE)
+set(CURL_USE_LIBSSH2    OFF CACHE BOOL "" FORCE)
+set(USE_LIBIDN2         OFF CACHE BOOL "" FORCE)
+set(USE_NGHTTP2         OFF CACHE BOOL "" FORCE)
+set(CURL_BROTLI         OFF CACHE BOOL "" FORCE)
+set(CURL_ZSTD           OFF CACHE BOOL "" FORCE)
+set(CURL_ZLIB           OFF CACHE BOOL "" FORCE)
+set(CURL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+if(WIN32)
+    set(CURL_USE_SCHANNEL ON  CACHE BOOL "" FORCE)
+    set(CURL_USE_OPENSSL  OFF CACHE BOOL "" FORCE)
+endif()
+FetchContent_Declare(curl
+    GIT_REPOSITORY https://github.com/curl/curl.git
+    GIT_TAG        curl-8_11_1
+    GIT_SHALLOW    TRUE)
+
+FetchContent_MakeAvailable(glfw glm imgui tracy doctest stb cgltf miniaudio curl)
+foreach(t libcurl_static libcurl_object)
+    if(TARGET ${t})
+        set_target_properties(${t} PROPERTIES FOLDER "third_party")
+    endif()
+endforeach()
 
 add_library(miniaudio STATIC ${CMAKE_CURRENT_LIST_DIR}/miniaudio_impl.c)
 target_include_directories(miniaudio SYSTEM PUBLIC ${miniaudio_SOURCE_DIR} ${stb_SOURCE_DIR})

@@ -250,6 +250,70 @@ void drawToasts(float top, float right) {
     }
 }
 
+void heading(const char* text) {
+    ImGui::Dummy({0.f, 12.f});
+    ui::display(text, 24.f, ui::kPoster);
+    ImGui::Dummy({0.f, 4.f});
+}
+
+bool bigButton(const char* text, ImVec2 size, bool enabled) {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(!enabled);
+    const bool clicked = ImGui::InvisibleButton(text, size);
+    ImGui::EndDisabled();
+    const bool hot = enabled && ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 fill = !enabled ? IM_COL32(242, 194, 0, 80) : ImGui::IsItemActive() ? IM_COL32(255, 214, 40, 255) : ui::kPoster;
+    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, fill);
+    if (hot) dl->AddRect({p.x + 4.f, p.y + 4.f}, {p.x + size.x - 4.f, p.y + size.y - 4.f}, ui::kNavy, 0.f, 2.f);
+    const float fs = size.y * 0.52f;
+    const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, text);
+    dl->AddText(ui::displayFont(), fs, {p.x + (size.x - t.x) * 0.5f, p.y + (size.y - t.y) * 0.5f}, ui::kNavy, text);
+    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return clicked && enabled;
+}
+
+bool chip(const char* id, const char* symbol, float size) {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, {size, size});
+    const bool hot = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (hot) dl->AddRectFilled(p, {p.x + size, p.y + size}, ui::kPoster);
+    else dl->AddRect(p, {p.x + size, p.y + size}, IM_COL32(244, 244, 239, 60), 0.f, 1.f);
+    const float fs = size * 0.7f;
+    const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, symbol);
+    dl->AddText(ui::displayFont(), fs, {p.x + (size - t.x) * 0.5f, p.y + (size - t.y) * 0.5f}, hot ? ui::kNavy : ui::kSignWhite, symbol);
+    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return clicked;
+}
+
+bool tile(const char* text, float width, float height, bool on) {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(text, {width, height});
+    const bool hot = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, {p.x + width, p.y + height}, hot ? ui::kPoster : on ? IM_COL32(244, 244, 239, 30) : IM_COL32(11, 30, 58, 230));
+    dl->AddRect(p, {p.x + width, p.y + height}, on ? ui::kPoster : IM_COL32(244, 244, 239, 60), 0.f, on ? 2.f : 1.f);
+    const float fs = 21.f;
+    const ImVec2 t = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, text);
+    dl->AddText(ui::displayFont(), fs, {p.x + (width - t.x) * 0.5f, p.y + (height - t.y) * 0.5f}, hot ? ui::kNavy : ui::kSignWhite, text);
+    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    return clicked;
+}
+
+bool textLink(const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    const bool hot = ImGui::IsItemHovered();
+    if (hot) {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddLine({a.x, b.y}, b, ui::kConcrete);
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    return hot && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+}
+
 void display(const char* text, float size, ImU32 color) {
     ImGui::PushFont(g_display, size);
     ImGui::PushStyleColor(ImGuiCol_Text, color);

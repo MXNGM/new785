@@ -126,3 +126,5 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-10 | Regeneracja: tor scalany per odcinek po geometrii (1 cm); złącza, zwrotnice, kozły z bieżącego pliku najpierw; gdy wynik się nie waliduje → stary tryb (bieżący tor w całości) | ręczne poprawki toru nie blokują nowych danych z OSM |
 | 2026-12-11 | Modele SM42 i 430Wa (`model/`) w repo, reszta modeli MaSZyny lokalnie; wszystko z `dev` wypchnięte do `main` | decyzja właściciela |
 | 2026-12-15 | Modele pojazdów (`model/`) poza repo i poza release (licencja MaSZyny); bez modelu pojazd jest bryłą. Release `v0.1.0-alpha`: exe + `assets/` z gita bez modeli. Stare gałęzie `claude/*` usunięte (kopia: `QC/backup_branches/*.bundle`) | prośba właściciela |
+| 2026-12-15 | libcurl (FetchContent, `curl-8_11_1`, statycznie, HTTPS przez Schannel) do kafelków mapy w 785editor; tło: OSM standard i satelita Esri z przełącznikiem, pamięć na dysku `assets/osm/tiles/` (poza gitem) | decyzja właściciela |
+| 2026-12-15 | Złącza stacji w kreatorze świata (T5), nie w generatorze (T4) | decyzja właściciela |
