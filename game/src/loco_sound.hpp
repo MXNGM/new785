@@ -67,6 +67,7 @@ public:
     void update(te::audio::AudioEngine& audio, const LocoSoundState& s, const glm::vec3& offset);
     void coupling(te::audio::AudioEngine& audio, bool coupler, bool attach, const glm::vec3& at);
     [[nodiscard]] const std::filesystem::path& modelDir() const noexcept { return m_dir; }
+    void setGain(float gain) noexcept { m_gain = gain; }
 
 private:
     using Id = te::audio::SoundId;
@@ -80,6 +81,7 @@ private:
     Horn m_horns[2];
     std::vector<std::pair<Id, float>> m_level; // faded volume per looping sound
     float m_dt = 0.f;
+    float m_gain = 1.f;
     float m_cab = 0.f; // 0 outside .. 1 in the cab (smoothed)
     void once(te::audio::AudioEngine& audio, Id id, float volume, const glm::vec3& at);
     void controlSounds(te::audio::AudioEngine& audio, const std::array<float, te::assets::kCtlCount>& c, const glm::vec3& at);

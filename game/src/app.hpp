@@ -125,6 +125,8 @@ private:
     double m_orbitAngle = 0.0, m_orbitRadius = 300.0;
     glm::dvec3 m_orbitCenter{0.0};
     float m_volume = 1.f;
+    float m_ambientVolume = 1.f;
+    float m_trainVolume = 1.f;
     [[nodiscard]] SettingsState settingsState() const;
     void applySettingsState(const SettingsState& s);
     [[nodiscard]] MenuInfo menuInfo() const;

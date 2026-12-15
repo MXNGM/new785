@@ -68,7 +68,7 @@ void AmbientSound::update(te::audio::AudioEngine& audio, const glm::dvec2& liste
     for (const Loop& l : m_loops) {
         const float mix = l.forest ? m_forest : 1.f - 0.6f * m_forest;
         const float v = l.volume * mix * muffle;
-        audio.setVolume(l.id, v);
+        audio.setVolume(l.id, v * m_gain);
         if (v > 0.01f && !audio.playing(l.id)) audio.play(l.id);
         else if (v <= 0.01f && audio.playing(l.id)) audio.stop(l.id);
     }

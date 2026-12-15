@@ -195,6 +195,8 @@ bool App::init() {
     if (!m_options.mute && !m_options.editorApp && m_options.screenshotPath.empty() && m_options.recordDir.empty()) {
         m_audio = std::make_unique<te::audio::AudioEngine>();
         m_audio->setMasterVolume(0.45f * m_volume); // ASSUMPTION: headroom, many loops at once clipped
+        m_ambientSound.setGain(m_ambientVolume);
+        m_locoSound.setGain(m_trainVolume);
         m_ambientSound.load(*m_audio, m_assetsDir);
     }
     loadVehicles();
@@ -317,6 +319,8 @@ void App::loadSettings() {
         else if (key == "look.lines") look.lines = static_cast<te::u32>(std::max(0.0, value));
         else if (key == "fps_limit") m_fpsLimit = std::clamp(static_cast<int>(value), 0, 1000);
         else if (key == "volume") m_volume = std::clamp(static_cast<float>(value), 0.f, 1.f);
+        else if (key == "volume.ambient") m_ambientVolume = std::clamp(static_cast<float>(value), 0.f, 1.f);
+        else if (key == "volume.train") m_trainVolume = std::clamp(static_cast<float>(value), 0.f, 1.f);
         else if (key == "vsync") m_window->setVsync(value != 0.0);
         else if (key == "debug_panel") m_debugPanelSaved = value != 0.0;
     }
@@ -334,7 +338,8 @@ void App::saveSettings() {
         {"look.fxaa", l.fxaa ? 1.0 : 0.0}, {"look.lines", static_cast<double>(l.lines)}, {"smoke.density", s.density},
         {"smoke.opacity", s.opacity}, {"smoke.size", s.size}, {"smoke.darkness", s.darkness}, {"smoke.rise", s.rise},
         {"smoke.life", s.life}, {"smoke.cold", s.cold}, {"fps_limit", static_cast<double>(m_fpsLimit)},
-        {"volume", static_cast<double>(m_volume)}, {"vsync", m_window->vsync() ? 1.0 : 0.0},
+        {"volume", static_cast<double>(m_volume)}, {"volume.ambient", static_cast<double>(m_ambientVolume)},
+        {"volume.train", static_cast<double>(m_trainVolume)}, {"vsync", m_window->vsync() ? 1.0 : 0.0},
         {"debug_panel", m_debugPanelSaved ? 1.0 : 0.0}};
     std::ofstream out(settingsPath(m_assetsDir));
     out << "# 785 settings (F1 sliders), written by the game\n";
@@ -905,6 +910,8 @@ SettingsState App::settingsState() const {
     s.vsync = m_window->vsync();
     s.fpsLimit = m_fpsLimit;
     s.volume = m_volume;
+    s.ambientVolume = m_ambientVolume;
+    s.trainVolume = m_trainVolume;
     s.quality = static_cast<int>(m_renderer->quality().preset);
     s.look = m_renderer->look();
     s.smoke = m_smokeSettings;
@@ -918,7 +925,11 @@ void App::applySettingsState(const SettingsState& s) {
     if (s.vsync != m_window->vsync()) m_window->setVsync(s.vsync);
     m_fpsLimit = std::clamp(s.fpsLimit, 0, 1000);
     m_volume = std::clamp(s.volume, 0.f, 1.f);
+    m_ambientVolume = std::clamp(s.ambientVolume, 0.f, 1.f);
+    m_trainVolume = std::clamp(s.trainVolume, 0.f, 1.f);
     if (m_audio) m_audio->setMasterVolume(0.45f * m_volume);
+    m_ambientSound.setGain(m_ambientVolume);
+    m_locoSound.setGain(m_trainVolume);
     if (s.quality != static_cast<int>(m_renderer->quality().preset)) {
         m_renderer->setQuality(te::render::QualitySettings::forPreset(static_cast<te::render::QualityPreset>(std::clamp(s.quality, 0, 3))));
     }

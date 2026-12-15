@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <format>
+#include <initializer_list>
 
 namespace game {
 namespace {
@@ -48,6 +49,68 @@ bool toggle(const char* text, bool* v) {
     return changed;
 }
 
+void drawKeys() {
+    struct Key {
+        const char* keys;
+        const char* action;
+    };
+    struct Group {
+        const char* name;
+        std::initializer_list<Key> keys;
+    };
+    static const Group kGroups[] = {
+        {"Jazda",
+         {{"Strzałka w górę / w dół", "Nastawnik"},
+          {"PgUp / PgDn", "Nawrotnik"},
+          {"Strzałka w lewo / w prawo", "Kran hamulca zespolonego"},
+          {"Backspace", "Hamowanie nagłe"},
+          {"[ / ]", "Hamulec dodatkowy"},
+          {"O", "Odluźniacz"},
+          {"X", "Piasecznica"},
+          {"Spacja", "Czuwak"},
+          {"H / J", "Syrena niska / wysoka"},
+          {"L", "Światła"},
+          {"T", "Przełóż zwrotnicę przed pociągiem"}},
+        },
+        {"Klawiatura numeryczna",
+         {{"Num 9 / Num 3", "Kran: luzowanie / hamowanie"},
+          {"Num 6", "Kran: jazda"},
+          {"Num 7 / Num 1", "Hamulec dodatkowy"},
+          {"Num 4", "Odluźniacz"},
+          {"Num + / Num -", "Nastawnik"},
+          {"Num 0", "Piasecznica"}},
+        },
+        {"Kamera i widok",
+         {{"C", "Kamera: za pociągiem, kabina, wolna"},
+          {"W A S D, Q E", "Ruch kamery wolnej"},
+          {"Shift", "Szybciej"},
+          {"M", "Mapa"},
+          {"N", "Numery torów"},
+          {"P", "Wstrzymaj symulację"},
+          {"Esc", "Pauza"}},
+        },
+        {"Dla zaawansowanych",
+         {{"Tab", "Edytor stacji"},
+          {"F1 / F2 / F3", "Okna debug"},
+          {"F10", "Ukryj cały interfejs"}},
+        },
+    };
+    for (const Group& g : kGroups) {
+        ImGui::Dummy({0.f, 6.f});
+        ui::display(g.name, 22.f, ui::kPoster);
+        ImGui::Dummy({0.f, 2.f});
+        for (const Key& k : g.keys) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignWhite);
+            ImGui::TextUnformatted(k.keys);
+            ImGui::PopStyleColor();
+            ImGui::SameLine(kLabelColumn);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::TextUnformatted(k.action);
+            ImGui::PopStyleColor();
+        }
+    }
+}
+
 } // namespace
 
 bool MainMenu::drawSettings(SettingsState& s, float left) {
@@ -60,9 +123,9 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
     if (ImGui::Begin("##settings", nullptr, kPanel)) {
         ui::display("Ustawienia", 40.f, ui::kSignWhite);
         ImGui::Dummy({0.f, 4.f});
-        static constexpr const char* kTabs[] = {"Obraz", "Wygląd", "Dym", "Dźwięk"};
+        static constexpr const char* kTabs[] = {"Obraz", "Wygląd", "Dym", "Dźwięk", "Klawisze"};
         if (ImGui::BeginTabBar("##tabs")) {
-            for (int i = 0; i < 4; ++i) {
+            for (int i = 0; i < 5; ++i) {
                 ImGui::PushFont(ui::displayFont(), 21.f);
                 const bool open = ImGui::BeginTabItem(kTabs[i]);
                 ImGui::PopFont();
@@ -145,19 +208,30 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
             changed |= slider("Wznoszenie", &m.rise, 0.f, 3.f);
             changed |= slider("Czas życia", &m.life, 0.2f, 4.f);
             changed |= slider("Zimny dym", &m.cold, 0.f, 2.f);
+        } else if (m_tab == 3) {
+            auto percent = [&](const char* text, float* v) {
+                int value = static_cast<int>(*v * 100.f + 0.5f);
+                label(text);
+                ImGui::PushID(text);
+                if (ImGui::SliderInt("##v", &value, 0, 100, "%d%%")) {
+                    *v = static_cast<float>(value) / 100.f;
+                    changed = true;
+                }
+                ImGui::PopID();
+            };
+            percent("Głośność ogólna", &s.volume);
+            percent("Pociąg", &s.trainVolume);
+            percent("Otoczenie", &s.ambientVolume);
         } else {
-            int volume = static_cast<int>(s.volume * 100.f + 0.5f);
-            label("Głośność");
-            if (ImGui::SliderInt("##volume", &volume, 0, 100, "%d%%")) {
-                s.volume = static_cast<float>(volume) / 100.f;
-                changed = true;
-            }
+            drawKeys();
         }
         ImGui::EndChild();
         ImGui::Separator();
         ImGui::Dummy({0.f, 2.f});
         ImGui::PushFont(ui::displayFont(), 21.f);
-        if (!m_confirmReset) {
+        if (m_tab == 4) {
+            ImGui::Dummy({1.f, 38.f});
+        } else if (!m_confirmReset) {
             if (ImGui::Button("Przywróć domyślne", {200.f, 38.f})) m_confirmReset = true;
         } else {
             if (ImGui::Button("Tak, przywróć", {150.f, 38.f})) {
@@ -179,6 +253,8 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
                     s.smoke = d.smoke;
                 } else {
                     s.volume = d.volume;
+                    s.ambientVolume = d.ambientVolume;
+                    s.trainVolume = d.trainVolume;
                 }
                 changed = true;
                 m_confirmReset = false;

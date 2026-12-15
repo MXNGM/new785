@@ -26,6 +26,8 @@ struct SettingsState {
     bool vsync = true;
     int fpsLimit = 240;
     float volume = 1.f; // 0..1 of the master volume
+    float ambientVolume = 1.f;
+    float trainVolume = 1.f;
     int quality = 2;    // te::render::QualityPreset
     te::render::LookSettings look;
     SmokeSettings smoke;

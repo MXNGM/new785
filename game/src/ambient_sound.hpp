@@ -20,6 +20,7 @@ public:
     void stop(te::audio::AudioEngine& audio); // all loops off (launcher)
     void setTrees(std::span<const glm::dvec2> trees);
     void update(te::audio::AudioEngine& audio, const glm::dvec2& listener, bool inCab, double dt);
+    void setGain(float gain) noexcept { m_gain = gain; }
 
 private:
     struct Loop {
@@ -31,6 +32,7 @@ private:
     std::vector<glm::dvec2> m_trees;
     double m_countTimer = 0.0;
     float m_forestTarget = 0.f, m_forest = 0.f, m_cab = 0.f;
+    float m_gain = 1.f;
 };
 
 } // namespace game

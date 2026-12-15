@@ -132,7 +132,7 @@ void LocoSound::loop(te::audio::AudioEngine& audio, Id id, float volume, float p
         if (audio.playing(id)) audio.stop(id);
         return;
     }
-    audio.setVolume(id, volume);
+    audio.setVolume(id, volume * m_gain);
     audio.setPitch(id, std::clamp(pitch, 0.25f, 4.f));
     audio.setPosition(id, at);
     if (!audio.playing(id)) audio.play(id);
@@ -141,7 +141,7 @@ void LocoSound::loop(te::audio::AudioEngine& audio, Id id, float volume, float p
 void LocoSound::once(te::audio::AudioEngine& audio, Id id, float volume, const glm::vec3& at) {
     if (id == kNone) return;
     audio.stop(id);
-    audio.setVolume(id, volume);
+    audio.setVolume(id, volume * m_gain);
     audio.setPitch(id, 1.f);
     audio.setPosition(id, at);
     audio.play(id);
@@ -269,7 +269,7 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     if (s.controls) controlSounds(audio, *s.controls, valveAt);
     const float cabNear = std::clamp(1.f - (glm::length(s.cabOffset) - 1.5f) / 4.f, 0.f, 1.f);
     if (s.haslerTick && m_tick != kNone && cabNear > 0.f) {
-        audio.setVolume(m_tick, 0.3f * cabNear);
+        audio.setVolume(m_tick, 0.3f * cabNear * m_gain);
         audio.setPosition(m_tick, s.cabOffset);
         audio.play(m_tick);
     }
