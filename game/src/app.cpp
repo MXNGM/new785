@@ -206,6 +206,11 @@ bool App::init() {
     if (m_options.editorApp) {
         m_generator.setAssetsDir(m_assetsDir);
         if (m_options.openGenerator) m_generator.open();
+        m_worldCreator.setAssetsDir(m_assetsDir);
+        std::vector<LauncherStation> creatorStations;
+        for (const StationEntry& st : m_stations) creatorStations.push_back({st.first, st.second, m_stationFiles[st.first]});
+        m_worldCreator.setStations(std::move(creatorStations));
+        if (m_options.openWorldCreator) m_worldCreator.open();
     }
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
     ui::setup(m_assetsDir);
@@ -2294,7 +2299,7 @@ void App::drawCabDashboard() {
 }
 
 void App::drawHud() {
-    if (m_editorActive || m_options.hideUi || m_pauseMenu || !m_sim.hasVehicle() || m_depot || m_generator.isOpen()) return;
+    if (m_editorActive || m_options.hideUi || m_pauseMenu || !m_sim.hasVehicle() || m_depot || fullScreenTool()) return;
     const te::dyn::Train& train = m_sim.train();
     const te::dyn::TrainControls& c = train.controls;
     const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
@@ -2494,7 +2499,7 @@ void App::drawCabPanel() {
 }
 
 void App::drawMinimap() {
-    if (m_mapMode == 0 || m_options.hideUi || m_generator.isOpen()) return;
+    if (m_mapMode == 0 || m_options.hideUi || fullScreenTool()) return;
     const bool full = m_mapMode == 2;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const float size = full ? std::max(280.f, std::min(display.x, display.y) - 90.f) : 280.f;
@@ -2834,7 +2839,7 @@ constexpr float kEditorWindowWidth = 460.f;
 } // namespace
 
 void App::drawEditorToolbar() {
-    if (!m_editorActive || m_generator.isOpen()) return;
+    if (!m_editorActive || fullScreenTool()) return;
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float left = m_options.editorApp ? kEditorWindowWidth : 0.f;
     const float right = screen.x - kToolPanelWidth - 8.f;
@@ -2876,7 +2881,7 @@ void App::drawEditorToolbar() {
 }
 
 void App::drawToolPanel() {
-    if (!m_editorActive || m_generator.isOpen()) return;
+    if (!m_editorActive || fullScreenTool()) return;
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({screen.x - kToolPanelWidth - 8.f, 8.f});
     ImGui::SetNextWindowSizeConstraints({kToolPanelWidth, 0.f}, {kToolPanelWidth, screen.y * 0.7f});
@@ -2989,6 +2994,8 @@ void App::drawEditorFiles() {
     }
     if (m_options.editorApp) {
         if (ImGui::Button("New station from OSM...")) m_generator.open();
+        ImGui::SameLine();
+        if (ImGui::Button("World creator...")) m_worldCreator.open();
     }
     if (!m_stationPath.empty()) {
         if (ImGui::Button("Save station (.stn)")) saveStation();
@@ -3308,7 +3315,7 @@ void App::drawDebugPanel() {
 }
 
 void App::drawEditorWindow() {
-    if (!m_options.editorApp || !m_editorActive || m_generator.isOpen()) return;
+    if (!m_options.editorApp || !m_editorActive || fullScreenTool()) return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos({0.f, 0.f}, ImGuiCond_Always);
     ImGui::SetNextWindowSize({kEditorWindowWidth, display.y}, ImGuiCond_Always);
@@ -3511,6 +3518,11 @@ int App::run() {
             if (action == MenuAction::Quit) m_window->requestClose();
         }
         if (m_options.editorApp) {
+            if (const auto worldStem = m_worldCreator.draw()) {
+                scanWorlds();
+                setEditorActive(false);
+                buildWorld(*worldStem);
+            }
             if (const auto stn = m_generator.draw()) {
                 scanStations();
                 scanWorlds();

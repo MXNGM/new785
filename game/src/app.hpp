@@ -7,6 +7,7 @@
 #include "launcher.hpp"
 #include "main_menu.hpp"
 #include "new_journey.hpp"
+#include "world_creator.hpp"
 #include "ambient_sound.hpp"
 #include "loco_sound.hpp"
 #include "platform_visuals.hpp"
@@ -68,6 +69,7 @@ struct LaunchOptions {
     bool menu = false;     // force the main menu (default when no --station/--map/--editor/--screenshot)
     bool newJourney = false;
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
+    bool openWorldCreator = false; // 785editor: open the world creator at start
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
     std::string scenarioPath;   // start from a .scn file (as the launcher's "Graj")
     bool depot = false;         // Lokomotywownia: vehicle viewer on a straight track
@@ -100,6 +102,7 @@ private:
     void drawToolPanel();
     void drawToolOptions();
     void buildStation(const std::string& name);
+    [[nodiscard]] bool fullScreenTool() const { return m_generator.isOpen() || m_worldCreator.isOpen(); }
     void scanWorlds();
     bool buildWorld(const std::string& stem);
     void leaveWorld();
@@ -127,6 +130,7 @@ private:
     MainMenu m_menu;
     bool m_advancedLauncher = false;
     NewJourney m_journey;
+    WorldCreator m_worldCreator;
     bool m_journeyOpen = false;
     bool m_pendingCab = false;
     bool m_pauseMenu = false;
