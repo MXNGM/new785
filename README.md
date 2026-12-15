@@ -18,6 +18,11 @@ w stylu gier z ery PS1/PS2: low-poly, małe tekstury, czytelne kolory.
 - **W planach**: chodzenie postacią i kabina z klikanymi przełącznikami, sterowanie ruchem przez SCS-1,
   multiplayer z rolą maszynisty i dyżurnego ruchu.
 
+## Pobierz i graj
+
+Gotowa wersja dla Windows: [Releases](https://github.com/MXNGM/new785/releases). Rozpakuj zip i uruchom `785.exe`.
+Paczka nie zawiera modeli pojazdów, więc lokomotywy i wagony są prostymi bryłami.
+
 ## Wymagania
 
 - Windows 10/11, Visual Studio 2022 (MSVC; CMake jest w zestawie).
