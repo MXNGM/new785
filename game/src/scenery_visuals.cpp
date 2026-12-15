@@ -317,68 +317,94 @@ constexpr double kPathWidth = 2.5;     // footway, path, cycleway: paving; betwe
 constexpr double kRoadLayer = 0.008;   // height step between road classes [m]
 constexpr double kRoadJitter = 0.002;  // and between roads of one class
 
-// Level crossings: where a road crosses a track, an asphalt deck 2 cm under the rail head, 1.6 m each side of the
-// axis, with ramps down to the road 1.5 m further out.
+// Level crossings: where a road crosses tracks, one asphalt deck along the road 2 cm under the lowest rail head, over all
+// tracks crossed close together, 1.6 m past the outer rails, with ramps down to the road 1.5 m further out.
 constexpr double kCrossingHalfWidth = 1.6;
 constexpr double kCrossingRamp = 1.5;
 void addLevelCrossings(ChunkedMeshes& chunks, std::span<const te::world::Road> roads, const te::rail::TrackNetwork& track) {
-    struct RoadPiece {
-        glm::dvec2 a, b;
-        double width;
+    struct Segment {
+        std::vector<glm::dvec3> pts;
+        glm::dvec2 lo, hi;
     };
-    std::vector<RoadPiece> pieces;
-    for (const te::world::Road& r : roads) {
-        for (std::size_t i = 0; i + 1 < r.points.size(); ++i)
-            pieces.push_back({{r.points[i].x, r.points[i].z}, {r.points[i + 1].x, r.points[i + 1].z}, r.width});
-    }
-    if (pieces.empty()) return;
-    auto cross2 = [](glm::dvec2 u, glm::dvec2 v) { return u.x * v.y - u.y * v.x; };
+    std::vector<Segment> segs;
     for (const te::rail::TrackSegment& seg : track.segments()) {
         const double len = seg.curve.length();
         const int n = std::max(1, static_cast<int>(std::ceil(len / 2.0)));
-        glm::dvec2 lo(1e18), hi(-1e18);
-        std::vector<glm::dvec3> pts;
+        Segment& out = segs.emplace_back();
+        out.lo = glm::dvec2(1e18);
+        out.hi = glm::dvec2(-1e18);
         for (int i = 0; i <= n; ++i) {
-            pts.push_back(seg.curve.position(len * i / n));
-            lo = glm::min(lo, glm::dvec2(pts.back().x, pts.back().z));
-            hi = glm::max(hi, glm::dvec2(pts.back().x, pts.back().z));
+            out.pts.push_back(seg.curve.position(len * i / n));
+            out.lo = glm::min(out.lo, glm::dvec2(out.pts.back().x, out.pts.back().z));
+            out.hi = glm::max(out.hi, glm::dvec2(out.pts.back().x, out.pts.back().z));
         }
-        for (const RoadPiece& rp : pieces) {
-            const double m = rp.width;
-            if (std::max(rp.a.x, rp.b.x) < lo.x - m || std::min(rp.a.x, rp.b.x) > hi.x + m || std::max(rp.a.y, rp.b.y) < lo.y - m ||
-                std::min(rp.a.y, rp.b.y) > hi.y + m)
-                continue;
-            const glm::dvec2 rd = rp.b - rp.a;
-            for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
-                const glm::dvec2 p(pts[i].x, pts[i].z), q(pts[i + 1].x, pts[i + 1].z), td = q - p;
-                const double den = cross2(td, rd);
-                if (std::abs(den) < 1e-9) continue;
-                const double t = cross2(rp.a - p, rd) / den, u = cross2(rp.a - p, td) / den;
-                if (t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0) continue;
-                const glm::dvec3 x = pts[i] + (pts[i + 1] - pts[i]) * t;
-                const glm::dvec2 tn = glm::normalize(td), nn(-tn.y, tn.x);
-                const double sinA = std::abs(cross2(tn, glm::normalize(rd)));
-                const double half = std::min(15.0, rp.width * 0.5 / std::max(sinA, 0.3));
-                const double top = x.y - 0.02, low = kRoadY;
-                MeshData& mesh = chunks.at(x.x, x.z);
-                const glm::dvec3 origin = ChunkedMeshes::origin(x.x, x.z);
+    }
+    if (segs.empty()) return;
+    auto cross2 = [](glm::dvec2 u, glm::dvec2 v) { return u.x * v.y - u.y * v.x; };
+    struct Hit {
+        double along, y, reach;
+    };
+    std::vector<Hit> hits;
+    for (const te::world::Road& road : roads) {
+        for (std::size_t k = 0; k + 1 < road.points.size(); ++k) {
+            const glm::dvec2 ra(road.points[k].x, road.points[k].z), rb(road.points[k + 1].x, road.points[k + 1].z);
+            const glm::dvec2 rd = rb - ra;
+            const double rlen = glm::length(rd);
+            if (rlen < 1e-6) continue;
+            const glm::dvec2 rdir = rd / rlen, rn(-rdir.y, rdir.x);
+            const double m = road.width;
+            hits.clear();
+            for (const Segment& sg : segs) {
+                if (std::max(ra.x, rb.x) < sg.lo.x - m || std::min(ra.x, rb.x) > sg.hi.x + m || std::max(ra.y, rb.y) < sg.lo.y - m ||
+                    std::min(ra.y, rb.y) > sg.hi.y + m)
+                    continue;
+                for (std::size_t i = 0; i + 1 < sg.pts.size(); ++i) {
+                    const glm::dvec2 p(sg.pts[i].x, sg.pts[i].z), q(sg.pts[i + 1].x, sg.pts[i + 1].z), td = q - p;
+                    const double den = cross2(td, rd);
+                    if (std::abs(den) < 1e-9) continue;
+                    const double t = cross2(ra - p, rd) / den, u = cross2(ra - p, td) / den;
+                    if (t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0) continue;
+                    const double sinA = std::abs(cross2(glm::normalize(td), rdir));
+                    const double reach = std::min(8.0, kCrossingHalfWidth / std::max(sinA, 0.2));
+                    hits.push_back({u * rlen, sg.pts[i].y + (sg.pts[i + 1].y - sg.pts[i].y) * t, reach});
+                }
+            }
+            if (hits.empty()) continue;
+            std::sort(hits.begin(), hits.end(), [](const Hit& x, const Hit& y) { return x.along < y.along; });
+            std::size_t first = 0;
+            while (first < hits.size()) {
+                double s0 = hits[first].along - hits[first].reach, s1 = hits[first].along + hits[first].reach;
+                double top = hits[first].y;
+                std::size_t last = first + 1;
+                while (last < hits.size() && hits[last].along - hits[last].reach <= s1 + 2.0 * kCrossingRamp) {
+                    s1 = std::max(s1, hits[last].along + hits[last].reach);
+                    top = std::min(top, hits[last].y);
+                    ++last;
+                }
+                first = last;
+                top -= 0.02;
+                const double low = kRoadY + 0.004;
+                const double half = road.width * 0.5;
+                const glm::dvec2 mid = ra + rdir * ((s0 + s1) * 0.5);
+                MeshData& mesh = chunks.at(mid.x, mid.y);
+                const glm::dvec3 origin = ChunkedMeshes::origin(mid.x, mid.y);
                 auto at = [&](double along, double side, double y) {
-                    const glm::dvec2 w = glm::dvec2(x.x, x.z) + tn * along + nn * side;
+                    const glm::dvec2 w = ra + rdir * along + rn * side;
                     return std::pair{relative({w.x, w.y}, y, origin), glm::vec2(static_cast<float>(w.x * kUvPerMeter), static_cast<float>(w.y * kUvPerMeter))};
                 };
-                auto quad = [&](double s0, double y0, double s1, double y1) {
-                    const auto [p00, u00] = at(-half, s0, y0);
-                    const auto [p10, u10] = at(half, s0, y0);
-                    const auto [p11, u11] = at(half, s1, y1);
-                    const auto [p01, u01] = at(-half, s1, y1);
+                auto quad = [&](double a0, double y0, double a1, double y1) {
+                    const auto [p00, u00] = at(a0, -half, y0);
+                    const auto [p10, u10] = at(a0, half, y0);
+                    const auto [p11, u11] = at(a1, half, y1);
+                    const auto [p01, u01] = at(a1, -half, y1);
                     const glm::vec3 nrm = glm::normalize(glm::cross(p11 - p00, p10 - p00));
                     const glm::vec3 up = nrm.y < 0.f ? -nrm : nrm;
                     addTriangle(mesh, p00, p10, p11, up, u00, u10, u11);
                     addTriangle(mesh, p00, p11, p01, up, u00, u11, u01);
                 };
-                quad(-kCrossingHalfWidth, top, kCrossingHalfWidth, top);
-                quad(kCrossingHalfWidth, top, kCrossingHalfWidth + kCrossingRamp, low);
-                quad(-kCrossingHalfWidth - kCrossingRamp, low, -kCrossingHalfWidth, top);
+                quad(s0, top, s1, top);
+                quad(s0 - kCrossingRamp, low, s0, top);
+                quad(s1, top, s1 + kCrossingRamp, low);
             }
         }
     }
