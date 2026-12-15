@@ -2363,27 +2363,62 @@ void App::drawMinimap() {
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     const float size = full ? std::max(280.f, std::min(display.x, display.y) - 90.f) : 280.f;
     if (full) {
-        ImGui::SetNextWindowPos({(display.x - size) * 0.5f, (display.y - size - 28.f) * 0.5f}, ImGuiCond_Always);
+        ImGui::SetNextWindowPos({(display.x - size) * 0.5f, (display.y - size - 40.f) * 0.5f}, ImGuiCond_Always);
     } else {
-        ImGui::SetNextWindowPos({display.x - size - 10.f, display.y - size - 40.f}, ImGuiCond_Always);
+        ImGui::SetNextWindowPos({display.x - size - 10.f, display.y - size - 50.f}, ImGuiCond_Always);
     }
-    ImGui::SetNextWindowSize({size, size + 28.f}, ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(full ? 0.9f : 0.75f);
-    if (!ImGui::Begin(full ? "Mapa##full" : "Mapa", nullptr,
-                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
+    constexpr float kHeader = 40.f;
+    ImGui::SetNextWindowSize({size, size + kHeader}, ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(11, 30, 58, full ? 240 : 225));
+    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ui::kPoster);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(255, 214, 40, 255));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {2.f, 0.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.f);
+    const bool open = ImGui::Begin(full ? "##map_full" : "##map_mini", nullptr,
+                                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor(4);
+    if (!open) {
         ImGui::End();
         return;
     }
     double& range = full ? m_fullMapRange : m_minimapRange;
-    if (ImGui::SmallButton(" + ")) range = std::max(50.0, range / 1.5);
-    ImGui::SameLine();
-    if (ImGui::SmallButton(" - ")) range = std::min(20000.0, range * 1.5);
-    ImGui::SameLine();
-    ImGui::Text("%.0f m", range * 2.0);
     glm::dvec2& pan = full ? m_fullMapPan : m_minimapPan;
-    ImGui::SameLine();
-    if (ImGui::SmallButton(full ? "Środek stacji" : "Do pociągu")) pan = glm::dvec2(0.0);
+    {
+        ImDrawList* hd = ImGui::GetWindowDrawList();
+        const ImVec2 w0 = ImGui::GetWindowPos();
+        hd->AddRectFilled(w0, {w0.x + 5.f, w0.y + kHeader}, ui::kPoster);
+        ImGui::SetCursorPos({16.f, 7.f});
+        ui::display("Mapa", 24.f, ui::kSignWhite);
+        const std::string scaleText = range * 2.0 >= 1000.0 ? std::format("{:.1f} km", range * 2.0 / 1000.0) : std::format("{:.0f} m", range * 2.0);
+        ImGui::SameLine(0.f, 14.f);
+        ImGui::SetCursorPosY(12.f);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+        ImGui::TextUnformatted(scaleText.c_str());
+        ImGui::PopStyleColor();
+        ImGui::PushFont(ui::displayFont(), 20.f);
+        const float bw = 32.f, bh = 32.f;
+        auto mapButton = [&](const char* text, float width) {
+            const bool hot = ImGui::IsMouseHoveringRect(ImGui::GetCursorScreenPos(), {ImGui::GetCursorScreenPos().x + width, ImGui::GetCursorScreenPos().y + bh});
+            ImGui::PushStyleColor(ImGuiCol_Text, hot ? ui::kNavy : ui::kSignWhite);
+            const bool clicked = ImGui::Button(text, {width, bh});
+            ImGui::PopStyleColor();
+            if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            return clicked;
+        };
+        const float recenterW = ImGui::CalcTextSize(full ? "Stacja" : "Pociąg").x + 20.f;
+        ImGui::SetCursorPos({size - 2.f * bw - recenterW - 12.f, 4.f});
+        if (mapButton(full ? "Stacja" : "Pociąg", recenterW)) pan = glm::dvec2(0.0);
+        ImGui::SameLine(0.f, 2.f);
+        if (mapButton("+", bw)) range = std::max(50.0, range / 1.5);
+        ImGui::SameLine(0.f, 2.f);
+        if (mapButton("-", bw)) range = std::min(20000.0, range * 1.5);
+        ImGui::PopFont();
+        ImGui::SetCursorPos({0.f, kHeader});
+    }
 
     const te::rail::TrackNetwork& track = m_sim.track();
     const te::dyn::TrainVehicle* cab = m_sim.trains().findVehicle(m_sim.cabVehicle());
@@ -2418,7 +2453,7 @@ void App::drawMinimap() {
     };
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(p0, {p0.x + side, p0.y + side}, true);
-    dl->AddRectFilled(p0, {p0.x + side, p0.y + side}, IM_COL32(30, 34, 30, 255));
+    dl->AddRectFilled(p0, {p0.x + side, p0.y + side}, IM_COL32(8, 22, 44, 255));
 
     // Track: segments whose bounds touch the view.
     const double reach = range * 1.5;
@@ -2434,7 +2469,7 @@ void App::drawMinimap() {
         }
         if (!near) continue;
         const bool standard = sIdx < track.segments().size() && track.segment(static_cast<te::rail::SegmentId>(sIdx)).gauge > 1.2;
-        const ImU32 col = standard ? IM_COL32(170, 170, 170, 255) : IM_COL32(200, 170, 110, 255);
+        const ImU32 col = standard ? IM_COL32(154, 160, 166, 255) : IM_COL32(200, 170, 110, 255);
         for (std::size_t i = 0; i + 1 < line.size(); ++i) dl->AddLine(toScreen(line[i]), toScreen(line[i + 1]), col, 2.f);
     }
     // Switches: dot at the points (yellow = diverging), number when zoomed in.
@@ -2444,7 +2479,7 @@ void App::drawMinimap() {
         const glm::dvec3 w = track.endPosition(n.ends[0]);
         const ImVec2 s = toScreen({w.x, w.z});
         const bool diverging = n.state == te::rail::SwitchState::Diverging;
-        dl->AddCircleFilled(s, 3.f, diverging ? IM_COL32(255, 210, 50, 255) : IM_COL32(120, 220, 120, 255));
+        dl->AddCircleFilled(s, 3.f, diverging ? ui::kPoster : IM_COL32(120, 200, 140, 255));
         if (n.number != 0 && range <= (full ? 150.0 : 300.0)) {
             std::snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(n.number));
             dl->AddText({s.x + 4.f, s.y - 14.f}, IM_COL32(230, 230, 230, 255), buf);
@@ -2457,9 +2492,7 @@ void App::drawMinimap() {
             const double half = v.def.length * 0.5 - 0.3;
             const glm::dvec3 a = track.worldPosition(track.advance(v.pos, half).position);
             const glm::dvec3 b = track.worldPosition(track.advance(v.pos, -half).position);
-            const ImU32 col = v.def.powered()   ? IM_COL32(240, 140, 40, 255)
-                              : &t == mine      ? IM_COL32(90, 160, 255, 255)
-                                                : IM_COL32(150, 150, 200, 255);
+            const ImU32 col = v.def.powered() ? ui::kPoster : &t == mine ? ui::kSignWhite : IM_COL32(120, 130, 145, 255);
             dl->AddLine(toScreen({a.x, a.z}), toScreen({b.x, b.z}), col, std::max(3.f, static_cast<float>(2.5 * scale)));
         }
     }
@@ -2470,7 +2503,7 @@ void App::drawMinimap() {
     const glm::vec2 d = glm::length(glm::vec2(f.x, f.z)) > 1e-3f ? glm::normalize(glm::vec2(f.x, f.z)) : glm::vec2(0, -1);
     dl->AddTriangleFilled({cam.x + d.x * 10.f, cam.y + d.y * 10.f}, {cam.x - d.x * 4.f - d.y * 5.f, cam.y - d.y * 4.f + d.x * 5.f},
                           {cam.x - d.x * 4.f + d.y * 5.f, cam.y - d.y * 4.f - d.x * 5.f}, IM_COL32(255, 255, 255, 220));
-    dl->AddText({p0.x + 4.f, p0.y + 2.f}, IM_COL32(200, 200, 200, 255), "N");
+    dl->AddText(ui::displayFont(), 18.f, {p0.x + 8.f, p0.y + 6.f}, ui::kConcrete, "N");
     dl->PopClipRect();
     ImGui::End();
 }

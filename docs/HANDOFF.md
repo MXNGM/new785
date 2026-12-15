@@ -68,14 +68,17 @@ build/windows/bin/Debug/te_tests.exe                 # 88/88 testów zielonych (
   (`te/osm/station_merge.hpp`, fallback: tor w całości). Drabinka na łuku → `CD.md`.
 - **T3 zrobione:** malowanie podłoża `/` (`te::world::PaintCell`, rekord `gp`, `SceneryVisuals::rebuildPaint`), generator daje startowe
   malowanie z OSM, asfaltowe przejazdy (`addLevelCrossings`), `--camera at:x,y,z,yaw,pitch`.
-- **T3.5 UI alfa (w toku):** styl polskiej kolei (żółty plakat odjazdów, granat tablic), Bahnschrift + Segoe UI z Windows
-  (`assets/fonts/ui.ttf` / `display.ttf` mają pierwszeństwo). `game/src/ui_theme.*` (styl, `ui::menuRow` z animacją, `ui::toast`,
-  `ui::DebugStyle` dla okien debug), `game/src/main_menu.*` (menu główne, pauza Esc, ustawienia z zakładkami Obraz/Wygląd/Dym/Dźwięk,
-  ekran ładowania). Pasek jazdy `App::drawHud`, komunikaty w rogu. Stary launcher pod „Nowa jazda” i `--launcher`; `--menu` wymusza menu.
-  Okno F1 zapamiętane w `settings.txt` (`debug_panel`), domyślnie ukryte. Zostało: `docs/roadmap/T3.5.md` (ekran „Nowa jazda”,
-  głośności, klawisze, pasek narzędzi edytora, mapa).
+- **T3.5 UI alfa zrobione:** styl polskiej kolei (żółty plakat odjazdów, granat tablic), Bahnschrift + Segoe UI z Windows
+  (`assets/fonts/ui.ttf` / `display.ttf` mają pierwszeństwo). `game/src/ui_theme.*` (styl, `ui::menuRow` z animacją i stanem
+  wybrania, `ui::toast`, `ui::DebugStyle`), `game/src/main_menu.*` (menu, pauza Esc, ustawienia: Obraz/Wygląd/Dym/Dźwięk/Klawisze,
+  ekran ładowania). `game/src/new_journey.*`: ekran „Nowa jazda” (stacje z danymi, skład z dowolnych pojazdów, klik na mapie
+  stacji = gdzie stoi, Obróć, start w kabinie / z zewnątrz; `--new-journey`); stary launcher pod „Zaawansowane” i `--launcher`.
+  Głośności `volume.train` / `volume.ambient` w `settings.txt`. Edytor: pasek narzędzi u góry (`drawEditorToolbar`), panel narzędzia
+  po prawej (`drawToolPanel`). Mapa (M) bez ramki ImGui. Nazwy stacji i wyjazdów w `.stn` z polskimi znakami.
+- **Release:** `v0.1.0-alpha` na GitHubie (zip bez modeli pojazdów; bez modelu pojazd = bryła). Modele `model/` tylko lokalnie.
+  Gałęzie: tylko `main` i `dev` (stare `claude/*` w `QC/backup_branches/*.bundle`).
 - Właściciel nie chce w UI tekstów-podpowiedzi (np. „F1 debug”): objaśnienia tylko w rozmowie.
-- Następny krok: dokończyć T3.5 (od kroku 3), potem T4 (`docs/roadmap/T4.md`).
+- Następny krok: T4 (`docs/roadmap/T4.md`); launcher z aktualizacją w `T7.md`.
 
 ## Stan bieżący (wcześniej)
 - **Pojazdy `.785m` i F3 (2026-12-09, `dev`):** import E3D w C++ (`engine/assets/src/e3d_import.cpp`, `model785.cpp`; przycisk
