@@ -21,8 +21,8 @@ Decyzje: `docs/DECISIONS.md`. Build: `.claude/skills/tengine/references/build.md
 
 Pracujesz na gałęzi **`dev`**: commituj i pushuj do `dev` sam. Do `main` (merge, push, PR) tylko za wyraźną zgodą właściciela.
 
-Mów prosto, zwięźle i na temat. Po każdym skończonym kroku wklej komendę do odpalenia 785.exe
-(np. `build\windows\bin\RelWithDebInfo\785.exe --station bedzin`).
+Mów prosto, zwięźle i na temat. Po każdym skończonym kroku wklej komendę, która odpala główne menu gry (zawsze bez argumentów):
+`build\windows\bin\RelWithDebInfo\785.exe`.
 
 Budowanie i start jednym poleceniem z katalogu głównego: `bar` (gra), `bar launcher`, `bar game --station czestochowa --editor`;
 buduje tylko, gdy źródła są nowsze niż exe (`--rebuild`, `--debug`).
