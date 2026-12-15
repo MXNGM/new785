@@ -166,6 +166,7 @@ private:
     bool m_pendingDepot = false;
     int m_pendingFrames = 0;
     [[nodiscard]] std::string stationTitle(const std::string& stem) const;
+    [[nodiscard]] std::string worldTitle(const std::string& stem) const;
     void setPauseMenu(bool open);
     using StationEntry = std::pair<std::string, std::string>; // file stem, display name
     std::vector<StationEntry> m_stations;

@@ -3,6 +3,7 @@
 #include "ui_theme.hpp"
 
 #include "te/world/station_file.hpp"
+#include "te/world/world_file.hpp"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -51,13 +52,26 @@ void NewJourney::setStations(std::vector<LauncherStation> stations) {
     m_viewFitted = false;
 }
 
+void NewJourney::setWorlds(std::vector<LauncherStation> worlds) {
+    m_worlds = std::move(worlds);
+    std::erase_if(m_info, [](const auto& kv) { return kv.first.starts_with("w:"); });
+}
+
+void NewJourney::setMode(int mode) {
+    if (mode == m_mode || (mode == 1 && m_worlds.empty())) return;
+    m_mode = mode;
+    m_station = 0;
+    if (!list().empty()) select(list().front().stem);
+}
+
 void NewJourney::select(const std::string& stem) {
-    const auto it = std::find_if(m_stations.begin(), m_stations.end(), [&](const LauncherStation& s) { return s.stem == stem; });
-    if (it != m_stations.end()) m_station = static_cast<int>(it - m_stations.begin());
+    const auto& items = list();
+    const auto it = std::find_if(items.begin(), items.end(), [&](const LauncherStation& s) { return s.stem == stem; });
+    if (it != items.end()) m_station = static_cast<int>(it - items.begin());
     m_error.clear();
     m_viewFitted = false;
     m_started = true;
-    if (!m_vehicles || m_stations.empty()) return;
+    if (!m_vehicles || items.empty()) return;
     const StationInfo& st = current();
     std::erase_if(m_consist, [&](const std::string& v) {
         const auto d = m_vehicles->find(v);
@@ -77,27 +91,66 @@ void NewJourney::select(const std::string& stem) {
 }
 
 NewJourney::StationInfo& NewJourney::current() {
-    return info(m_stations[static_cast<std::size_t>(std::clamp(m_station, 0, static_cast<int>(m_stations.size()) - 1))].stem);
+    const auto& items = list();
+    const std::string& stem = items[static_cast<std::size_t>(std::clamp(m_station, 0, static_cast<int>(items.size()) - 1))].stem;
+    return info(m_mode == 1 ? "w:" + stem : stem);
 }
 
-NewJourney::StationInfo& NewJourney::info(const std::string& stem) {
-    StationInfo& st = m_info[stem];
+NewJourney::StationInfo& NewJourney::info(const std::string& key) {
+    StationInfo& st = m_info[key];
     if (st.loaded) return st;
     st.loaded = true;
-    const auto it = std::find_if(m_stations.begin(), m_stations.end(), [&](const LauncherStation& s) { return s.stem == stem; });
-    if (it == m_stations.end()) {
-        st.error = "Nie ma tej stacji.";
+    const bool world = key.starts_with("w:");
+    const std::string stem = world ? key.substr(2) : key;
+    const auto& items = world ? m_worlds : m_stations;
+    const auto it = std::find_if(items.begin(), items.end(), [&](const LauncherStation& s) { return s.stem == stem; });
+    if (it == items.end()) {
+        st.error = world ? "Nie ma tego świata." : "Nie ma tej stacji.";
         return st;
     }
-    auto file = te::world::loadStationFile(it->file);
-    if (!file) {
-        st.error = file.error().message;
-        return st;
+    std::vector<te::world::Connector> connectors;
+    if (world) {
+        auto w = te::world::loadWorldFile(it->file);
+        if (!w) {
+            st.error = w.error().message;
+            return st;
+        }
+        std::vector<te::world::StationFile> files;
+        for (const te::world::WorldTile& t : w.value().tiles) {
+            const auto sf = std::find_if(m_stations.begin(), m_stations.end(), [&](const LauncherStation& s) { return s.stem == t.station; });
+            if (sf == m_stations.end()) {
+                st.error = "Brak stacji " + t.station + ".";
+                return st;
+            }
+            auto f = te::world::loadStationFile(sf->file);
+            if (!f) {
+                st.error = f.error().message;
+                return st;
+            }
+            files.push_back(std::move(f).value());
+        }
+        auto aw = te::world::assembleWorld(w.value(), std::move(files));
+        if (!aw) {
+            st.error = aw.error().message;
+            return st;
+        }
+        st.net = std::move(aw.value().net);
+        st.start = aw.value().start;
+        st.platforms = std::move(aw.value().platforms);
+        connectors = std::move(aw.value().openConnectors);
+        st.tiles = static_cast<int>(aw.value().tiles.size());
+    } else {
+        auto file = te::world::loadStationFile(it->file);
+        if (!file) {
+            st.error = file.error().message;
+            return st;
+        }
+        te::world::StationFile& f = file.value();
+        st.net = std::move(f.net);
+        st.start = f.start;
+        st.platforms = std::move(f.platforms);
+        connectors = std::move(f.connectors);
     }
-    te::world::StationFile& f = file.value();
-    st.net = std::move(f.net);
-    st.start = f.start;
-    st.platforms = std::move(f.platforms);
     glm::dvec2 lo{1e30}, hi{-1e30};
     double length = 0.0;
     for (const te::rail::TrackSegment& seg : st.net.segments()) {
@@ -120,7 +173,7 @@ NewJourney::StationInfo& NewJourney::info(const std::string& stem) {
                                                  [](const te::rail::TrackNode& n) { return n.kind == te::rail::NodeKind::Switch; }));
     for (const te::world::PlatformPiece& p : st.platforms) st.platformM += p.length();
     std::vector<std::string> exits;
-    for (const te::world::Connector& c : f.connectors) {
+    for (const te::world::Connector& c : connectors) {
         if (std::find(exits.begin(), exits.end(), c.name) == exits.end()) exits.push_back(c.name);
     }
     for (const std::string& e : exits) st.exits += (st.exits.empty() ? "" : ", ") + e;
@@ -230,13 +283,20 @@ void NewJourney::drawStations(float width, float height) {
     if (ImGui::Begin("##journey_stations", nullptr, kPanel | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
         ImGui::SetCursorPos({32.f, 30.f});
         ui::display("Nowa jazda", 50.f, ui::kSignWhite);
-        ImGui::SetCursorPos({32.f, ImGui::GetCursorPosY() + 4.f});
-        ui::display("Stacja", 22.f, ui::kConcrete);
-        ImGui::Dummy({0.f, 8.f});
+        ImGui::SetCursorPos({32.f, ImGui::GetCursorPosY() + 10.f});
+        if (m_worlds.empty()) {
+            ui::display("Stacja", 22.f, ui::kConcrete);
+        } else {
+            const float half = (width - 72.f) * 0.5f;
+            if (ui::tile("Stacje", half, 38.f, m_mode == 0)) setMode(0);
+            ImGui::SameLine(0.f, 8.f);
+            if (ui::tile("Światy", half, 38.f, m_mode == 1)) setMode(1);
+        }
+        ImGui::Dummy({0.f, 10.f});
         ImGui::SetCursorPosX(16.f);
         ImGui::BeginChild("##list", {width - 16.f, -70.f}, ImGuiChildFlags_None);
-        for (int i = 0; i < static_cast<int>(m_stations.size()); ++i) {
-            const LauncherStation& s = m_stations[static_cast<std::size_t>(i)];
+        for (int i = 0; i < static_cast<int>(list().size()); ++i) {
+            const LauncherStation& s = list()[static_cast<std::size_t>(i)];
             ImGui::PushID(i);
             if (ui::menuRow(s.name.c_str(), nullptr, width - 32.f, ui::RowStyle::Panel, true, i == m_station) && i != m_station) select(s.stem);
             ImGui::PopID();
@@ -345,7 +405,7 @@ void NewJourney::drawMap(float x, float width, float height) {
             else m_error = "Po obróceniu skład się nie zmieści.";
         }
         ImGui::SetCursorScreenPos({origin.x + 150.f, origin.y + height - 64.f});
-        if (ui::tile("Cała stacja", 160.f, 44.f)) fitView();
+        if (ui::tile(m_mode == 1 ? "Cały świat" : "Cała stacja", 160.f, 44.f)) fitView();
         ImGui::SetCursorScreenPos({origin.x + 20.f, origin.y + 18.f});
         ui::display("Kliknij tor, aby postawić skład", 22.f, IM_COL32(244, 244, 239, 150));
     }
@@ -361,7 +421,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavyDeep);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {26.f, 26.f});
     if (ImGui::Begin("##journey_panel", nullptr, kPanel | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
-        const LauncherStation& s = m_stations[static_cast<std::size_t>(m_station)];
+        const LauncherStation& s = list()[static_cast<std::size_t>(m_station)];
         const float inner = width - 52.f;
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -391,6 +451,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             stat("Tory", decimal(st.trackKm, 1) + " km");
             stat("Zwrotnice", std::to_string(st.switches));
             stat("Perony", std::to_string(static_cast<int>(std::lround(st.platformM))) + " m");
+            if (st.tiles > 0) stat("Kafle", std::to_string(st.tiles));
             ImGui::NewLine();
             if (!st.exits.empty()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
@@ -494,7 +555,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         const bool ready = st.error.empty() && hasLoco() && m_placed;
         if (ui::bigButton("Jedź", {inner, 62.f}, ready)) {
             m_scenario = {};
-            m_scenario.station = s.stem;
+            if (m_mode == 1) m_scenario.world = s.stem;
+            else m_scenario.station = s.stem;
             te::world::ScenarioConsist c;
             c.front = m_front;
             c.vehicles = m_consist;
@@ -513,13 +575,13 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
 JourneyAction NewJourney::draw() {
     JourneyAction action = JourneyAction::None;
     if (m_stations.empty() || !m_vehicles) return JourneyAction::Back;
-    m_station = std::clamp(m_station, 0, static_cast<int>(m_stations.size()) - 1);
-    if (!m_started) select(m_stations[static_cast<std::size_t>(m_station)].stem);
+    m_station = std::clamp(m_station, 0, static_cast<int>(list().size()) - 1);
+    if (!m_started) select(list()[static_cast<std::size_t>(m_station)].stem);
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const float list = std::clamp(screen.x * 0.2f, 300.f, 400.f);
+    const float listWidth = std::clamp(screen.x * 0.2f, 300.f, 400.f);
     const float panel = std::clamp(screen.x * 0.28f, 400.f, 520.f);
-    drawStations(list, screen.y);
-    drawMap(list, std::max(100.f, screen.x - list - panel), screen.y);
+    drawStations(listWidth, screen.y);
+    drawMap(listWidth, std::max(100.f, screen.x - listWidth - panel), screen.y);
     drawPanel(screen.x - panel, panel, screen.y, action);
     if (m_back || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) action = JourneyAction::Back;
     m_back = false;

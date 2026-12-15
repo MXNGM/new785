@@ -372,6 +372,9 @@ void App::initLauncher() {
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
     m_journey.setStations(std::move(stations));
+    std::vector<LauncherStation> worlds;
+    for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
+    m_journey.setWorlds(std::move(worlds));
     if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
         m_journey.select(last.value().station);
         m_launcher.setScenario(std::move(last).value());
@@ -1082,6 +1085,13 @@ void App::applySettingsState(const SettingsState& s) {
     m_settingsSaveAt = te::nowSeconds() + 1.0;
 }
 
+std::string App::worldTitle(const std::string& stem) const {
+    for (const StationEntry& w : m_worlds) {
+        if (w.first == stem) return w.second;
+    }
+    return stem;
+}
+
 std::string App::stationTitle(const std::string& stem) const {
     for (const StationEntry& s : m_stations) {
         if (s.first == stem) return s.second;
@@ -1094,9 +1104,9 @@ MenuInfo App::menuInfo() const {
     const auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir));
     if (!last) return info;
     const te::world::Scenario& sc = last.value();
-    std::string station = sc.station;
-    for (const StationEntry& s : m_stations) {
-        if (s.first == sc.station) station = s.second;
+    std::string station = sc.world.empty() ? sc.station : sc.world;
+    for (const StationEntry& s : sc.world.empty() ? m_stations : m_worlds) {
+        if (s.first == station) station = s.second;
     }
     std::string consist;
     for (const te::world::ScenarioConsist& c : sc.consists) {
@@ -1111,7 +1121,7 @@ MenuInfo App::menuInfo() const {
             consist += count[v] > 1 ? std::format("{} × {}", count[v], v) : v;
         }
     }
-    info.canPlay = m_stationFiles.contains(sc.station) && !consist.empty();
+    info.canPlay = (sc.world.empty() ? m_stationFiles.contains(sc.station) : m_worldFiles.contains(sc.world)) && !consist.empty();
     if (info.canPlay) info.lastJourney = station + ", " + consist;
     return info;
 }
@@ -3348,7 +3358,7 @@ int App::run() {
         }
         m_ui->beginFrame();
         if (m_pendingScenario || m_pendingDepot) {
-            MainMenu::drawLoading(m_pendingDepot ? std::string("Lokomotywownia") : stationTitle(m_pendingScenario->station));
+            MainMenu::drawLoading(m_pendingDepot ? std::string("Lokomotywownia") : (m_pendingScenario->world.empty() ? stationTitle(m_pendingScenario->station) : worldTitle(m_pendingScenario->world)));
             m_ui->endFrame();
             m_window->swapBuffers();
             if (++m_pendingFrames >= 2) {

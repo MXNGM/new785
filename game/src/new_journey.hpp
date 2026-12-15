@@ -21,6 +21,7 @@ enum class JourneyAction { None, Play, Back, Advanced };
 class NewJourney {
 public:
     void setStations(std::vector<LauncherStation> stations);
+    void setWorlds(std::vector<LauncherStation> worlds);
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
     void select(const std::string& stem);
     [[nodiscard]] JourneyAction draw();
@@ -41,13 +42,16 @@ private:
         double platformM = 0.0;
         int switches = 0;
         std::string exits;
+        int tiles = 0;
     };
     struct Span {
         glm::dvec2 a, b;
         bool powered = false;
     };
 
-    StationInfo& info(const std::string& stem);
+    StationInfo& info(const std::string& key); // station stem, or "w:" + world stem
+    [[nodiscard]] const std::vector<LauncherStation>& list() const { return m_mode == 1 ? m_worlds : m_stations; }
+    void setMode(int mode);
     [[nodiscard]] StationInfo& current();
     [[nodiscard]] bool layout(const StationInfo& st, te::rail::TrackPosition front, std::vector<Span>* spans) const;
     bool autoPlace();
@@ -62,6 +66,8 @@ private:
     void drawPanel(float x, float width, float height, JourneyAction& action);
 
     std::vector<LauncherStation> m_stations;
+    std::vector<LauncherStation> m_worlds;
+    int m_mode = 0; // 0 stations, 1 worlds
     std::map<std::string, StationInfo> m_info;
     const std::map<std::string, te::dyn::VehicleDef>* m_vehicles = nullptr;
     int m_station = 0;
