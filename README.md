@@ -32,16 +32,7 @@ W grze: **Menu główne → Narzędzia** (edytor i generator stacji, kreator św
 
 ## Uruchomienie
 
-Z katalogu głównego (buduje tylko wtedy, gdy źródła są nowsze niż exe):
-
-```powershell
-.\bar                                    # gra
-.\bar launcher                           # launcher
-.\bar game --station czestochowa --editor
-.\bar editor --station bedzin            # edytor stacji z generatorem OSM
-```
-
-Ręcznie:
+Z katalogu `Source`:
 
 ```powershell
 cmake --preset windows
@@ -49,7 +40,7 @@ cmake --build --preset windows-release
 ctest --preset windows-release
 ```
 
-Gra: `build\windows\bin\RelWithDebInfo\785.exe --station bedzin`.
+Gra: `build\windows\bin\RelWithDebInfo\785.exe --station bedzin` (edytor: `785editor.exe`).
 
 ## Dokumentacja
 

@@ -11,7 +11,7 @@ CEL: wykonać to, co jest w `Work/work.md`.
 
 ## Cykl pracy
 1. Pisz kod, testuj. Użytkownik dopisuje pomysły do `ps.md`.
-2. Gdy skończysz: powiedz i podaj komendę uruchamiającą grę (`bar` albo `build\windows\bin\RelWithDebInfo\785.exe`, bez argumentów). Użytkownik testuje; błędów nie naprawiasz od razu, zapisujesz w `Bugs.md`.
+2. Gdy skończysz: powiedz i podaj komendę uruchamiającą grę (`build\windows\bin\RelWithDebInfo\785.exe`, bez argumentów). Użytkownik testuje; błędów nie naprawiasz od razu, zapisujesz w `Bugs.md`.
 3. Gdy użytkownik uzna, że błędów jest dość: 3.1 napraw Bugs.md, 3.2 wykonaj ps.md, potem wróć do 3. Gdy wszystko zrobione i użytkownik się zgodzi: krok 4.
 4. Użytkownik wybiera: Push dev / Push main (bez release) / Update (Rewizja Główna Y: release, changelog, nazwa wybiera użytkownik) / Update (Rewizja Mniejsza Z) / Update (NPM_Up: litera).
    Push dev robisz zawsze sam po skończonym programowaniu. Main, remote-m i release tylko po wyborze użytkownika.

@@ -18,8 +18,5 @@ disable-model-invocation: true
    - `mds/Work/work.md`
    - końcówka `mds/Work/DECISIONS.md` (ostatnie ~20 wierszy)
    - inne `.md`, które zmieniły się w tym pullu (`git diff --name-only ORIG_HEAD..HEAD -- '*.md'`)
-5. Jeśli był pull (są nowe commity), zbuduj od razu, żeby `bar` startował bez czekania:
-   `powershell -NoProfile -ExecutionPolicy Bypass -File bar.ps1 --no-run` w tle (`run_in_background`), przed
-   czytaniem dokumentów. Jeśli `785.exe` działa, `bar.ps1` sam odmówi: powiedz, żeby go zamknąć. Błąd builda
-   pokaż dokładnym tekstem. Pull bez nowych commitów: pomiń build (`bar` sam wykrywa zmiany).
-6. Zakończ 3–5 linijkami po polsku: co nowego, bieżący etap, następny krok, wynik builda i komenda `bar`.
+5. Jeśli był pull (są nowe commity), zbuduj od razu w tle (`run_in_background`), przed czytaniem dokumentów: w `Source/` `cmake --preset windows` i `cmake --build --preset windows-release`. Jeśli `785.exe` działa, build się nie uda (LNK1104): powiedz, żeby go zamknąć. Błąd builda pokaż dokładnym tekstem. Pull bez nowych commitów: pomiń build.
+6. Zakończ 3–5 linijkami po polsku: co nowego, bieżący etap, następny krok, wynik builda i komenda `build\windows\bin\RelWithDebInfo\785.exe`.

@@ -11,7 +11,7 @@ Flagi w nazwach plików (`_dF`, `_B` itd.): `mds/Docs/Documentation/acces_table_
 ## Skróty
 - Gałąź `dev`: commit i push robi Developer sam. `main` i `remote-m` tylko za zgodą właściciela.
 - Po skończonym kroku podaj komendę: `build\windows\bin\RelWithDebInfo\785.exe` (bez argumentów).
-- Build i start: `bar` (gra), `bar launcher`, `bar game --station czestochowa --editor`, `bar editor`; buduje tylko, gdy źródła nowsze niż exe (`--rebuild`, `--debug`, `--no-run`).
+- Build (z katalogu `Source/`): `cmake --preset windows` i `cmake --build --preset windows-release`; gra: `build\windows\bin\RelWithDebInfo\785.exe`, edytor `785editor.exe`. Szczegóły: `mds/Docs/Program/modules/build/how_dF.md`.
 - Oszczędzaj kontekst: nie czytaj `build/`, `third_party/` ani całych dużych plików; Grep i zakresy linii. Przy zmianie tematu proponuj `/clear` (przedtem handoff).
 - Po pracy w chmurze wpisz lokalnie `/pull`.
 
