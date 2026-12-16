@@ -23,4 +23,8 @@ Poprzednia pełna wersja: `Docs/other/HANDOFF_old.md` (historia sesji, nie czyta
 - Dźwięki tylko z własnego `.mmd` pojazdu.
 
 ## Stan bieżący
-Restrukturyzacja projektu (2026-12-16): foldery `mds/`, role DEV/PLAN/AD, roadmapa S1-S11. Zob. `Work/done.md`.
+- Restrukturyzacja wykonana i wypchnięta (dev, main bez .claude/mds, remote-m pełna). Release v1.0.0 na GitHubie.
+- DO ZROBIENIA PO ZMIANIE NAZWY FOLDERU TEngine -> 785: (1) w `Source/` skonfiguruj CMake od nowa: `cmake --preset windows` (cache ze starą ścieżką; usuń `build/windows` jeśli błąd; zależności są w `build/_old_windows/_deps/*-src`, podaj `-DFETCHCONTENT_SOURCE_DIR_<NAZWA>=...` albo pobierze z sieci), zbuduj `windows-release`, odpal `te_tests`; (2) skopiuj pamięć Claude z `C--Users-hamax-Desktop-QC-TEngine\memory` do `C--Users-hamax-Desktop-QC-785\memory` (katalog projektu zależy od ścieżki folderu); (3) usuń `build/_old_windows` po udanym buildzie.
+- Pierwsze zadanie: `Work/work.md` (bug scenariusz bez składu, granice sąsiednich stacji w generatorze).
+- `Tools/publish.ps1 -Push`: push działa, ale PowerShell zgłasza błąd przez stderr gita (poprawić: `git push ... 2>&1 | Out-Host` albo sprawdzać `$LASTEXITCODE`).
+- Nieśledzone rzeczy właściciela: `mds/Marketing/`, `Source/assets/maps/`, `test*.stn`, `111arow`, `st43`, `su46`; nie commitować bez polecenia.
