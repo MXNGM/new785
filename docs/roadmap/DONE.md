@@ -185,3 +185,5 @@ pcha inny skład, a 20 pociągów po 30 wagonów mieści się w budżecie ticku.
 - 2026-12-16: światy: nazwa pliku `.wld` tylko ASCII (było zepsute „Ś”), końce złączy bliżej niż 1 m łączone wprost (błąd „link: too short”), dokładniejszy zapis położenia kafli; „Nowa jazda” odświeża listę stacji i światów bez restartu gry.
 - 2026-12-16: wczytywanie po kawałkach 1024 m: mapa ładuje się w tle za ekranem ładowania (świat testowy 3 s zamiast kilkunastu s i minut przy zmianie kamery), sceneria, tory i drzewa stref liczone na wątkach i wysyłane na GPU porcjami; szybki parser `.stn`, perony z siatką wyszukiwania.
 - 2026-12-16: dalekie atrapy do 8 km (ziemia, drogi, budynki, bryły lasu, pas toru) zamiast końca świata; trawa przerzedza się przy końcu zasięgu.
+- 2026-12-16: generator bierze perony zapisane w OSM jako relacje (multipolygon); Zawiercie ma peron wyspowy 1/2.
+- 2026-12-16: złącza w świecie: końce torów bliżej niż 1 m dociągane łagodnym przesunięciem ostatniego odcinka (Testowy Świat: 0 szczelin).

@@ -5,6 +5,7 @@
 #include <glm/geometric.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <fstream>
@@ -16,6 +17,8 @@ namespace {
 
 constexpr double kDegToRad = 0.017453292519943295;
 constexpr double kJoinTolerance = 1.0;
+constexpr double kExactJoin = 0.005;
+constexpr double kShiftMinLength = 10.0;
 
 double headingOf(const glm::dvec3& v) { return std::atan2(v.z, v.x); }
 
@@ -33,7 +36,21 @@ rail::EndRef shifted(rail::EndRef e, usize offset) { return {static_cast<rail::S
 // Chains curve pieces from `from` to `to` (both free ends), returns an error text on failure.
 std::string bridge(rail::TrackNetwork& net, rail::EndRef from, rail::EndRef to, double gauge) {
     const glm::dvec3 pa = net.endPosition(from), pb = net.endPosition(to);
-    if (glm::length(glm::dvec3(pa.x - pb.x, 0.0, pa.z - pb.z)) < kJoinTolerance) {
+    const double gap = glm::length(glm::dvec3(pa.x - pb.x, 0.0, pa.z - pb.z));
+    if (gap < kJoinTolerance) {
+        const rail::CubicCurve& curve = net.segment(to.segment).curve;
+        if (gap > kExactJoin && curve.length() > kShiftMinLength) {
+            std::array<glm::dvec3, 4> cp = curve.controlPoints();
+            const glm::dvec3 delta(pa.x - pb.x, 0.0, pa.z - pb.z);
+            if (to.end == rail::End::Finish) {
+                cp[3] += delta;
+                cp[2] += delta;
+            } else {
+                cp[0] += delta;
+                cp[1] += delta;
+            }
+            net.setSegmentCurve(to.segment, rail::CubicCurve(cp[0], cp[1], cp[2], cp[3]));
+        }
         net.connect(from, to);
         return {};
     }
