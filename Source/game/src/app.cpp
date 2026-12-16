@@ -206,14 +206,14 @@ bool App::init() {
     loadTurnouts();
     scanStations();
     scanWorlds();
-    if (m_options.editorApp) {
+    {
         m_generator.setAssetsDir(m_assetsDir);
-        if (m_options.openGenerator) m_generator.open();
+        if (m_options.editorApp && m_options.openGenerator) m_generator.open();
         m_worldCreator.setAssetsDir(m_assetsDir);
         std::vector<LauncherStation> creatorStations;
         for (const StationEntry& st : m_stations) creatorStations.push_back({st.first, st.second, m_stationFiles[st.first]});
         m_worldCreator.setStations(std::move(creatorStations));
-        if (m_options.openWorldCreator) m_worldCreator.open();
+        if (m_options.editorApp && m_options.openWorldCreator) m_worldCreator.open();
     }
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
     ui::setup(m_assetsDir);
@@ -335,6 +335,7 @@ void App::loadSettings() {
         else if (key == "volume.train") m_trainVolume = std::clamp(static_cast<float>(value), 0.f, 1.f);
         else if (key == "trees.distance") m_treeDistance = std::clamp(static_cast<float>(value), 300.f, 4000.f);
         else if (key == "vsync") m_window->setVsync(value != 0.0);
+        else if (key == "fullscreen") m_window->setFullscreen(value != 0.0);
         else if (key == "debug_panel") m_debugPanelSaved = value != 0.0;
     }
     m_renderer->setLook(look);
@@ -352,7 +353,7 @@ void App::saveSettings() {
         {"smoke.opacity", s.opacity}, {"smoke.size", s.size}, {"smoke.darkness", s.darkness}, {"smoke.rise", s.rise},
         {"smoke.life", s.life}, {"smoke.cold", s.cold}, {"fps_limit", static_cast<double>(m_fpsLimit)},
         {"volume", static_cast<double>(m_volume)}, {"volume.ambient", static_cast<double>(m_ambientVolume)},
-        {"volume.train", static_cast<double>(m_trainVolume)}, {"trees.distance", static_cast<double>(m_treeDistance)}, {"vsync", m_window->vsync() ? 1.0 : 0.0},
+        {"volume.train", static_cast<double>(m_trainVolume)}, {"trees.distance", static_cast<double>(m_treeDistance)}, {"vsync", m_window->vsync() ? 1.0 : 0.0}, {"fullscreen", m_window->fullscreen() ? 1.0 : 0.0},
         {"debug_panel", m_debugPanelSaved ? 1.0 : 0.0}};
     std::ofstream out(settingsPath(m_assetsDir));
     out << "# 785 settings (F1 sliders), written by the game\n";
@@ -363,11 +364,35 @@ static std::filesystem::path lastScenarioPath(const std::filesystem::path& asset
     return assets / "mods" / "scenarios" / "last.scn";
 }
 
-void App::launchEditorTool(const wchar_t* flag) {
-    if (!launchEditorProcess(flag)) {
-        m_launcher.setMessage("Nie uruchomiono 785editor.exe.");
-        ui::toast("Nie uruchomiono 785editor.exe.", true);
+void App::enterEditorMode(int tool) {
+    m_options.editorApp = true;
+    m_options.editor = true;
+    m_editorEmbedded = true;
+    m_launcherActive = false;
+    m_depot = false;
+    m_sim.setViewOnly(false);
+    m_showDebugPanel = false;
+    m_toolOnly = tool != 0;
+    if (tool == 1) {
+        m_generator.open();
+        return;
     }
+    if (tool == 2) {
+        m_worldCreator.open();
+        return;
+    }
+    if (m_stationPath.empty() && !m_stations.empty()) buildStation(m_stations.front().first);
+    setEditorActive(true);
+    setCameraPreset("plan");
+}
+
+void App::leaveEditorMode() {
+    m_toolOnly = false;
+    m_editorEmbedded = false;
+    m_options.editorApp = false;
+    m_options.editor = false;
+    setEditorActive(false);
+    returnToLauncher();
 }
 
 void App::initLauncher() {
@@ -380,6 +405,8 @@ void App::initLauncher() {
     m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
+    m_journey.setEngines(&m_sim.engines());
+    m_journey.setVehicleSkins(&m_vehicleSkins);
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
     for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
@@ -418,8 +445,18 @@ void App::finishScenario(const te::world::Scenario& scenario) {
         TE_LOG_WARN("app", "{}", r.error().message);
     }
     m_launcherActive = false;
-    setCameraPreset("train");
-    if (m_options.autostart) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
+    if (m_sim.hasVehicle()) setCameraPreset("train");
+    else {
+        setCameraPreset("origin");
+        if (!m_sim.track().segments().empty()) {
+            te::rail::TrackPosition at{0, 0.0, 1};
+            if (!scenario.consists.empty()) at = scenario.consists.front().front;
+            const glm::dvec3 p = m_sim.track().worldPosition(at);
+            m_camera.position = p + glm::dvec3(0.0, 35.0, 0.0);
+            m_camera.pitch = -1.45f;
+        }
+    }
+    if (m_options.autostart && m_sim.hasVehicle()) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
 }
 
 void App::startDepot() {
@@ -1021,7 +1058,7 @@ void App::buildTestScene() {
 
 void App::handleInput() {
     const auto& in = m_window->input();
-    {
+    if (m_sim.hasVehicle()) {
         // Held controls also from the F3 panel buttons and the cab (ImGui holds the keyboard while a button is pressed).
         const bool keys = !m_ui->wantsKeyboard();
         const te::TickIndex next = m_sim.currentTick() + 1;
@@ -1038,7 +1075,7 @@ void App::handleInput() {
             m_commands.push(next, 0, SetSandCommand{held});
         }
     }
-    if (m_ui->wantsKeyboard()) {
+    if (m_ui->wantsKeyboard() || !m_sim.hasVehicle()) {
         return;
     }
     // Simulation actions become commands applied at the next tick.
@@ -1133,7 +1170,8 @@ void App::handleInput() {
     if (m_editorActive) {
         handleEditorInput();
     } else if (m_actions.wasPressed(Action::Quit, in)) {
-        if (m_options.editorApp) m_window->requestClose();
+        if (m_editorEmbedded) leaveEditorMode();
+        else if (m_options.editorApp) m_window->requestClose();
         else if (!m_menu.settingsOpen()) setPauseMenu(!m_pauseMenu);
     }
 }
@@ -1155,6 +1193,7 @@ void App::setPauseMenu(bool open) {
 SettingsState App::settingsState() const {
     SettingsState s;
     s.vsync = m_window->vsync();
+    s.fullscreen = m_window->fullscreen();
     s.fpsLimit = m_fpsLimit;
     s.volume = m_volume;
     s.ambientVolume = m_ambientVolume;
@@ -1171,6 +1210,7 @@ SettingsState App::settingsState() const {
 
 void App::applySettingsState(const SettingsState& s) {
     if (s.vsync != m_window->vsync()) m_window->setVsync(s.vsync);
+    if (s.fullscreen != m_window->fullscreen()) m_window->setFullscreen(s.fullscreen);
     m_fpsLimit = std::clamp(s.fpsLimit, 0, 1000);
     m_volume = std::clamp(s.volume, 0.f, 1.f);
     m_ambientVolume = std::clamp(s.ambientVolume, 0.f, 1.f);
@@ -2267,6 +2307,12 @@ void App::loadVehicles() {
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
     m_sim.setVehicles(defs);
+    {
+        std::string engineErrors;
+        m_sim.setEngines(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors));
+        if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
+        TE_LOG_INFO("app", "{} engines loaded", m_sim.engines().size());
+    }
     if (const auto text = readText(m_assetsDir / "mods" / "consists" / "default.txt")) {
         if (auto consist = te::world::parseConsistFile(*text)) {
             m_sim.setConsists(consist.value().train, consist.value().cut);
@@ -2381,6 +2427,7 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     const te::dyn::DieselDef& def = cab->def.diesel;
     const te::dyn::DieselState& d = cab->diesel;
     const te::TickIndex next = m_sim.currentTick() + 1;
+    if (def.engineless) ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "Brak silnika: wybierz silnik w Nowej jezdzie");
     label("Silnik");
     auto toggle = [&](const char* text, bool on, LocoSwitch which) {
         if (keyButton(text, on, 0.f)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, !on});
@@ -3334,8 +3381,8 @@ void App::drawDebugPanel() {
         ImGui::Text("scenery: %u meshes, %u triangles, %u trees, %zu connectors", ss.meshes, ss.triangles, ss.trees,
                     m_connectors.size());
     }
-    const te::dyn::Train& train = m_sim.train();
     if (m_sim.hasVehicle()) {
+        const te::dyn::Train& train = m_sim.train();
         const te::dyn::TrainControls& c = train.controls;
         double tractive = 0.0, maxPull = 0.0, maxPush = 0.0;
         for (const auto& v : train.vehicles) tractive += v.tractiveForce;
@@ -3490,6 +3537,11 @@ void App::drawEditorWindow() {
     ImGui::Begin("Editor", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar);
+    if (m_editorEmbedded && ImGui::Button("Wróć do menu")) {
+        ImGui::End();
+        leaveEditorMode();
+        return;
+    }
     drawEditorPanel();
     ImGui::End();
 }
@@ -3509,6 +3561,10 @@ int App::run() {
         last = now;
 
         m_window->pollEvents();
+        if (m_window->input().wasPressed(Key::F11)) {
+            m_window->setFullscreen(!m_window->fullscreen());
+            m_settingsSaveAt = te::nowSeconds() + 1.0;
+        }
         if (m_settingsSaveAt > 0.0 && te::nowSeconds() >= m_settingsSaveAt) {
             m_settingsSaveAt = 0.0;
             saveSettings();
@@ -3635,9 +3691,9 @@ int App::run() {
                 break;
             }
             case MenuAction::Depot: m_pendingDepot = true; break;
-            case MenuAction::Editor: launchEditorTool(nullptr); break;
-            case MenuAction::Generator: launchEditorTool(L"--generator"); break;
-            case MenuAction::WorldCreator: launchEditorTool(L"--world-creator"); break;
+            case MenuAction::Editor: enterEditorMode(0); break;
+            case MenuAction::Generator: enterEditorMode(1); break;
+            case MenuAction::WorldCreator: enterEditorMode(2); break;
             case MenuAction::Import: m_import.open(); break;
             case MenuAction::Quit: m_window->requestClose(); break;
             default: break;
@@ -3674,7 +3730,7 @@ int App::run() {
             }
             if (play) m_pendingScenario = m_launcher.scenario();
             if (m_launcher.takeDepotRequest()) m_pendingDepot = true;
-            if (const int tool = m_launcher.takeToolRequest(); tool != 0) launchEditorTool(tool == 2 ? L"--generator" : nullptr);
+            if (const int tool = m_launcher.takeToolRequest(); tool != 0) enterEditorMode(tool == 2 ? 1 : 0);
             if (m_launcher.quitRequested()) m_window->requestClose();
             const auto fb = m_window->framebufferSize();
             if (!m_window->isMinimized()) m_renderer->render(m_camera, static_cast<te::u32>(fb.width), static_cast<te::u32>(fb.height));
@@ -3762,16 +3818,19 @@ int App::run() {
         }
         if (m_options.editorApp) {
             if (const auto worldStem = m_worldCreator.draw()) {
+                m_toolOnly = false;
                 scanWorlds();
                 setEditorActive(false);
                 buildWorld(*worldStem);
             }
             if (const auto stn = m_generator.draw()) {
+                m_toolOnly = false;
                 scanStations();
                 scanWorlds();
                 buildStation(stn->stem().string());
                 setEditorActive(true);
             }
+            if (m_toolOnly && !fullScreenTool()) leaveEditorMode();
         }
         profileMark("okna UI (budowa)");
         const auto fb = m_window->framebufferSize();

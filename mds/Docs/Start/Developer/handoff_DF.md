@@ -17,10 +17,14 @@ Poprzednia pełna wersja: `Docs/other/HANDOFF_old.md` (historia sesji, nie czyta
 - `std::format` z `i8` drukuje znak: rzutuj na `int`.
 - Sucha szyna: nominalna siła nie daje poślizgu (limit w `tractiveEffort`).
 - Parametry WLs150 i Lxd2 to `ASSUMPTION` (`Docs/Documentation/vehicles/`).
-- Build: po crashu `cl.exe` wisi (mspdbsrv); przerwany build zostawia uszkodzony exe (usuń i buduj). Nie zbuduje się przy działającej grze. `te_tests` w RelWithDebInfo pada na ICE: testy w Debug. `cmake` nie jest w PATH basha: PowerShell.
+- Build: po crashu `cl.exe` wisi (mspdbsrv); przerwany build zostawia uszkodzony exe (usuń i buduj). Nie zbuduje się przy działającej grze. `te_tests` w RelWithDebInfo pada na ICE: testy w Debug. `cmake`/`ctest` nie są w PATH (ani basha, ani PowerShella): `C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\`.
 - Ban IP na overpass-api.de: dane OSM tylko z `assets/osm/` lub generatora w grze (jedno pobranie małego obszaru).
 - Nieśledzone rzeczy właściciela (`assets/pack/{baseanim,baseplayer,footsteps,untamed_nature}`, `tools/blender`) nie commitować bez polecenia.
 - Dźwięki tylko z własnego `.mmd` pojazdu.
 
 ## Stan bieżący
-Restrukturyzacja projektu (2026-12-16): foldery `mds/`, role DEV/PLAN/AD, roadmapa S1-S11. Zob. `Work/done.md`.
+- Restrukturyzacja wykonana i wypchnięta (dev, main bez .claude/mds, remote-m pełna). Release v1.0.0 na GitHubie.
+- Przeprowadzka do `C:\Users\hamax\Desktop\DEV\785` zrobiona (2026-12-16): CMake od nowa (`--fresh`), build `windows-release` OK, `te_tests` 1/1, pamięć Claude w `C--Users-hamax-Desktop-DEV-785\memory`, `build/_old_windows` usunięty.
+- Pierwsze zadanie: `Work/work.md` (bug scenariusz bez składu, granice sąsiednich stacji w generatorze).
+- `Tools/publish.ps1 -Push`: push działa, ale PowerShell zgłasza błąd przez stderr gita (poprawić: `git push ... 2>&1 | Out-Host` albo sprawdzać `$LASTEXITCODE`).
+- Nieśledzone rzeczy właściciela: `mds/Marketing/`, `Source/assets/maps/`, `test*.stn`, `111arow`, `st43`, `su46`; nie commitować bez polecenia.

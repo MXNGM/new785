@@ -6,12 +6,13 @@
 |---|---|---|---|
 | S1 | Generator + chunki 512/2048 (bez LOD), format `.stn2`, konwerter stacji | miniz (zgoda) | do zrobienia |
 | S2 | TESTOWY SEMAFOR | ? | zarezerwowane, brak opisu |
+| S3.0 | Nowa jazda: wybór malowania i pociągi bez gracza | - | **zlecone teraz** |
 | S3.1 | Import: naprawy tekstur, 6Dg, ładunki, szybszy import | - | do zrobienia |
 | S3.2 | Import: kabina z danych, elektryczne, EZT, ekrany | S3.1 | do zrobienia |
 | S4.1 | Zaawansowany edytor | **md od właściciela (BLOKADA)**, S1 | zarezerwowane |
 | S4.2 | Wysokości terenu w edytorze | S4.1, S1 | zarezerwowane |
 | S5 | Podstawa pod misje | dokument md od właściciela (WYMAGANY) | zarezerwowane |
-| S6 | Dźwięk, światło kabiny, dzień/noc | S3.2 | do zrobienia |
+| S6 | Dźwięk, światło kabiny, dzień/noc, realistyczny dym | S3.2 | do zrobienia |
 | S7 | Wydajność: LOD (ldc/lds/ldl) + presety grafiki | S1, S4.2 | do zrobienia |
 | S8 | Fizyka toru + gracz + NMT | S4.2, S7 | do zrobienia |
 | S9 | Launcher z aktualizacją | S1 (miniz) | do zrobienia |
@@ -26,11 +27,11 @@
 - Release **v1.0.0** wykonany 2026-12-16 (prerelease na GitHubie).
 
 ## Poza etapami
-- BUG: `.scn` tylko z `station` (bez składu) → segfault; sprawdzić `applyScenario` / kamerę bez pociągu. Idzie do work.md na start.
+- (BUG `.scn` bez składu naprawiony 2026-12-16, zob. DONE_dF.)
 - Zablokowane przez właściciela/dane (zostają w swoich S#, oznaczone BLOKADA): pomiar 60 FPS na GTX 960 (S7), DTR SM42 (S3.2), plik dźwięku `fuelpump` SM42/ST44 (S6), odsłuch głośności (S6), licencje paczek (S1).
 
 ## Kiedyś (nie w etapach)
-Mody etap 2 (paczki modeli) i 3 (skrypty); `docs/dokumentacja/*.md` formaty; wąski tor 785 (WLs150, Lxd2), inne rozstawy, ukresy ≠1435; Vulkan; drzwi pasażerskie i mostki (po EZT/wagonach osobowych i peronach z pasażerami); pogoda (deszcz/burza ambient).
+Parowozy (rdzeń parowy: kocioł, para, tender; kiedy właściciel przypomni); mody etap 2 (paczki modeli) i 3 (skrypty); `docs/dokumentacja/*.md` formaty; wąski tor 785 (WLs150, Lxd2), inne rozstawy, ukresy ≠1435; Vulkan; drzwi pasażerskie i mostki (po EZT/wagonach osobowych i peronach z pasażerami); pogoda (deszcz/burza ambient).
 
 ## Otwarte
 1. SCS-1 wpisany do S10 (ASSUMPTION).

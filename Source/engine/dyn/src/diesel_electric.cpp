@@ -65,6 +65,7 @@ DieselState initialDieselState(const DieselDef& def, double ambient) noexcept {
 }
 
 void startDieselInstantly(const DieselDef& def, DieselState& s) noexcept {
+    if (def.engineless) return;
     s.batteryOn = s.fuelPumpOn = s.oilPumpOn = true;
     s.starterHeld = s.stopHeld = false;
     s.running = true;
@@ -95,7 +96,7 @@ double stepDiesel(const DieselDef& d, DieselState& s, double notchFrac, double s
     if (battery && s.oilPumpOn) drain += kPumpDrain;
 
     if (!s.running) {
-        const bool canCrank = battery && s.starterHeld && s.oilPressure >= d.minOilStart &&
+        const bool canCrank = !d.engineless && battery && s.starterHeld && s.oilPressure >= d.minOilStart &&
                               s.fuelPressure >= d.minFuelStart && s.charge >= d.minStartCharge;
         if (canCrank) {
             s.cranking = true;

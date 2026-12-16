@@ -13,8 +13,11 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <optional>
+#include <atomic>
 #include <set>
+#include <thread>
 #include <tuple>
 
 namespace te::assets {
@@ -507,16 +510,36 @@ fs::path resolveSource(const std::string& rawName, const fs::path& modelDir, con
     return {};
 }
 
+std::mutex g_convertedMutex;
+std::map<std::string, std::string> g_converted;
+
 bool copyDds(const fs::path& from, const fs::path& to, bool decode) {
     std::error_code ec;
     fs::create_directories(to.parent_path(), ec);
     if (decode) {
+        {
+            const std::lock_guard lock(g_convertedMutex);
+            const auto it = g_converted.find(to.string());
+            if (it != g_converted.end() && it->second == from.string()) {
+                const auto outTime = fs::last_write_time(to, ec);
+                if (!ec && outTime >= fs::last_write_time(from, ec) && !ec && fs::file_size(to, ec) > 0) return true;
+            }
+        }
         auto tex = loadDds(from);
         if (!tex) return false;
         const std::vector<u8> bytes = writeDds(tex.value());
-        std::ofstream out(to, std::ios::binary);
-        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        return out.good();
+        fs::path tmp = to;
+        tmp += ".part";
+        {
+            std::ofstream out(tmp, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            if (!out.good()) return false;
+        }
+        fs::rename(tmp, to, ec);
+        if (ec) return false;
+        const std::lock_guard lock(g_convertedMutex);
+        g_converted[to.string()] = from.string();
+        return true;
     }
     fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
     return !ec;
@@ -1293,12 +1316,31 @@ Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& varia
         }
     }
     int copied = 0;
-    for (const SkinEntry& s : list) {
-        if (!s.file.empty()) continue;
-        const fs::path src = skinSource(dir, s.stem, root);
-        if (!src.empty() && copyDds(src, outDir / "skins" / (s.stem + ".dds"), true)) ++copied;
-        else missing += (missing.empty() ? "" : ", ") + s.stem;
-        copySkinSlots(dir, s.stem, root, outDir / "skins");
+    {
+        std::vector<const SkinEntry*> todo;
+        std::vector<fs::path> sources;
+        for (const SkinEntry& s : list) {
+            if (!s.file.empty()) continue;
+            todo.push_back(&s);
+            sources.push_back(skinSource(dir, s.stem, root));
+        }
+        std::vector<char> done(todo.size(), 0);
+        const usize workers = std::clamp<usize>(std::thread::hardware_concurrency(), 1, 8);
+        std::atomic<usize> next{0};
+        auto work = [&] {
+            for (usize k = next++; k < todo.size(); k = next++) {
+                done[k] = !sources[k].empty() && copyDds(sources[k], outDir / "skins" / (todo[k]->stem + ".dds"), true) ? 1 : 0;
+            }
+        };
+        std::vector<std::thread> pool;
+        for (usize w = 1; w < workers && w < todo.size(); ++w) pool.emplace_back(work);
+        work();
+        for (std::thread& t : pool) t.join();
+        for (usize k = 0; k < todo.size(); ++k) {
+            if (done[k]) ++copied;
+            else missing += (missing.empty() ? "" : ", ") + todo[k]->stem;
+            copySkinSlots(dir, todo[k]->stem, root, outDir / "skins");
+        }
     }
     if (auto r = saveSkinList(outDir, list); !r) return r.error();
     return std::to_string(variants.size()) + " variants, " + std::to_string(models) + " models, " + std::to_string(list.size()) +

@@ -248,7 +248,8 @@ bool Launcher::draw(float width, float height) {
         return p.error.empty() && std::any_of(p.vehicles.begin(), p.vehicles.end(), [](const VehicleSpan& v) { return v.powered; });
     });
     const bool allValid = std::all_of(m_placed.begin(), m_placed.end(), [](const PlacedView& p) { return p.error.empty(); });
-    ImGui::BeginDisabled(!m_trackLoaded || !hasLoco || !allValid);
+    ImGui::Checkbox("Bez gracza (same stojace sklady, swobodna kamera)", &m_scenario.noPlayer);
+    ImGui::BeginDisabled(!m_trackLoaded || (!hasLoco && !m_scenario.noPlayer) || !allValid || m_placed.empty());
     if (ImGui::Button("Graj", {200.f, 40.f})) play = true;
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -259,7 +260,7 @@ bool Launcher::draw(float width, float height) {
     if (ImGui::Button("Importuj E3D", {200.f, 30.f})) m_import.open();
     ImGui::SameLine();
     if (ImGui::Button("Lokomotywownia", {100.f, 30.f})) m_depot = true;
-    if (!hasLoco) ImGui::TextDisabled("Postaw sklad z lokomotywa, zeby grac.");
+    if (!hasLoco && !m_scenario.noPlayer) ImGui::TextDisabled("Postaw sklad z lokomotywa, zeby grac.");
     if (!m_message.empty()) ImGui::TextWrapped("%s", m_message.c_str());
     ImGui::EndChild();
     ImGui::SameLine();
@@ -269,7 +270,7 @@ bool Launcher::draw(float width, float height) {
     if (play) {
         const bool anyPlayer = std::any_of(m_scenario.consists.begin(), m_scenario.consists.end(),
                                            [](const te::world::ScenarioConsist& c) { return c.player; });
-        if (!anyPlayer) {
+        if (!anyPlayer && !m_scenario.noPlayer) {
             for (std::size_t i = 0; i < m_placed.size(); ++i) {
                 if (std::any_of(m_placed[i].vehicles.begin(), m_placed[i].vehicles.end(), [](const VehicleSpan& v) { return v.powered; })) {
                     m_scenario.consists[i].player = true;
