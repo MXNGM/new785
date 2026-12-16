@@ -16,6 +16,7 @@ add_library(game785_common STATIC
     src/prop_visuals.cpp
     src/vegetation.cpp
     src/loco_sound.cpp
+    src/sound_synth.cpp
     src/ambient_sound.cpp
     src/tree_impostor.cpp
     src/track_editor.cpp

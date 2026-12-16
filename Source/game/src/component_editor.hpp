@@ -3,6 +3,7 @@
 // "Edytor komponentow": engines (.785.eng), generators (.785.gen) and gearboxes (.785.gbx) in assets/mods/engines/.
 // A form driven by one field table per kind, live charts; comments and unknown keys of the file are kept.
 
+#include "te/audio/audio.hpp"
 #include "te/dyn/diesel_electric.hpp"
 #include "te/dyn/engine_def.hpp"
 
@@ -25,7 +26,12 @@ public:
         m_pick = std::move(pick);
     }
     [[nodiscard]] bool isOpen() const noexcept { return m_open; }
-    void close() noexcept { m_open = false; }
+    void close() {
+        m_open = false;
+        silence();
+    }
+    void setAudio(te::audio::AudioEngine* audio) noexcept { m_audio = audio; }
+    void silence();
     // Name of the saved engine the user wants to try in the depot (3D, sound), once.
     [[nodiscard]] std::optional<std::string> takeTest() {
         auto r = std::move(m_test);
@@ -81,6 +87,18 @@ private:
     void drawGeneratorBench(float width);
     void drawEngine3D(float width, double rpm, bool running);
     void drawDesign(float width);
+    void refreshPreviewSounds(te::dyn::ComponentKind kind);
+    void playEngineSound(double rpm, bool running, double load);
+    void playGeneratorSound(double rpm, double rated, double level);
+    te::audio::AudioEngine* m_audio = nullptr;
+    struct Voice {
+        double rpm;
+        te::audio::SoundId id;
+    };
+    std::vector<Voice> m_voices;
+    te::audio::SoundId m_stopSnd = te::audio::kNoSound, m_turboSnd = te::audio::kNoSound, m_genSnd = te::audio::kNoSound;
+    std::string m_prevText;
+    bool m_sound = true, m_prevRunning = false;
     [[nodiscard]] double designPowerKw() const;
     void writeDerivedPower();
     float m_yaw = 0.7f, m_pitch = 0.5f;

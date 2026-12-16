@@ -1,5 +1,6 @@
 #include "component_editor.hpp"
 
+#include "sound_synth.hpp"
 #include "ui_theme.hpp"
 
 #include "te/dyn/vehicle_def.hpp"
@@ -335,7 +336,7 @@ void ComponentEditor::drawLibrary(float width, float height) {
             if (ui::tile("Nie", bw, 34.f)) m_confirmDelete = false;
         }
         ImGui::Dummy({0.f, 8.f});
-        if (ui::textLink("Zamknij (Esc)")) m_open = false;
+        if (ui::textLink("Zamknij (Esc)")) close();
     }
     ImGui::End();
     ImGui::PopStyleVar();
@@ -370,17 +371,22 @@ void ComponentEditor::drawForm(float x, float width, float height) {
             ImGui::TextUnformatted("Producent");
             ImGui::SetNextItemWidth(inner);
             if (ImGui::InputText("##maker", buf, sizeof(buf)) && buf[0]) set("maker", buf);
-            if (m_kind == ComponentKind::Engine) {
-                ImGui::TextUnformatted("Paczka dźwięków");
+            if (m_kind == ComponentKind::Engine || m_kind == ComponentKind::Generator) {
+                ImGui::TextUnformatted("Dźwięk");
                 const std::string cur = get("sounds");
+                const std::string shown = cur == kGeneratedSounds ? "(generowany z konstrukcji)" : cur.empty() ? "(brak)" : cur;
                 ImGui::SetNextItemWidth(inner);
-                if (ImGui::BeginCombo("##sounds", cur.empty() ? "(brak)" : cur.c_str())) {
-                    for (const std::string& p : soundPacks()) {
-                        if (ImGui::Selectable(p.c_str(), p == cur)) set("sounds", p);
+                if (ImGui::BeginCombo("##sounds", shown.c_str())) {
+                    if (ImGui::Selectable("(generowany z konstrukcji)", cur == kGeneratedSounds)) set("sounds", kGeneratedSounds);
+                    if (m_kind == ComponentKind::Engine) {
+                        for (const std::string& p : soundPacks()) {
+                            if (ImGui::Selectable(p.c_str(), p == cur)) set("sounds", p);
+                        }
                     }
                     ImGui::EndCombo();
                 }
-                ImGui::TextDisabled("Dźwięk silnika: przycisk Testuj w Lokomotywowni.");
+                ImGui::TextDisabled(m_kind == ComponentKind::Engine ? "Generowany dźwięk: z liczby cylindrów, cyklu, obrotów i doładowania. Słychać go na stanowisku i w Lokomotywowni."
+                                                                    : "Generowany dźwięk prądnicy: świst zależny od obrotów znamionowych (info.poles = liczba biegunów, domyślnie 8).");
             }
             if (fields().empty()) {
                 ImGui::Dummy({0.f, 8.f});
@@ -481,6 +487,104 @@ void ComponentEditor::drawForm(float x, float width, float height) {
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
+}
+
+void ComponentEditor::silence() {
+    if (m_audio) {
+        for (const Voice& v : m_voices) m_audio->unload(v.id);
+        for (const te::audio::SoundId id : {m_stopSnd, m_turboSnd, m_genSnd}) {
+            if (id != te::audio::kNoSound) m_audio->unload(id);
+        }
+    }
+    m_voices.clear();
+    m_stopSnd = m_turboSnd = m_genSnd = te::audio::kNoSound;
+    m_prevText.clear();
+    m_prevRunning = false;
+}
+
+// Generates the sound pack of the component as edited now and loads it for the bench (only when the text changed).
+void ComponentEditor::refreshPreviewSounds(ComponentKind kind) {
+    if (!m_audio || !m_audio->ok() || m_kind != kind) return;
+    std::string text;
+    for (const std::string& l : m_lines) text += l + '\n';
+    if (text == m_prevText || ImGui::IsAnyItemActive()) return;
+    silence();
+    m_prevText = text;
+    auto def = te::dyn::parseEngineDef(text, kind);
+    if (!def) return;
+    const fs::path pack = generatedSoundPack(m_dir, def.value(), kind);
+    if (pack.empty()) return;
+    std::ifstream in(pack / "sounds.txt");
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream ss(line);
+        std::string what, a, b;
+        ss >> what >> a >> b;
+        const auto load = [&](const std::string& file, bool loop) {
+            auto id = m_audio->load(pack / "sounds" / file, loop);
+            if (!id) return te::audio::kNoSound;
+            m_audio->setSpatial(id.value(), false);
+            return id.value();
+        };
+        if (what == "engine" && !b.empty()) {
+            const te::audio::SoundId id = load(b, true);
+            if (id != te::audio::kNoSound) m_voices.push_back({std::atof(a.c_str()), id});
+        } else if (what == "engine_stop") {
+            m_stopSnd = load(a, false);
+        } else if (what == "turbo") {
+            m_turboSnd = load(a, true);
+        } else if (what == "generator") {
+            m_genSnd = load(a, true);
+        }
+    }
+}
+
+void ComponentEditor::playEngineSound(double rpm, bool running, double load) {
+    if (!m_audio) return;
+    const bool on = m_sound && running;
+    std::size_t best = m_voices.size();
+    double bestDist = 1e18;
+    for (std::size_t i = 0; i < m_voices.size(); ++i) {
+        const double d = std::fabs(m_voices[i].rpm - rpm);
+        if (d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    for (std::size_t i = 0; i < m_voices.size(); ++i) {
+        const te::audio::SoundId id = m_voices[i].id;
+        if (on && i == best) {
+            m_audio->setPitch(id, static_cast<float>(std::clamp(rpm / std::max(1.0, m_voices[i].rpm), 0.4, 2.2)));
+            m_audio->setVolume(id, 0.55f);
+            if (!m_audio->playing(id)) m_audio->play(id);
+        } else if (m_audio->playing(id)) {
+            m_audio->stop(id);
+        }
+    }
+    if (m_turboSnd != te::audio::kNoSound) {
+        if (on) {
+            m_audio->setVolume(m_turboSnd, static_cast<float>(0.12 + 0.2 * load));
+            m_audio->setPitch(m_turboSnd, static_cast<float>(0.7 + rpm / 1500.0));
+            if (!m_audio->playing(m_turboSnd)) m_audio->play(m_turboSnd);
+        } else if (m_audio->playing(m_turboSnd)) {
+            m_audio->stop(m_turboSnd);
+        }
+    }
+    if (m_prevRunning && !running && m_sound && m_stopSnd != te::audio::kNoSound) {
+        m_audio->setVolume(m_stopSnd, 0.55f);
+        m_audio->play(m_stopSnd);
+    }
+    m_prevRunning = running;
+}
+
+void ComponentEditor::playGeneratorSound(double rpm, double rated, double level) {
+    if (!m_audio || m_genSnd == te::audio::kNoSound) return;
+    if (m_sound && level > 0.01 && rpm > 1.0) {
+        m_audio->setPitch(m_genSnd, static_cast<float>(std::clamp(rpm / std::max(1.0, rated), 0.2, 1.6)));
+        m_audio->setVolume(m_genSnd, static_cast<float>(std::clamp(level, 0.0, 1.0) * 0.5));
+        if (!m_audio->playing(m_genSnd)) m_audio->play(m_genSnd);
+    } else if (m_audio->playing(m_genSnd)) {
+        m_audio->stop(m_genSnd);
+    }
 }
 
 void ComponentEditor::rebuildBench() {
@@ -862,6 +966,8 @@ void ComponentEditor::drawGeneratorBench(float width) {
     const double down = number("diesel.excitation_down_s", 1.0);
     const double vhyp = std::max(0.01, number("diesel.hyperbola_speed_ms", 1.944));
     const float half = (width - 6.f) / 2.f;
+    refreshPreviewSounds(ComponentKind::Generator);
+    if (ui::tile(m_sound ? "Dźwięk generowany: włączony" : "Dźwięk generowany: wyłączony", width, 28.f, m_sound)) m_sound = !m_sound;
     if (ui::tile("Wzbudzenie", half, 30.f, m_genOn)) m_genOn = !m_genOn;
     ImGui::SameLine(0.f, 6.f);
     if (ui::tile("Zeruj", half, 30.f)) {
@@ -891,6 +997,7 @@ void ComponentEditor::drawGeneratorBench(float width) {
     const double kw = volts * amps / 1000.0;
     const double cap = pNom > 0.0 ? pNom : uNom * iNom / 1000.0;
     const double force = m_genSpeed <= vhyp ? 1.0 : vhyp / m_genSpeed;
+    playGeneratorSound(m_genRpm, rated, m_genExc * (0.15 + 0.85 * m_genLoad));
     if (m_genTime - m_genLast > 0.1 || m_genTime < m_genLast) {
         m_genLast = m_genTime;
         m_traceExc.push_back(static_cast<float>(m_genExc));
@@ -941,6 +1048,8 @@ void ComponentEditor::drawBench(float width) {
         return;
     }
     const float half = (width - 6.f) / 2.f;
+    refreshPreviewSounds(ComponentKind::Engine);
+    if (ui::tile(m_sound ? "Dźwięk generowany: włączony" : "Dźwięk generowany: wyłączony", width, 28.f, m_sound)) m_sound = !m_sound;
     if (ui::tile("Bateria", half, 30.f, m_benchBattery)) m_benchBattery = !m_benchBattery;
     ImGui::SameLine(0.f, 6.f);
     if (ui::tile("Pompa paliwa", half, 30.f, m_benchFuel)) m_benchFuel = !m_benchFuel;
@@ -975,6 +1084,7 @@ void ComponentEditor::drawBench(float width) {
             m_traceTemp.erase(m_traceTemp.begin());
         }
     }
+    playEngineSound(m_bench.rpm, m_bench.running, m_benchLoad);
     const ImVec2 o = ImGui::GetCursorScreenPos();
     const float radius = std::min(width / 4.f - 6.f, 52.f);
     const float cy = o.y + radius + 8.f;
@@ -1039,6 +1149,7 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
     if (ImGui::Begin("##comp_charts", nullptr, kFlags)) {
         ui::display("Podgląd", 30.f, ui::kSignWhite);
         const float w = width - 40.f;
+        if (m_lines.empty() || m_kind == ComponentKind::Gearbox) silence();
         if (m_lines.empty()) {
             ImGui::TextDisabled("Wybierz komponent.");
         } else if (m_kind == ComponentKind::Engine) {
@@ -1103,7 +1214,7 @@ void ComponentEditor::draw() {
     drawLibrary(left, screen.y);
     drawForm(left, screen.x - left - right, screen.y);
     drawCharts(screen.x - right, right, screen.y);
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) m_open = false;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) close();
 }
 
 } // namespace game

@@ -17,15 +17,18 @@ void LocoSound::clear(te::audio::AudioEngine& audio) {
     *this = LocoSound{};
 }
 
-void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path& modelDir, const std::filesystem::path& enginePack) {
+void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path& modelDir, const std::filesystem::path& enginePack,
+                     const std::filesystem::path& generatorPack) {
     clear(audio);
     m_dir = modelDir;
     m_pack = enginePack;
+    m_genPack = generatorPack;
     std::ifstream file(modelDir / "sounds.txt");
     if (!file || !audio.ok()) return;
     std::string text;
     {
         const auto isEngineKind = [](const std::string& kind) { return kind == "engine" || kind == "engine_stop" || kind == "turbo"; };
+        const auto isGeneratorKind = [](const std::string& kind) { return kind == "generator"; };
         std::ifstream pack;
         if (!enginePack.empty()) pack.open(enginePack / "sounds.txt");
         const bool usePack = pack.is_open();
@@ -35,6 +38,16 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             ss >> kind;
             if (usePack && isEngineKind(kind)) continue;
             text += line + '\n';
+        }
+        std::ifstream genPack;
+        if (!generatorPack.empty()) genPack.open(generatorPack / "sounds.txt");
+        if (genPack.is_open()) {
+            for (std::string line; std::getline(genPack, line);) {
+                std::istringstream ss(line);
+                std::string kind, f;
+                ss >> kind >> f;
+                if (isGeneratorKind(kind) && !f.empty()) text += "generator " + (generatorPack / "sounds" / f).generic_string() + '\n';
+            }
         }
         if (usePack) {
             for (std::string line; std::getline(pack, line);) {
@@ -96,6 +109,8 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             m_engineStop = get(a, false);
         } else if (kind == "turbo") {
             m_turbo = get(a, true);
+        } else if (kind == "generator") {
+            m_generator = get(a, true);
         } else if (kind == "motor") {
             m_motor = get(a, true);
         } else if (kind == "running") {
@@ -245,6 +260,7 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
 
     const double rpmFrac = std::clamp((s.rpm - s.idleRpm) / std::max(1.0, s.maxRpm - s.idleRpm), 0.0, 1.0);
     loop(audio, m_turbo, s.running ? out * f(0.15 + 0.85 * rpmFrac * (0.3 + 0.7 * s.load)) : 0.f, f(0.7 + 0.6 * rpmFrac), at);
+    loop(audio, m_generator, s.running ? out * f(0.12 + 0.5 * s.load) : 0.f, f(s.rpm / std::max(1.0, s.maxRpm)), at);
     const float oilTarget = s.oilPump && !s.running ? 1.f : 0.f;
     m_oilLevel += std::clamp(oilTarget - m_oilLevel, -f(s.dt) * 2.f, f(s.dt) * 2.f); // ASSUMPTION: spins up/down in 0.5 s
     loop(audio, m_oilPump, 0.3f * m_oilLevel * out, 0.6f + 0.4f * m_oilLevel, at, false);

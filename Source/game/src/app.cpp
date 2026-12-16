@@ -1,4 +1,6 @@
 #include "app.hpp"
+
+#include "sound_synth.hpp"
 #include "ui_theme.hpp"
 
 #include "te/assets/model785.hpp"
@@ -1793,15 +1795,21 @@ void App::updateSound() {
     const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
     const auto model = cab ? m_modelPaths.find(cab->def.name) : m_modelPaths.end();
     const std::filesystem::path dir = model != m_modelPaths.end() ? model->second.parent_path() : std::filesystem::path{};
-    std::filesystem::path pack;
+    std::filesystem::path pack, genPack;
+    const std::filesystem::path enginesDir = m_assetsDir / "mods" / "engines";
     if (cab && !cab->def.engineName.empty()) {
         if (const auto e = m_sim.engines().find(cab->def.engineName); e != m_sim.engines().end() && !e->second.sounds.empty()) {
-            pack = m_assetsDir / "mods" / "engines" / e->second.sounds;
+            pack = e->second.sounds == kGeneratedSounds ? generatedSoundPack(enginesDir, e->second, te::dyn::ComponentKind::Engine) : enginesDir / e->second.sounds;
         }
     }
-    if (dir != m_locoSound.modelDir() || pack != m_locoSound.enginePack()) {
+    if (cab && !cab->def.generatorName.empty()) {
+        if (const auto g = m_sim.generators().find(cab->def.generatorName); g != m_sim.generators().end() && g->second.sounds == kGeneratedSounds) {
+            genPack = generatedSoundPack(enginesDir, g->second, te::dyn::ComponentKind::Generator);
+        }
+    }
+    if (dir != m_locoSound.modelDir() || pack != m_locoSound.enginePack() || genPack != m_locoSound.generatorPack()) {
         if (dir.empty()) m_locoSound.clear(*m_audio);
-        else m_locoSound.load(*m_audio, dir, pack);
+        else m_locoSound.load(*m_audio, dir, pack, genPack);
     }
     if (!cab || dir.empty()) return;
     m_audio->setListener(m_camera.forward(), {0.f, 1.f, 0.f});
@@ -3712,6 +3720,7 @@ int App::run() {
                 action = m_menu.drawMain(info, settings, changed);
                 ImGui::EndDisabled();
                 m_import.draw();
+                m_componentEditor.setAudio(m_audio.get());
                 m_componentEditor.draw();
                 if (m_componentEditor.takeChanged()) reloadVehicles();
                 if (const auto test = m_componentEditor.takeTest()) {
