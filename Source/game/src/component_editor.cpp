@@ -470,6 +470,387 @@ void ComponentEditor::drawDial(float cx, float cy, float radius, float fraction,
     dl->AddText({cx - l.x * 0.5f, cy + radius * 0.35f + 18.f}, IM_COL32(154, 160, 166, 255), label);
 }
 
+namespace {
+
+double leadingNumber(const std::string& text, double fallback) {
+    const char* b = text.c_str();
+    char* e = nullptr;
+    const double x = std::strtod(b, &e);
+    return e != b && std::isfinite(x) ? x : fallback;
+}
+
+// One cylinder with piston, rod and crank. `axis` = angle of the cylinder axis (radians, 0 = up), `phase` = crank angle.
+void drawCylinderUnit(ImDrawList* dl, ImVec2 c, float axis, double crank, float scale, ImU32 gas, ImU32 outline) {
+    const float r = 14.f * scale, l = 3.4f * r, bore = 11.f * scale, head = r + l + 6.f * scale;
+    const float ca = std::cos(axis), sa = std::sin(axis);
+    auto at = [&](float along, float across) { return ImVec2{c.x + sa * along + ca * across, c.y - ca * along + sa * across}; };
+    const float a = static_cast<float>(crank);
+    const float pin_x = r * std::sin(a), pin_y = r * std::cos(a);
+    const ImVec2 pin{c.x + pin_x, c.y + pin_y};
+    const float pa = r * std::cos(a) + std::sqrt(std::max(0.f, l * l - r * r * std::sin(a) * std::sin(a)));
+    const float pos = pa;
+    // Cylinder liner and gas.
+    dl->AddQuadFilled(at(r + 4.f * scale, -bore), at(r + 4.f * scale, bore), at(head, bore), at(head, -bore), IM_COL32(28, 40, 66, 255));
+    const float top = r + l + 2.f * scale;
+    dl->AddQuadFilled(at(pos + 4.f * scale, -bore + 2.f), at(pos + 4.f * scale, bore - 2.f), at(top + 2.f, bore - 2.f), at(top + 2.f, -bore + 2.f), gas);
+    dl->AddQuad(at(r + 4.f * scale, -bore), at(r + 4.f * scale, bore), at(head, bore), at(head, -bore), outline, 1.5f);
+    // Piston head, rod, crank.
+    const ImVec2 pist = at(pos, 0.f);
+    dl->AddQuadFilled(at(pos - 4.f * scale, -bore + 1.f), at(pos - 4.f * scale, bore - 1.f), at(pos + 4.f * scale, bore - 1.f), at(pos + 4.f * scale, -bore + 1.f), IM_COL32(210, 214, 220, 255));
+    dl->AddLine(pist, pin, IM_COL32(154, 160, 166, 255), 3.f * scale + 1.f);
+    dl->AddCircle(c, r, IM_COL32(70, 100, 150, 255), 24, 2.f);
+    dl->AddLine(c, pin, IM_COL32(242, 194, 0, 255), 3.f);
+    dl->AddCircleFilled(pin, 3.f * scale + 1.f, IM_COL32(242, 194, 0, 255));
+    dl->AddCircleFilled(c, 3.f, IM_COL32(244, 244, 239, 255));
+}
+
+// Stroke of a cylinder: 0 intake, 1 compression, 2 power, 3 exhaust (two-stroke: 2 = power half, 0 = scavenging).
+int strokeOf(double crankDeg, double offsetDeg, int cycle) {
+    double d = std::fmod(crankDeg - offsetDeg, cycle == 2 ? 360.0 : 720.0);
+    if (d < 0.0) d += cycle == 2 ? 360.0 : 720.0;
+    if (cycle == 2) return d < 180.0 ? 2 : 1; // down = power/scavenging, up = compression
+    return static_cast<int>(d / 180.0);
+}
+
+ImU32 strokeColor(int stroke, bool running) {
+    if (!running) return IM_COL32(48, 62, 92, 255);
+    switch (stroke) {
+    case 0: return IM_COL32(80, 150, 220, 255);
+    case 1: return IM_COL32(220, 200, 90, 255);
+    case 2: return IM_COL32(235, 110, 40, 255);
+    default: return IM_COL32(130, 130, 130, 255);
+    }
+}
+
+} // namespace
+
+namespace {
+
+struct V3 {
+    float x, y, z;
+};
+
+V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 operator*(V3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+float dot3(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 cross3(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+V3 norm3(V3 a) {
+    const float l = std::sqrt(dot3(a, a));
+    return l > 1e-6f ? a * (1.f / l) : V3{0.f, 1.f, 0.f};
+}
+
+struct Face {
+    ImVec2 p[4];
+    int n = 4;
+    float depth = 0.f;
+    int layer = 0;
+    ImU32 col = 0;
+};
+
+// Software renderer: rotating view of the generated engine, flat-shaded quads sorted back to front.
+struct Scene {
+    float yaw = 0.f, pitch = 0.f, scale = 1.f;
+    ImVec2 centre{};
+    std::vector<Face> faces;
+
+    V3 view(V3 v) const {
+        const float cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
+        const V3 a{v.x * cy + v.z * sy, v.y, -v.x * sy + v.z * cy};
+        return {a.x, a.y * cp - a.z * sp, a.y * sp + a.z * cp};
+    }
+    ImVec2 project(V3 w) const { return {centre.x + w.x * scale, centre.y - w.y * scale}; }
+
+    void quad(V3 a, V3 b, V3 c, V3 d, ImU32 base, int layer, bool cullBack = true, int alpha = 255) {
+        const V3 wa = view(a), wb = view(b), wc = view(c), wd = view(d);
+        const V3 nrm = norm3(cross3(wb - wa, wd - wa));
+        if (cullBack && nrm.z < 0.f) return;
+        const float light = 0.3f + 0.7f * std::max(0.f, dot3(nrm, norm3({-0.4f, 0.7f, 0.6f})));
+        const int r = std::min(255, static_cast<int>((base & 0xFF) * light));
+        const int g = std::min(255, static_cast<int>(((base >> 8) & 0xFF) * light));
+        const int bl = std::min(255, static_cast<int>(((base >> 16) & 0xFF) * light));
+        Face f;
+        f.p[0] = project(wa);
+        f.p[1] = project(wb);
+        f.p[2] = project(wc);
+        f.p[3] = project(wd);
+        f.depth = (wa.z + wb.z + wc.z + wd.z) * 0.25f;
+        f.layer = layer;
+        f.col = IM_COL32(r, g, bl, alpha);
+        faces.push_back(f);
+    }
+
+    void prism(V3 p0, V3 p1, float radius, int sides, ImU32 col, int layer = 0, bool caps = true, int alpha = 255) {
+        const V3 ax = norm3(p1 - p0);
+        const V3 helper = std::fabs(ax.y) < 0.9f ? V3{0.f, 1.f, 0.f} : V3{1.f, 0.f, 0.f};
+        const V3 u = norm3(cross3(ax, helper));
+        const V3 v = cross3(ax, u);
+        for (int i = 0; i < sides; ++i) {
+            const float a0 = 6.2831853f * i / sides, a1 = 6.2831853f * (i + 1) / sides;
+            const V3 o0 = u * std::cos(a0) * radius + v * std::sin(a0) * radius;
+            const V3 o1 = u * std::cos(a1) * radius + v * std::sin(a1) * radius;
+            quad(p0 + o0, p0 + o1, p1 + o1, p1 + o0, col, layer, true, alpha);
+        }
+        if (caps) {
+            for (int i = 0; i + 2 < sides; i += 1) {
+                const float a0 = 0.f, a1 = 6.2831853f * (i + 1) / sides, a2 = 6.2831853f * (i + 2) / sides;
+                auto pt = [&](V3 base, float a) { return base + u * std::cos(a) * radius + v * std::sin(a) * radius; };
+                quad(pt(p1, a0), pt(p1, a1), pt(p1, a2), pt(p1, a2), col, layer, true, alpha);
+                quad(pt(p0, a0), pt(p0, a2), pt(p0, a1), pt(p0, a1), col, layer, true, alpha);
+            }
+        }
+    }
+
+    void box(V3 lo, V3 hi, ImU32 col, int layer = 0) {
+        const V3 c[8] = {{lo.x, lo.y, lo.z}, {hi.x, lo.y, lo.z}, {hi.x, hi.y, lo.z}, {lo.x, hi.y, lo.z},
+                         {lo.x, lo.y, hi.z}, {hi.x, lo.y, hi.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}};
+        quad(c[0], c[3], c[2], c[1], col, layer);
+        quad(c[4], c[5], c[6], c[7], col, layer);
+        quad(c[0], c[4], c[7], c[3], col, layer);
+        quad(c[1], c[2], c[6], c[5], col, layer);
+        quad(c[3], c[7], c[6], c[2], col, layer);
+        quad(c[0], c[1], c[5], c[4], col, layer);
+    }
+
+    void flush(ImDrawList* dl) {
+        std::sort(faces.begin(), faces.end(), [](const Face& a, const Face& b) { return a.layer != b.layer ? a.layer < b.layer : a.depth < b.depth; });
+        for (const Face& f : faces) {
+            dl->AddConvexPolyFilled(f.p, f.n, f.col);
+            if (f.layer == 0) dl->AddPolyline(f.p, f.n, IM_COL32(8, 14, 28, 120), 1.f, ImDrawFlags_Closed);
+        }
+        faces.clear();
+    }
+};
+
+} // namespace
+
+void ComponentEditor::drawEngine3D(float width, double rpm, bool running) {
+    ui::heading("Model 3D silnika (generowany z danych)");
+    const std::string layout = lowered(get("info.layout"));
+    const int cycle = number("info.stroke_cycle", 4.0) < 3.0 ? 2 : 4;
+    const bool opposed = layout.find("bok") != std::string::npos || layout.find("opp") != std::string::npos || layout.find("przeciw") != std::string::npos;
+    const bool vee = !opposed && layout.find('v') != std::string::npos && layout.find("rz") == std::string::npos;
+    int n = static_cast<int>(number("info.cylinders", 0.0));
+    if (n < 1) n = vee ? 8 : opposed ? 4 : 6;
+    n = std::clamp(n, 1, 24);
+    double vAngle = opposed ? 180.0 : vee ? 60.0 : 0.0;
+    if (vee) {
+        const auto pos = layout.find_first_of("0123456789");
+        if (pos != std::string::npos) vAngle = std::clamp(std::atof(layout.c_str() + pos), 20.0, 120.0);
+    }
+    const bool banks = vee || opposed;
+    const int throws = banks ? std::max(1, (n + 1) / 2) : n;
+    const float stroke = static_cast<float>(std::clamp(number("info.stroke_mm", 0.0), 0.0, 2000.0));
+    const float boreMm = static_cast<float>(std::clamp(number("info.bore_mm", 0.0), 0.0, 2000.0));
+    const float r = 1.f;
+    const float bore = (stroke > 0.f && boreMm > 0.f ? boreMm / stroke * 2.f : 1.7f) * r;
+    const float rod = 3.3f * r;
+    const float pitch = bore * (banks ? 1.55f : 1.3f);
+    const float len = pitch * throws;
+    const float halfBank = static_cast<float>(vAngle * 3.14159265 / 360.0);
+
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const float h = 300.f;
+    ImGui::InvisibleButton("##eng3d", {width, h});
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float dt = std::min(ImGui::GetIO().DeltaTime, 0.1f);
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f)) {
+        m_yaw += ImGui::GetIO().MouseDelta.x * 0.01f;
+        m_pitch = std::clamp(m_pitch + ImGui::GetIO().MouseDelta.y * 0.01f, -1.2f, 1.2f);
+        m_autoSpin = false;
+    } else if (m_autoSpin) {
+        m_yaw += dt * 0.25f;
+    }
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) m_autoSpin = true;
+    m_crank = std::fmod(m_crank + (running ? rpm : 0.0) * 6.0 * static_cast<double>(dt) / m_slow, 720.0);
+
+    dl->AddRectFilled(o, {o.x + width, o.y + h}, IM_COL32(12, 24, 46, 255));
+    dl->PushClipRect(o, {o.x + width, o.y + h}, true);
+    Scene sc;
+    sc.yaw = m_yaw;
+    sc.pitch = m_pitch;
+    const float topY = r + rod + bore * 0.5f;
+    const float radius = std::sqrt(len * len * 0.25f + topY * topY + bore * bore);
+    sc.scale = std::min(width, h * 1.25f) * 0.42f / std::max(radius, 4.f);
+    sc.centre = {o.x + width * 0.5f, o.y + h * 0.58f};
+    const float x0 = -len * 0.5f;
+    const ImU32 steel = IM_COL32(176, 182, 192, 255), blockCol = IM_COL32(64, 92, 140, 255), crankCol = IM_COL32(242, 194, 0, 255);
+    // Crankcase and crankshaft.
+    sc.box({x0 - 0.2f, -r * 1.7f, -bore * 1.3f}, {-x0 + 0.2f, -r * 0.7f, bore * 1.3f}, blockCol);
+    sc.prism({x0 - 0.5f, 0.f, 0.f}, {-x0 + 0.5f, 0.f, 0.f}, 0.28f * r, 10, steel);
+    const double cycleDeg = cycle == 2 ? 360.0 : 720.0;
+    for (int j = 0; j < throws; ++j) {
+        const float xc = x0 + pitch * (j + 0.5f);
+        const double offset = banks ? cycleDeg * j / std::max(1, throws) : cycleDeg * j / n;
+        const double theta = (m_crank - offset) * 3.14159265 / 180.0;
+        const float ty = r * static_cast<float>(std::cos(theta)), tz = r * static_cast<float>(std::sin(theta));
+        sc.prism({xc - pitch * 0.2f, ty, tz}, {xc + pitch * 0.2f, ty, tz}, 0.2f * r, 8, crankCol);
+        sc.prism({xc - pitch * 0.2f, 0.f, 0.f}, {xc - pitch * 0.2f, ty, tz}, 0.16f * r, 6, crankCol);
+        sc.prism({xc + pitch * 0.2f, 0.f, 0.f}, {xc + pitch * 0.2f, ty, tz}, 0.16f * r, 6, crankCol);
+        const int perThrow = banks ? 2 : 1;
+        for (int b = 0; b < perThrow; ++b) {
+            const int k = banks ? 2 * j + b : j;
+            if (k >= n) continue;
+            const float a = banks ? (b == 0 ? -halfBank : halfBank) : 0.f;
+            const float phi = static_cast<float>(theta) - a;
+            const float dist = r * std::cos(phi) + std::sqrt(std::max(0.f, rod * rod - r * r * std::sin(phi) * std::sin(phi)));
+            const V3 axis{0.f, std::cos(a), std::sin(a)};
+            const float xo = banks ? (b == 0 ? -1.f : 1.f) * pitch * 0.15f : 0.f;
+            const V3 base{xc + xo, 0.f, 0.f};
+            const V3 pin{xc + xo, ty, tz};
+            const V3 pistonPos = base + axis * dist;
+            const double stDeg = m_crank - offset - (b == 1 ? vAngle : 0.0);
+            const ImU32 gas = running ? strokeColor(strokeOf(stDeg, 0.0, cycle), true) : IM_COL32(48, 62, 92, 255);
+            // Rod, piston, liner (translucent, coloured by stroke).
+            sc.prism(pin, pistonPos, 0.12f * r, 6, steel);
+            sc.prism(pistonPos - axis * (bore * 0.22f), pistonPos + axis * (bore * 0.12f), bore * 0.46f, 10, IM_COL32(220, 224, 230, 255));
+            const float top = r + rod + bore * 0.35f;
+            const float gasFrom = dist + bore * 0.12f;
+            if (top > gasFrom) sc.prism(base + axis * gasFrom, base + axis * top, bore * 0.47f, 10, gas, 1, true, running ? 150 : 90);
+            sc.prism(base + axis * (r * 0.9f), base + axis * (top + 0.05f), bore * 0.52f, 10, IM_COL32(110, 130, 170, 255), 1, false, 70);
+            sc.prism(base + axis * (top + 0.05f), base + axis * (top + 0.25f * bore), bore * 0.55f, 10, IM_COL32(90, 110, 150, 255));
+        }
+    }
+    sc.flush(dl);
+    dl->PopClipRect();
+    const std::string label = std::format("{} cyl., {}, {}-suw, skok {:.0f} mm", n, opposed ? "bokser" : vee ? std::format("V{:.0f}", vAngle) : "rzędowy", cycle, stroke);
+    dl->AddText({o.x + 8.f, o.y + 6.f}, IM_COL32(154, 160, 166, 255), label.c_str());
+    dl->AddText({o.x + 8.f, o.y + h - 20.f}, IM_COL32(154, 160, 166, 255), "Przeciągnij myszą: obrót. Dwuklik: automatyczny obrót.");
+}
+
+void ComponentEditor::drawEngineView(float width, bool running) {
+    ui::heading("Układ korbowy");
+    const std::string layout = lowered(get("info.layout"));
+    const int cycle = number("info.stroke_cycle", 4.0) < 3.0 ? 2 : 4;
+    const bool vee = layout.find('v') != std::string::npos && layout.find("rz") == std::string::npos;
+    const bool opposed = layout.find("bok") != std::string::npos || layout.find("opp") != std::string::npos || layout.find("przeciw") != std::string::npos;
+    int n = static_cast<int>(number("info.cylinders", 0.0));
+    if (n < 1) n = vee ? 8 : opposed ? 4 : 6;
+    n = std::clamp(n, 1, 24);
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##slow", &m_slow, 1.f, 200.f, "zwolnienie x%.0f", ImGuiSliderFlags_Logarithmic);
+    const double crankDeg = m_crank;
+
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 outline = IM_COL32(70, 100, 150, 255);
+    const float h = 150.f;
+    dl->AddRectFilled(o, {o.x + width, o.y + h}, IM_COL32(12, 24, 46, 255));
+    if (vee || opposed) {
+        double vAngle = opposed ? 180.0 : 60.0;
+        const auto pos = layout.find_first_of("0123456789");
+        if (!opposed && pos != std::string::npos) vAngle = std::clamp(std::atof(layout.c_str() + pos), 20.0, 120.0);
+        const float half = static_cast<float>(vAngle * 3.14159265 / 360.0);
+        const ImVec2 c{o.x + width * 0.5f, o.y + h - 38.f};
+        const double crank = crankDeg * 3.14159265 / 180.0;
+        drawCylinderUnit(dl, c, -half, crank, 1.0f, strokeColor(strokeOf(crankDeg, 0.0, cycle), running), outline);
+        drawCylinderUnit(dl, c, half, crank + vAngle * 3.14159265 / 180.0, 1.0f, strokeColor(strokeOf(crankDeg, 360.0 * 0.5, cycle), running), outline);
+        const std::string label = std::format("{} cylindrów, {}{}, {}-suw", n, opposed ? "przeciwległe" : "V", opposed ? "" : std::format("{:.0f}", vAngle), cycle);
+        dl->AddText({o.x + 8.f, o.y + 6.f}, IM_COL32(154, 160, 166, 255), label.c_str());
+    } else {
+        const int shown = std::min(n, 12);
+        const float cell = width / static_cast<float>(shown);
+        const float scale = std::clamp(cell / 56.f, 0.35f, 1.0f);
+        for (int i = 0; i < shown; ++i) {
+            const double offset = (cycle == 2 ? 360.0 : 720.0) * i / n;
+            const double crank = (crankDeg - offset) * 3.14159265 / 180.0;
+            drawCylinderUnit(dl, {o.x + cell * (i + 0.5f), o.y + h - 20.f - 14.f * scale}, 0.f, crank, scale, strokeColor(strokeOf(crankDeg, offset, cycle), running), outline);
+        }
+        const std::string label = std::format("{} cylindrów, rzędowy, {}-suw", n, cycle);
+        dl->AddText({o.x + 8.f, o.y + 6.f}, IM_COL32(154, 160, 166, 255), label.c_str());
+    }
+    // Firing lamps: one per cylinder, lit in the power stroke.
+    const float lamp = std::min(14.f, (width - 16.f) / static_cast<float>(n) - 2.f);
+    for (int i = 0; i < n; ++i) {
+        const double offset = (cycle == 2 ? 360.0 : 720.0) * i / n;
+        const bool fire = running && strokeOf(crankDeg, offset, cycle) == 2;
+        dl->AddCircleFilled({o.x + 12.f + (lamp + 2.f) * i + lamp * 0.5f, o.y + h - 8.f}, lamp * 0.4f, fire ? IM_COL32(235, 110, 40, 255) : IM_COL32(40, 54, 84, 255));
+    }
+    ImGui::Dummy({width, h});
+    ImGui::TextDisabled("Niebieski: ssanie, żółty: sprężanie, pomarańczowy: praca, szary: wydech.");
+}
+
+void ComponentEditor::drawGeneratorBench(float width) {
+    ui::heading("Stanowisko prób prądnicy");
+    const double rated = std::max(100.0, number("info.rated_rpm", 1000.0));
+    const double uNom = leadingNumber(get("info.voltage_v"), 0.0);
+    const double iNom = leadingNumber(get("info.current_a"), 0.0);
+    const double pNom = number("info.power_kw", 0.0);
+    const double up = number("diesel.excitation_up_s", 5.0);
+    const double down = number("diesel.excitation_down_s", 1.0);
+    const double vhyp = std::max(0.01, number("diesel.hyperbola_speed_ms", 1.944));
+    const float half = (width - 6.f) / 2.f;
+    if (ui::tile("Wzbudzenie", half, 30.f, m_genOn)) m_genOn = !m_genOn;
+    ImGui::SameLine(0.f, 6.f);
+    if (ui::tile("Zeruj", half, 30.f)) {
+        m_genExc = 0.0;
+        m_traceExc.clear();
+        m_traceAmp.clear();
+        m_genTime = m_genLast = 0.0;
+    }
+    if (m_genRpm <= 0.f) m_genRpm = static_cast<float>(rated);
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##grpm", &m_genRpm, 0.f, static_cast<float>(rated * 1.2), "obroty silnika %.0f obr/min");
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##gload", &m_genLoad, 0.f, 1.f, "obciążenie %.2f");
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##gspeed", &m_genSpeed, 0.f, 30.f, "prędkość pojazdu %.1f m/s");
+    double dt = std::min(static_cast<double>(ImGui::GetIO().DeltaTime), 0.1);
+    m_genAngle = std::fmod(m_genAngle + static_cast<float>(m_genRpm) / 60.f * 6.2831853f * static_cast<float>(dt) / m_slow, 6.2831853f);
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##gslow", &m_slow, 1.f, 200.f, "zwolnienie wirnika x%.0f", ImGuiSliderFlags_Logarithmic);
+    const double target = m_genOn ? 1.0 : 0.0;
+    const double tau = target > m_genExc ? up : down;
+    m_genExc = tau > 0.0 ? m_genExc + (target - m_genExc) * (1.0 - std::exp(-dt / tau)) : target;
+    m_genTime += dt;
+    const double rpmFrac = m_genRpm / rated;
+    const double volts = uNom * m_genExc * rpmFrac;
+    const double amps = iNom * m_genLoad * m_genExc;
+    const double kw = volts * amps / 1000.0;
+    const double cap = pNom > 0.0 ? pNom : uNom * iNom / 1000.0;
+    const double force = m_genSpeed <= vhyp ? 1.0 : vhyp / m_genSpeed;
+    if (m_genTime - m_genLast > 0.1 || m_genTime < m_genLast) {
+        m_genLast = m_genTime;
+        m_traceExc.push_back(static_cast<float>(m_genExc));
+        m_traceAmp.push_back(static_cast<float>(amps));
+        if (m_traceExc.size() > 240) {
+            m_traceExc.erase(m_traceExc.begin());
+            m_traceAmp.erase(m_traceAmp.begin());
+        }
+    }
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const float radius = std::min(width / 4.f - 6.f, 52.f);
+    const float cy = o.y + radius + 8.f;
+    drawDial(o.x + width * 0.125f, cy, radius, static_cast<float>(m_genExc), 1.01f, "wzbudzenie", std::format("{:.0f} %", m_genExc * 100.0).c_str());
+    drawDial(o.x + width * 0.375f, cy, radius, uNom > 0.0 ? static_cast<float>(volts / uNom) : 0.f, 1.05f, "napięcie V", std::format("{:.0f}", volts).c_str());
+    drawDial(o.x + width * 0.625f, cy, radius, iNom > 0.0 ? static_cast<float>(amps / iNom) : 0.f, 1.01f, "prąd A", std::format("{:.0f}", amps).c_str());
+    drawDial(o.x + width * 0.875f, cy, radius, cap > 0.0 ? static_cast<float>(kw / cap) : 0.f, 1.0f, "moc kW", std::format("{:.0f}", kw).c_str());
+    ImGui::Dummy({width, radius * 2.f + 40.f});
+    if (cap > 0.0 && kw > cap) ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "Przeciążenie: %.0f kW > %.0f kW ciągłych", kw, cap);
+    ImGui::Text("Siła trakcyjna przy tej prędkości: %.0f %% (hiperbola od %.1f m/s)", force * 100.0, vhyp);
+    // Rotor with poles, turning with the engine rpm (slowed down).
+    const ImVec2 r0 = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 c{r0.x + width * 0.5f, r0.y + 60.f};
+    dl->AddCircle(c, 54.f, IM_COL32(70, 100, 150, 255), 40, 3.f);
+    for (int i = 0; i < 6; ++i) {
+        const float a = m_genAngle + i * 1.0471976f;
+        const ImU32 col = (i % 2) ? IM_COL32(200, 16, 46, 255) : IM_COL32(60, 110, 200, 255);
+        const float glow = static_cast<float>(m_genExc);
+        dl->AddQuadFilled({c.x + std::cos(a - 0.22f) * 22.f, c.y + std::sin(a - 0.22f) * 22.f}, {c.x + std::cos(a + 0.22f) * 22.f, c.y + std::sin(a + 0.22f) * 22.f},
+                          {c.x + std::cos(a + 0.18f) * 46.f, c.y + std::sin(a + 0.18f) * 46.f}, {c.x + std::cos(a - 0.18f) * 46.f, c.y + std::sin(a - 0.18f) * 46.f},
+                          glow > 0.05f ? col : IM_COL32(60, 70, 90, 255));
+    }
+    dl->AddCircleFilled(c, 10.f, IM_COL32(244, 244, 239, 255));
+    ImGui::Dummy({width, 124.f});
+    std::vector<std::pair<float, float>> exc, amp;
+    for (std::size_t i = 0; i < m_traceExc.size(); ++i) {
+        exc.emplace_back(static_cast<float>(i), m_traceExc[i] * 100.f);
+        amp.emplace_back(static_cast<float>(i), iNom > 0.0 ? m_traceAmp[i] / static_cast<float>(iNom) * 100.f : 0.f);
+    }
+    drawPlot("Wzbudzenie i prąd w czasie [%]", width, 120.f, exc, amp, "czas", "wzbudzenie", "prąd");
+}
+
 void ComponentEditor::drawBench(float width) {
     rebuildBench();
     ui::heading("Stanowisko prób");
@@ -534,6 +915,7 @@ void ComponentEditor::drawBench(float width) {
         temp.emplace_back(static_cast<float>(i), m_traceTemp[i]);
     }
     drawPlot("Przebieg w czasie", width, 110.f, rpm, temp, "czas", "obroty", "woda");
+    drawEngineView(width, m_bench.running || m_bench.cranking);
 }
 
 void ComponentEditor::drawPlot(const char* title, float width, float height, const std::vector<std::pair<float, float>>& a,
@@ -571,7 +953,7 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
     ImGui::SetNextWindowSize({width, height});
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavy);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {20.f, 22.f});
-    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (ImGui::Begin("##comp_charts", nullptr, kFlags)) {
         ui::display("Podgląd", 30.f, ui::kSignWhite);
         const float w = width - 40.f;
@@ -589,6 +971,8 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
                 p.emplace_back(static_cast<float>(rpm), static_cast<float>(kw));
                 t.emplace_back(static_cast<float>(rpm), static_cast<float>(kw * 1000.0 / (rpm * 2.0 * 3.14159265 / 60.0)));
             }
+            rebuildBench();
+            drawEngine3D(w, m_bench.rpm, m_benchOk && (m_bench.running || m_bench.cranking));
             drawPlot("Moc w funkcji obrotów", w, 110.f, p, {}, "obr/min", std::format("moc, max {:.0f} kW", power).c_str(), "");
             drawPlot("Moment obrotowy", w, 110.f, t, {}, "obr/min", "moment [Nm]", "");
             drawBench(w);
@@ -606,9 +990,9 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
                 const double v = 30.0 * i / 40.0;
                 force.emplace_back(static_cast<float>(v), static_cast<float>(v <= vhyp ? 1.0 : vhyp / v));
             }
-            drawPlot("Wzbudzenie: narastanie i opadanie", w, 200.f, rise, fall, "czas [s]", "narastanie", "opadanie");
-            ImGui::Dummy({0.f, 8.f});
-            drawPlot("Siła w funkcji prędkości (względna)", w, 200.f, force, {}, "prędkość [m/s]", "prąd, potem moc", "");
+            drawPlot("Wzbudzenie: narastanie i opadanie", w, 110.f, rise, fall, "czas [s]", "narastanie", "opadanie");
+            drawPlot("Siła w funkcji prędkości (względna)", w, 110.f, force, {}, "prędkość [m/s]", "prąd, potem moc", "");
+            drawGeneratorBench(w);
         } else {
             ImGui::TextWrapped("Skrzynia nie ma jeszcze parametrów do pokazania.");
         }

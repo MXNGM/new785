@@ -77,6 +77,18 @@ private:
     // Test bench: the engine as edited, running on the same diesel model as the game.
     void rebuildBench();
     void drawBench(float width);
+    void drawEngineView(float width, bool running);
+    void drawGeneratorBench(float width);
+    void drawEngine3D(float width, double rpm, bool running);
+    float m_yaw = 0.7f, m_pitch = 0.5f;
+    bool m_autoSpin = true;
+    double m_crank = 100.0;
+    float m_slow = 30.f;
+    float m_genRpm = 0.f, m_genLoad = 0.f, m_genSpeed = 0.f;
+    bool m_genOn = false;
+    double m_genExc = 0.0, m_genTime = 0.0, m_genLast = 0.0;
+    float m_genAngle = 0.f;
+    std::vector<float> m_traceExc, m_traceAmp;
     static void drawDial(float cx, float cy, float radius, float fraction, float warnFrom, const char* label, const char* text);
     te::dyn::DieselDef m_benchDef;
     te::dyn::DieselState m_bench;
