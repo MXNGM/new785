@@ -2,7 +2,7 @@
 
 Przy każdym większym release dopisujemy tu wpis (i na stronę 785). Statystyki FPS i czasy wczytywania zapisujemy z tego samego testu.
 
-## v0.3.0-alpha (w przygotowaniu)
+## v0.3.0-alpha (2026-12-16)
 
 ![Świat z góry](docs/img/changelog/swiat-z-gory-1.webp)
 ![Węzeł Łazy z góry](docs/img/changelog/swiat-z-gory-2.webp)
