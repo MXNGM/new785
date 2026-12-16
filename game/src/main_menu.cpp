@@ -162,6 +162,7 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
                 changed = true;
             }
             ImGui::Dummy({0.f, 4.f});
+            changed |= slider("Zasięg drzew", &s.treeDistance, 300.f, 4000.f, "%.0f m");
             changed |= toggle("Synchronizacja pionowa", &s.vsync);
             changed |= toggle("Wygładzanie krawędzi", &l.fxaa);
         } else if (m_tab == 1) {

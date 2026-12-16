@@ -44,6 +44,7 @@ public:
     void start(std::shared_ptr<const ChunkStore> store, std::shared_ptr<const te::rail::TrackNetwork> track, SceneryVisuals* visuals,
                TrackVisuals* trackVisuals, std::shared_ptr<const VegetationField> vegetation);
     void stop(te::render::Renderer& renderer);
+    void reloadNear(te::render::Renderer& renderer);
     [[nodiscard]] bool active() const noexcept { return m_store != nullptr; }
     void update(te::render::Renderer& renderer, const glm::dvec3& at, double budgetSeconds);
     [[nodiscard]] bool ready(const glm::dvec3& at, double radius) const;

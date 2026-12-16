@@ -123,6 +123,11 @@ void SceneryStreamer::stop(te::render::Renderer& renderer) {
     m_vegetation.reset();
 }
 
+void SceneryStreamer::reloadNear(te::render::Renderer& renderer) {
+    for (auto& [key, gpu] : m_loaded) SceneryVisuals::destroyChunk(renderer, gpu);
+    m_loaded.clear();
+}
+
 double SceneryStreamer::priority(const Job& j, const glm::dvec3& at) { return chunkDistance(j.cx, j.cz, at) + (j.far ? 1e7 : 0.0); }
 
 void SceneryStreamer::work() {

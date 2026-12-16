@@ -35,6 +35,7 @@ struct SettingsState {
     std::vector<std::string> skies;
     int sky = -1; // -1 = plain gradient
     float skyTurn = 0.f;
+    float treeDistance = 1500.f;
 };
 
 class MainMenu {

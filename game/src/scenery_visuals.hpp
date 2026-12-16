@@ -63,6 +63,7 @@ struct SceneryChunkGpu {
 
 class SceneryVisuals {
 public:
+    void setCarpetDistance(double d) noexcept { m_carpetDistance = d; }
     void prepareChunks(te::render::Renderer& renderer, const std::filesystem::path& assetsDir);
     [[nodiscard]] SceneryChunkBuild buildChunk(const SceneryChunkSource& source, const te::rail::TrackNetwork& track, int cx, int cz,
                                               std::span<const te::world::Tree> extraTrees = {}) const;
@@ -102,6 +103,7 @@ private:
     [[nodiscard]] te::render::MaterialHandle chunkMaterial(int index) const;
 
     bool m_shared = false;
+    double m_carpetDistance = 1500.0;
     te::render::MaterialHandle m_grass;
     te::render::MaterialHandle m_palette;
     te::render::MaterialHandle m_roads;

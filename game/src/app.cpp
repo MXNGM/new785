@@ -153,6 +153,8 @@ bool App::init() {
     m_renderer = std::move(renderer).value();
     m_assetsDir = assets.value();
     if (!m_options.editorApp && m_options.screenshotPath.empty()) loadSettings();
+    m_sceneryVisuals.setCarpetDistance(m_treeDistance);
+    m_treeDistanceApplied = m_treeDistance;
     if (!m_options.screenshotPath.empty() || !m_options.recordDir.empty()) m_fpsLimit = 0; // screenshots / measurements run uncapped
     if (!m_options.driveScript.empty()) {
         std::ifstream in(m_options.driveScript);
@@ -331,6 +333,7 @@ void App::loadSettings() {
         else if (key == "volume") m_volume = std::clamp(static_cast<float>(value), 0.f, 1.f);
         else if (key == "volume.ambient") m_ambientVolume = std::clamp(static_cast<float>(value), 0.f, 1.f);
         else if (key == "volume.train") m_trainVolume = std::clamp(static_cast<float>(value), 0.f, 1.f);
+        else if (key == "trees.distance") m_treeDistance = std::clamp(static_cast<float>(value), 300.f, 4000.f);
         else if (key == "vsync") m_window->setVsync(value != 0.0);
         else if (key == "debug_panel") m_debugPanelSaved = value != 0.0;
     }
@@ -349,7 +352,7 @@ void App::saveSettings() {
         {"smoke.opacity", s.opacity}, {"smoke.size", s.size}, {"smoke.darkness", s.darkness}, {"smoke.rise", s.rise},
         {"smoke.life", s.life}, {"smoke.cold", s.cold}, {"fps_limit", static_cast<double>(m_fpsLimit)},
         {"volume", static_cast<double>(m_volume)}, {"volume.ambient", static_cast<double>(m_ambientVolume)},
-        {"volume.train", static_cast<double>(m_trainVolume)}, {"vsync", m_window->vsync() ? 1.0 : 0.0},
+        {"volume.train", static_cast<double>(m_trainVolume)}, {"trees.distance", static_cast<double>(m_treeDistance)}, {"vsync", m_window->vsync() ? 1.0 : 0.0},
         {"debug_panel", m_debugPanelSaved ? 1.0 : 0.0}};
     std::ofstream out(settingsPath(m_assetsDir));
     out << "# 785 settings (F1 sliders), written by the game\n";
@@ -742,6 +745,16 @@ void App::leaveWorld() {
 
 // Scenery of the tiles near `at` only: built when one comes within range, dropped when far away.
 void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
+    if (m_treeDistance != m_treeDistanceApplied && te::nowSeconds() - m_treeDistanceAt > 0.4) {
+        m_treeDistanceApplied = m_treeDistance;
+        m_sceneryVisuals.setCarpetDistance(m_treeDistance);
+        if (m_streamer.active()) {
+            m_streamer.reloadNear(*m_renderer);
+        } else {
+            m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
+            m_zoneVersionSeen = 0;
+        }
+    }
     if (m_streamer.active()) {
         m_streamer.update(*m_renderer, at, 0.004);
         return;
@@ -1152,6 +1165,7 @@ SettingsState App::settingsState() const {
     for (const auto& sky : m_skies) s.skies.push_back(sky.name);
     s.sky = m_sky;
     s.skyTurn = m_options.skyTurn;
+    s.treeDistance = m_treeDistance;
     return s;
 }
 
@@ -1169,6 +1183,10 @@ void App::applySettingsState(const SettingsState& s) {
     }
     m_renderer->setLook(s.look);
     m_smokeSettings = s.smoke;
+    if (std::abs(s.treeDistance - m_treeDistance) > 1.f) {
+        m_treeDistance = std::clamp(s.treeDistance, 300.f, 4000.f);
+        m_treeDistanceAt = te::nowSeconds();
+    }
     if (s.sky != m_sky || s.skyTurn != m_options.skyTurn) {
         m_options.skyTurn = s.skyTurn;
         selectSky(s.sky);

@@ -41,7 +41,6 @@ constexpr double kUvPerMeter = 0.25; // grass texture repeats every 4 m
 constexpr double kTreeDistanceScale = 0.5;
 constexpr double kImpostorDistance = 200.0; // grid cells farther than this draw impostors
 constexpr double kImpostorDistanceScale = 0.8;
-constexpr double kCarpetDistance = 1500.0; // owner: beyond this a forest is one flat green "carpet", no tree cards
 constexpr double kCarpetCell = 32.0;
 constexpr double kFarForestDensity = 50.0; // ASSUMPTION: zones denser than this read as forest from afar
 constexpr double kFarForestHeight = 9.0;       // canopy blocks on this grid where trees stand
@@ -1040,7 +1039,7 @@ void SceneryVisuals::uploadTreeSets(te::render::Renderer& renderer, const std::v
     for (std::size_t m = 0; m < impostors.size() && m < m_impostorMeshes.size(); ++m) {
         if (impostors[m].empty()) continue;
         sets.push_back(renderer.createInstanceSet(m_impostorMeshes[m], impostors[m], 8192, kTreeCell, kImpostorDistanceScale));
-        renderer.setInstanceSetCellRange(sets.back(), kImpostorDistance, carpet ? kCarpetDistance : 0.0);
+        renderer.setInstanceSetCellRange(sets.back(), kImpostorDistance, carpet ? m_carpetDistance : 0.0);
     }
 }
 
@@ -1060,7 +1059,7 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
             te::render::Instance inst;
             inst.position = origin;
             sets.push_back(renderer.createInstanceSet(h, {&inst, 1}, 1024, kChunkSize, 1.0));
-            renderer.setInstanceSetCellRange(sets.back(), kCarpetDistance, 0.0);
+            renderer.setInstanceSetCellRange(sets.back(), m_carpetDistance, 0.0);
         });
     }
     return count;
@@ -1252,7 +1251,7 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     treeInstances(trees, out.trees, out.impostors);
     ChunkedMeshes carpet;
     addForestCarpet(carpet, trees);
-    take(carpet, 1, "forest_far", kCarpetDistance, 0.0);
+    take(carpet, 1, "forest_far", m_carpetDistance, 0.0);
 
     ChunkedMeshes fenceSolid, fenceWire;
     for (const te::world::Fence& f : src.fences) {

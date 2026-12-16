@@ -183,6 +183,9 @@ private:
     double m_waitStarted = 0.0;
     glm::dvec3 m_streamFocus{0.0};
     SceneryStreamer m_streamer;
+    float m_treeDistance = 1500.f;
+    float m_treeDistanceApplied = 1500.f;
+    double m_treeDistanceAt = 0.0;
     std::shared_ptr<te::world::Scenery> m_streamScenery;
     [[nodiscard]] std::string stationTitle(const std::string& stem) const;
     [[nodiscard]] std::string worldTitle(const std::string& stem) const;
