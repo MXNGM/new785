@@ -25,10 +25,14 @@ namespace {
 bool isGeneratorKey(std::string_view key) {
     return key == "diesel.excitation_up_s" || key == "diesel.excitation_down_s" || key == "diesel.hyperbola_speed_ms";
 }
+bool isMotorKey(std::string_view key) {
+    return key == "diesel.continuous_current" || key == "diesel.motor_rise_k" || key == "diesel.motor_tau_s" || key == "diesel.motor_trip_c" ||
+           key == "diesel.motor_reset_c";
+}
 } // namespace
 
 const char* componentExtension(ComponentKind kind) noexcept {
-    return kind == ComponentKind::Engine ? ".785.eng" : kind == ComponentKind::Generator ? ".785.gen" : ".785.gbx";
+    return kind == ComponentKind::Engine ? ".785.eng" : kind == ComponentKind::Generator ? ".785.gen" : kind == ComponentKind::TractionMotor ? ".785.tm" : ".785.gbx";
 }
 
 Result<EngineDef> parseEngineDef(std::string_view text, ComponentKind kind) {
@@ -64,11 +68,14 @@ Result<EngineDef> parseEngineDef(std::string_view text, ComponentKind kind) {
             e.params += '\n';
         } else if (kind == ComponentKind::Gearbox) {
             return Error{std::format("line {}: key '{}': no gearbox parameter is supported yet (name, maker only)", lineNo, key)};
-        } else if (key.starts_with("diesel.") && key != "diesel.present" && key != "diesel.engineless" && isGeneratorKey(key) == (kind == ComponentKind::Generator)) {
+        } else if (key.starts_with("diesel.") && key != "diesel.present" && key != "diesel.engineless" &&
+                   isGeneratorKey(key) == (kind == ComponentKind::Generator) && isMotorKey(key) == (kind == ComponentKind::TractionMotor)) {
             e.params += std::string(line) + '\n';
         } else {
             return Error{std::format("line {}: key '{}' does not belong in this file (name, maker, sounds, info.*, {})", lineNo, key,
-                                     kind == ComponentKind::Generator ? "diesel.excitation_*, diesel.hyperbola_speed_ms" : "diesel.* of the engine")};
+                                     kind == ComponentKind::Generator       ? "diesel.excitation_*, diesel.hyperbola_speed_ms"
+                                     : kind == ComponentKind::TractionMotor ? "diesel.continuous_current, diesel.motor_*"
+                                                                            : "diesel.* of the engine")};
         }
         if (nl == std::string_view::npos) break;
     }
@@ -104,10 +111,18 @@ std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir,
 }
 
 void updateRailPower(VehicleDef& def) noexcept {
-    if (def.chosenEngineKw <= 0.0) return;
-    double kw = def.chosenEngineKw;
-    if (def.chosenGeneratorKw > 0.0) kw = std::min(kw, def.chosenGeneratorKw);
-    def.maxPower = kw * 1000.0 * 0.80; // ASSUMPTION: generator, motors, gear and auxiliaries take 20 % (as in the .fiz import)
+    if (def.originalMaxPower < 0.0) def.originalMaxPower = def.maxPower;
+    double power = def.originalMaxPower;
+    if (def.chosenEngineKw > 0.0) {
+        double kw = def.chosenEngineKw;
+        if (def.chosenGeneratorKw > 0.0) kw = std::min(kw, def.chosenGeneratorKw);
+        power = kw * 1000.0 * 0.80; // ASSUMPTION: generator, motors, gear and auxiliaries take 20 % (as in the .fiz import)
+    }
+    if (def.chosenMotorKw > 0.0) {
+        const int count = def.motors > 0 ? def.motors : def.axles;
+        power = std::min(power, def.chosenMotorKw * count * 1000.0 * 0.90); // ASSUMPTION: gear and cables 10 %
+    }
+    def.maxPower = power;
 }
 
 Result<bool> applyEngine(VehicleDef& def, const EngineDef& engine) {
@@ -157,6 +172,54 @@ std::string generatorWarning(const VehicleDef& def, const EngineDef* engine, con
     }
     if (genKw > 0.0 && engKw > 0.0 && genKw > 1.3 * engKw) {
         out += std::format("moc pradnicy {:.0f} kW znacznie wieksza niz silnika {:.0f} kW ", genKw, engKw);
+    }
+    return out;
+}
+
+Result<bool> applyTractionMotor(VehicleDef& def, const EngineDef& motor) {
+    if (!def.diesel.present) return Error{"vehicle has no diesel drive"};
+    if (auto r = applyVehicleText(def, motor.params); !r) return r;
+    def.motorName = motor.name;
+    def.chosenMotorKw = infoNumber(motor, "info.power_kw");
+    updateRailPower(def);
+    return true;
+}
+
+double infoMaxNumber(const EngineDef& e, std::string_view key) noexcept {
+    double best = 0.0;
+    for (const auto& [k, v] : e.info) {
+        if (k != key) continue;
+        const char* p = v.c_str();
+        while (*p) {
+            char* end = nullptr;
+            const double x = std::strtod(p, &end);
+            if (end == p) {
+                ++p;
+                continue;
+            }
+            best = std::max(best, x);
+            p = end;
+        }
+    }
+    return best;
+}
+
+std::string tractionMotorWarning(const VehicleDef& def, const EngineDef* engine, const EngineDef* generator, const EngineDef& motor) {
+    if (!def.diesel.present) return "pojazd nie ma napedu spalinowego";
+    std::string out;
+    const double genV = generator ? infoMaxNumber(*generator, "info.voltage_v") : 0.0;
+    const double maxV = infoMaxNumber(motor, "info.max_voltage_v");
+    if (genV > 0.0 && maxV > 0.0 && genV > maxV) out += std::format("napiecie pradnicy {:.0f} V wieksze niz dopuszczalne silnika {:.0f} V ", genV, maxV);
+    const double kw = infoNumber(motor, "info.power_kw");
+    const int count = def.motors > 0 ? def.motors : def.axles;
+    double source = 0.0;
+    if (engine) source = infoNumber(*engine, "info.power_kw");
+    if (generator && infoNumber(*generator, "info.power_kw") > 0.0) {
+        const double g = infoNumber(*generator, "info.power_kw");
+        source = source > 0.0 ? std::min(source, g) : g;
+    }
+    if (kw > 0.0 && source > 0.0 && 0.9 * kw * count < 0.9 * 0.8 * source) {
+        out += std::format("silniki trakcyjne ({} x {:.0f} kW) ograniczaja moc ponizej mocy silnika spalinowego i pradnicy ", count, kw);
     }
     return out;
 }

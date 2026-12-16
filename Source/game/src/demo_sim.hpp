@@ -71,6 +71,8 @@ public:
     [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& engines() const noexcept { return m_engines; }
     void setGenerators(std::map<std::string, te::dyn::EngineDef> list) { m_generators = std::move(list); }
     void setGearboxes(std::map<std::string, te::dyn::EngineDef> list) { m_gearboxes = std::move(list); }
+    void setTractionMotors(std::map<std::string, te::dyn::EngineDef> list) { m_tractionMotors = std::move(list); }
+    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& tractionMotors() const noexcept { return m_tractionMotors; }
     [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& generators() const noexcept { return m_generators; }
     [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& gearboxes() const noexcept { return m_gearboxes; }
 
@@ -200,6 +202,7 @@ private:
     std::map<std::string, te::dyn::EngineDef> m_engines;
     std::map<std::string, te::dyn::EngineDef> m_generators;
     std::map<std::string, te::dyn::EngineDef> m_gearboxes;
+    std::map<std::string, te::dyn::EngineDef> m_tractionMotors;
     te::rail::TrackPosition m_start{};
     te::dyn::TrainSystem m_trains;
     te::dyn::Driver m_driver;

@@ -31,6 +31,7 @@ struct ScenarioConsist {
     std::vector<std::string> generators; // per vehicle, "" = the original generator (.785.gen)
     std::vector<std::string> gearboxes;  // per vehicle, "" = the original gearbox (.785.gbx)
     std::vector<std::string> air;     // per vehicle, "" = as in the .veh; "air.key=value,..." (wear, leaks, volumes)
+    std::vector<std::string> tractionMotors; // per vehicle, "" = the original traction motors (.785.tm)
 };
 
 struct ScenarioSwitch {

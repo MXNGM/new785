@@ -23,6 +23,15 @@ public:
     void open(std::string pick = {}) {
         m_open = true;
         m_scanned = false;
+        const auto prefixed = [&](const char* tag, te::dyn::ComponentKind kind) {
+            const std::string t = tag;
+            if (pick.rfind(t, 0) != 0) return;
+            pick = pick.substr(t.size());
+            m_kind = kind;
+        };
+        prefixed("tm:", te::dyn::ComponentKind::TractionMotor); // --component-editor "tm:<name>", "gen:", "gbx:"
+        prefixed("gen:", te::dyn::ComponentKind::Generator);
+        prefixed("gbx:", te::dyn::ComponentKind::Gearbox);
         m_pick = std::move(pick);
     }
     [[nodiscard]] bool isOpen() const noexcept { return m_open; }
@@ -87,6 +96,13 @@ private:
     void drawGeneratorBench(float width);
     void drawEngine3D(float width, double rpm, bool running);
     void drawDesign(float width);
+    void drawMotorBench(float width);
+    void playMotorSound(double rpm, double rated, double level);
+    te::audio::SoundId m_motSnd = te::audio::kNoSound;
+    float m_motVolt = 0.f, m_motLoad = 0.3f, m_motSpeedUp = 20.f;
+    double m_motTemp = 20.0, m_motTime = 0.0, m_motLast = 0.0;
+    bool m_motTripped = false;
+    std::vector<float> m_traceMotRpm, m_traceMotTemp;
     void refreshPreviewSounds(te::dyn::ComponentKind kind);
     void playEngineSound(double rpm, bool running, double load);
     void playGeneratorSound(double rpm, double rated, double level);

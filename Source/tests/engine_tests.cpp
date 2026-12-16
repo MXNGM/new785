@@ -59,6 +59,23 @@ TEST_CASE("engine: rail power follows the chosen engine and is capped by the gen
     CHECK(keep.maxPower == doctest::Approx(original));
 }
 
+TEST_CASE("traction motor: parse, apply, rail power cap and warnings") {
+    auto m = parseEngineDef("name = M - X\ndiesel.motor_rise_k = 90\ninfo.power_kw = 100\ninfo.max_voltage_v = 600\n", ComponentKind::TractionMotor);
+    REQUIRE(m.ok());
+    CHECK_FALSE(parseEngineDef("name = M - X\ndiesel.max_rpm = 700\n", ComponentKind::TractionMotor).ok());
+    CHECK_FALSE(parseEngineDef("name = E - X\ndiesel.motor_rise_k = 90\n", ComponentKind::Engine).ok());
+    VehicleDef v = sm42();
+    const double before = v.maxPower;
+    REQUIRE(applyTractionMotor(v, m.value()).ok());
+    CHECK(v.motorName == "M - X");
+    CHECK(v.diesel.motorRise == doctest::Approx(90.0));
+    CHECK(v.maxPower == doctest::Approx(std::min(before, 4 * 100.0 * 1000.0 * 0.9)));
+    auto g = parseEngineDef("name = G - X\ninfo.voltage_v = 356/800\n", ComponentKind::Generator);
+    REQUIRE(g.ok());
+    CHECK(tractionMotorWarning(v, nullptr, &g.value(), m.value()).find("napiecie") != std::string::npos);
+    CHECK(infoMaxNumber(g.value(), "info.voltage_v") == doctest::Approx(800.0));
+}
+
 TEST_CASE("engine: a big rpm difference gives a warning, not an error") {
     const VehicleDef v = sm42();
     auto fits = parseEngineDef("name = A\ndiesel.max_rpm = 1000\n");
@@ -98,6 +115,25 @@ TEST_CASE("scenario: engines per vehicle round trip") {
     CHECK(r.value().consists[0].engines[0] == "a8C22 - SM42");
     CHECK(r.value().consists[0].skins[0] == "6d-099");
     CHECK(r.value().consists[0].vehicles[1] == "eaos");
+}
+
+TEST_CASE("scenario: traction motor, generator and gearbox per vehicle round trip") {
+    te::world::Scenario s;
+    s.station = "bedzin";
+    te::world::ScenarioConsist c;
+    c.front = {1, 5.0, 1};
+    c.vehicles = {"sm42", "eaos"};
+    c.generators = {"LSPa-740 - SM42", ""};
+    c.gearboxes = {"G - X", ""};
+    c.tractionMotors = {"LSa-430 - SM42", ""};
+    c.player = true;
+    s.consists = {c};
+    auto r = te::world::parseScenario(te::world::formatScenario(s));
+    REQUIRE(r.ok());
+    CHECK(r.value().consists[0].tractionMotors[0] == "LSa-430 - SM42");
+    CHECK(r.value().consists[0].gearboxes[0] == "G - X");
+    CHECK(r.value().consists[0].generators[0] == "LSPa-740 - SM42");
+    CHECK(r.value().consists[0].tractionMotors[1].empty());
 }
 
 #include "te/dyn/air_brake.hpp"

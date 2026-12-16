@@ -78,6 +78,7 @@ Result<Scenario> parseScenario(std::string_view text) {
                     }
                     return value;
                 };
+                std::string motor = take('~');
                 std::string gearbox = take('*');
                 std::string generator = take('&');
                 std::string engine;
@@ -92,11 +93,13 @@ Result<Scenario> parseScenario(std::string_view text) {
                 c.air.resize(c.vehicles.size());
                 c.generators.resize(c.vehicles.size());
                 c.gearboxes.resize(c.vehicles.size());
+                c.tractionMotors.resize(c.vehicles.size());
                 c.skins.push_back(at == std::string::npos ? std::string{} : id.substr(at + 1));
                 c.engines.push_back(std::move(engine));
                 c.air.push_back(std::move(air));
                 c.generators.push_back(std::move(generator));
                 c.gearboxes.push_back(std::move(gearbox));
+                c.tractionMotors.push_back(std::move(motor));
                 c.vehicles.push_back(id.substr(0, at));
                 ok = !c.vehicles.back().empty();
             }
@@ -141,6 +144,7 @@ std::string formatScenario(const Scenario& scenario) {
             };
             named(c.generators, '&');
             named(c.gearboxes, '*');
+            named(c.tractionMotors, '~');
             if (i < c.air.size() && !c.air[i].empty()) {
                 out += '^' + c.air[i];
             }

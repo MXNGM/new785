@@ -90,6 +90,7 @@ void NewJourney::select(const std::string& stem) {
     m_airOf.resize(m_consist.size());
     m_genOf.resize(m_consist.size());
     m_gbxOf.resize(m_consist.size());
+    m_tmOf.resize(m_consist.size());
     for (std::size_t k = m_consist.size(); k-- > 0;) {
         const auto d = m_vehicles->find(m_consist[k]);
         if (d != m_vehicles->end() && std::abs(d->second.gauge - st.gauge) <= 0.01) continue;
@@ -99,6 +100,7 @@ void NewJourney::select(const std::string& stem) {
         m_airOf.erase(m_airOf.begin() + static_cast<std::ptrdiff_t>(k));
         m_genOf.erase(m_genOf.begin() + static_cast<std::ptrdiff_t>(k));
         m_gbxOf.erase(m_gbxOf.begin() + static_cast<std::ptrdiff_t>(k));
+        m_tmOf.erase(m_tmOf.begin() + static_cast<std::ptrdiff_t>(k));
     }
     if (m_consist.empty()) {
         std::string loco, wagon;
@@ -114,6 +116,7 @@ void NewJourney::select(const std::string& stem) {
         m_airOf.assign(m_consist.size(), std::string{});
         m_genOf.assign(m_consist.size(), std::string{});
         m_gbxOf.assign(m_consist.size(), std::string{});
+        m_tmOf.assign(m_consist.size(), std::string{});
         m_sel = m_consist.empty() ? -1 : 0;
     }
     autoPlace();
@@ -505,6 +508,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         m_airOf.resize(m_consist.size());
         m_genOf.resize(m_consist.size());
         m_gbxOf.resize(m_consist.size());
+        m_tmOf.resize(m_consist.size());
         if (m_sel >= static_cast<int>(m_consist.size())) m_sel = static_cast<int>(m_consist.size()) - 1;
         double length = 0.0, mass = 0.0;
         for (const std::string& v : m_consist) {
@@ -564,6 +568,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 std::swap(m_airOf[k], m_airOf[k - 1]);
                 std::swap(m_genOf[k], m_genOf[k - 1]);
                 std::swap(m_gbxOf[k], m_gbxOf[k - 1]);
+                std::swap(m_tmOf[k], m_tmOf[k - 1]);
                 m_sel = static_cast<int>(k) - 1;
                 changed = true;
             }
@@ -575,6 +580,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_airOf.insert(m_airOf.begin() + static_cast<std::ptrdiff_t>(k), m_airOf[k]);
                 m_genOf.insert(m_genOf.begin() + static_cast<std::ptrdiff_t>(k), m_genOf[k]);
                 m_gbxOf.insert(m_gbxOf.begin() + static_cast<std::ptrdiff_t>(k), m_gbxOf[k]);
+                m_tmOf.insert(m_tmOf.begin() + static_cast<std::ptrdiff_t>(k), m_tmOf[k]);
                 changed = true;
             }
             ImGui::SameLine(0.f, 3.f);
@@ -585,6 +591,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_airOf.erase(m_airOf.begin() + static_cast<std::ptrdiff_t>(k));
                 m_genOf.erase(m_genOf.begin() + static_cast<std::ptrdiff_t>(k));
                 m_gbxOf.erase(m_gbxOf.begin() + static_cast<std::ptrdiff_t>(k));
+                m_tmOf.erase(m_tmOf.begin() + static_cast<std::ptrdiff_t>(k));
                 changed = true;
             }
             ImGui::SetCursorScreenPos({p.x, p.y + rowH + 3.f});
@@ -685,6 +692,24 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                         }
                     }
                     pick("Skrzynia biegów", "##gbx", m_gbxOf[k], m_gearboxes);
+                    pick("Silniki trakcyjne", "##tm", m_tmOf[k], m_tractionMotors);
+                    if (!m_tmOf[k].empty() && m_tractionMotors) {
+                        if (const auto tm = m_tractionMotors->find(m_tmOf[k]); tm != m_tractionMotors->end()) {
+                            const te::dyn::EngineDef* eng = nullptr;
+                            const te::dyn::EngineDef* gen = nullptr;
+                            if (m_engines && !m_engineOf[k].empty()) {
+                                if (const auto e = m_engines->find(m_engineOf[k]); e != m_engines->end()) eng = &e->second;
+                            }
+                            if (m_generators && !m_genOf[k].empty()) {
+                                if (const auto g = m_generators->find(m_genOf[k]); g != m_generators->end()) gen = &g->second;
+                            }
+                            if (const std::string w = te::dyn::tractionMotorWarning(def->second, eng, gen, tm->second); !w.empty()) {
+                                ImGui::PushStyleColor(ImGuiCol_Text, ui::kPoster);
+                                ImGui::TextWrapped("Uwaga: %s", w.c_str());
+                                ImGui::PopStyleColor();
+                            }
+                        }
+                    }
                 } else {
                     ImGui::TextUnformatted("Pojazd bez napędu spalinowego.");
                 }
@@ -752,6 +777,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                     m_airOf.insert(m_airOf.begin(), std::string{});
                     m_genOf.insert(m_genOf.begin(), std::string{});
                     m_gbxOf.insert(m_gbxOf.begin(), std::string{});
+                    m_tmOf.insert(m_tmOf.begin(), std::string{});
                     m_sel = 0;
                 } else {
                     m_consist.push_back(id);
@@ -760,6 +786,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                     m_airOf.emplace_back();
                     m_genOf.emplace_back();
                     m_gbxOf.emplace_back();
+                    m_tmOf.emplace_back();
                     m_sel = static_cast<int>(m_consist.size()) - 1;
                 }
                 changed = true;
@@ -777,6 +804,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_airOf.clear();
                 m_genOf.clear();
                 m_gbxOf.clear();
+                m_tmOf.clear();
                 m_sel = -1;
                 changed = true;
             }
@@ -830,6 +858,9 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 std::string gbx = k < m_gbxOf.size() ? m_gbxOf[k] : std::string{};
                 if (!m_gearboxes || !m_gearboxes->contains(gbx)) gbx.clear();
                 c.gearboxes.push_back(std::move(gbx));
+                std::string tm = k < m_tmOf.size() ? m_tmOf[k] : std::string{};
+                if (!m_tractionMotors || !m_tractionMotors->contains(tm)) tm.clear();
+                c.tractionMotors.push_back(std::move(tm));
             }
             c.player = !m_noPlayer;
             c.handbrake = m_noPlayer;

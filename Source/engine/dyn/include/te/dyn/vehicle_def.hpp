@@ -26,6 +26,10 @@ struct VehicleDef {
     std::string gearboxName;   // chosen .785.gbx, "" = the original gearbox
     double chosenEngineKw = 0.0;    // power of the chosen engine (info.power_kw from its design), 0 = original
     double chosenGeneratorKw = 0.0; // continuous power of the chosen generator, 0 = no limit
+    double chosenMotorKw = 0.0;     // continuous power of one chosen traction motor, 0 = the original
+    double originalMaxPower = -1.0; // maxPower of the .veh before any chosen component changed it
+    std::string motorName;          // chosen .785.tm, "" = the original traction motors
+    int motors = 0;                 // traction motors on the vehicle (0 = one per axle)
     std::string engineName; // chosen .785.eng, "" = the original engine of the .veh
     std::string label;         // painted on the sides (series, e.g. "Lxd2"); empty = none
     double mass = 10000.0;     // incl. load [kg]

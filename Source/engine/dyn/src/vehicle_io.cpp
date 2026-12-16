@@ -53,6 +53,7 @@ const std::vector<Field>& fields() {
         {"adhesion", v(&VehicleDef::adhesion), "usable coefficient, dry rail"},
         {"sander", &VehicleDef::sander, "0 | 1"},
         {"axles", &VehicleDef::axles, ""},
+        {"traction_motors", &VehicleDef::motors, "0 = one per axle"},
         {"rigid_frame", &VehicleDef::rigidFrame, "0 = bogies, 1 = axles in one frame"},
         {"air.driver_valve", kDriverValve, "none | fv4a | w"},
         {"air.distributor", kDistributor, "none | est | triple"},

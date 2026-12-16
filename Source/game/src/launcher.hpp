@@ -31,7 +31,9 @@ class Launcher {
 public:
     void setStations(std::vector<LauncherStation> stations);
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
-    void setComponents(const std::map<std::string, te::dyn::EngineDef>* generators, const std::map<std::string, te::dyn::EngineDef>* gearboxes) {
+    void setComponents(const std::map<std::string, te::dyn::EngineDef>* generators, const std::map<std::string, te::dyn::EngineDef>* gearboxes,
+                       const std::map<std::string, te::dyn::EngineDef>* tractionMotors = nullptr) {
+        m_tractionMotors = tractionMotors;
         m_generators = generators;
         m_gearboxes = gearboxes;
     }
@@ -101,8 +103,10 @@ private:
     std::vector<std::string> m_draftEngines; // parallel to m_draft, "" = the original engine
     std::vector<std::string> m_draftGenerators;
     std::vector<std::string> m_draftGearboxes;
+    std::vector<std::string> m_draftTractionMotors;
     const std::map<std::string, te::dyn::EngineDef>* m_generators = nullptr;
     const std::map<std::string, te::dyn::EngineDef>* m_gearboxes = nullptr;
+    const std::map<std::string, te::dyn::EngineDef>* m_tractionMotors = nullptr;
     const std::map<std::string, te::dyn::EngineDef>* m_engines = nullptr;
     const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
     te::i8 m_draftDirection = 1;

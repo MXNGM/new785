@@ -20,6 +20,7 @@ adhesion_mass_t = 74
 adhesion = 0.33  # usable coefficient, dry rail
 sander = 1  # 0 | 1
 axles = 4
+traction_motors = 4  # 4 x LSa-430
 rigid_frame = 0  # 0 = bogies, 1 = axles in one frame
 air.driver_valve = fv4a  # none | fv4a | w
 air.distributor = est  # none | est | triple

@@ -405,14 +405,14 @@ void App::initLauncher() {
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setVehicleSkins(&m_vehicleSkins);
     m_launcher.setEngines(&m_sim.engines());
-    m_launcher.setComponents(&m_sim.generators(), &m_sim.gearboxes());
+    m_launcher.setComponents(&m_sim.generators(), &m_sim.gearboxes(), &m_sim.tractionMotors());
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_import.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
     m_journey.setEngines(&m_sim.engines());
-    m_journey.setComponents(&m_sim.generators(), &m_sim.gearboxes());
+    m_journey.setComponents(&m_sim.generators(), &m_sim.gearboxes(), &m_sim.tractionMotors());
     m_journey.setVehicleSkins(&m_vehicleSkins);
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
@@ -1795,7 +1795,7 @@ void App::updateSound() {
     const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
     const auto model = cab ? m_modelPaths.find(cab->def.name) : m_modelPaths.end();
     const std::filesystem::path dir = model != m_modelPaths.end() ? model->second.parent_path() : std::filesystem::path{};
-    std::filesystem::path pack, genPack;
+    std::filesystem::path pack, genPack, motorPack;
     const std::filesystem::path enginesDir = m_assetsDir / "mods" / "engines";
     if (cab && !cab->def.engineName.empty()) {
         if (const auto e = m_sim.engines().find(cab->def.engineName); e != m_sim.engines().end() && !e->second.sounds.empty()) {
@@ -1807,9 +1807,14 @@ void App::updateSound() {
             genPack = generatedSoundPack(enginesDir, g->second, te::dyn::ComponentKind::Generator);
         }
     }
-    if (dir != m_locoSound.modelDir() || pack != m_locoSound.enginePack() || genPack != m_locoSound.generatorPack()) {
+    if (cab && !cab->def.motorName.empty()) {
+        if (const auto t = m_sim.tractionMotors().find(cab->def.motorName); t != m_sim.tractionMotors().end() && t->second.sounds == kGeneratedSounds) {
+            motorPack = generatedSoundPack(enginesDir, t->second, te::dyn::ComponentKind::TractionMotor);
+        }
+    }
+    if (dir != m_locoSound.modelDir() || pack != m_locoSound.enginePack() || genPack != m_locoSound.generatorPack() || motorPack != m_locoSound.motorPack()) {
         if (dir.empty()) m_locoSound.clear(*m_audio);
-        else m_locoSound.load(*m_audio, dir, pack, genPack);
+        else m_locoSound.load(*m_audio, dir, pack, genPack, motorPack);
     }
     if (!cab || dir.empty()) return;
     m_audio->setListener(m_camera.forward(), {0.f, 1.f, 0.f});
@@ -2377,6 +2382,7 @@ void App::loadVehicles() {
         if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
         m_sim.setGenerators(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::Generator));
         m_sim.setGearboxes(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::Gearbox));
+        m_sim.setTractionMotors(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::TractionMotor));
         if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
         TE_LOG_INFO("app", "{} engines, {} generators, {} gearboxes loaded", m_sim.engines().size(), m_sim.generators().size(), m_sim.gearboxes().size());
     }

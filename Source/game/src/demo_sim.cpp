@@ -220,6 +220,17 @@ bool DemoSim::placeScenario(std::string& error) {
                     break;
                 }
             }
+            if (const std::size_t k = defs.size() - 1; k < c.tractionMotors.size() && !c.tractionMotors[k].empty()) {
+                const auto tm = m_tractionMotors.find(c.tractionMotors[k]);
+                if (tm == m_tractionMotors.end()) {
+                    fail(i, "unknown traction motor " + c.tractionMotors[k]);
+                    break;
+                }
+                if (auto r = te::dyn::applyTractionMotor(defs.back(), tm->second); !r) {
+                    fail(i, id + ": " + r.error().message);
+                    break;
+                }
+            }
             if (const std::size_t k = defs.size() - 1; k < c.gearboxes.size() && !c.gearboxes[k].empty()) {
                 const auto gbx = m_gearboxes.find(c.gearboxes[k]);
                 if (gbx == m_gearboxes.end()) {

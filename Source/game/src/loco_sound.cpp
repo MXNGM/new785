@@ -18,17 +18,28 @@ void LocoSound::clear(te::audio::AudioEngine& audio) {
 }
 
 void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path& modelDir, const std::filesystem::path& enginePack,
-                     const std::filesystem::path& generatorPack) {
+                     const std::filesystem::path& generatorPack, const std::filesystem::path& motorPack) {
     clear(audio);
     m_dir = modelDir;
     m_pack = enginePack;
     m_genPack = generatorPack;
+    m_motorPack = motorPack;
     std::ifstream file(modelDir / "sounds.txt");
     if (!file || !audio.ok()) return;
     std::string text;
     {
         const auto isEngineKind = [](const std::string& kind) { return kind == "engine" || kind == "engine_stop" || kind == "turbo"; };
         const auto isGeneratorKind = [](const std::string& kind) { return kind == "generator"; };
+        std::string motorLine;
+        if (!motorPack.empty()) {
+            std::ifstream mp(motorPack / "sounds.txt");
+            for (std::string line; std::getline(mp, line);) {
+                std::istringstream ss(line);
+                std::string kind, f;
+                ss >> kind >> f;
+                if (kind == "motor" && !f.empty()) motorLine = "motor " + (motorPack / "sounds" / f).generic_string() + '\n';
+            }
+        }
         std::ifstream pack;
         if (!enginePack.empty()) pack.open(enginePack / "sounds.txt");
         const bool usePack = pack.is_open();
@@ -37,6 +48,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             std::string kind;
             ss >> kind;
             if (usePack && isEngineKind(kind)) continue;
+            if (!motorLine.empty() && kind == "motor") continue;
             text += line + '\n';
         }
         std::ifstream genPack;
@@ -49,6 +61,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
                 if (isGeneratorKind(kind) && !f.empty()) text += "generator " + (generatorPack / "sounds" / f).generic_string() + '\n';
             }
         }
+        text += motorLine;
         if (usePack) {
             for (std::string line; std::getline(pack, line);) {
                 std::istringstream ss(line);

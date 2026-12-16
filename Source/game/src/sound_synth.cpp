@@ -156,7 +156,7 @@ fs::path generatedSoundPack(const fs::path& enginesDir, const EngineDef& def, Co
     for (char& c : safe) {
         if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';
     }
-    const fs::path dir = enginesDir / "_generated" / ((kind == ComponentKind::Generator ? "gen_" : "eng_") + safe);
+    const fs::path dir = enginesDir / "_generated" / ((kind == ComponentKind::Generator ? "gen_" : kind == ComponentKind::TractionMotor ? "tm_" : "eng_") + safe);
     const std::string want = stamp(def, kind);
     std::error_code ec;
     {
@@ -205,6 +205,11 @@ fs::path generatedSoundPack(const fs::path& enginesDir, const EngineDef& def, Co
             ok = writeWav(dir / "sounds" / "turbo.wav", t, 0.35f) && ok;
             list << "turbo turbo.wav\n";
         }
+    } else if (kind == ComponentKind::TractionMotor) {
+        const double rated = te::dyn::infoNumber(def, "info.rated_rpm") > 0.0 ? te::dyn::infoNumber(def, "info.rated_rpm") : 500.0;
+        auto w = whine(rated / 60.0 * 17.0, true, 57); // gear mesh (17 teeth pinion, as the 17:75 of the SM42) with commutator noise
+        ok = writeWav(dir / "sounds" / "motor.wav", w, 0.4f) && ok;
+        list << "motor motor.wav\n";
     } else if (kind == ComponentKind::Generator) {
         const double rated = te::dyn::infoNumber(def, "info.rated_rpm") > 0.0 ? te::dyn::infoNumber(def, "info.rated_rpm") : 1000.0;
         const double poles = te::dyn::infoNumber(def, "info.poles") > 0.0 ? te::dyn::infoNumber(def, "info.poles") : 8.0;

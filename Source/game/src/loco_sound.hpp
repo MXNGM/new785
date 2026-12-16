@@ -63,7 +63,7 @@ public:
     // Loads modelDir/sounds.txt (replaces the previous loco's sounds). Missing file = silence.
     // enginePack: folder with sounds.txt + sounds/ whose engine, engine_stop and turbo lines replace the loco's own.
     void load(te::audio::AudioEngine& audio, const std::filesystem::path& modelDir, const std::filesystem::path& enginePack = {},
-              const std::filesystem::path& generatorPack = {});
+              const std::filesystem::path& generatorPack = {}, const std::filesystem::path& motorPack = {});
     void clear(te::audio::AudioEngine& audio);
     // `offset` = loco position minus listener position, world axes [m].
     void update(te::audio::AudioEngine& audio, const LocoSoundState& s, const glm::vec3& offset);
@@ -71,6 +71,7 @@ public:
     [[nodiscard]] const std::filesystem::path& modelDir() const noexcept { return m_dir; }
     [[nodiscard]] const std::filesystem::path& enginePack() const noexcept { return m_pack; }
     [[nodiscard]] const std::filesystem::path& generatorPack() const noexcept { return m_genPack; }
+    [[nodiscard]] const std::filesystem::path& motorPack() const noexcept { return m_motorPack; }
     void setGain(float gain) noexcept { m_gain = gain; }
 
 private:
@@ -91,7 +92,7 @@ private:
     void controlSounds(te::audio::AudioEngine& audio, const std::array<float, te::assets::kCtlCount>& c, const glm::vec3& at);
 
     std::filesystem::path m_dir;
-    std::filesystem::path m_pack, m_genPack;
+    std::filesystem::path m_pack, m_genPack, m_motorPack;
     std::vector<std::pair<double, Id>> m_engine; // rpm, sound (sorted)
     std::vector<std::pair<double, Id>> m_brake;  // km/h, sound (sorted)
     std::vector<std::pair<double, Id>> m_tacho;  // km/h, sound (sorted)

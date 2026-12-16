@@ -23,7 +23,9 @@ class NewJourney {
 public:
     void setStations(std::vector<LauncherStation> stations);
     void setWorlds(std::vector<LauncherStation> worlds);
-    void setComponents(const std::map<std::string, te::dyn::EngineDef>* generators, const std::map<std::string, te::dyn::EngineDef>* gearboxes) {
+    void setComponents(const std::map<std::string, te::dyn::EngineDef>* generators, const std::map<std::string, te::dyn::EngineDef>* gearboxes,
+                       const std::map<std::string, te::dyn::EngineDef>* tractionMotors = nullptr) {
+        m_tractionMotors = tractionMotors;
         m_generators = generators;
         m_gearboxes = gearboxes;
     }
@@ -88,8 +90,10 @@ private:
     std::vector<std::string> m_airOf;
     std::vector<std::string> m_genOf;
     std::vector<std::string> m_gbxOf;
+    std::vector<std::string> m_tmOf;
     const std::map<std::string, te::dyn::EngineDef>* m_generators = nullptr;
     const std::map<std::string, te::dyn::EngineDef>* m_gearboxes = nullptr;
+    const std::map<std::string, te::dyn::EngineDef>* m_tractionMotors = nullptr;
     std::vector<std::string> m_skinOf;
     int m_sel = -1;
     int m_step = 0;

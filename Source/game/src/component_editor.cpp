@@ -83,6 +83,32 @@ const std::vector<Field>& generatorFields() {
     return f;
 }
 
+const std::vector<Field>& motorFields() {
+    static const std::vector<Field> f{
+        {"info.type", "Ogólne", "Typ", "", 0, 0, 0, "Np. szeregowy, komutatorowy.", true},
+        {"info.poles", "Ogólne", "Bieguny", "", 2, 12, 4, "Dane opisowe (dźwięk).", false},
+        {"info.power_kw", "Praca ciągła", "Moc", "kW", 50, 600, 173, "Moc ciągła na wale; ogranicza moc na szynie (liczba silników z pojazdu)."},
+        {"info.voltage_v", "Praca ciągła", "Napięcie", "V", 100, 1500, 703, ""},
+        {"info.current_a", "Praca ciągła", "Prąd", "A", 50, 1500, 272.5, ""},
+        {"info.rated_rpm", "Praca ciągła", "Obroty", "obr/min", 100, 1500, 475, ""},
+        {"info.efficiency", "Praca ciągła", "Sprawność", "", 0.5, 1, 0.9, ""},
+        {"info.hour_power_kw", "Praca godzinna", "Moc", "kW", 0, 0, 0, "", true},
+        {"info.hour_voltage_v", "Praca godzinna", "Napięcie", "V", 0, 0, 0, "", true},
+        {"info.hour_current_a", "Praca godzinna", "Prąd", "A", 0, 0, 0, "", true},
+        {"info.hour_rpm", "Praca godzinna", "Obroty", "obr/min", 0, 0, 0, "", true},
+        {"info.hour_efficiency", "Praca godzinna", "Sprawność", "", 0, 0, 0, "", true},
+        {"info.max_voltage_v", "Wartości graniczne", "Napięcie maksymalne", "V", 100, 2000, 800, "Napięcie prądnicy wyższe od tego daje ostrzeżenie."},
+        {"info.start_current_a", "Wartości graniczne", "Prąd rozruchowy", "A", 100, 3000, 556, "Ogranicza prąd na wykresie i w stanowisku."},
+        {"info.max_rpm", "Wartości graniczne", "Obroty maksymalne", "obr/min", 500, 4000, 2200, ""},
+        {"diesel.continuous_current", "Cieplne", "Prąd ciągły / rozruchowy", "", 0.1, 1, 0.55, "Udział prądu rozruchowego, poniżej którego silnik się nie przegrzewa."},
+        {"diesel.motor_rise_k", "Cieplne", "Przyrost temperatury", "K", 20, 250, 110, "Przy prądzie ciągłym."},
+        {"diesel.motor_tau_s", "Cieplne", "Stała czasowa nagrzewania", "s", 30, 3000, 600, ""},
+        {"diesel.motor_trip_c", "Cieplne", "Odcięcie trakcji", "°C", 80, 250, 160, ""},
+        {"diesel.motor_reset_c", "Cieplne", "Powrót trakcji", "°C", 60, 220, 130, ""},
+    };
+    return f;
+}
+
 const std::vector<Field>& gearboxFields() {
     static const std::vector<Field> f{};
     return f;
@@ -109,7 +135,7 @@ std::string lowered(std::string s) {
 } // namespace
 
 const std::vector<ComponentEditor::Field>& ComponentEditor::fields() const {
-    return m_kind == ComponentKind::Engine ? engineFields() : m_kind == ComponentKind::Generator ? generatorFields() : gearboxFields();
+    return m_kind == ComponentKind::Engine ? engineFields() : m_kind == ComponentKind::Generator ? generatorFields() : m_kind == ComponentKind::TractionMotor ? motorFields() : gearboxFields();
 }
 
 void ComponentEditor::scan() {
@@ -275,11 +301,11 @@ void ComponentEditor::drawLibrary(float width, float height) {
     if (ImGui::Begin("##comp_library", nullptr, kFlags)) {
         ui::display("Komponenty", 36.f, ui::kSignWhite);
         ImGui::Dummy({0.f, 6.f});
-        const char* tabs[] = {"Silniki", "Prądnice", "Skrzynie"};
-        const ComponentKind kinds[] = {ComponentKind::Engine, ComponentKind::Generator, ComponentKind::Gearbox};
-        const float tw = (width - 40.f - 12.f) / 3.f;
-        for (int i = 0; i < 3; ++i) {
-            if (i) ImGui::SameLine(0.f, 6.f);
+        const char* tabs[] = {"Silniki", "Prądnice", "Skrzynie", "Silniki trakcyjne"};
+        const ComponentKind kinds[] = {ComponentKind::Engine, ComponentKind::Generator, ComponentKind::Gearbox, ComponentKind::TractionMotor};
+        const float tw = (width - 40.f - 6.f) / 2.f;
+        for (int i = 0; i < 4; ++i) {
+            if (i % 2) ImGui::SameLine(0.f, 6.f);
             if (ui::tile(tabs[i], tw, 34.f, m_kind == kinds[i]) && m_kind != kinds[i]) {
                 m_kind = kinds[i];
                 m_selected = -1;
@@ -371,7 +397,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
             ImGui::TextUnformatted("Producent");
             ImGui::SetNextItemWidth(inner);
             if (ImGui::InputText("##maker", buf, sizeof(buf)) && buf[0]) set("maker", buf);
-            if (m_kind == ComponentKind::Engine || m_kind == ComponentKind::Generator) {
+            if (m_kind != ComponentKind::Gearbox) {
                 ImGui::TextUnformatted("Dźwięk");
                 const std::string cur = get("sounds");
                 const std::string shown = cur == kGeneratedSounds ? "(generowany z konstrukcji)" : cur.empty() ? "(brak)" : cur;
@@ -385,8 +411,9 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                     }
                     ImGui::EndCombo();
                 }
-                ImGui::TextDisabled(m_kind == ComponentKind::Engine ? "Generowany dźwięk: z liczby cylindrów, cyklu, obrotów i doładowania. Słychać go na stanowisku i w Lokomotywowni."
-                                                                    : "Generowany dźwięk prądnicy: świst zależny od obrotów znamionowych (info.poles = liczba biegunów, domyślnie 8).");
+                ImGui::TextDisabled(m_kind == ComponentKind::Engine      ? "Generowany dźwięk: z liczby cylindrów, cyklu, obrotów i doładowania. Słychać go na stanowisku i w Lokomotywowni."
+                                    : m_kind == ComponentKind::Generator ? "Generowany dźwięk prądnicy: świst zależny od obrotów znamionowych (info.poles = liczba biegunów, domyślnie 8)."
+                                                                         : "Generowany dźwięk silnika trakcyjnego: świst przekładni z obrotów znamionowych.");
             }
             if (fields().empty()) {
                 ImGui::Dummy({0.f, 8.f});
@@ -492,12 +519,12 @@ void ComponentEditor::drawForm(float x, float width, float height) {
 void ComponentEditor::silence() {
     if (m_audio) {
         for (const Voice& v : m_voices) m_audio->unload(v.id);
-        for (const te::audio::SoundId id : {m_stopSnd, m_turboSnd, m_genSnd}) {
+        for (const te::audio::SoundId id : {m_stopSnd, m_turboSnd, m_genSnd, m_motSnd}) {
             if (id != te::audio::kNoSound) m_audio->unload(id);
         }
     }
     m_voices.clear();
-    m_stopSnd = m_turboSnd = m_genSnd = te::audio::kNoSound;
+    m_stopSnd = m_turboSnd = m_genSnd = m_motSnd = te::audio::kNoSound;
     m_prevText.clear();
     m_prevRunning = false;
 }
@@ -534,6 +561,8 @@ void ComponentEditor::refreshPreviewSounds(ComponentKind kind) {
             m_turboSnd = load(a, true);
         } else if (what == "generator") {
             m_genSnd = load(a, true);
+        } else if (what == "motor") {
+            m_motSnd = load(a, true);
         }
     }
 }
@@ -956,6 +985,95 @@ void ComponentEditor::drawEngineView(float width, bool running) {
     ImGui::TextDisabled("Niebieski: ssanie, żółty: sprężanie, pomarańczowy: praca, szary: wydech.");
 }
 
+void ComponentEditor::playMotorSound(double rpm, double rated, double level) {
+    if (!m_audio || m_motSnd == te::audio::kNoSound) return;
+    if (m_sound && level > 0.01 && rpm > 1.0) {
+        m_audio->setPitch(m_motSnd, static_cast<float>(std::clamp(rpm / std::max(1.0, rated), 0.2, 3.0)));
+        m_audio->setVolume(m_motSnd, static_cast<float>(std::clamp(level, 0.0, 1.0) * 0.5));
+        if (!m_audio->playing(m_motSnd)) m_audio->play(m_motSnd);
+    } else if (m_audio->playing(m_motSnd)) {
+        m_audio->stop(m_motSnd);
+    }
+}
+
+namespace {
+
+// Series-wound DC motor from its nameplate: n ~ U / I, torque ~ I^1.6 (saturation), current limited to the starting current.
+struct MotorModel {
+    double un = 600.0, in = 300.0, nn = 500.0, imax = 600.0, nmax = 2000.0, tn = 1000.0;
+    double torqueAt(double current) const { return tn * std::pow(std::max(0.0, current) / in, 1.6); }
+    double currentFor(double torque) const { return in * std::pow(std::max(0.0, torque) / tn, 1.0 / 1.6); }
+    double rpmAt(double volts, double current) const { return std::min(nmax, nn * (volts / un) * (in / std::max(1.0, current))); }
+};
+
+} // namespace
+
+void ComponentEditor::drawMotorBench(float width) {
+    ui::heading("Stanowisko prób silnika trakcyjnego");
+    refreshPreviewSounds(ComponentKind::TractionMotor);
+    MotorModel m;
+    m.un = std::max(50.0, number("info.voltage_v", 600.0));
+    m.in = std::max(10.0, number("info.current_a", 300.0));
+    m.nn = std::max(50.0, number("info.rated_rpm", 500.0));
+    m.imax = std::max(m.in, number("info.start_current_a", 2.0 * m.in));
+    m.nmax = std::max(m.nn, number("info.max_rpm", 2000.0));
+    const double power = number("info.power_kw", 100.0);
+    m.tn = power * 1000.0 / (m.nn * 2.0 * 3.14159265 / 60.0);
+    const double maxV = std::max(m.un, number("info.max_voltage_v", m.un));
+    const double contShare = number("diesel.continuous_current", 0.5);
+    const double rise = number("diesel.motor_rise_k", 110.0), tau = std::max(1.0, number("diesel.motor_tau_s", 600.0));
+    const double trip = number("diesel.motor_trip_c", 160.0), reset = number("diesel.motor_reset_c", 130.0);
+    if (ui::tile(m_sound ? "Dźwięk generowany: włączony" : "Dźwięk generowany: wyłączony", width, 28.f, m_sound)) m_sound = !m_sound;
+    if (m_motVolt <= 0.f) m_motVolt = static_cast<float>(m.un);
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##mvolt", &m_motVolt, 0.f, static_cast<float>(maxV), "napięcie %.0f V");
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##mload", &m_motLoad, 0.f, 2.f, "obciążenie (moment znamionowy = 1.0) %.2f");
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##mspeed", &m_motSpeedUp, 1.f, 100.f, "przyspieszenie czasu x%.0f", ImGuiSliderFlags_Logarithmic);
+    double dt = std::min(static_cast<double>(ImGui::GetIO().DeltaTime), 0.1) * m_motSpeedUp;
+    const double torque = m_motLoad * m.tn;
+    const double current = m_motTripped ? 0.0 : std::min(m.imax, std::max(0.15 * m.in, m.currentFor(torque)));
+    const double rpm = m_motTripped || m_motVolt < 1.f ? 0.0 : m.rpmAt(static_cast<double>(m_motVolt), std::max(1.0, current));
+    const double shown = m.torqueAt(current);
+    const double contCurrent = contShare * m.imax;
+    const double target = 20.0 + rise * std::pow(current / std::max(1.0, contCurrent), 2.0);
+    for (double left = dt; left > 1e-9;) {
+        const double h = std::min(left, 1.0);
+        m_motTemp += (target - m_motTemp) * (1.0 - std::exp(-h / tau));
+        left -= h;
+    }
+    m_motTime += dt;
+    if (m_motTemp >= trip) m_motTripped = true;
+    if (m_motTripped && m_motTemp <= reset) m_motTripped = false;
+    if (m_motTime - m_motLast > 2.0 * m_motSpeedUp * 0.1 || m_motTime < m_motLast) {
+        m_motLast = m_motTime;
+        m_traceMotRpm.push_back(static_cast<float>(rpm));
+        m_traceMotTemp.push_back(static_cast<float>(m_motTemp));
+        if (m_traceMotRpm.size() > 240) {
+            m_traceMotRpm.erase(m_traceMotRpm.begin());
+            m_traceMotTemp.erase(m_traceMotTemp.begin());
+        }
+    }
+    playMotorSound(rpm, m.nn, current / m.in);
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const float radius = std::min(width / 4.f - 6.f, 52.f);
+    const float cy = o.y + radius + 8.f;
+    drawDial(o.x + width * 0.125f, cy, radius, static_cast<float>(rpm / m.nmax), 1.01f, "obr/min", std::format("{:.0f}", rpm).c_str());
+    drawDial(o.x + width * 0.375f, cy, radius, static_cast<float>(current / m.imax), static_cast<float>(contCurrent / m.imax), "prąd A", std::format("{:.0f}", current).c_str());
+    drawDial(o.x + width * 0.625f, cy, radius, static_cast<float>((m_motTemp - 20.0) / std::max(1.0, trip - 20.0)), static_cast<float>((reset - 20.0) / std::max(1.0, trip - 20.0)), "temp. °C", std::format("{:.0f}", m_motTemp).c_str());
+    drawDial(o.x + width * 0.875f, cy, radius, static_cast<float>(shown * rpm * 2.0 * 3.14159265 / 60.0 / std::max(1.0, power * 1000.0) / 2.0), 0.5f, "moc kW", std::format("{:.0f}", shown * rpm * 2.0 * 3.14159265 / 60.0 / 1000.0).c_str());
+    ImGui::Dummy({width, radius * 2.f + 40.f});
+    if (m_motTripped) ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "Przegrzanie: trakcja odcięta do ostygnięcia poniżej %.0f °C", reset);
+    else if (current > contCurrent) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Prąd powyżej ciągłego (%.0f A): silnik się nagrzewa", contCurrent);
+    std::vector<std::pair<float, float>> r, t;
+    for (std::size_t i = 0; i < m_traceMotRpm.size(); ++i) {
+        r.emplace_back(static_cast<float>(i), m_traceMotRpm[i]);
+        t.emplace_back(static_cast<float>(i), m_traceMotTemp[i] * static_cast<float>(m.nmax / std::max(1.0, trip)));
+    }
+    drawPlot("Przebieg w czasie", width, 110.f, r, t, "czas", "obroty", "temperatura (skala)");
+}
+
 void ComponentEditor::drawGeneratorBench(float width) {
     ui::heading("Stanowisko prób prądnicy");
     const double rated = std::max(100.0, number("info.rated_rpm", 1000.0));
@@ -1187,6 +1305,22 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
             drawPlot("Wzbudzenie: narastanie i opadanie", w, 110.f, rise, fall, "czas [s]", "narastanie", "opadanie");
             drawPlot("Siła w funkcji prędkości (względna)", w, 110.f, force, {}, "prędkość [m/s]", "prąd, potem moc", "");
             drawGeneratorBench(w);
+        } else if (m_kind == ComponentKind::TractionMotor) {
+            const double un = std::max(50.0, number("info.voltage_v", 600.0)), in = std::max(10.0, number("info.current_a", 300.0));
+            const double nn = std::max(50.0, number("info.rated_rpm", 500.0)), nmax = std::max(nn, number("info.max_rpm", 2000.0));
+            const double imax = std::max(in, number("info.start_current_a", 2.0 * in));
+            const double tn = number("info.power_kw", 100.0) * 1000.0 / (nn * 2.0 * 3.14159265 / 60.0);
+            std::vector<std::pair<float, float>> torque, current;
+            for (int i = 0; i <= 60; ++i) {
+                const double n = nn * 0.15 + (nmax - nn * 0.15) * i / 60.0;
+                const double cur = std::min(imax, in * nn / n);
+                current.emplace_back(static_cast<float>(n), static_cast<float>(cur));
+                torque.emplace_back(static_cast<float>(n), static_cast<float>(tn * std::pow(cur / in, 1.6)));
+            }
+            (void)un;
+            drawPlot("Moment w funkcji obrotów (stałe napięcie)", w, 110.f, torque, {}, "obr/min", "moment [Nm]", "");
+            drawPlot("Prąd w funkcji obrotów", w, 110.f, current, {}, "obr/min", "prąd [A]", "");
+            drawMotorBench(w);
         } else {
             ImGui::TextWrapped("Skrzynia nie ma jeszcze parametrów do pokazania.");
         }
