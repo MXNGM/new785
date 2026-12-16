@@ -27,6 +27,7 @@ struct ScenarioConsist {
     std::vector<std::string> skins; // per vehicle, "" = default; may be shorter than vehicles
     bool player = false;
     bool handbrake = false;
+    std::vector<std::string> engines; // per vehicle, "" = the original engine; may be shorter than vehicles
 };
 
 struct ScenarioSwitch {
@@ -39,6 +40,7 @@ struct Scenario {
     std::string world; // set instead of station for a world
     std::vector<ScenarioConsist> consists;
     std::vector<ScenarioSwitch> switches;
+    bool noPlayer = false; // consists only stand on the tracks, free camera
 };
 
 [[nodiscard]] Result<Scenario> parseScenario(std::string_view text);

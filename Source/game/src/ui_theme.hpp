@@ -26,6 +26,8 @@ inline constexpr ImU32 kSignal = IM_COL32(200, 16, 46, 255);
 void setup(const std::filesystem::path& assetsDir);
 [[nodiscard]] ImFont* textFont();
 [[nodiscard]] ImFont* displayFont();
+// Dimmed full-screen overlay with a centred bar (fraction < 0 = indeterminate); call while a blocking step is about to run.
+void busyOverlay(const char* text, float fraction = -1.f);
 
 // Scope: windows drawn inside look like debug tools (smaller text, blue-grey frames).
 class DebugStyle {

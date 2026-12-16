@@ -70,6 +70,7 @@ const std::vector<Field>& fields() {
         {"air.governor_off_bar", a(&AirBrakeDef::governorOff), ""},
         {"air.independent_brake", &AirBrakeDef::independentBrake, "0 | 1"},
         {"diesel.present", &DieselDef::present, "0 = traction at once, 1 = engine start-up sequence"},
+        {"diesel.engineless", &DieselDef::engineless, "1 = no engine until one is chosen (.785.eng)"},
         {"diesel.idle_rpm", dd(&DieselDef::idleRpm), ""},
         {"diesel.max_rpm", dd(&DieselDef::maxRpm), ""},
         {"diesel.crank_rpm", dd(&DieselDef::crankRpm), ""},
@@ -142,8 +143,7 @@ std::string_view distributorName(Distributor d) {
 
 } // namespace
 
-Result<VehicleDef> parseVehicleDef(std::string_view text) {
-    VehicleDef d;
+Result<bool> applyVehicleText(VehicleDef& d, std::string_view text) {
     int lineNo = 0;
     while (!text.empty()) {
         const std::size_t nl = text.find('\n');
@@ -199,6 +199,12 @@ Result<VehicleDef> parseVehicleDef(std::string_view text) {
         }
         if (!ok) return Error{std::format("line {}: bad value '{}' for {}", lineNo, value, key)};
     }
+    return true;
+}
+
+Result<VehicleDef> parseVehicleDef(std::string_view text) {
+    VehicleDef d;
+    if (auto r = applyVehicleText(d, text); !r) return Error{r.error().message};
     if (d.mass <= 0.0 || d.length <= 0.0 || d.axleBase <= 0.0 || d.axleBase >= d.length || d.gauge <= 0.0) {
         return Error{"mass, length, gauge and axle_base (< length) must be positive"};
     }

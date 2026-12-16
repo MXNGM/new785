@@ -25,6 +25,7 @@ struct SmokeSettings {
 // Everything the settings window edits (the app applies and saves it).
 struct SettingsState {
     bool vsync = true;
+    bool fullscreen = false;
     int fpsLimit = 240;
     float volume = 1.f; // 0..1 of the master volume
     float ambientVolume = 1.f;

@@ -322,4 +322,24 @@ void display(const char* text, float size, ImU32 color) {
     ImGui::PopFont();
 }
 
+void busyOverlay(const char* text, float fraction) {
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled({0.f, 0.f}, screen, IM_COL32(0, 0, 0, 150));
+    const float w = std::min(520.f, screen.x * 0.5f);
+    const ImVec2 c{screen.x * 0.5f, screen.y * 0.5f};
+    const ImVec2 ts = ui::textFont()->CalcTextSizeA(24.f, FLT_MAX, 0.f, text);
+    dl->AddText(ui::textFont(), 24.f, {c.x - ts.x * 0.5f, c.y - 36.f}, kSignWhite, text);
+    const ImVec2 p0{c.x - w * 0.5f, c.y}, p1{c.x + w * 0.5f, c.y + 12.f};
+    dl->AddRectFilled(p0, p1, kNavy);
+    if (fraction >= 0.f) {
+        dl->AddRectFilled(p0, {p0.x + w * std::clamp(fraction, 0.f, 1.f), p1.y}, kPoster);
+    } else {
+        const float seg = w * 0.3f;
+        const float t = std::fmod(static_cast<float>(ImGui::GetTime()) * 0.8f, 1.f);
+        const float x0 = p0.x + (w - seg) * t;
+        dl->AddRectFilled({x0, p0.y}, {x0 + seg, p1.y}, kPoster);
+    }
+}
+
 } // namespace game::ui

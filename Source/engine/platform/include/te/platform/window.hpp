@@ -51,6 +51,8 @@ public:
     [[nodiscard]] bool vsync() const noexcept { return m_vsync; }
 
     void setTitle(const std::string& title);
+    void setFullscreen(bool fullscreen);
+    [[nodiscard]] bool fullscreen() const noexcept { return m_fullscreen; }
     // Hides and locks the cursor (mouse look) or releases it.
     void setCursorCaptured(bool captured);
     [[nodiscard]] bool cursorCaptured() const noexcept { return m_cursorCaptured; }
@@ -73,6 +75,8 @@ private:
     Input m_input;
     bool m_vsync = true;
     bool m_cursorCaptured = false;
+    bool m_fullscreen = false;
+    i32 m_windowedX = 100, m_windowedY = 100, m_windowedW = 1600, m_windowedH = 900;
 };
 
 } // namespace te::platform

@@ -41,6 +41,7 @@ std::string pickFile(bool dds) {
     wchar_t buffer[MAX_PATH] = {};
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetForegroundWindow();
     ofn.lpstrFilter = dds ? L"Tekstura DDS (*.dds)\0*.dds\0" : L"Pojazd MaSzyny (*.mmd;*.fiz;*.e3d)\0*.mmd;*.fiz;*.e3d\0";
     ofn.lpstrFile = buffer;
     ofn.nMaxFile = MAX_PATH;
@@ -137,7 +138,7 @@ std::string pickFolder() {
         dialog->GetOptions(&options);
         dialog->SetOptions(options | FOS_PICKFOLDERS);
         IShellItem* item = nullptr;
-        if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&item))) {
+        if (SUCCEEDED(dialog->Show(GetForegroundWindow())) && SUCCEEDED(dialog->GetResult(&item))) {
             PWSTR path = nullptr;
             if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
                 out = fs::path(path).string();
@@ -156,18 +157,26 @@ std::string pickFolder() {
 
 std::string engineType(const fs::path& dir) {
     std::error_code ec;
+    std::string found;
     for (const auto& e : fs::directory_iterator(dir, ec)) {
-        std::string ext = e.path().extension().string();
-        for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (ext != ".fiz") continue;
+        const std::string ext = lower(e.path().extension().string());
+        if (ext != ".fiz" && ext != ".inc") continue;
         std::ifstream in(e.path(), std::ios::binary);
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const auto at = text.find("EngineType=");
-        if (at == std::string::npos) continue;
-        std::size_t end = at + 11;
-        while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end]))) ++end;
-        return text.substr(at + 11, end - at - 11);
+        const std::string text = lower(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+        for (std::size_t at = text.find("enginetype="); at != std::string::npos; at = text.find("enginetype=", at + 11)) {
+            std::size_t end = at + 11;
+            while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end]))) ++end;
+            found += text.substr(at + 11, end - at - 11) + ";";
+        }
     }
+    return found;
+}
+
+std::string incompatibility(const fs::path& dir, std::size_t groupCount) {
+    if (groupCount > 1) return "EZT (zespół): niekompatybilne";
+    const std::string engine = engineType(dir);
+    if (engine.find("electric") != std::string::npos && engine.find("diesel") == std::string::npos) return "elektrowóz: niekompatybilne";
+    if (lower(dir.filename().string()).find("6dg") != std::string::npos) return "6Dg: niekompatybilne (import się wywala)";
     return {};
 }
 
@@ -185,6 +194,7 @@ std::string groupVehicleName(const std::vector<te::assets::VehicleGroup>& groups
 
 std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const fs::path& vehiclesDir, const std::string& name, bool normals) {
     if (groups.empty()) return "Błąd: brak .mmd z modelem w folderze";
+    if (const std::string why = incompatibility(groups.front().variants.front().mmd.parent_path(), groups.size()); !why.empty()) return "Błąd: " + why;
     std::string out;
     int ok = 0;
     for (const te::assets::VehicleGroup& g : groups) {
@@ -211,9 +221,15 @@ std::string writeVehicleFromFiz(const fs::path& mmdOrE3d, const fs::path& vehicl
     auto def = te::dyn::vehicleDefFromFiz(fiz);
     if (!def) return "Brak " + name + ".veh: " + def.error().message;
     def.value().name = name;
+    const bool diesel = def.value().diesel.present;
+    if (diesel) {
+        def.value().diesel = te::dyn::DieselDef{};
+        def.value().diesel.present = true;
+        def.value().diesel.engineless = true;
+    }
     fs::create_directories(vehicleDir, ec);
     if (auto r = te::dyn::saveVehicleDef(veh, def.value()); !r) return "Błąd zapisu .veh: " + r.error().message;
-    return name + ".veh z " + fiz.filename().string();
+    return name + ".veh z " + fiz.filename().string() + (diesel ? " (bez silnika: wybierz silnik .785.eng, inaczej nie ruszy)" : "");
 }
 
 te::assets::E3dImportOptions autoImportOptions(const fs::path& e3d, const fs::path& vehicleDir) {
@@ -273,30 +289,75 @@ void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool ma
                              L" --int " + widen(kPs2Int[m_ps2Level]) + L" --skin-size " + widen(kPs2Skin[m_ps2Skin]) +
                              L" --tex-size " + widen(kPs2Tex[m_ps2Tex]);
     m_workerDone = false;
-    m_message = "Kompresja PS1…";
+    m_jobKind = 0;
+    m_jobTotal = 0;
+    m_jobLabel = "Kompresja PS1";
+    m_message.clear();
     m_worker = std::thread([this, cmd] {
         m_workerExit = runHidden(cmd);
         m_workerDone = true;
     });
 }
 
+void ImportPanel::startImportJob(std::string label, int total, std::function<std::string(std::atomic<int>&, bool&)> fn) {
+    if (m_worker.joinable()) return;
+    m_message.clear();
+    m_jobKind = 1;
+    m_jobLabel = std::move(label);
+    m_jobTotal = total;
+    m_jobDone = 0;
+    m_jobImported = false;
+    m_workerDone = false;
+    m_worker = std::thread([this, fn = std::move(fn)] {
+        bool imported = false;
+        m_jobResult = fn(m_jobDone, imported);
+        m_jobImported = imported;
+        m_workerDone = true;
+    });
+}
+
+void ImportPanel::drawProgress() const {
+    if (!m_worker.joinable()) return;
+    const float fraction = m_jobTotal > 0 ? static_cast<float>(m_jobDone.load()) / static_cast<float>(m_jobTotal) : -1.f * static_cast<float>(ImGui::GetTime());
+    const std::string text = m_jobTotal > 0 ? std::format("{}: {}/{}", m_jobLabel, m_jobDone.load(), m_jobTotal) : m_jobLabel + "…";
+    ImGui::ProgressBar(fraction, {-1.f, 22.f}, text.c_str());
+}
+
 void ImportPanel::finishPs2() {
     m_worker.join();
+    if (m_jobKind == 1) {
+        m_message = m_jobResult + m_jobSuffix;
+        m_jobSuffix.clear();
+        if (m_jobImported) m_imported = true;
+        return;
+    }
     if (m_workerExit != 0) {
         m_message = m_workerExit == -1 ? "Błąd: nie da się uruchomić Pythona"
                                        : "Błąd kompresji, kod " + std::to_string(m_workerExit) + " (python, numpy, Pillow?)";
         return;
     }
+    const std::string report = "\nRaport: " + (m_ps2Out / "PS2_raport.txt").string();
     if (m_ps2Manual) {
-        runImport(manualOptions(m_ps2Out / m_ps2E3d.filename(), m_ps2Name, false), m_ps2Name);
+        startImportJob("Import modelu", 0, [o = manualOptions(m_ps2Out / m_ps2E3d.filename(), m_ps2Name, false), name = m_ps2Name, dir = m_vehiclesDir](std::atomic<int>&, bool& imported) -> std::string {
+            auto r = te::assets::importE3d(o);
+            if (!r) return "Błąd: " + r.error().message;
+            imported = true;
+            return "Gotowe: " + r.value() + "\n" + writeVehicleFromFiz(o.e3dFile, dir / name);
+        });
     } else {
         std::ifstream f(m_ps2Out / "folder.txt");
         std::string rel;
         std::getline(f, rel);
-        m_message = importFolder(te::assets::scanVehicleFolder(m_ps2Out / rel), m_vehiclesDir, m_ps2Name, false);
-        m_imported = m_message.starts_with("Gotowe");
+        auto groups = te::assets::scanVehicleFolder(m_ps2Out / rel);
+        const int total = static_cast<int>(groups.size());
+        startImportJob("Import pojazdu", total, [groups = std::move(groups), dir = m_vehiclesDir, name = m_ps2Name](std::atomic<int>& done, bool& imported) {
+            std::string r = importFolder(groups, dir, name, false);
+            imported = r.starts_with("Gotowe");
+            done = static_cast<int>(groups.size());
+            return r;
+        });
     }
-    m_message += "\nRaport: " + (m_ps2Out / "PS2_raport.txt").string();
+    m_jobSuffix = report;
 }
 
 void ImportPanel::fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers) {
@@ -320,6 +381,8 @@ void ImportPanel::loadModelSources(const fs::path& e3d) {
     fill(m_skins, src.skins, true);
     fill(m_normals, src.normals, false);
     if (!m_skins.empty()) m_skins.front().selected = true;
+    const fs::path dir = e3d.parent_path();
+    m_modelProblem = incompatibility(dir, te::assets::scanVehicleFolder(dir).size());
     m_message = "Wczytano: " + std::to_string(m_skins.size()) + " malowań, " + std::to_string(m_normals.size()) + " map normalnych.";
 }
 
@@ -402,13 +465,7 @@ void ImportPanel::drawLibrary() {
                 le.groups = te::assets::scanVehicleFolder(d);
                 if (le.groups.empty()) continue;
                 le.name = folderVehicleName(d);
-                std::string lower = d.filename().string();
-                for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                const std::string engine = engineType(d);
-                if (le.groups.size() > 1) le.problem = "EZT (zespół): niekompatybilne";
-                else if (engine.find("Electric") != std::string::npos && engine.find("Diesel") == std::string::npos)
-                    le.problem = "elektrowóz: niekompatybilne";
-                else if (lower.find("6dg") != std::string::npos) le.problem = "6Dg: niekompatybilne (import się wywala)";
+                le.problem = incompatibility(d, le.groups.size());
                 out.push_back(std::move(le));
             }
             std::sort(out.begin(), out.end(), [](const LibraryEntry& a, const LibraryEntry& b) { return a.name < b.name; });
@@ -417,7 +474,7 @@ void ImportPanel::drawLibrary() {
     }
     if (m_libraryJob.valid()) {
         if (m_libraryJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) m_library = m_libraryJob.get();
-        else ImGui::TextUnformatted("Szukanie pojazdów…");
+        else ImGui::ProgressBar(-1.f * static_cast<float>(ImGui::GetTime()), {-1.f, 22.f}, "Szukanie pojazdów…");
     }
     if (m_library.empty()) return;
     ImGui::BeginChild("library", {0.f, 330.f}, ImGuiChildFlags_Borders);
@@ -435,15 +492,24 @@ void ImportPanel::drawLibrary() {
     const auto count = std::count_if(m_library.begin(), m_library.end(), [](const LibraryEntry& le) { return le.selected; });
     ImGui::BeginDisabled(count == 0 || m_worker.joinable());
     if (ImGui::Button(std::format("Importuj zaznaczone ({})", count).c_str(), {260.f, 30.f})) {
-        std::string report;
+        std::vector<std::pair<std::string, std::vector<te::assets::VehicleGroup>>> jobs;
         for (const LibraryEntry& le : m_library) {
-            if (!le.selected) continue;
-            report += le.name + ": " + importFolder(le.groups, m_vehiclesDir, cleanName(le.name), true) + "\n";
+            if (le.selected && le.problem.empty()) jobs.emplace_back(le.name, le.groups);
         }
-        m_message = report;
-        m_imported = true;
+        startImportJob("Import pojazdów", static_cast<int>(jobs.size()),
+                       [jobs = std::move(jobs), dir = m_vehiclesDir](std::atomic<int>& done, bool& imported) {
+                           std::string report;
+                           for (const auto& [name, groups] : jobs) {
+                               const std::string r = importFolder(groups, dir, cleanName(name), true);
+                               imported = imported || r.starts_with("Gotowe");
+                               report += name + ": " + r + "\n";
+                               ++done;
+                           }
+                           return report;
+                       });
     }
     ImGui::EndDisabled();
+    drawProgress();
 }
 
 void ImportPanel::drawPs2Options() {
@@ -464,6 +530,7 @@ void ImportPanel::scanFolder() {
     const fs::path dir = vehicleFolder(m_autoPath);
     m_variantsDir = dir;
     m_variants = dir.empty() ? std::vector<te::assets::VehicleGroup>{} : te::assets::scanVehicleFolder(dir);
+    m_variantsProblem = m_variants.empty() ? std::string{} : incompatibility(dir, m_variants.size());
 }
 
 void ImportPanel::drawAuto() {
@@ -487,7 +554,7 @@ void ImportPanel::drawAuto() {
         if (m_variants.empty()) {
             ImGui::TextColored({1.f, 0.5f, 0.4f, 1.f}, "Brak pojazdu (.mmd z modelem) w %s", m_variantsDir.string().c_str());
         } else {
-            if (m_variants.size() > 1) ImGui::TextUnformatted("Zespół: każdy człon to osobny pojazd.");
+            if (!m_variantsProblem.empty()) ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "Nie można zaimportować: %s", m_variantsProblem.c_str());
             ImGui::BeginChild("variants", {0.f, 180.f}, ImGuiChildFlags_Borders);
             for (const te::assets::VehicleGroup& g : m_variants) {
                 if (m_variants.size() > 1) ImGui::TextColored({0.6f, 0.85f, 1.f, 1.f}, "%s", groupVehicleName(m_variants, g, cleanName(m_name)).c_str());
@@ -502,16 +569,25 @@ void ImportPanel::drawAuto() {
     }
     drawPs2Options();
     const std::string name = cleanName(m_name);
-    ImGui::BeginDisabled(m_variants.empty() || name.empty() || m_worker.joinable());
-    if (ImGui::Button(m_worker.joinable() ? "Kompresja…" : "Importuj", {160.f, 30.f})) {
-        if (m_ps2) {
+    ImGui::BeginDisabled(m_variants.empty() || name.empty() || m_worker.joinable() || !m_variantsProblem.empty());
+    if (ImGui::Button(m_worker.joinable() ? "Pracuję…" : "Importuj", {160.f, 30.f})) {
+        m_variantsProblem = incompatibility(m_variantsDir, m_variants.size());
+        if (!m_variantsProblem.empty()) {
+            m_message = "Błąd: " + m_variantsProblem;
+        } else if (m_ps2) {
             startPs2(m_variantsDir, name, false);
         } else {
-            m_message = importFolder(m_variants, m_vehiclesDir, name, true);
-            m_imported = m_message.starts_with("Gotowe");
+            startImportJob("Import pojazdu", static_cast<int>(m_variants.size()),
+                           [groups = m_variants, dir = m_vehiclesDir, name](std::atomic<int>& done, bool& imported) {
+                               std::string r = importFolder(groups, dir, name, true);
+                               imported = r.starts_with("Gotowe");
+                               done = static_cast<int>(groups.size());
+                               return r;
+                           });
         }
     }
     ImGui::EndDisabled();
+    drawProgress();
 }
 
 void ImportPanel::drawNewModel() {
@@ -556,12 +632,26 @@ void ImportPanel::drawNewModel() {
     drawPs2Options();
 
     const std::string name = cleanName(m_name);
-    ImGui::BeginDisabled(m_path[0] == 0 || name.empty() || m_worker.joinable());
-    if (ImGui::Button(m_worker.joinable() ? "Kompresja…" : "Importuj", {160.f, 30.f})) {
-        if (m_ps2) startPs2(m_path, name, true);
-        else runImport(manualOptions(m_path, name, true), name);
+    if (!m_modelProblem.empty()) ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "Nie można zaimportować: %s", m_modelProblem.c_str());
+    ImGui::BeginDisabled(m_path[0] == 0 || name.empty() || m_worker.joinable() || !m_modelProblem.empty());
+    if (ImGui::Button(m_worker.joinable() ? "Pracuję…" : "Importuj", {160.f, 30.f})) {
+        const fs::path dir = fs::path(m_path).parent_path();
+        m_modelProblem = incompatibility(dir, te::assets::scanVehicleFolder(dir).size());
+        if (!m_modelProblem.empty()) {
+            m_message = "Błąd: " + m_modelProblem;
+        } else if (m_ps2) {
+            startPs2(m_path, name, true);
+        } else {
+            startImportJob("Import modelu", 0, [o = manualOptions(m_path, name, true), name, dir = m_vehiclesDir](std::atomic<int>&, bool& imported) -> std::string {
+                auto r = te::assets::importE3d(o);
+                if (!r) return "Błąd: " + r.error().message;
+                imported = true;
+                return "Gotowe: " + r.value() + "\n" + writeVehicleFromFiz(o.e3dFile, dir / name);
+            });
+        }
     }
     ImGui::EndDisabled();
+    drawProgress();
 }
 
 void ImportPanel::drawAddSkins() {

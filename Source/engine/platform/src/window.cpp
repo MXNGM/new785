@@ -111,6 +111,22 @@ void Window::setVsync(bool enabled) {
 
 void Window::setTitle(const std::string& title) { glfwSetWindowTitle(m_window, title.c_str()); }
 
+void Window::setFullscreen(bool fullscreen) {
+    if (fullscreen == m_fullscreen) return;
+    if (fullscreen) {
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+        if (!mode) return;
+        glfwGetWindowPos(m_window, &m_windowedX, &m_windowedY);
+        glfwGetWindowSize(m_window, &m_windowedW, &m_windowedH);
+        glfwSetWindowMonitor(m_window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+    } else {
+        glfwSetWindowMonitor(m_window, nullptr, m_windowedX, m_windowedY, m_windowedW, m_windowedH, 0);
+    }
+    m_fullscreen = fullscreen;
+    glfwSwapInterval(m_vsync ? 1 : 0);
+}
+
 void Window::setCursorCaptured(bool captured) {
     if (captured == m_cursorCaptured) {
         return;
