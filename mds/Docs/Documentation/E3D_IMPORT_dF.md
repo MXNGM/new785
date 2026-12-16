@@ -150,7 +150,7 @@ trójkąty. Cel: ≤ 32 draw calle na pojazd (GTX 960).
 2. `te::assets::loadModel785` (`engine/assets`) + test doctest; dane z modów walidować przez `Result`.
 3. `Renderer`: model statyczny (węzły przemnożone, scalone według materiału), skórka = tekstura slotu 1.
 4. `.veh`: klucze modelu; w `app.cpp` pojazd z modelem rysowany zamiast klocka (`scale 1`, Y=0 = szyna).
-   Test: `bar game --station bedzin` z SM42 + zrzut ekranu.
+   Test: `785.exe --station bedzin` z SM42 + zrzut ekranu.
 5. Hierarchia: koła, wózki, `_on` / `_off`, LOD (macierze w buforze pojazdu, zero alokacji w klatce).
 6. M+: normalmapy w shaderze, światła, dym, kabina + `cab.txt`, dźwięk (`sounds.txt`, miniaudio),
    `.fiz → .veh`.

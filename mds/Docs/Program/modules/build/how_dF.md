@@ -57,5 +57,6 @@ sprawdź też `-Wshadow -Wconversion` na zmienionych plikach. Build MSVC robi w�
 
 
 ## Układ 785/ (po restrukturyzacji 2026-12-16)
-`Source/` = kod + `assets/` + `third_party/` + `CMakeLists.txt` + `CMakePresets.json`; `cmake/` (moduły CMake), `Tools/`, `build/`, `mds/`. `bar` (w korzeniu) buduje i uruchamia. Gra szuka `assets` w górę od exe i w `Source/assets`. Paczka do uruchomienia: `Tools\package.ps1` -> `buildelease\` (`-ForRelease -Version X` dodaje zip bez modeli pojazdów). Publikacja: `Tools\publish.ps1` (main bez .claude i mds, remote-m pełna kopia).
+`Source/` = kod + `assets/` + `third_party/` + `CMakeLists.txt` + `CMakePresets.json`; `cmake/` (moduły CMake), `Tools/`, `build/`, `mds/`. Gra szuka `assets` w górę od exe i w `Source/assets`. Paczka do uruchomienia: `Tools\package.ps1` -> `build
+elease\` (`-ForRelease -Version X` dodaje zip bez modeli pojazdów). Publikacja: `Tools\publish.ps1` (main bez .claude i mds, remote-m pełna kopia).
 Uwaga: cache CMake wskazuje sources zależności w `build/_old_windows/_deps` (FETCHCONTENT_SOURCE_DIR_*); nie kasuj tego folderu, albo skonfiguruj od nowa z siecią.

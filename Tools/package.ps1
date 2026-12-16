@@ -7,7 +7,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root "build\windows\bin\RelWithDebInfo"
 $out = Join-Path $root "build\release"
 foreach ($f in "785.exe", "785editor.exe", "texcook.exe", "stationgen.exe") {
-    if (-not (Test-Path (Join-Path $bin $f))) { throw "missing $f in $bin (run bar --no-run first)" }
+    if (-not (Test-Path (Join-Path $bin $f))) { throw "missing $f in $bin (build the windows-release preset first)" }
 }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory $out | Out-Null
