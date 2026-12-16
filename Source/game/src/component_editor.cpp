@@ -25,11 +25,17 @@ using Field = ComponentEditor::Field;
 
 const std::vector<Field>& engineFields() {
     static const std::vector<Field> f{
+        {"info.layout", "Konstrukcja", "Układ", "", 0, 0, 0, "Rzędowy, V (np. V60, V90) albo bokser.", true},
+        {"info.stroke_cycle", "Konstrukcja", "Cykl pracy", "", 0, 0, 0, "2 albo 4 suwy.", true},
+        {"info.cylinders", "Konstrukcja", "Liczba cylindrów", "", 1, 24, 8, "Zmienia model 3D i pojemność."},
+        {"info.bore_mm", "Konstrukcja", "Średnica cylindra", "mm", 80, 600, 250, "Zmienia model 3D i pojemność."},
+        {"info.stroke_mm", "Konstrukcja", "Skok tłoka", "mm", 80, 700, 270, "Zmienia ruch tłoków w modelu 3D, pojemność i prędkość tłoka."},
+        {"info.rod_ratio", "Konstrukcja", "Długość korbowodu / promień korby", "", 2, 6, 3.4, "Typowo 3..4."},
+        {"info.compression", "Konstrukcja", "Stopień sprężania", "", 8, 26, 14, "Typowo 12..22 dla diesla."},
+        {"info.bmep_bar", "Konstrukcja", "Średnie ciśnienie użyteczne", "bar", 2, 32, 9, "Od niego zależy moc z konstrukcji."},
+        {"info.aspiration", "Konstrukcja", "Doładowanie", "", 0, 0, 0, "Np. wolnossący, turbo, Roots.", true},
         {"info.power_kw", "Ogólne", "Moc znamionowa", "kW", 100, 4000, 588, "Moc silnika na wale (dane opisowe i wykres)."},
         {"info.mass_kg", "Ogólne", "Masa", "kg", 500, 30000, 7400, "Masa silnika (dane opisowe)."},
-        {"info.layout", "Ogólne", "Układ", "", 0, 0, 0, "Np. V, rzędowy.", true},
-        {"info.cylinders", "Ogólne", "Cylindry", "", 0, 0, 0, "Liczba cylindrów.", true},
-        {"info.stroke_mm", "Ogólne", "Skok", "mm", 0, 0, 0, "Skok tłoka (dane opisowe).", true},
         {"diesel.idle_rpm", "Obroty", "Obroty jałowe", "obr/min", 100, 1200, 496, "Obroty na biegu jałowym."},
         {"diesel.max_rpm", "Obroty", "Obroty znamionowe", "obr/min", 300, 2200, 1000, "Obroty maksymalne = znamionowe; wchodzą do ostrzeżeń o niezgodności."},
         {"diesel.rpm_up_per_s", "Obroty", "Narastanie obrotów", "obr/min/s", 20, 600, 180, "Jak szybko rosną obroty."},
@@ -379,6 +385,20 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                     text[sizeof(text) - 1] = 0;
                     ImGui::SetNextItemWidth(inner - 60.f);
                     if (ImGui::InputText("##t", text, sizeof(text)) && text[0]) set(f.key, text);
+                    const std::string key = f.key;
+                    if (key == "info.layout") {
+                        for (const char* l : {"rzędowy", "V60", "V90", "bokser"}) {
+                            if (ImGui::SmallButton(l)) set(f.key, l);
+                            ImGui::SameLine();
+                        }
+                        ImGui::NewLine();
+                    } else if (key == "info.stroke_cycle") {
+                        for (const char* c : {"2", "4"}) {
+                            if (ImGui::SmallButton(c[0] == '2' ? "2-suw" : "4-suw")) set(f.key, c);
+                            ImGui::SameLine();
+                        }
+                        ImGui::NewLine();
+                    }
                 } else {
                     double v = f.def;
                     if (!missing) {
@@ -624,6 +644,44 @@ struct Scene {
 
 } // namespace
 
+void ComponentEditor::drawDesign(float width) {
+    ui::heading("Konstrukcja silnika");
+    const int cycle = number("info.stroke_cycle", 4.0) < 3.0 ? 2 : 4;
+    const double n = std::round(std::clamp(number("info.cylinders", 8.0), 1.0, 24.0));
+    const double bore = std::max(10.0, number("info.bore_mm", 250.0));
+    const double stroke = std::max(10.0, number("info.stroke_mm", 270.0));
+    const double bmep = std::max(0.0, number("info.bmep_bar", 9.0));
+    const double rpm = std::max(100.0, number("diesel.max_rpm", 1000.0));
+    const double comp = number("info.compression", 14.0);
+    const double declared = number("info.power_kw", 0.0);
+    constexpr double kPi = 3.14159265358979;
+    const double perCyl = kPi / 4.0 * bore * bore * stroke * 1e-6; // litres
+    const double total = perCyl * n;
+    const double powerKw = bmep * 1e5 * total * 1e-3 * (rpm / 60.0) / (cycle == 4 ? 2.0 : 1.0) / 1000.0;
+    const double torque = powerKw * 1000.0 / (rpm * 2.0 * kPi / 60.0);
+    const double pistonSpeed = 2.0 * stroke * 1e-3 * rpm / 60.0;
+    ImGui::Text("Pojemność skokowa: %.1f l (%.2f l na cylinder)", total, perCyl);
+    ImGui::Text("Moc z konstrukcji: %.0f kW (%.0f KM), moment %.0f Nm", powerKw, powerKw * 1.35962, torque);
+    ImGui::Text("Moc jednostkowa: %.1f kW/l, stosunek skok/średnica %.2f", total > 0.0 ? powerKw / total : 0.0, stroke / bore);
+    ImGui::Text("Średnia prędkość tłoka: %.1f m/s", pistonSpeed);
+    if (pistonSpeed > 11.0) ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "Za szybki tłok dla silnika trakcyjnego (powyżej ok. 11 m/s): zużycie, awarie.");
+    else if (pistonSpeed > 9.0) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Wysoka prędkość tłoka (powyżej ok. 9 m/s).");
+    if (comp < 12.0 || comp > 22.0) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Stopień sprężania %.1f poza typowym 12..22 dla diesla.", comp);
+    if (bmep > (cycle == 2 ? 8.0 : 24.0)) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Wysokie średnie ciśnienie użyteczne: wymaga doładowania.");
+    if (declared > 0.0) {
+        const double diff = (powerKw - declared) / declared * 100.0;
+        ImGui::TextColored(std::fabs(diff) < 15.0 ? ImVec4{0.6f, 0.9f, 0.6f, 1.f} : ImVec4{1.f, 0.8f, 0.2f, 1.f}, "Moc zapisana: %.0f kW (różnica %+.0f %%)", declared, diff);
+    }
+    const float half = (width - 6.f) / 2.f;
+    if (ui::tile("Moc z konstrukcji", half, 32.f)) set("info.power_kw", std::format("{:.0f}", powerKw));
+    ImGui::SameLine(0.f, 6.f);
+    if (ui::tile("Ciśnienie do mocy", half, 32.f) && declared > 0.0 && total > 0.0) {
+        const double b = declared * 1000.0 / ((total * 1e-3) * (rpm / 60.0) / (cycle == 4 ? 2.0 : 1.0)) / 1e5;
+        set("info.bmep_bar", std::format("{:.2f}", b));
+    }
+    ImGui::Dummy({0.f, 6.f});
+}
+
 void ComponentEditor::drawEngine3D(float width, double rpm, bool running) {
     ui::heading("Model 3D silnika (generowany z danych)");
     const std::string layout = lowered(get("info.layout"));
@@ -640,11 +698,11 @@ void ComponentEditor::drawEngine3D(float width, double rpm, bool running) {
     }
     const bool banks = vee || opposed;
     const int throws = banks ? std::max(1, (n + 1) / 2) : n;
-    const float stroke = static_cast<float>(std::clamp(number("info.stroke_mm", 0.0), 0.0, 2000.0));
-    const float boreMm = static_cast<float>(std::clamp(number("info.bore_mm", 0.0), 0.0, 2000.0));
+    const float stroke = static_cast<float>(std::clamp(number("info.stroke_mm", 270.0), 10.0, 2000.0));
+    const float boreMm = static_cast<float>(std::clamp(number("info.bore_mm", 250.0), 10.0, 2000.0));
     const float r = 1.f;
     const float bore = (stroke > 0.f && boreMm > 0.f ? boreMm / stroke * 2.f : 1.7f) * r;
-    const float rod = 3.3f * r;
+    const float rod = static_cast<float>(std::clamp(number("info.rod_ratio", 3.4), 1.8, 6.0)) * r;
     const float pitch = bore * (banks ? 1.55f : 1.3f);
     const float len = pitch * throws;
     const float halfBank = static_cast<float>(vAngle * 3.14159265 / 360.0);
@@ -972,6 +1030,7 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
                 t.emplace_back(static_cast<float>(rpm), static_cast<float>(kw * 1000.0 / (rpm * 2.0 * 3.14159265 / 60.0)));
             }
             rebuildBench();
+            drawDesign(w);
             drawEngine3D(w, m_bench.rpm, m_benchOk && (m_bench.running || m_bench.cranking));
             drawPlot("Moc w funkcji obrotów", w, 110.f, p, {}, "obr/min", std::format("moc, max {:.0f} kW", power).c_str(), "");
             drawPlot("Moment obrotowy", w, 110.f, t, {}, "obr/min", "moment [Nm]", "");
