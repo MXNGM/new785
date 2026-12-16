@@ -81,6 +81,8 @@ private:
     void drawGeneratorBench(float width);
     void drawEngine3D(float width, double rpm, bool running);
     void drawDesign(float width);
+    [[nodiscard]] double designPowerKw() const;
+    void writeDerivedPower();
     float m_yaw = 0.7f, m_pitch = 0.5f;
     bool m_autoSpin = true;
     double m_crank = 100.0;

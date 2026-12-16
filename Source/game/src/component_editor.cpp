@@ -34,7 +34,6 @@ const std::vector<Field>& engineFields() {
         {"info.compression", "Konstrukcja", "Stopień sprężania", "", 8, 26, 14, "Typowo 12..22 dla diesla."},
         {"info.bmep_bar", "Konstrukcja", "Średnie ciśnienie użyteczne", "bar", 2, 32, 9, "Od niego zależy moc z konstrukcji."},
         {"info.aspiration", "Konstrukcja", "Doładowanie", "", 0, 0, 0, "Np. wolnossący, turbo, Roots.", true},
-        {"info.power_kw", "Ogólne", "Moc znamionowa", "kW", 100, 4000, 588, "Moc silnika na wale (dane opisowe i wykres)."},
         {"info.mass_kg", "Ogólne", "Masa", "kg", 500, 30000, 7400, "Masa silnika (dane opisowe)."},
         {"diesel.idle_rpm", "Obroty", "Obroty jałowe", "obr/min", 100, 1200, 496, "Obroty na biegu jałowym."},
         {"diesel.max_rpm", "Obroty", "Obroty znamionowe", "obr/min", 300, 2200, 1000, "Obroty maksymalne = znamionowe; wchodzą do ostrzeżeń o niezgodności."},
@@ -154,6 +153,37 @@ std::string ComponentEditor::get(const std::string& key, std::string* comment) c
     return {};
 }
 
+double ComponentEditor::designPowerKw() const {
+    constexpr double kPi = 3.14159265358979;
+    const int cycle = number("info.stroke_cycle", 4.0) < 3.0 ? 2 : 4;
+    const double n = std::round(std::clamp(number("info.cylinders", 8.0), 1.0, 24.0));
+    const double bore = std::max(10.0, number("info.bore_mm", 250.0));
+    const double stroke = std::max(10.0, number("info.stroke_mm", 270.0));
+    const double bmep = std::max(0.0, number("info.bmep_bar", 9.0));
+    const double rpm = std::max(100.0, number("diesel.max_rpm", 1000.0));
+    const double litres = kPi / 4.0 * bore * bore * stroke * 1e-6 * n;
+    return bmep * 1e5 * litres * 1e-3 * (rpm / 60.0) / (cycle == 4 ? 2.0 : 1.0) / 1000.0;
+}
+
+void ComponentEditor::writeDerivedPower() {
+    if (m_kind != ComponentKind::Engine) return;
+    const std::string value = std::format("{:.0f}", designPowerKw());
+    const std::string line = "info.power_kw = " + value + "  # wyliczone z konstrukcji (cylindry, wymiary, ciśnienie, obroty)";
+    for (std::string& raw : m_lines) {
+        const std::string body = trim(raw.substr(0, raw.find('#')));
+        const std::size_t eq = body.find('=');
+        if (eq != std::string::npos && trim(body.substr(0, eq)) == "info.power_kw") {
+            if (raw != line) {
+                raw = line;
+                m_dirty = true;
+            }
+            return;
+        }
+    }
+    m_lines.push_back(line);
+    m_dirty = true;
+}
+
 void ComponentEditor::set(const std::string& key, const std::string& value) {
     for (std::string& raw : m_lines) {
         const std::size_t hash = raw.find('#');
@@ -162,10 +192,12 @@ void ComponentEditor::set(const std::string& key, const std::string& value) {
         if (eq == std::string::npos || trim(body.substr(0, eq)) != key) continue;
         raw = key + " = " + value + (hash == std::string::npos ? std::string{} : "  " + raw.substr(hash));
         m_dirty = true;
+        if (m_kind == ComponentKind::Engine && key != "info.power_kw") writeDerivedPower();
         return;
     }
     m_lines.push_back(key + " = " + value + "  # ASSUMPTION szacunek (edytor)");
     m_dirty = true;
+    if (m_kind == ComponentKind::Engine && key != "info.power_kw") writeDerivedPower();
 }
 
 void ComponentEditor::clearComment(const std::string& key) {
@@ -189,6 +221,7 @@ double ComponentEditor::number(const std::string& key, double fallback) const {
 }
 
 void ComponentEditor::save(const fs::path& path) {
+    writeDerivedPower();
     std::string text;
     for (const std::string& l : m_lines) text += l + '\n';
     auto check = te::dyn::parseEngineDef(text, m_kind);
@@ -644,7 +677,7 @@ struct Scene {
 
 } // namespace
 
-void ComponentEditor::drawDesign(float width) {
+void ComponentEditor::drawDesign(float) {
     ui::heading("Konstrukcja silnika");
     const int cycle = number("info.stroke_cycle", 4.0) < 3.0 ? 2 : 4;
     const double n = std::round(std::clamp(number("info.cylinders", 8.0), 1.0, 24.0));
@@ -653,32 +686,23 @@ void ComponentEditor::drawDesign(float width) {
     const double bmep = std::max(0.0, number("info.bmep_bar", 9.0));
     const double rpm = std::max(100.0, number("diesel.max_rpm", 1000.0));
     const double comp = number("info.compression", 14.0);
-    const double declared = number("info.power_kw", 0.0);
     constexpr double kPi = 3.14159265358979;
     const double perCyl = kPi / 4.0 * bore * bore * stroke * 1e-6; // litres
     const double total = perCyl * n;
-    const double powerKw = bmep * 1e5 * total * 1e-3 * (rpm / 60.0) / (cycle == 4 ? 2.0 : 1.0) / 1000.0;
+    const double powerKw = designPowerKw();
     const double torque = powerKw * 1000.0 / (rpm * 2.0 * kPi / 60.0);
     const double pistonSpeed = 2.0 * stroke * 1e-3 * rpm / 60.0;
-    ImGui::Text("Pojemność skokowa: %.1f l (%.2f l na cylinder)", total, perCyl);
-    ImGui::Text("Moc z konstrukcji: %.0f kW (%.0f KM), moment %.0f Nm", powerKw, powerKw * 1.35962, torque);
+    ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(242, 194, 0, 255));
+    ImGui::Text("Moc znamionowa: %.0f kW (%.0f KM) przy %.0f obr/min", powerKw, powerKw * 1.35962, rpm);
+    ImGui::PopStyleColor();
+    ImGui::Text("Moment: %.0f Nm, pojemność skokowa %.1f l (%.2f l na cylinder)", torque, total, perCyl);
     ImGui::Text("Moc jednostkowa: %.1f kW/l, stosunek skok/średnica %.2f", total > 0.0 ? powerKw / total : 0.0, stroke / bore);
     ImGui::Text("Średnia prędkość tłoka: %.1f m/s", pistonSpeed);
     if (pistonSpeed > 11.0) ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "Za szybki tłok dla silnika trakcyjnego (powyżej ok. 11 m/s): zużycie, awarie.");
     else if (pistonSpeed > 9.0) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Wysoka prędkość tłoka (powyżej ok. 9 m/s).");
     if (comp < 12.0 || comp > 22.0) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Stopień sprężania %.1f poza typowym 12..22 dla diesla.", comp);
     if (bmep > (cycle == 2 ? 8.0 : 24.0)) ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Wysokie średnie ciśnienie użyteczne: wymaga doładowania.");
-    if (declared > 0.0) {
-        const double diff = (powerKw - declared) / declared * 100.0;
-        ImGui::TextColored(std::fabs(diff) < 15.0 ? ImVec4{0.6f, 0.9f, 0.6f, 1.f} : ImVec4{1.f, 0.8f, 0.2f, 1.f}, "Moc zapisana: %.0f kW (różnica %+.0f %%)", declared, diff);
-    }
-    const float half = (width - 6.f) / 2.f;
-    if (ui::tile("Moc z konstrukcji", half, 32.f)) set("info.power_kw", std::format("{:.0f}", powerKw));
-    ImGui::SameLine(0.f, 6.f);
-    if (ui::tile("Ciśnienie do mocy", half, 32.f) && declared > 0.0 && total > 0.0) {
-        const double b = declared * 1000.0 / ((total * 1e-3) * (rpm / 60.0) / (cycle == 4 ? 2.0 : 1.0)) / 1e5;
-        set("info.bmep_bar", std::format("{:.2f}", b));
-    }
+    ImGui::TextDisabled("Moc wynika z konstrukcji: zmień cylindry, wymiary, ciśnienie albo obroty.");
     ImGui::Dummy({0.f, 6.f});
 }
 
@@ -1018,7 +1042,7 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
         if (m_lines.empty()) {
             ImGui::TextDisabled("Wybierz komponent.");
         } else if (m_kind == ComponentKind::Engine) {
-            const double power = number("info.power_kw", 588.0);
+            const double power = designPowerKw();
             const double maxRpm = std::max(100.0, number("diesel.max_rpm", 1000.0));
             const double idle = number("diesel.idle_rpm", 496.0);
             const double expo = number("diesel.power_exponent", 2.0);
