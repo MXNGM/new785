@@ -15,7 +15,7 @@ namespace te::world {
 namespace {
 
 constexpr double kDegToRad = 0.017453292519943295;
-constexpr double kJoinTolerance = 0.01;
+constexpr double kJoinTolerance = 1.0;
 
 double headingOf(const glm::dvec3& v) { return std::atan2(v.z, v.x); }
 
@@ -109,7 +109,7 @@ std::string formatWorld(const World& world) {
     if (!world.name.empty()) out += "name " + world.name + "\n";
     for (const WorldTile& t : world.tiles) {
         out += t.autoPlace ? std::format("tile {} auto\n", t.station)
-                           : std::format("tile {} {:.3f} {:.3f} {:.3f}\n", t.station, t.place.x, t.place.z, t.place.yawDeg);
+                           : std::format("tile {} {:.4f} {:.4f} {:.7f}\n", t.station, t.place.x, t.place.z, t.place.yawDeg);
     }
     for (const WorldLink& l : world.links) out += std::format("link {} {} {} {}\n", l.tileA, l.connectorA, l.tileB, l.connectorB);
     return out;

@@ -2,6 +2,7 @@
 
 #include "ui_theme.hpp"
 
+#include "te/osm/station_generator.hpp"
 #include "te/world/mods.hpp"
 
 #include <glm/common.hpp>
@@ -33,12 +34,13 @@ std::string displayName(std::string s) {
     return s;
 }
 
-std::string fileStem(std::string name) {
-    for (char& c : name) {
+std::string fileStem(const std::string& name) {
+    std::string out;
+    for (const char c : te::osm::asciiName(name)) {
         const auto u = static_cast<unsigned char>(c);
-        if (u < 0x80) c = std::isalnum(u) ? static_cast<char>(std::tolower(u)) : '_';
+        out += std::isalnum(u) ? static_cast<char>(std::tolower(u)) : '_';
     }
-    return name.empty() ? std::string("swiat") : name;
+    return out.empty() ? std::string("swiat") : out;
 }
 
 double distanceToSegment(glm::dvec2 p, glm::dvec2 a, glm::dvec2 b) {

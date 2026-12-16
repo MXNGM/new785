@@ -3489,7 +3489,17 @@ int App::run() {
             case MenuAction::Play:
                 if (auto lastScenario = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) m_pendingScenario = std::move(lastScenario).value();
                 break;
-            case MenuAction::Choose: m_journeyOpen = true; break;
+            case MenuAction::Choose: {
+                scanStations();
+                scanWorlds();
+                std::vector<LauncherStation> stations, worlds;
+                for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
+                for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
+                m_launcher.setStations(stations);
+                m_journey.refresh(std::move(stations), std::move(worlds));
+                m_journeyOpen = true;
+                break;
+            }
             case MenuAction::LoadSave:
             case MenuAction::DeleteSave: {
                 const auto saves = listSaves();

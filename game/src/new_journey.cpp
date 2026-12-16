@@ -57,6 +57,17 @@ void NewJourney::setWorlds(std::vector<LauncherStation> worlds) {
     std::erase_if(m_info, [](const auto& kv) { return kv.first.starts_with("w:"); });
 }
 
+void NewJourney::refresh(std::vector<LauncherStation> stations, std::vector<LauncherStation> worlds) {
+    const auto& items = list();
+    const std::string stem = m_station >= 0 && m_station < static_cast<int>(items.size()) ? items[static_cast<std::size_t>(m_station)].stem : std::string();
+    const int mode = m_mode;
+    setStations(std::move(stations));
+    setWorlds(std::move(worlds));
+    m_mode = mode == 1 && m_worlds.empty() ? 0 : mode;
+    if (!stem.empty()) select(stem);
+    else if (!list().empty()) select(list().front().stem);
+}
+
 void NewJourney::setMode(int mode) {
     if (mode == m_mode || (mode == 1 && m_worlds.empty())) return;
     m_mode = mode;

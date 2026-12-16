@@ -24,6 +24,7 @@ public:
     void setWorlds(std::vector<LauncherStation> worlds);
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
     void select(const std::string& stem);
+    void refresh(std::vector<LauncherStation> stations, std::vector<LauncherStation> worlds);
     [[nodiscard]] JourneyAction draw();
     [[nodiscard]] const te::world::Scenario& scenario() const noexcept { return m_scenario; }
     [[nodiscard]] bool startInCab() const noexcept { return m_cab; }
