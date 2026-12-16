@@ -75,6 +75,7 @@ struct LaunchOptions {
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openWorldCreator = false; // 785editor: open the world creator at start
     std::string componentToOpen;
+    std::string depotEngine; // --depot-engine <name>: depot test of an engine
     bool openComponentEditor = false; // open the component editor at start (menu mode)
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
     std::string scenarioPath;   // start from a .scn file (as the launcher's "Graj")
@@ -141,6 +142,7 @@ private:
     void drawDepotWindow();
     bool m_depot = false;
     std::string m_depotVehicle, m_depotSkin;
+    std::string m_depotEngine; // engine under test in the depot ("" = normal depot)
     Launcher m_launcher;
     bool m_launcherActive = false;
     // Player menus (T3.5): main menu over an orbiting station view, the old launcher behind "Wybierz".

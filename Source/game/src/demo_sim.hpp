@@ -43,6 +43,9 @@ public:
     [[nodiscard]] bool hasScenario() const noexcept { return m_scenario.has_value(); }
     // Vehicle viewer (Lokomotywownia): only lights, battery and pause commands are applied.
     void setViewOnly(bool on) noexcept { m_viewOnly = on; }
+    // Depot engine test: the engine and its throttle work, the vehicle stays where it is.
+    void setBench(bool on) noexcept { m_bench = on; }
+    [[nodiscard]] bool bench() const noexcept { return m_bench; }
     [[nodiscard]] bool viewOnly() const noexcept { return m_viewOnly; }
 
     // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
@@ -160,6 +163,7 @@ private:
     bool placeScenario(std::string& error);
     std::optional<te::world::Scenario> m_scenario;
     bool m_viewOnly = false;
+    bool m_bench = false;
     std::string m_narrowLoco = "lxd2";
     std::vector<std::string> m_trainIds;
     std::vector<std::string> m_cutIds;

@@ -3,9 +3,11 @@
 // "Edytor komponentow": engines (.785.eng), generators (.785.gen) and gearboxes (.785.gbx) in assets/mods/engines/.
 // A form driven by one field table per kind, live charts; comments and unknown keys of the file are kept.
 
+#include "te/dyn/diesel_electric.hpp"
 #include "te/dyn/engine_def.hpp"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,13 @@ public:
         m_pick = std::move(pick);
     }
     [[nodiscard]] bool isOpen() const noexcept { return m_open; }
+    void close() noexcept { m_open = false; }
+    // Name of the saved engine the user wants to try in the depot (3D, sound), once.
+    [[nodiscard]] std::optional<std::string> takeTest() {
+        auto r = std::move(m_test);
+        m_test.reset();
+        return r;
+    }
     void draw();
     // True once after a save or delete (the game must reload its component lists).
     [[nodiscard]] bool takeChanged() noexcept {
@@ -64,6 +73,19 @@ private:
 
     std::filesystem::path m_dir;
     bool m_open = false;
+    std::optional<std::string> m_test;
+    // Test bench: the engine as edited, running on the same diesel model as the game.
+    void rebuildBench();
+    void drawBench(float width);
+    static void drawDial(float cx, float cy, float radius, float fraction, float warnFrom, const char* label, const char* text);
+    te::dyn::DieselDef m_benchDef;
+    te::dyn::DieselState m_bench;
+    std::string m_benchText;
+    bool m_benchOk = false;
+    bool m_benchBattery = true, m_benchFuel = true, m_benchOil = true;
+    float m_benchNotch = 0.f, m_benchLoad = 0.f;
+    double m_benchTime = 0.0;
+    std::vector<float> m_traceRpm, m_traceTemp;
     std::string m_pick; // entry to select once the list is scanned (tests, screenshots)
     bool m_scanned = false;
     bool m_changed = false;

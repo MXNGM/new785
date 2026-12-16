@@ -483,6 +483,7 @@ void App::finishScenario(const te::world::Scenario& scenario) {
 }
 
 void App::startDepot() {
+    if (!m_options.depotEngine.empty()) m_depotEngine = m_options.depotEngine;
     leaveWorld();
     te::rail::TrackNetwork net;
     net.addSegment(te::rail::CubicCurve::straight({0.0, kTrackHeight, -70.0}, {0.0, kTrackHeight, 70.0}), te::rail::kGauge1435);
@@ -514,9 +515,11 @@ void App::placeDepotVehicle(const std::string& vehicle, const std::string& skin)
     c.skins = {skin};
     c.player = true;
     c.handbrake = true;
+    if (!m_depotEngine.empty()) c.engines = {m_depotEngine};
     s.consists.push_back(std::move(c));
     std::string error;
     if (!m_sim.applyScenario(s, error)) m_mapMessage = "Lokomotywownia: " + error;
+    m_sim.setBench(!m_depotEngine.empty());
     m_depotVehicle = vehicle;
     m_depotSkin = skin;
     m_commands.push(m_sim.currentTick() + 1, 0, LocoSwitchCommand{m_sim.cabVehicle(), LocoSwitch::Battery, true});
@@ -530,6 +533,28 @@ void App::drawDepotWindow() {
     ImGui::TextWrapped("C: kamera na pojazd / w kabinie. L: swiatla. Jazda wylaczona.");
     if (ImGui::Button("Wroc do menu (Esc)")) returnToLauncher();
     ImGui::Separator();
+    if (m_sim.bench() && m_sim.hasVehicle()) {
+        const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
+        ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Test silnika: %s", m_depotEngine.c_str());
+        if (cab && cab->def.diesel.present) {
+            const te::TickIndex next = m_sim.currentTick() + 1;
+            if (ImGui::Button("Uruchom (autostart)")) m_commands.push(next, 0, AutostartCommand{cab->id});
+            ImGui::SameLine();
+            if (ImGui::Button("Zatrzymaj")) {
+                m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, true});
+                m_commands.push(next + 90, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, false});
+            }
+            int notch = m_sim.train().controls.notch;
+            ImGui::SetNextItemWidth(-1.f);
+            if (ImGui::SliderInt("##depotnotch", &notch, 0, std::max(1, cab->def.notches), "nastawnik %d")) {
+                m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(notch)});
+            }
+            ImGui::Text("obroty %.0f / %.0f obr/min", cab->diesel.rpm, cab->def.diesel.maxRpm);
+            ImGui::ProgressBar(static_cast<float>(cab->diesel.rpm / std::max(1.0, cab->def.diesel.maxRpm)), {-1.f, 14.f}, "");
+            ImGui::Text("woda %.0f C, olej %.1f bar, %s", cab->diesel.coolant, cab->diesel.oilPressure, cab->diesel.running ? "pracuje" : "stoi");
+        }
+        ImGui::Separator();
+    }
     std::string removeVehicle, removeVehicleOf, removePainting;
     for (const auto& [stem, skins] : m_vehicleSkins) {
         const bool current = stem == m_depotVehicle;
@@ -1412,6 +1437,8 @@ void App::drawMenuScreen(double frameSeconds) {
 // Esc in the game / "Wroc do menu": back to the launcher, the session's sounds and smoke stopped.
 void App::returnToLauncher() {
     m_depot = false;
+    m_depotEngine.clear();
+    m_sim.setBench(false);
     m_sim.setViewOnly(false);
     if (m_audio) {
         m_locoSound.clear(*m_audio);
@@ -3687,6 +3714,12 @@ int App::run() {
                 m_import.draw();
                 m_componentEditor.draw();
                 if (m_componentEditor.takeChanged()) reloadVehicles();
+                if (const auto test = m_componentEditor.takeTest()) {
+                    m_componentEditor.close();
+                    m_depotEngine = *test;
+                    m_options.depotVehicle = m_vehicleSkins.contains("sm42") ? "sm42" : std::string{};
+                    m_pendingDepot = true;
+                }
                 if (m_import.takeImported()) {
                     m_modelPaths.clear();
                     m_vehicleModels.clear();

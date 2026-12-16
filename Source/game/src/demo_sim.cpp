@@ -301,7 +301,9 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 using T = std::decay_t<decltype(cmd)>;
                 if (m_viewOnly) {
                     if constexpr (std::is_same_v<T, LocoSwitchCommand>) {
-                        if (cmd.which != LocoSwitch::Battery) return;
+                        if (!m_bench && cmd.which != LocoSwitch::Battery) return;
+                    } else if constexpr (std::is_same_v<T, SetThrottleCommand> || std::is_same_v<T, AutostartCommand> || std::is_same_v<T, SetHornCommand>) {
+                        if (!m_bench) return;
                     } else if constexpr (!std::is_same_v<T, SetLightsCommand> && !std::is_same_v<T, SetCabLightsCommand> &&
                                          !std::is_same_v<T, SetPausedCommand>) {
                         return;
@@ -446,6 +448,11 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
     m_events.runThrough.clear();
     m_events.impacts.clear();
     m_trains.step(m_track, dt, {&m_driver, 1}, &m_events);
+    if (m_viewOnly && m_bench) {
+        for (te::dyn::Train& t : m_trains.trains()) {
+            for (te::dyn::TrainVehicle& v : t.vehicles) v.v = 0.0;
+        }
+    }
     for (const auto& hit : m_events.impacts) {
         if (std::abs(hit.speed) > 0.5) {
             m_lastEditError = std::format("najechanie na sklad: {:.1f} km/h", std::abs(hit.speed) * 3.6);

@@ -2,6 +2,8 @@
 
 #include "ui_theme.hpp"
 
+#include "te/dyn/vehicle_def.hpp"
+
 #include <imgui.h>
 
 #include <algorithm>
@@ -317,7 +319,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                 ImGui::SameLine();
                 ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, " (niezapisane)");
             }
-            ImGui::BeginChild("##comp_fields", {0.f, -130.f}, ImGuiChildFlags_None);
+            ImGui::BeginChild("##comp_fields", {0.f, -190.f}, ImGuiChildFlags_None);
             char buf[128];
             std::strncpy(buf, get("name").c_str(), sizeof(buf) - 1);
             buf[sizeof(buf) - 1] = 0;
@@ -339,7 +341,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                     }
                     ImGui::EndCombo();
                 }
-                ImGui::TextDisabled("Odsłuch w edytorze: jeszcze nie ma.");
+                ImGui::TextDisabled("Dźwięk silnika: przycisk Testuj w Lokomotywowni.");
             }
             if (fields().empty()) {
                 ImGui::Dummy({0.f, 8.f});
@@ -391,7 +393,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(90.f);
                     double typed = v;
-                    if (ImGui::InputDouble("##n", &typed, 0.0, 0.0, "%.4g") && std::isfinite(typed)) set(f.key, std::format("{:.6g}", typed));
+                    if (ImGui::InputDouble("##n", &typed, 0.0, 0.0, "%.6g") && std::isfinite(typed)) set(f.key, std::format("{:.6g}", typed));
                     ImGui::SameLine();
                     ImGui::TextDisabled("%s", f.unit);
                     if (!missing && (v < f.min || v > f.max)) {
@@ -417,11 +419,121 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                 set("name", m_saveAs);
                 save(m_dir / (std::string(m_saveAs) + te::dyn::componentExtension(m_kind)));
             }
+            if (m_kind == ComponentKind::Engine) {
+                const bool ready = !m_dirty && fs::exists(m_path);
+                if (ui::bigButton(ready ? "Testuj w Lokomotywowni (3D, dźwięk)" : "Zapisz, żeby testować w Lokomotywowni", {inner, 44.f}, ready)) m_test = get("name");
+            }
         }
     }
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
+}
+
+void ComponentEditor::rebuildBench() {
+    std::string text;
+    for (const std::string& l : m_lines) text += l + '\n';
+    if (text == m_benchText) return;
+    m_benchText = text;
+    m_benchOk = false;
+    if (m_kind != ComponentKind::Engine) return;
+    auto engine = te::dyn::parseEngineDef(text, ComponentKind::Engine);
+    if (!engine) return;
+    te::dyn::VehicleDef def = te::dyn::sm42();
+    def.diesel.engineless = false;
+    if (!te::dyn::applyEngine(def, engine.value())) return;
+    m_benchDef = def.diesel;
+    m_bench = te::dyn::initialDieselState(m_benchDef);
+    m_traceRpm.clear();
+    m_traceTemp.clear();
+    m_benchTime = 0.0;
+    m_benchOk = true;
+}
+
+void ComponentEditor::drawDial(float cx, float cy, float radius, float fraction, float warnFrom, const char* label, const char* text) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    constexpr float kStart = 2.35619f; // 135 deg
+    constexpr float kSweep = 4.71239f; // 270 deg
+    dl->PathArcTo({cx, cy}, radius, kStart, kStart + kSweep, 40);
+    dl->PathStroke(IM_COL32(70, 100, 150, 255), 9.f, ImDrawFlags_None);
+    const float f = std::clamp(fraction, 0.f, 1.f);
+    if (f > 0.f) {
+        dl->PathArcTo({cx, cy}, radius, kStart, kStart + kSweep * f, 40);
+        dl->PathStroke(f >= warnFrom ? IM_COL32(200, 16, 46, 255) : IM_COL32(242, 194, 0, 255), 9.f, ImDrawFlags_None);
+    }
+    const float a = kStart + kSweep * f;
+    dl->AddLine({cx, cy}, {cx + std::cos(a) * (radius - 6.f), cy + std::sin(a) * (radius - 6.f)}, IM_COL32(244, 244, 239, 255), 2.f);
+    dl->AddCircleFilled({cx, cy}, 4.f, IM_COL32(244, 244, 239, 255));
+    const ImVec2 t = ImGui::CalcTextSize(text);
+    dl->AddText({cx - t.x * 0.5f, cy + radius * 0.35f}, IM_COL32(244, 244, 239, 255), text);
+    const ImVec2 l = ImGui::CalcTextSize(label);
+    dl->AddText({cx - l.x * 0.5f, cy + radius * 0.35f + 18.f}, IM_COL32(154, 160, 166, 255), label);
+}
+
+void ComponentEditor::drawBench(float width) {
+    rebuildBench();
+    ui::heading("Stanowisko prób");
+    if (!m_benchOk) {
+        ImGui::TextWrapped("Napraw błędy w pliku, żeby uruchomić silnik na stanowisku.");
+        return;
+    }
+    const float half = (width - 6.f) / 2.f;
+    if (ui::tile("Bateria", half, 30.f, m_benchBattery)) m_benchBattery = !m_benchBattery;
+    ImGui::SameLine(0.f, 6.f);
+    if (ui::tile("Pompa paliwa", half, 30.f, m_benchFuel)) m_benchFuel = !m_benchFuel;
+    if (ui::tile("Pompa oleju", half, 30.f, m_benchOil)) m_benchOil = !m_benchOil;
+    ImGui::SameLine(0.f, 6.f);
+    ui::tile("Rozruch (trzymaj)", half, 30.f, m_bench.starterHeld);
+    m_bench.starterHeld = ImGui::IsItemActive();
+    ui::tile("Stop (trzymaj)", width, 30.f, m_bench.stopHeld);
+    m_bench.stopHeld = ImGui::IsItemActive();
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##notch", &m_benchNotch, 0.f, 1.f, "nastawnik %.2f");
+    ImGui::SetNextItemWidth(width);
+    ImGui::SliderFloat("##load", &m_benchLoad, 0.f, 1.f, "obciążenie %.2f");
+    m_bench.batteryOn = m_benchBattery;
+    m_bench.fuelPumpOn = m_benchFuel;
+    m_bench.oilPumpOn = m_benchOil;
+    double dt = std::min(static_cast<double>(ImGui::GetIO().DeltaTime), 0.1);
+    while (dt > 1e-6) {
+        const double h = std::min(dt, 1.0 / 60.0);
+        te::dyn::stepDiesel(m_benchDef, m_bench, static_cast<double>(m_benchNotch), 0.0, static_cast<double>(m_benchLoad),
+                            static_cast<double>(m_benchLoad), h);
+        m_benchTime += h;
+        dt -= h;
+    }
+    static double lastSample = 0.0;
+    if (m_benchTime - lastSample > 0.25 || m_benchTime < lastSample) {
+        lastSample = m_benchTime;
+        m_traceRpm.push_back(static_cast<float>(m_bench.rpm));
+        m_traceTemp.push_back(static_cast<float>(m_bench.coolant));
+        if (m_traceRpm.size() > 240) {
+            m_traceRpm.erase(m_traceRpm.begin());
+            m_traceTemp.erase(m_traceTemp.begin());
+        }
+    }
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    const float radius = std::min(width / 4.f - 6.f, 52.f);
+    const float cy = o.y + radius + 8.f;
+    const float maxRpm = static_cast<float>(std::max(1.0, m_benchDef.maxRpm));
+    drawDial(o.x + width * 0.125f, cy, radius, static_cast<float>(m_bench.rpm) / maxRpm, 1.01f, "obr/min", std::format("{:.0f}", m_bench.rpm).c_str());
+    drawDial(o.x + width * 0.375f, cy, radius, static_cast<float>(m_bench.coolant) / 120.f, static_cast<float>(m_benchDef.coolantWarn) / 120.f, "woda °C", std::format("{:.0f}", m_bench.coolant).c_str());
+    drawDial(o.x + width * 0.625f, cy, radius, static_cast<float>(m_bench.oilPressure) / 8.f, 1.01f, "olej bar", std::format("{:.1f}", m_bench.oilPressure).c_str());
+    drawDial(o.x + width * 0.875f, cy, radius, static_cast<float>(m_bench.powerCap * m_benchLoad), 1.01f, "moc", std::format("{:.0f} %", m_bench.powerCap * m_benchLoad * 100.0).c_str());
+    ImGui::Dummy({width, radius * 2.f + 40.f});
+    const char* state = m_bench.running ? "pracuje" : m_bench.cranking ? "rozruch" : "stoi";
+    ImGui::TextColored(m_bench.running ? ImVec4{0.6f, 0.9f, 0.6f, 1.f} : ImVec4{1.f, 0.8f, 0.2f, 1.f}, "Silnik: %s", state);
+    if (m_bench.lastStop != te::dyn::DieselStop::None && !m_bench.running) {
+        const char* why = m_bench.lastStop == te::dyn::DieselStop::NoFuel ? "brak paliwa" : m_bench.lastStop == te::dyn::DieselStop::LowOil ? "niskie ciśnienie oleju" : m_bench.lastStop == te::dyn::DieselStop::Overheat ? "przegrzanie" : m_bench.lastStop == te::dyn::DieselStop::Commanded ? "zatrzymany" : "zgasł";
+        ImGui::SameLine();
+        ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "(%s)", why);
+    }
+    std::vector<std::pair<float, float>> rpm, temp;
+    for (std::size_t i = 0; i < m_traceRpm.size(); ++i) {
+        rpm.emplace_back(static_cast<float>(i), m_traceRpm[i]);
+        temp.emplace_back(static_cast<float>(i), m_traceTemp[i]);
+    }
+    drawPlot("Przebieg w czasie", width, 110.f, rpm, temp, "czas", "obroty", "woda");
 }
 
 void ComponentEditor::drawPlot(const char* title, float width, float height, const std::vector<std::pair<float, float>>& a,
@@ -477,10 +589,9 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
                 p.emplace_back(static_cast<float>(rpm), static_cast<float>(kw));
                 t.emplace_back(static_cast<float>(rpm), static_cast<float>(kw * 1000.0 / (rpm * 2.0 * 3.14159265 / 60.0)));
             }
-            drawPlot("Moc w funkcji obrotów", w, 200.f, p, {}, "obr/min", std::format("moc, max {:.0f} kW", power).c_str(), "");
-            ImGui::Dummy({0.f, 8.f});
-            drawPlot("Moment obrotowy", w, 200.f, t, {}, "obr/min", "moment [Nm]", "");
-            ImGui::TextDisabled("Z wykładnika mocy i mocy znamionowej (jak w symulacji).");
+            drawPlot("Moc w funkcji obrotów", w, 110.f, p, {}, "obr/min", std::format("moc, max {:.0f} kW", power).c_str(), "");
+            drawPlot("Moment obrotowy", w, 110.f, t, {}, "obr/min", "moment [Nm]", "");
+            drawBench(w);
         } else if (m_kind == ComponentKind::Generator) {
             const double up = number("diesel.excitation_up_s", 5.0);
             const double down = number("diesel.excitation_down_s", 1.0);
