@@ -1,4 +1,4 @@
-﻿#include "component_editor.hpp"
+#include "component_editor.hpp"
 
 #include "ui_theme.hpp"
 
@@ -23,54 +23,54 @@ using Field = ComponentEditor::Field;
 
 const std::vector<Field>& engineFields() {
     static const std::vector<Field> f{
-        {"info.power_kw", "OgĂłlne", "Moc znamionowa", "kW", 100, 4000, 588, "Moc silnika na wale (dane opisowe i wykres)."},
-        {"info.mass_kg", "OgĂłlne", "Masa", "kg", 500, 30000, 7400, "Masa silnika (dane opisowe)."},
-        {"info.layout", "OgĂłlne", "UkĹ‚ad", "", 0, 0, 0, "Np. V, rzÄ™dowy.", true},
-        {"info.cylinders", "OgĂłlne", "Cylindry", "", 0, 0, 0, "Liczba cylindrĂłw.", true},
-        {"info.stroke_mm", "OgĂłlne", "Skok", "mm", 0, 0, 0, "Skok tĹ‚oka (dane opisowe).", true},
-        {"diesel.idle_rpm", "Obroty", "Obroty jaĹ‚owe", "obr/min", 100, 1200, 496, "Obroty na biegu jaĹ‚owym."},
-        {"diesel.max_rpm", "Obroty", "Obroty znamionowe", "obr/min", 300, 2200, 1000, "Obroty maksymalne = znamionowe; wchodzÄ… do ostrzeĹĽeĹ„ o niezgodnoĹ›ci."},
-        {"diesel.rpm_up_per_s", "Obroty", "Narastanie obrotĂłw", "obr/min/s", 20, 600, 180, "Jak szybko rosnÄ… obroty."},
-        {"diesel.rpm_down_per_s", "Obroty", "Opadanie obrotĂłw", "obr/min/s", 20, 900, 300, "Jak szybko spadajÄ… obroty."},
-        {"diesel.idle_notch_share", "Regulator", "CzÄ™Ĺ›Ä‡ nastawnika na jaĹ‚owym", "", 0, 0.9, 0.36, "Odcinek drogi nastawnika, na ktĂłrym silnik pracuje na obrotach jaĹ‚owych."},
-        {"diesel.power_exponent", "Moment i moc", "WykĹ‚adnik mocy", "", 0, 4, 2, "Moc ~ (obroty/max)^n wzdĹ‚uĹĽ linii regulatora."},
-        {"diesel.crank_rpm", "Rozruch", "Obroty rozruchu", "obr/min", 30, 400, 127, "Obroty krÄ™cone rozrusznikiem."},
-        {"diesel.crank_s", "Rozruch", "Czas rozruchu", "s", 0.5, 10, 2.5, "KrÄ™cenie, zanim silnik odpali."},
-        {"diesel.min_oil_start_bar", "Rozruch", "CiĹ›nienie oleju do rozruchu", "bar", 0, 3, 0.7, ""},
-        {"diesel.min_fuel_start_bar", "Rozruch", "CiĹ›nienie paliwa do rozruchu", "bar", 0, 4, 1, ""},
-        {"diesel.min_start_charge", "Rozruch", "NaĹ‚adowanie baterii do rozruchu", "", 0, 1, 0.15, ""},
-        {"diesel.min_oil_run_bar", "Rozruch", "Minimalne ciĹ›nienie oleju w pracy", "bar", 0, 5, 2, "PoniĹĽej silnik gaĹ›nie."},
-        {"diesel.oil_idle_bar", "Rozruch", "CiĹ›nienie oleju na jaĹ‚owym", "bar", 0, 8, 3, ""},
-        {"diesel.oil_rated_bar", "Rozruch", "CiĹ›nienie oleju znamionowe", "bar", 0, 10, 5, ""},
-        {"diesel.idle_fuel_l_per_h", "Paliwo", "ZuĹĽycie na jaĹ‚owym", "l/h", 1, 120, 25, ""},
-        {"diesel.full_fuel_l_per_h", "Paliwo", "ZuĹĽycie przy peĹ‚nej mocy", "l/h", 10, 600, 155, ""},
-        {"diesel.idle_heat_kw", "Temperatury", "CiepĹ‚o na jaĹ‚owym", "kW", 1, 400, 45, "CiepĹ‚o oddawane do wody."},
-        {"diesel.rpm_heat_kw", "Temperatury", "CiepĹ‚o od obrotĂłw", "kW", 1, 600, 100, ""},
-        {"diesel.load_heat_kw", "Temperatury", "CiepĹ‚o od obciÄ…ĹĽenia", "kW", 1, 1500, 340, ""},
-        {"diesel.coolant_mj_per_k", "Temperatury", "PojemnoĹ›Ä‡ cieplna wody", "MJ/K", 0.5, 30, 5.5, ""},
-        {"diesel.radiator_w_per_k", "Temperatury", "ChĹ‚odnica", "W/K", 500, 30000, 4660, ""},
+        {"info.power_kw", "Ogólne", "Moc znamionowa", "kW", 100, 4000, 588, "Moc silnika na wale (dane opisowe i wykres)."},
+        {"info.mass_kg", "Ogólne", "Masa", "kg", 500, 30000, 7400, "Masa silnika (dane opisowe)."},
+        {"info.layout", "Ogólne", "Układ", "", 0, 0, 0, "Np. V, rzędowy.", true},
+        {"info.cylinders", "Ogólne", "Cylindry", "", 0, 0, 0, "Liczba cylindrów.", true},
+        {"info.stroke_mm", "Ogólne", "Skok", "mm", 0, 0, 0, "Skok tłoka (dane opisowe).", true},
+        {"diesel.idle_rpm", "Obroty", "Obroty jałowe", "obr/min", 100, 1200, 496, "Obroty na biegu jałowym."},
+        {"diesel.max_rpm", "Obroty", "Obroty znamionowe", "obr/min", 300, 2200, 1000, "Obroty maksymalne = znamionowe; wchodzą do ostrzeżeń o niezgodności."},
+        {"diesel.rpm_up_per_s", "Obroty", "Narastanie obrotów", "obr/min/s", 20, 600, 180, "Jak szybko rosną obroty."},
+        {"diesel.rpm_down_per_s", "Obroty", "Opadanie obrotów", "obr/min/s", 20, 900, 300, "Jak szybko spadają obroty."},
+        {"diesel.idle_notch_share", "Regulator", "Część nastawnika na jałowym", "", 0, 0.9, 0.36, "Odcinek drogi nastawnika, na którym silnik pracuje na obrotach jałowych."},
+        {"diesel.power_exponent", "Moment i moc", "Wykładnik mocy", "", 0, 4, 2, "Moc ~ (obroty/max)^n wzdłuż linii regulatora."},
+        {"diesel.crank_rpm", "Rozruch", "Obroty rozruchu", "obr/min", 30, 400, 127, "Obroty kręcone rozrusznikiem."},
+        {"diesel.crank_s", "Rozruch", "Czas rozruchu", "s", 0.5, 10, 2.5, "Kręcenie, zanim silnik odpali."},
+        {"diesel.min_oil_start_bar", "Rozruch", "Ciśnienie oleju do rozruchu", "bar", 0, 3, 0.7, ""},
+        {"diesel.min_fuel_start_bar", "Rozruch", "Ciśnienie paliwa do rozruchu", "bar", 0, 4, 1, ""},
+        {"diesel.min_start_charge", "Rozruch", "Naładowanie baterii do rozruchu", "", 0, 1, 0.15, ""},
+        {"diesel.min_oil_run_bar", "Rozruch", "Minimalne ciśnienie oleju w pracy", "bar", 0, 5, 2, "Poniżej silnik gaśnie."},
+        {"diesel.oil_idle_bar", "Rozruch", "Ciśnienie oleju na jałowym", "bar", 0, 8, 3, ""},
+        {"diesel.oil_rated_bar", "Rozruch", "Ciśnienie oleju znamionowe", "bar", 0, 10, 5, ""},
+        {"diesel.idle_fuel_l_per_h", "Paliwo", "Zużycie na jałowym", "l/h", 1, 120, 25, ""},
+        {"diesel.full_fuel_l_per_h", "Paliwo", "Zużycie przy pełnej mocy", "l/h", 10, 600, 155, ""},
+        {"diesel.idle_heat_kw", "Temperatury", "Ciepło na jałowym", "kW", 1, 400, 45, "Ciepło oddawane do wody."},
+        {"diesel.rpm_heat_kw", "Temperatury", "Ciepło od obrotów", "kW", 1, 600, 100, ""},
+        {"diesel.load_heat_kw", "Temperatury", "Ciepło od obciążenia", "kW", 1, 1500, 340, ""},
+        {"diesel.coolant_mj_per_k", "Temperatury", "Pojemność cieplna wody", "MJ/K", 0.5, 30, 5.5, ""},
+        {"diesel.radiator_w_per_k", "Temperatury", "Chłodnica", "W/K", 500, 30000, 4660, ""},
         {"diesel.fan_gain", "Temperatury", "Wzmocnienie wentylatora", "", 0, 2, 0.6, ""},
-        {"diesel.shutters_open_c", "Temperatury", "Ĺ»aluzje otwierajÄ… siÄ™", "Â°C", 40, 100, 75, ""},
-        {"diesel.shutters_close_c", "Temperatury", "Ĺ»aluzje zamykajÄ… siÄ™", "Â°C", 40, 100, 70, ""},
-        {"diesel.fan_on_c", "Temperatury", "Wentylator wĹ‚Ä…cza siÄ™", "Â°C", 40, 110, 82, ""},
-        {"diesel.fan_off_c", "Temperatury", "Wentylator wyĹ‚Ä…cza siÄ™", "Â°C", 40, 110, 78, ""},
-        {"diesel.coolant_warn_c", "Temperatury", "OstrzeĹĽenie temperatury", "Â°C", 60, 120, 92, ""},
-        {"diesel.coolant_trip_c", "Temperatury", "WyĹ‚Ä…czenie temperatury", "Â°C", 60, 130, 98, "Silnik gaĹ›nie."},
+        {"diesel.shutters_open_c", "Temperatury", "Żaluzje otwierają się", "°C", 40, 100, 75, ""},
+        {"diesel.shutters_close_c", "Temperatury", "Żaluzje zamykają się", "°C", 40, 100, 70, ""},
+        {"diesel.fan_on_c", "Temperatury", "Wentylator włącza się", "°C", 40, 110, 82, ""},
+        {"diesel.fan_off_c", "Temperatury", "Wentylator wyłącza się", "°C", 40, 110, 78, ""},
+        {"diesel.coolant_warn_c", "Temperatury", "Ostrzeżenie temperatury", "°C", 60, 120, 92, ""},
+        {"diesel.coolant_trip_c", "Temperatury", "Wyłączenie temperatury", "°C", 60, 130, 98, "Silnik gaśnie."},
     };
     return f;
 }
 
 const std::vector<Field>& generatorFields() {
     static const std::vector<Field> f{
-        {"info.power_kw", "OgĂłlne", "Moc ciÄ…gĹ‚a", "kW", 100, 3000, 1000, "Dane opisowe, wchodzÄ… do ostrzeĹĽeĹ„.", false},
-        {"info.rated_rpm", "OgĂłlne", "Obroty znamionowe", "obr/min", 300, 2200, 1000, "Dane opisowe, porĂłwnywane z obrotami silnika.", false},
-        {"info.voltage_v", "OgĂłlne", "NapiÄ™cie", "V", 0, 0, 0, "Np. 725 albo 356/570.", true},
-        {"info.current_a", "OgĂłlne", "PrÄ…d ciÄ…gĹ‚y", "A", 0, 0, 0, "Np. 1600 albo 3570/2230.", true},
-        {"info.exciter", "OgĂłlne", "Wzbudnica", "", 0, 0, 0, "Opis wzbudnicy.", true},
-        {"info.mass_kg", "OgĂłlne", "Masa", "kg", 500, 15000, 7000, "Dane opisowe.", false},
-        {"diesel.excitation_up_s", "Wzbudzenie", "Narastanie wzbudzenia", "s", 0, 20, 5, "StaĹ‚a czasu narastania; 0 = natychmiast."},
+        {"info.power_kw", "Ogólne", "Moc ciągła", "kW", 100, 3000, 1000, "Dane opisowe, wchodzą do ostrzeżeń.", false},
+        {"info.rated_rpm", "Ogólne", "Obroty znamionowe", "obr/min", 300, 2200, 1000, "Dane opisowe, porównywane z obrotami silnika.", false},
+        {"info.voltage_v", "Ogólne", "Napięcie", "V", 0, 0, 0, "Np. 725 albo 356/570.", true},
+        {"info.current_a", "Ogólne", "Prąd ciągły", "A", 0, 0, 0, "Np. 1600 albo 3570/2230.", true},
+        {"info.exciter", "Ogólne", "Wzbudnica", "", 0, 0, 0, "Opis wzbudnicy.", true},
+        {"info.mass_kg", "Ogólne", "Masa", "kg", 500, 15000, 7000, "Dane opisowe.", false},
+        {"diesel.excitation_up_s", "Wzbudzenie", "Narastanie wzbudzenia", "s", 0, 20, 5, "Stała czasu narastania; 0 = natychmiast."},
         {"diesel.excitation_down_s", "Wzbudzenie", "Opadanie wzbudzenia", "s", 0, 20, 1, ""},
-        {"diesel.hyperbola_speed_ms", "Charakterystyka", "PrÄ™dkoĹ›Ä‡ hiperboli", "m/s", 0, 10, 1.944, "PoniĹĽej siĹ‚a ograniczona prÄ…dem, powyĹĽej mocÄ…."},
+        {"diesel.hyperbola_speed_ms", "Charakterystyka", "Prędkość hiperboli", "m/s", 0, 10, 1.944, "Poniżej siła ograniczona prądem, powyżej mocą."},
     };
     return f;
 }
@@ -193,7 +193,7 @@ void ComponentEditor::save(const fs::path& path) {
     std::ofstream out(path, std::ios::binary);
     out << text;
     if (!out) {
-        m_error = "Nie da siÄ™ zapisaÄ‡ " + path.string();
+        m_error = "Nie da się zapisać " + path.string();
         return;
     }
     m_path = path;
@@ -233,7 +233,7 @@ void ComponentEditor::drawLibrary(float width, float height) {
     if (ImGui::Begin("##comp_library", nullptr, kFlags)) {
         ui::display("Komponenty", 36.f, ui::kSignWhite);
         ImGui::Dummy({0.f, 6.f});
-        const char* tabs[] = {"Silniki", "PrÄ…dnice", "Skrzynie"};
+        const char* tabs[] = {"Silniki", "Prądnice", "Skrzynie"};
         const ComponentKind kinds[] = {ComponentKind::Engine, ComponentKind::Generator, ComponentKind::Gearbox};
         const float tw = (width - 40.f - 12.f) / 3.f;
         for (int i = 0; i < 3; ++i) {
@@ -248,7 +248,7 @@ void ComponentEditor::drawLibrary(float width, float height) {
         }
         ImGui::Dummy({0.f, 6.f});
         ImGui::SetNextItemWidth(width - 40.f);
-        ImGui::InputTextWithHint("##search", "Szukajâ€¦", m_search, sizeof(m_search));
+        ImGui::InputTextWithHint("##search", "Szukaj…", m_search, sizeof(m_search));
         ImGui::BeginChild("##comp_list", {0.f, -150.f}, ImGuiChildFlags_None);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
         const std::string needle = lowered(m_search);
@@ -277,10 +277,10 @@ void ComponentEditor::drawLibrary(float width, float height) {
         }
         ImGui::Dummy({0.f, 4.f});
         if (!m_confirmDelete) {
-            if (ui::tile("UsuĹ„", width - 40.f, 34.f) && m_selected >= 0) m_confirmDelete = true;
+            if (ui::tile("Usuń", width - 40.f, 34.f) && m_selected >= 0) m_confirmDelete = true;
         } else {
-            ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "UsunÄ…Ä‡ %s?", get("name").c_str());
-            if (ui::tile("Tak, usuĹ„", bw, 34.f)) {
+            ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "Usunąć %s?", get("name").c_str());
+            if (ui::tile("Tak, usuń", bw, 34.f)) {
                 std::error_code ec;
                 fs::remove(m_path, ec);
                 m_lines.clear();
@@ -309,7 +309,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (ImGui::Begin("##comp_form", nullptr, kFlags)) {
         if (m_lines.empty()) {
-            ui::display("Wybierz komponent z listy albo utwĂłrz Nowy.", 26.f, ui::kConcrete);
+            ui::display("Wybierz komponent z listy albo utwórz Nowy.", 26.f, ui::kConcrete);
         } else {
             const float inner = width - 48.f;
             ui::display(get("name").c_str(), 34.f, ui::kSignWhite);
@@ -330,7 +330,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
             ImGui::SetNextItemWidth(inner);
             if (ImGui::InputText("##maker", buf, sizeof(buf)) && buf[0]) set("maker", buf);
             if (m_kind == ComponentKind::Engine) {
-                ImGui::TextUnformatted("Paczka dĹşwiÄ™kĂłw");
+                ImGui::TextUnformatted("Paczka dźwięków");
                 const std::string cur = get("sounds");
                 ImGui::SetNextItemWidth(inner);
                 if (ImGui::BeginCombo("##sounds", cur.empty() ? "(brak)" : cur.c_str())) {
@@ -339,11 +339,11 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                     }
                     ImGui::EndCombo();
                 }
-                ImGui::TextDisabled("OdsĹ‚uch w edytorze: jeszcze nie ma.");
+                ImGui::TextDisabled("Odsłuch w edytorze: jeszcze nie ma.");
             }
             if (fields().empty()) {
                 ImGui::Dummy({0.f, 8.f});
-                ImGui::TextWrapped("Skrzynia biegĂłw nie ma jeszcze parametrĂłw symulacji: ĹĽaden pojazd w grze jej nie ma (przekĹ‚adnia elektryczna). ZapisujÄ… siÄ™ tylko nazwa i producent.");
+                ImGui::TextWrapped("Skrzynia biegów nie ma jeszcze parametrów symulacji: żaden pojazd w grze jej nie ma (przekładnia elektryczna). Zapisują się tylko nazwa i producent.");
             }
             std::string group;
             bool open = true;
@@ -398,7 +398,7 @@ void ComponentEditor::drawForm(float x, float width, float height) {
                         ImGui::TextColored({1.f, 0.4f, 0.35f, 1.f}, "poza zakresem %.4g .. %.4g", f.min, f.max);
                     }
                 }
-                if ((estimate || missing) && ImGui::SmallButton(missing ? "Wpisz domyĹ›lnÄ…" : "PotwierdĹş")) {
+                if ((estimate || missing) && ImGui::SmallButton(missing ? "Wpisz domyślną" : "Potwierdź")) {
                     if (missing) set(f.key, f.text ? std::string("?") : std::format("{:.4g}", f.def));
                     else clearComment(f.key);
                 }
@@ -461,7 +461,7 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {20.f, 22.f});
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (ImGui::Begin("##comp_charts", nullptr, kFlags)) {
-        ui::display("PodglÄ…d", 30.f, ui::kSignWhite);
+        ui::display("Podgląd", 30.f, ui::kSignWhite);
         const float w = width - 40.f;
         if (m_lines.empty()) {
             ImGui::TextDisabled("Wybierz komponent.");
@@ -477,10 +477,10 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
                 p.emplace_back(static_cast<float>(rpm), static_cast<float>(kw));
                 t.emplace_back(static_cast<float>(rpm), static_cast<float>(kw * 1000.0 / (rpm * 2.0 * 3.14159265 / 60.0)));
             }
-            drawPlot("Moc w funkcji obrotĂłw", w, 200.f, p, {}, "obr/min", std::format("moc, max {:.0f} kW", power).c_str(), "");
+            drawPlot("Moc w funkcji obrotów", w, 200.f, p, {}, "obr/min", std::format("moc, max {:.0f} kW", power).c_str(), "");
             ImGui::Dummy({0.f, 8.f});
             drawPlot("Moment obrotowy", w, 200.f, t, {}, "obr/min", "moment [Nm]", "");
-            ImGui::TextDisabled("Z wykĹ‚adnika mocy i mocy znamionowej (jak w symulacji).");
+            ImGui::TextDisabled("Z wykładnika mocy i mocy znamionowej (jak w symulacji).");
         } else if (m_kind == ComponentKind::Generator) {
             const double up = number("diesel.excitation_up_s", 5.0);
             const double down = number("diesel.excitation_down_s", 1.0);
@@ -497,9 +497,9 @@ void ComponentEditor::drawCharts(float x, float width, float height) {
             }
             drawPlot("Wzbudzenie: narastanie i opadanie", w, 200.f, rise, fall, "czas [s]", "narastanie", "opadanie");
             ImGui::Dummy({0.f, 8.f});
-            drawPlot("SiĹ‚a w funkcji prÄ™dkoĹ›ci (wzglÄ™dna)", w, 200.f, force, {}, "prÄ™dkoĹ›Ä‡ [m/s]", "prÄ…d, potem moc", "");
+            drawPlot("Siła w funkcji prędkości (względna)", w, 200.f, force, {}, "prędkość [m/s]", "prąd, potem moc", "");
         } else {
-            ImGui::TextWrapped("Skrzynia nie ma jeszcze parametrĂłw do pokazania.");
+            ImGui::TextWrapped("Skrzynia nie ma jeszcze parametrów do pokazania.");
         }
     }
     ImGui::End();
