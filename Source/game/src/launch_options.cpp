@@ -71,6 +71,10 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             if (i + 1 < argc && argv[i + 1][0] != '-') options.depotVehicle = argv[++i];
         } else if (arg == "--world-creator") {
             options.openWorldCreator = true;
+        } else if (arg == "--component-editor") {
+            options.menu = true;
+            options.openComponentEditor = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') options.componentToOpen = argv[++i];
         } else if (arg == "--generator") {
             options.openGenerator = true;
         } else if (arg == "--no-vsync") {

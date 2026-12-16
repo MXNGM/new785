@@ -208,6 +208,8 @@ bool App::init() {
     scanWorlds();
     {
         m_generator.setAssetsDir(m_assetsDir);
+        m_componentEditor.setAssetsDir(m_assetsDir);
+        if (m_options.openComponentEditor) m_componentEditor.open(m_options.componentToOpen);
         if (m_options.editorApp && m_options.openGenerator) m_generator.open();
         m_worldCreator.setAssetsDir(m_assetsDir);
         std::vector<LauncherStation> creatorStations;
@@ -3679,10 +3681,12 @@ int App::run() {
                 default: break;
                 }
             } else {
-                ImGui::BeginDisabled(m_import.isOpen());
+                ImGui::BeginDisabled(m_import.isOpen() || m_componentEditor.isOpen());
                 action = m_menu.drawMain(info, settings, changed);
                 ImGui::EndDisabled();
                 m_import.draw();
+                m_componentEditor.draw();
+                if (m_componentEditor.takeChanged()) reloadVehicles();
                 if (m_import.takeImported()) {
                     m_modelPaths.clear();
                     m_vehicleModels.clear();
@@ -3728,6 +3732,7 @@ int App::run() {
             case MenuAction::Generator: enterEditorMode(1); break;
             case MenuAction::WorldCreator: enterEditorMode(2); break;
             case MenuAction::Import: m_import.open(); break;
+            case MenuAction::ComponentEditor: m_componentEditor.open(); break;
             case MenuAction::Quit: m_window->requestClose(); break;
             default: break;
             }

@@ -10,7 +10,7 @@
 
 namespace game {
 
-enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu, Save, LoadSave, DeleteSave, WorldCreator, Import };
+enum class MenuAction { None, Play, Choose, Editor, Generator, Depot, Quit, Resume, BackToMenu, Save, LoadSave, DeleteSave, WorldCreator, Import, ComponentEditor };
 
 struct MenuInfo {
     std::string lastJourney; // "Wrocław Główny, sm42 + 4 × 430wa"; "" = no last session

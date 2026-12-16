@@ -7,6 +7,7 @@ add_library(game785_common STATIC
     src/demo_track.cpp
     src/launcher.cpp
     src/import_panel.cpp
+    src/component_editor.cpp
     src/tool_launch.cpp
     src/track_visuals.cpp
     src/scenery_visuals.cpp

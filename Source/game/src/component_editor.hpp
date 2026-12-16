@@ -1,0 +1,83 @@
+#pragma once
+
+// "Edytor komponentow": engines (.785.eng), generators (.785.gen) and gearboxes (.785.gbx) in assets/mods/engines/.
+// A form driven by one field table per kind, live charts; comments and unknown keys of the file are kept.
+
+#include "te/dyn/engine_def.hpp"
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace game {
+
+class ComponentEditor {
+public:
+    void setAssetsDir(std::filesystem::path assets) {
+        m_dir = std::move(assets) / "mods" / "engines";
+        m_scanned = false;
+    }
+    void open(std::string pick = {}) {
+        m_open = true;
+        m_scanned = false;
+        m_pick = std::move(pick);
+    }
+    [[nodiscard]] bool isOpen() const noexcept { return m_open; }
+    void draw();
+    // True once after a save or delete (the game must reload its component lists).
+    [[nodiscard]] bool takeChanged() noexcept {
+        const bool r = m_changed;
+        m_changed = false;
+        return r;
+    }
+
+    struct Field {
+        const char* key;
+        const char* group;
+        const char* label;
+        const char* unit;
+        double min, max, def;
+        const char* tip;
+        bool text = false;
+    };
+
+private:
+    struct Entry {
+        std::filesystem::path path;
+        std::string name;
+    };
+    void scan();
+    void load(const std::filesystem::path& path);
+    void save(const std::filesystem::path& path);
+    void create(const std::string& name);
+    [[nodiscard]] const std::vector<Field>& fields() const;
+    [[nodiscard]] std::string get(const std::string& key, std::string* comment = nullptr) const;
+    void set(const std::string& key, const std::string& value);
+    void clearComment(const std::string& key);
+    [[nodiscard]] double number(const std::string& key, double fallback) const;
+    void drawLibrary(float width, float height);
+    void drawForm(float x, float width, float height);
+    void drawCharts(float x, float width, float height);
+    static void drawPlot(const char* title, float width, float height, const std::vector<std::pair<float, float>>& a,
+                         const std::vector<std::pair<float, float>>& b, const char* xLabel, const char* yA, const char* yB);
+    [[nodiscard]] std::vector<std::string> soundPacks() const;
+
+    std::filesystem::path m_dir;
+    bool m_open = false;
+    std::string m_pick; // entry to select once the list is scanned (tests, screenshots)
+    bool m_scanned = false;
+    bool m_changed = false;
+    te::dyn::ComponentKind m_kind = te::dyn::ComponentKind::Engine;
+    std::vector<Entry> m_entries;
+    char m_search[64] = {};
+    int m_selected = -1;
+    std::filesystem::path m_path;
+    std::vector<std::string> m_lines; // the file as text: comments and unknown keys survive
+    bool m_dirty = false;
+    std::string m_message;
+    std::string m_error;
+    char m_saveAs[96] = {};
+    bool m_confirmDelete = false;
+};
+
+} // namespace game
