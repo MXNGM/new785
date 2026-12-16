@@ -15,3 +15,4 @@
 - EZT (odłożone przez właściciela; pojazd Impuls usunięty 2026-12-10, kopia w `assets/mods/_backup_vehicles_2026-12-10`): import dzieli folder `!=z` na człony (`impuls_31we-a`…), `.veh` z `ASSUMPTION` (moc z `Pmax`, siła 0,25 g); zostało: sterowanie zespołem, sprawdzenie w grze, czas importu (~200 s).
 - Launcher: nie pozwalać stawiać składu, którego koniec wystaje poza koniec toru.
 - Świat (T5): sceneria kafla budowana w wątku w tle (teraz ok. 0,4 s zacięcia, gdy kafel wchodzi w zasięg 2,5 km), nachodzenie scenerii sąsiednich kafli (obrysy OSM wychodzą poza złącza).
+- Scenariusz bez żadnego składu (np. ręcznie napisany `.scn` tylko z `station`) wywala grę (segfault, także w starej ścieżce). Menu takiego nie tworzy; sprawdzić `applyScenario` / kamerę bez pociągu.
