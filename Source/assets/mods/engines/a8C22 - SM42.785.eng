@@ -3,6 +3,7 @@
 name = a8C22 - SM42
 maker = H. Cegielski Poznan
 sounds = a8C22 - SM42
+info.power_kw = 590  # wyliczone z konstrukcji (cylindry, wymiary, ciśnienie, obroty)
 info.layout = V  # dane z sieci (wyszukiwanie: 8 cylindrow w ukladzie V)
 info.stroke_cycle = 4  # ASSUMPTION szacunek: 4-suw
 info.cylinders = 8  # dane z sieci (a8C22)

@@ -42,6 +42,23 @@ TEST_CASE("engine: applyEngine overrides diesel values and clears engineless") {
     CHECK_FALSE(applyEngine(wagon, e.value()).ok());
 }
 
+TEST_CASE("engine: rail power follows the chosen engine and is capped by the generator") {
+    VehicleDef v = sm42();
+    const double original = v.maxPower;
+    auto e = parseEngineDef("name = P - X\ninfo.power_kw = 1000\n");
+    auto g = parseEngineDef("name = G - X\ninfo.power_kw = 700\n", ComponentKind::Generator);
+    REQUIRE(e.ok());
+    REQUIRE(g.ok());
+    REQUIRE(applyEngine(v, e.value()).ok());
+    CHECK(v.maxPower == doctest::Approx(800000.0));
+    REQUIRE(applyGenerator(v, g.value()).ok());
+    CHECK(v.maxPower == doctest::Approx(560000.0));
+    VehicleDef keep = sm42();
+    auto plain = parseEngineDef("name = N - X\n");
+    REQUIRE(applyEngine(keep, plain.value()).ok());
+    CHECK(keep.maxPower == doctest::Approx(original));
+}
+
 TEST_CASE("engine: a big rpm difference gives a warning, not an error") {
     const VehicleDef v = sm42();
     auto fits = parseEngineDef("name = A\ndiesel.max_rpm = 1000\n");

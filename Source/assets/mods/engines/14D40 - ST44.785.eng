@@ -2,7 +2,7 @@
 name = 14D40 - ST44
 maker = Kolomna (Kolomenskij zavod)
 sounds = 14D40 - ST44
-info.power_kw = 1470  # ASSUMPTION szacunek: ok. 2000 KM z danych lokomotywy
+info.power_kw = 1477  # wyliczone z konstrukcji (cylindry, wymiary, ciśnienie, obroty)
 info.mass_kg = 12500  # polot.net, niezweryfikowane (ASSUMPTION)
 info.layout = V  # dane z sieci (V, 12 cylindrow)
 info.stroke_cycle = 2  # 2-suw, dmuchawa Roots

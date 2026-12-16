@@ -2,6 +2,7 @@
 
 #include "te/dyn/vehicle_io.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -102,11 +103,20 @@ std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir,
     return out;
 }
 
+void updateRailPower(VehicleDef& def) noexcept {
+    if (def.chosenEngineKw <= 0.0) return;
+    double kw = def.chosenEngineKw;
+    if (def.chosenGeneratorKw > 0.0) kw = std::min(kw, def.chosenGeneratorKw);
+    def.maxPower = kw * 1000.0 * 0.80; // ASSUMPTION: generator, motors, gear and auxiliaries take 20 % (as in the .fiz import)
+}
+
 Result<bool> applyEngine(VehicleDef& def, const EngineDef& engine) {
     if (!def.diesel.present) return Error{"vehicle has no diesel drive"};
     if (auto r = applyVehicleText(def, engine.params); !r) return r;
     def.diesel.engineless = false;
     def.engineName = engine.name;
+    def.chosenEngineKw = infoNumber(engine, "info.power_kw");
+    updateRailPower(def);
     return true;
 }
 
@@ -114,6 +124,8 @@ Result<bool> applyGenerator(VehicleDef& def, const EngineDef& generator) {
     if (!def.diesel.present) return Error{"vehicle has no diesel drive"};
     if (auto r = applyVehicleText(def, generator.params); !r) return r;
     def.generatorName = generator.name;
+    def.chosenGeneratorKw = infoNumber(generator, "info.power_kw");
+    updateRailPower(def);
     return true;
 }
 

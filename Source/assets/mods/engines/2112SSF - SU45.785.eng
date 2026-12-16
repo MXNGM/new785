@@ -2,7 +2,7 @@
 name = 2112SSF - SU45
 maker = Fiat Grandi Motori (licencja)
 sounds = 2112SSF - SU45
-info.power_kw = 1250  # ok. 1700 KM, polrails/jareks
+info.power_kw = 1229  # wyliczone z konstrukcji (cylindry, wymiary, ciśnienie, obroty)
 info.mass_kg = 6500  # ASSUMPTION szacunek
 info.layout = V  # dane z sieci
 info.stroke_cycle = 4  # dane z sieci: 4-suw
