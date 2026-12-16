@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <string>
 #include <thread>
@@ -28,6 +29,8 @@ std::string writeVehicleFromFiz(const std::filesystem::path& mmdOrE3d, const std
 // Each vehicle of the folder (all .mmd variants and paintings) into <vehiclesDir>/<vehicle>/model and its .veh. Returns the report.
 std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const std::filesystem::path& vehiclesDir,
                          const std::string& name, bool normals);
+// "" = importable; else why not (EZT, electric loco, 6Dg). Checked for every import path.
+[[nodiscard]] std::string incompatibility(const std::filesystem::path& dir, std::size_t groupCount);
 // All paintings (numbers guessed from the names) and normal maps of the E3D.
 [[nodiscard]] te::assets::E3dImportOptions autoImportOptions(const std::filesystem::path& e3d, const std::filesystem::path& vehicleDir);
 
@@ -61,6 +64,8 @@ private:
     static void fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers);
     void startPs2(const std::filesystem::path& e3d, const std::string& name, bool manual);
     void finishPs2();
+    void startImportJob(std::string label, int total, std::function<std::string(std::atomic<int>&, bool&)> fn);
+    void drawProgress() const;
     void runImport(const te::assets::E3dImportOptions& o, const std::string& name);
     [[nodiscard]] te::assets::E3dImportOptions manualOptions(const std::filesystem::path& e3d, const std::string& name, bool normals) const;
     void drawPs2Options();
@@ -89,6 +94,15 @@ private:
     int m_ps2Tex = 1;
     std::thread m_worker;
     std::atomic<bool> m_workerDone{false};
+    std::atomic<int> m_jobDone{0};
+    int m_jobTotal = 0;
+    int m_jobKind = 0;
+    bool m_jobImported = false;
+    std::string m_jobResult;
+    std::string m_jobLabel;
+    std::string m_jobSuffix;
+    std::string m_variantsProblem;
+    std::string m_modelProblem;
     int m_workerExit = 0;
     std::filesystem::path m_ps2Out;
     std::filesystem::path m_ps2E3d;

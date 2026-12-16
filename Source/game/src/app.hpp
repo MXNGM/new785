@@ -122,7 +122,10 @@ private:
     void materializeStreamed();
     void scanStations();
     void initLauncher();
-    void launchEditorTool(const wchar_t* flag);
+    void enterEditorMode(int tool);
+    void leaveEditorMode();
+    bool m_toolOnly = false;
+    bool m_editorEmbedded = false;
     void drawEditorWindow();
     void startFromLauncher();
     void startScenario(const te::world::Scenario& scenario);

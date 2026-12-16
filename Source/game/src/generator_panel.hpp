@@ -121,6 +121,7 @@ private:
     std::future<std::vector<ExitPoint>> m_previewJob;
     std::size_t m_previewHash = 0;
     double m_previewDue = -1.0;
+    int m_runPending = 0;
     std::thread m_fetch;
     std::atomic<int> m_fetchState{0}; // 0 idle, 1 downloading, 2 done, 3 failed
     std::atomic<long long> m_fetchBytes{0};

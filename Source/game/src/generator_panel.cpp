@@ -402,7 +402,7 @@ void GeneratorPanel::startFetch() {
     });
 }
 
-void GeneratorPanel::pollFetch(std::optional<std::filesystem::path>& result) {
+void GeneratorPanel::pollFetch(std::optional<std::filesystem::path>&) {
     const int state = m_fetchState;
     if (state < 2) return;
     if (m_fetch.joinable()) m_fetch.join();
@@ -429,7 +429,7 @@ void GeneratorPanel::pollFetch(std::optional<std::filesystem::path>& result) {
     std::strncpy(m_name.data(), name.c_str(), m_name.size() - 1);
     if (m_generateAfterFetch) {
         m_generateAfterFetch = false;
-        runGenerate(result);
+        m_runPending = 2;
     }
 }
 
@@ -763,7 +763,7 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         if (m_tiles) {
             const std::string err = m_tiles->lastError();
             ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
-            if (m_tiles->busy()) ImGui::TextUnformatted("Pobieranie mapy…");
+            if (m_tiles->busy()) ImGui::ProgressBar(-1.f * static_cast<float>(ImGui::GetTime()), {-1.f, 14.f}, "Pobieranie mapy…");
             else if (!err.empty()) ImGui::TextWrapped("Mapa: %s", err.c_str());
             ImGui::PopStyleColor();
         }
@@ -820,11 +820,12 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
             ImGui::PushStyleColor(ImGuiCol_Text, ui::kPoster);
             ImGui::Text("Pobieranie danych OSM… %.1f MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0);
             ImGui::PopStyleColor();
+            ui::busyOverlay(std::format("Pobieranie danych OSM… {:.1f} MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0).c_str());
         }
         ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
         if (ui::bigButton(busy ? "Pobieranie…" : "Generuj", {inner, 62.f}, m_polygon.size() >= 3 && !busy)) {
             if (dataCovers()) {
-                runGenerate(result);
+                m_runPending = 2;
             } else {
                 m_generateAfterFetch = true;
                 m_message.clear();
@@ -846,6 +847,10 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
+    if (m_runPending > 0) {
+        ui::busyOverlay("Generowanie stacji…");
+        if (--m_runPending == 0) runGenerate(result);
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) m_open = false;
     return result;
 }

@@ -163,6 +163,7 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
             }
             ImGui::Dummy({0.f, 4.f});
             changed |= slider("Zasięg drzew", &s.treeDistance, 300.f, 4000.f, "%.0f m");
+            changed |= toggle("Pełny ekran (F11)", &s.fullscreen);
             changed |= toggle("Synchronizacja pionowa", &s.vsync);
             changed |= toggle("Wygładzanie krawędzi", &l.fxaa);
         } else if (m_tab == 1) {
@@ -241,6 +242,7 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
                     s.quality = d.quality;
                     s.fpsLimit = d.fpsLimit;
                     s.vsync = d.vsync;
+                    s.fullscreen = d.fullscreen;
                     l.fxaa = d.look.fxaa;
                     l.lines = d.look.lines;
                 } else if (m_tab == 1) {
