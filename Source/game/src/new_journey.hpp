@@ -80,10 +80,12 @@ private:
     bool m_placed = false;
     bool m_cab = true;
     const std::map<std::string, te::dyn::EngineDef>* m_engines = nullptr;
-    std::map<std::string, std::string> m_enginePick;
+    std::vector<std::string> m_engineOf;
+    std::vector<std::string> m_skinOf;
+    int m_sel = -1;
+    int m_tab = 0;
     bool m_noPlayer = false;
     const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
-    std::map<std::string, std::string> m_skinPick;
     bool m_viewFitted = false;
     bool m_started = false;
     bool m_back = false;

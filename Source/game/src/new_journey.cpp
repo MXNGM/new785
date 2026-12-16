@@ -84,10 +84,15 @@ void NewJourney::select(const std::string& stem) {
     m_started = true;
     if (!m_vehicles || items.empty()) return;
     const StationInfo& st = current();
-    std::erase_if(m_consist, [&](const std::string& v) {
-        const auto d = m_vehicles->find(v);
-        return d == m_vehicles->end() || std::abs(d->second.gauge - st.gauge) > 0.01;
-    });
+    m_skinOf.resize(m_consist.size());
+    m_engineOf.resize(m_consist.size());
+    for (std::size_t k = m_consist.size(); k-- > 0;) {
+        const auto d = m_vehicles->find(m_consist[k]);
+        if (d != m_vehicles->end() && std::abs(d->second.gauge - st.gauge) <= 0.01) continue;
+        m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(k));
+        m_skinOf.erase(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k));
+        m_engineOf.erase(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k));
+    }
     if (m_consist.empty()) {
         std::string loco, wagon;
         for (const auto& [id, def] : *m_vehicles) {
@@ -97,6 +102,9 @@ void NewJourney::select(const std::string& stem) {
         }
         if (!loco.empty()) m_consist.push_back(loco);
         if (!wagon.empty()) m_consist.insert(m_consist.end(), 4, wagon);
+        m_skinOf.assign(m_consist.size(), std::string{});
+        m_engineOf.assign(m_consist.size(), std::string{});
+        m_sel = m_consist.empty() ? -1 : 0;
     }
     autoPlace();
 }
@@ -473,6 +481,9 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         const float footer = 176.f;
         ImGui::BeginChild("##consist", {0.f, -footer}, ImGuiChildFlags_None);
         const float cw = ImGui::GetContentRegionAvail().x - 2.f;
+        m_skinOf.resize(m_consist.size());
+        m_engineOf.resize(m_consist.size());
+        if (m_sel >= static_cast<int>(m_consist.size())) m_sel = static_cast<int>(m_consist.size()) - 1;
         double length = 0.0, mass = 0.0;
         for (const std::string& v : m_consist) {
             if (const auto it = m_vehicles->find(v); it != m_vehicles->end()) {
@@ -480,102 +491,166 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 mass += it->second.mass / 1000.0;
             }
         }
-        ui::heading("Skład");
+        ui::heading("2  Skład");
         ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
         if (m_consist.empty()) ImGui::TextUnformatted("Pusty. Dodaj pojazdy poniżej.");
         else ImGui::Text("%zu pojazdów, %s m, %s t", m_consist.size(), decimal(length, 0).c_str(), decimal(mass, 0).c_str());
         ImGui::PopStyleColor();
         ImGui::Dummy({0.f, 4.f});
         bool changed = false;
-        std::size_t i = 0;
-        int row = 0;
-        while (i < m_consist.size() && !changed) {
-            std::size_t j = i;
-            while (j < m_consist.size() && m_consist[j] == m_consist[i]) ++j;
-            const std::size_t count = j - i;
-            ImGui::PushID(row++);
+        auto skinLabel = [&](std::size_t k) -> std::string {
+            const auto sk = m_skins ? m_skins->find(m_consist[k]) : decltype(m_skins->end()){};
+            if (!m_skins || sk == m_skins->end() || sk->second.empty()) return {};
+            const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == m_skinOf[k]; });
+            const te::assets::SkinEntry& e = cur == sk->second.end() ? sk->second.front() : *cur;
+            return e.number.empty() ? e.stem : e.number;
+        };
+        const float rowH = 30.f;
+        const float listH = std::min(static_cast<float>(m_consist.size()) * (rowH + 3.f) + 4.f, 210.f);
+        ImGui::BeginChild("##slots", {cw, listH}, ImGuiChildFlags_None);
+        for (std::size_t k = 0; k < m_consist.size() && !changed; ++k) {
+            ImGui::PushID(static_cast<int>(k));
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + cw, p.y + 38.f}, IM_COL32(244, 244, 239, 12));
-            const auto def = m_vehicles->find(m_consist[i]);
-            float extraRow = 0.f;
+            const auto def = m_vehicles->find(m_consist[k]);
             const bool powered = def != m_vehicles->end() && def->second.powered();
-            ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + 4.f, p.y + 38.f}, powered ? ui::kPoster : kWagon);
-            ImGui::SetCursorScreenPos({p.x + 16.f, p.y + 5.f});
-            ui::display(vehicleLabel(m_consist[i]).c_str(), 24.f, ui::kSignWhite);
-            const std::string n = std::format("× {}", count);
-            ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f, p.y + 5.f});
-            ui::display(n.c_str(), 24.f, ui::kSignWhite);
-            if (def != m_vehicles->end() && def->second.diesel.present && m_engines && !m_engines->empty()) {
-                std::string& chosenEngine = m_enginePick[m_consist[i]];
-                extraRow = 30.f;
-                ImGui::SetCursorScreenPos({p.x + 16.f, p.y + 40.f});
-                ImGui::SetNextItemWidth(220.f);
-                if (ImGui::BeginCombo("##engine", chosenEngine.empty() ? "silnik: oryginalny" : chosenEngine.c_str())) {
-                    if (ImGui::Selectable("oryginalny", chosenEngine.empty())) chosenEngine.clear();
-                    for (const auto& [name, e] : *m_engines) {
-                        if (ImGui::Selectable(name.c_str(), name == chosenEngine)) chosenEngine = name;
-                    }
-                    ImGui::EndCombo();
-                }
-            }
-            if (const auto sk = m_skins ? m_skins->find(m_consist[i]) : decltype(m_skins->end()){}; m_skins && sk != m_skins->end() && sk->second.size() > 1) {
-                std::string& chosen = m_skinPick[m_consist[i]];
-                const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == chosen; });
-                const te::assets::SkinEntry& shown = cur == sk->second.end() ? sk->second.front() : *cur;
-                ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f - 150.f, p.y + 6.f});
-                ImGui::SetNextItemWidth(140.f);
-                if (ImGui::BeginCombo("##skin", shown.number.empty() ? shown.stem.c_str() : shown.number.c_str())) {
-                    for (const te::assets::SkinEntry& e : sk->second) {
-                        if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  " + e.stem).c_str(), &e == &shown)) chosen = e.stem;
-                    }
-                    ImGui::EndCombo();
-                }
-            }
-            ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f + 4.f, p.y + 4.f});
-            if (ui::chip("##minus", "-")) {
-                m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i));
+            const bool sel = static_cast<int>(k) == m_sel;
+            const float rw = ImGui::GetContentRegionAvail().x;
+            ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + rw, p.y + rowH}, sel ? IM_COL32(244, 194, 0, 45) : IM_COL32(244, 244, 239, 12));
+            ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + 4.f, p.y + rowH}, powered ? ui::kPoster : kWagon);
+            if (ImGui::InvisibleButton("##row", {rw - 124.f, rowH})) m_sel = static_cast<int>(k);
+            std::string text = std::format("{}  {}", k + 1, vehicleLabel(m_consist[k]));
+            if (const std::string sl = skinLabel(k); !sl.empty()) text += "  |  " + sl;
+            if (!m_engineOf[k].empty()) text += "  |  " + m_engineOf[k];
+            ImGui::GetWindowDrawList()->AddText(ui::textFont(), 19.f, {p.x + 14.f, p.y + 5.f}, ui::kSignWhite, text.c_str());
+            ImGui::SetCursorScreenPos({p.x + rw - 118.f, p.y + 2.f});
+            if (ui::chip("##up", "<") && k > 0) {
+                std::swap(m_consist[k], m_consist[k - 1]);
+                std::swap(m_skinOf[k], m_skinOf[k - 1]);
+                std::swap(m_engineOf[k], m_engineOf[k - 1]);
+                m_sel = static_cast<int>(k) - 1;
                 changed = true;
             }
-            ImGui::SameLine(0.f, 4.f);
+            ImGui::SameLine(0.f, 3.f);
             if (ui::chip("##plus", "+") && !changed) {
-                m_consist.insert(m_consist.begin() + static_cast<std::ptrdiff_t>(i), std::string(m_consist[i]));
+                m_consist.insert(m_consist.begin() + static_cast<std::ptrdiff_t>(k), m_consist[k]);
+                m_skinOf.insert(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k), m_skinOf[k]);
+                m_engineOf.insert(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k), m_engineOf[k]);
                 changed = true;
             }
-            ImGui::SameLine(0.f, 4.f);
+            ImGui::SameLine(0.f, 3.f);
             if (ui::chip("##del", "×") && !changed) {
-                m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i), m_consist.begin() + static_cast<std::ptrdiff_t>(j));
+                m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(k));
+                m_skinOf.erase(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k));
+                m_engineOf.erase(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k));
                 changed = true;
             }
-            ImGui::SetCursorScreenPos({p.x, p.y + 42.f + extraRow});
+            ImGui::SetCursorScreenPos({p.x, p.y + rowH + 3.f});
             ImGui::Dummy({0.f, 0.f});
             ImGui::PopID();
-            i = j;
         }
+        ImGui::EndChild();
+
+        if (!changed && m_sel >= 0 && m_sel < static_cast<int>(m_consist.size())) {
+            const std::size_t k = static_cast<std::size_t>(m_sel);
+            const auto def = m_vehicles->find(m_consist[k]);
+            ImGui::Dummy({0.f, 6.f});
+            ui::heading(("Pojazd " + std::to_string(k + 1) + ": " + vehicleLabel(m_consist[k])).c_str());
+            const char* tabs[] = {"Wygląd", "Napęd", "Hamulec", "Ładunek"};
+            const float tw = (cw - 3.f * 6.f) / 4.f;
+            for (int t = 0; t < 4; ++t) {
+                if (t) ImGui::SameLine(0.f, 6.f);
+                if (ui::tile(tabs[t], tw, 34.f, m_tab == t)) m_tab = t;
+            }
+            ImGui::Dummy({0.f, 4.f});
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            if (m_tab == 0) {
+                const auto sk = m_skins ? m_skins->find(m_consist[k]) : decltype(m_skins->end()){};
+                if (m_skins && sk != m_skins->end() && !sk->second.empty()) {
+                    const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == m_skinOf[k]; });
+                    const te::assets::SkinEntry& shown = cur == sk->second.end() ? sk->second.front() : *cur;
+                    ImGui::TextUnformatted("Malowanie");
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::BeginCombo("##skin", (shown.number.empty() ? shown.stem : shown.number + "  " + shown.stem).c_str())) {
+                        for (const te::assets::SkinEntry& e : sk->second) {
+                            if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  " + e.stem).c_str(), &e == &shown)) m_skinOf[k] = e.stem;
+                        }
+                        ImGui::EndCombo();
+                    }
+                    if (ImGui::SmallButton("Zastosuj do wszystkich takich pojazdów")) {
+                        for (std::size_t o = 0; o < m_consist.size(); ++o) {
+                            if (m_consist[o] == m_consist[k]) m_skinOf[o] = m_skinOf[k];
+                        }
+                    }
+                } else {
+                    ImGui::TextUnformatted("Ten pojazd ma jedno malowanie.");
+                }
+            } else if (m_tab == 1) {
+                if (def != m_vehicles->end() && def->second.diesel.present) {
+                    ImGui::TextUnformatted("Silnik");
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::BeginCombo("##engine", m_engineOf[k].empty() ? "oryginalny" : m_engineOf[k].c_str())) {
+                        if (ImGui::Selectable("oryginalny", m_engineOf[k].empty())) m_engineOf[k].clear();
+                        if (m_engines) {
+                            for (const auto& [name, e] : *m_engines) {
+                                if (ImGui::Selectable(name.c_str(), name == m_engineOf[k])) m_engineOf[k] = name;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    if (def->second.diesel.engineless && m_engineOf[k].empty()) {
+                        ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignal);
+                        ImGui::TextWrapped("Ten pojazd nie ma silnika: bez wybranego silnika nie ruszy.");
+                        ImGui::PopStyleColor();
+                    }
+                    ImGui::TextUnformatted("Prądnica i skrzynia biegów: wkrótce.");
+                } else {
+                    ImGui::TextUnformatted("Pojazd bez napędu spalinowego.");
+                }
+            } else if (m_tab == 2) {
+                ImGui::TextUnformatted("Suwaki pneumatyki (klocki, cylinder, PG, ZG, ZP): wkrótce.");
+            } else {
+                ImGui::TextUnformatted("Ładunek: wkrótce.");
+            }
+            ImGui::PopStyleColor();
+        }
+
         ui::heading("Dodaj");
-        int k = 0;
+        int tileIndex = 0;
         const float tileW = (cw - 8.f) * 0.5f;
         for (const auto& [id, def] : *m_vehicles) {
             if (std::abs(def.gauge - st.gauge) > 0.01) continue;
             const std::string label = "+ " + vehicleLabel(id);
             ImGui::PushID(id.c_str());
-            if (k % 2 == 1) ImGui::SameLine(0.f, 8.f);
+            if (tileIndex % 2 == 1) ImGui::SameLine(0.f, 8.f);
             if (ui::tile(label.c_str(), tileW, 44.f) && !changed) {
-                if (def.powered() && !hasLoco()) m_consist.insert(m_consist.begin(), id);
-                else m_consist.push_back(id);
+                if (def.powered() && !hasLoco()) {
+                    m_consist.insert(m_consist.begin(), id);
+                    m_skinOf.insert(m_skinOf.begin(), std::string{});
+                    m_engineOf.insert(m_engineOf.begin(), std::string{});
+                    m_sel = 0;
+                } else {
+                    m_consist.push_back(id);
+                    m_skinOf.emplace_back();
+                    m_engineOf.emplace_back();
+                    m_sel = static_cast<int>(m_consist.size()) - 1;
+                }
                 changed = true;
             }
             ImGui::PopID();
-            ++k;
+            ++tileIndex;
         }
         if (!m_consist.empty()) {
             ImGui::Dummy({0.f, 6.f});
             if (ui::textLink("Wyczyść skład") && !changed) {
                 m_consist.clear();
+                m_skinOf.clear();
+                m_engineOf.clear();
+                m_sel = -1;
                 changed = true;
             }
         }
         if (changed) consistChanged();
-        ui::heading("Start");
+        ui::heading("3  Start");
         const float half = (cw - 8.f) * 0.5f;
         if (ui::tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
         ImGui::SameLine(0.f, 8.f);
@@ -600,16 +675,12 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             te::world::ScenarioConsist c;
             c.front = m_front;
             c.vehicles = m_consist;
-            for (const std::string& v : m_consist) {
-                const auto pick = m_skinPick.find(v);
-                std::string skin = pick == m_skinPick.end() ? std::string{} : pick->second;
-                const auto sk = m_skins ? m_skins->find(v) : decltype(m_skins->end()){};
+            for (std::size_t k = 0; k < m_consist.size(); ++k) {
+                std::string skin = k < m_skinOf.size() ? m_skinOf[k] : std::string{};
+                const auto sk = m_skins ? m_skins->find(m_consist[k]) : decltype(m_skins->end()){};
                 if (!m_skins || sk == m_skins->end() || std::none_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == skin; })) skin.clear();
                 c.skins.push_back(std::move(skin));
-            }
-            for (const std::string& v : m_consist) {
-                const auto pick = m_enginePick.find(v);
-                std::string eng = pick == m_enginePick.end() ? std::string{} : pick->second;
+                std::string eng = k < m_engineOf.size() ? m_engineOf[k] : std::string{};
                 if (!m_engines || !m_engines->contains(eng)) eng.clear();
                 c.engines.push_back(std::move(eng));
             }
