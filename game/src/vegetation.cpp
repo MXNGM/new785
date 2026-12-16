@@ -21,6 +21,7 @@ constexpr double kMaxScatterDensity = 2500.0;
 constexpr double kTreeDensityScale = 10.0;
 constexpr double kOpenZoneMax = 50.0;
 constexpr double kFieldBushScale = 20.0;
+constexpr double kGrassFadeStart = 0.45;
 constexpr double kGrassCell = 2.2;   // one 2 m grass patch per cell [m]
 constexpr double kGrassMargin = 1.0; // patch half-width past the ballast edge (kTrackHalf), roads and walls [m]
 constexpr double kTrackHalf = 3.5; // track axis to the edge of the ballast and a bit [m]
@@ -277,7 +278,11 @@ static void grassQuery(const VegetationObstacles& o, double x, double z, double 
             const te::u32 h2 = mix(h ^ 0x9e3779b9u);
             const glm::dvec2 q((static_cast<double>(ix) + unit(h)) * kGrassCell, (static_cast<double>(iz) + unit(h2)) * kGrassCell);
             const double dx = q.x - x, dz = q.y - z;
-            if (dx * dx + dz * dz > radius * radius || !o.onGround(q) || !o.clear(q, kGrassMargin)) continue;
+            const double d2 = dx * dx + dz * dz;
+            if (d2 > radius * radius) continue;
+            const double fade = (std::sqrt(d2) - radius * kGrassFadeStart) / (radius * (1.0 - kGrassFadeStart));
+            if (fade > 0.0 && unit(mix(h2 ^ 0x85ebca6bu)) < fade) continue;
+            if (!o.onGround(q) || !o.clear(q, kGrassMargin)) continue;
             out.push_back({q.x, q.y, static_cast<te::u8>(te::world::kGrassVariant)});
         }
     }

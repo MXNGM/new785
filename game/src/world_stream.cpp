@@ -12,6 +12,8 @@ namespace {
 
 constexpr double kLoadRadius = 2600.0;
 constexpr double kDropRadius = 3600.0;
+constexpr double kFarRadius = 8000.0;
+constexpr double kFarDropRadius = 9000.0;
 
 double chunkDistance(int cx, int cz, const glm::dvec3& at) {
     const double x0 = static_cast<double>(cx) * kStreamChunk, z0 = static_cast<double>(cz) * kStreamChunk;
@@ -59,6 +61,9 @@ void ChunkStore::add(const te::world::Scenery& scenery) {
         if (!f.points.empty()) bucket(f.points.front().x, f.points.front().z).fences.push_back(f);
     }
     for (const te::world::PaintCell& p : scenery.paint) bucket(p.x + 0.5, p.z + 0.5).paint.push_back(p);
+    for (const te::world::VegetationZone& z : scenery.zones) {
+        if (!z.points.empty()) bucket(z.points.front().x, z.points.front().z).zones.push_back(z);
+    }
 }
 
 void ChunkStore::addTrack(const te::rail::TrackNetwork& track) {
@@ -106,46 +111,63 @@ void SceneryStreamer::start(std::shared_ptr<const ChunkStore> store, std::shared
 void SceneryStreamer::stop(te::render::Renderer& renderer) {
     shutdown();
     for (auto& [key, gpu] : m_loaded) SceneryVisuals::destroyChunk(renderer, gpu);
+    for (auto& [key, gpu] : m_far) SceneryVisuals::destroyChunk(renderer, gpu);
     if (m_uploading) SceneryVisuals::destroyChunk(renderer, m_uploading->gpu);
     m_uploading.reset();
     m_loaded.clear();
+    m_far.clear();
     m_requested.clear();
+    m_farRequested.clear();
     m_store.reset();
     m_track.reset();
     m_vegetation.reset();
 }
 
+double SceneryStreamer::priority(const Job& j, const glm::dvec3& at) { return chunkDistance(j.cx, j.cz, at) + (j.far ? 1e7 : 0.0); }
+
 void SceneryStreamer::work() {
     for (;;) {
-        std::pair<int, int> job;
+        Job job;
         {
             std::unique_lock lock(m_mutex);
             m_wake.wait(lock, [&] { return m_quit || !m_queue.empty(); });
             if (m_quit) return;
             auto best = m_queue.begin();
-            double bestDistance = 1e300;
+            double bestPriority = 1e300;
             for (auto it = m_queue.begin(); it != m_queue.end(); ++it) {
-                const double d = chunkDistance(it->first, it->second, m_at);
-                if (d < bestDistance) {
-                    bestDistance = d;
+                const double p = priority(*it, m_at);
+                if (p < bestPriority) {
+                    bestPriority = p;
                     best = it;
                 }
             }
             job = *best;
             m_queue.erase(best);
         }
-        std::vector<te::world::Tree> zone;
-        if (m_vegetation) {
-            const double x0 = static_cast<double>(job.first) * kStreamChunk, z0 = static_cast<double>(job.second) * kStreamChunk;
-            m_vegetation->trees(x0, z0, x0 + kStreamChunk, z0 + kStreamChunk, zone);
+        const SceneryChunkSource& source = m_store->at(job.cx, job.cz);
+        Done done{ChunkStore::key(job.cx, job.cz), job.far, {}, {}};
+        if (job.far) {
+            done.build = m_visuals->buildFarChunk(source, job.cx, job.cz);
+            done.track = m_trackVisuals->buildChunk(*m_track, source.segments, true);
+        } else {
+            std::vector<te::world::Tree> zone;
+            if (m_vegetation) {
+                const double x0 = static_cast<double>(job.cx) * kStreamChunk, z0 = static_cast<double>(job.cz) * kStreamChunk;
+                m_vegetation->trees(x0, z0, x0 + kStreamChunk, z0 + kStreamChunk, zone);
+            }
+            done.build = m_visuals->buildChunk(source, *m_track, job.cx, job.cz, zone);
+            done.track = m_trackVisuals->buildChunk(*m_track, source.segments);
         }
-        const SceneryChunkSource& source = m_store->at(job.first, job.second);
-        SceneryChunkBuild build = m_visuals->buildChunk(source, *m_track, job.first, job.second, zone);
-        TrackChunkBuild trackBuild = m_trackVisuals->buildChunk(*m_track, source.segments);
         std::lock_guard lock(m_mutex);
         if (m_quit) return;
-        m_done.push_back({ChunkStore::key(job.first, job.second), std::move(build), std::move(trackBuild)});
+        m_done.push_back(std::move(done));
     }
+}
+
+bool SceneryStreamer::wanted(te::i64 key, bool far, const glm::dvec3& at) const {
+    const auto [cx, cz] = unpack(key);
+    if (!far) return chunkDistance(cx, cz, at) <= kDropRadius && !m_loaded.contains(key);
+    return chunkDistance(cx, cz, at) <= kFarDropRadius && !m_loaded.contains(key) && !m_far.contains(key);
 }
 
 void SceneryStreamer::update(te::render::Renderer& renderer, const glm::dvec3& at, double budgetSeconds) {
@@ -155,21 +177,27 @@ void SceneryStreamer::update(te::render::Renderer& renderer, const glm::dvec3& a
     {
         std::lock_guard lock(m_mutex);
         m_at = at;
-        std::erase_if(m_queue, [&](const std::pair<int, int>& c) {
-            if (chunkDistance(c.first, c.second, at) <= kDropRadius) return false;
-            m_requested.erase(ChunkStore::key(c.first, c.second));
+        std::erase_if(m_queue, [&](const Job& j) {
+            const te::i64 k = ChunkStore::key(j.cx, j.cz);
+            if (wanted(k, j.far, at)) return false;
+            (j.far ? m_farRequested : m_requested).erase(k);
             return true;
         });
-        const int x0 = ChunkStore::cell(at.x - kLoadRadius), x1 = ChunkStore::cell(at.x + kLoadRadius);
-        const int z0 = ChunkStore::cell(at.z - kLoadRadius), z1 = ChunkStore::cell(at.z + kLoadRadius);
-        for (int cx = x0; cx <= x1; ++cx) {
-            for (int cz = z0; cz <= z1; ++cz) {
-                const te::i64 k = ChunkStore::key(cx, cz);
-                if (chunkDistance(cx, cz, at) > kLoadRadius || m_loaded.contains(k) || m_requested.contains(k)) continue;
-                m_requested.insert(k);
-                m_queue.emplace_back(cx, cz);
+        auto request = [&](double radius, bool far) {
+            const int x0 = ChunkStore::cell(at.x - radius), x1 = ChunkStore::cell(at.x + radius);
+            const int z0 = ChunkStore::cell(at.z - radius), z1 = ChunkStore::cell(at.z + radius);
+            auto& requested = far ? m_farRequested : m_requested;
+            for (int cx = x0; cx <= x1; ++cx) {
+                for (int cz = z0; cz <= z1; ++cz) {
+                    const te::i64 k = ChunkStore::key(cx, cz);
+                    if (chunkDistance(cx, cz, at) > radius || requested.contains(k) || m_loaded.contains(k) || (far && m_far.contains(k))) continue;
+                    requested.insert(k);
+                    m_queue.push_back({cx, cz, far});
+                }
             }
-        }
+        };
+        request(kLoadRadius, false);
+        request(kFarRadius, true);
         done.swap(m_done);
     }
     m_wake.notify_all();
@@ -182,36 +210,53 @@ void SceneryStreamer::update(te::render::Renderer& renderer, const glm::dvec3& a
             ++it;
         }
     }
+    for (auto it = m_far.begin(); it != m_far.end();) {
+        const auto [cx, cz] = unpack(it->first);
+        if (chunkDistance(cx, cz, at) > kFarDropRadius || m_loaded.contains(it->first)) {
+            SceneryVisuals::destroyChunk(renderer, it->second);
+            it = m_far.erase(it);
+        } else {
+            ++it;
+        }
+    }
     std::sort(done.begin(), done.end(), [&](const Done& a, const Done& b) {
         const auto [ax, az] = unpack(a.key);
         const auto [bx, bz] = unpack(b.key);
-        return chunkDistance(ax, az, at) < chunkDistance(bx, bz, at);
+        return priority({ax, az, a.far}, at) < priority({bx, bz, b.far}, at);
     });
     const double deadline = started + budgetSeconds;
     for (;;) {
         if (m_uploading) {
-            const auto [cx, cz] = unpack(m_uploading->key);
-            if (chunkDistance(cx, cz, at) > kDropRadius) {
-                SceneryVisuals::destroyChunk(renderer, m_uploading->gpu);
-                m_requested.erase(m_uploading->key);
+            Uploading& u = *m_uploading;
+            auto& requested = u.far ? m_farRequested : m_requested;
+            if (!wanted(u.key, u.far, at)) {
+                SceneryVisuals::destroyChunk(renderer, u.gpu);
+                requested.erase(u.key);
                 m_uploading.reset();
                 continue;
             }
-            if (!uploadStep(renderer, *m_uploading, deadline)) break;
-            m_requested.erase(m_uploading->key);
-            m_loaded.emplace(m_uploading->key, std::move(m_uploading->gpu));
+            if (!uploadStep(renderer, u, deadline)) break;
+            requested.erase(u.key);
+            if (u.far) {
+                m_far.emplace(u.key, std::move(u.gpu));
+            } else {
+                if (const auto f = m_far.find(u.key); f != m_far.end()) {
+                    SceneryVisuals::destroyChunk(renderer, f->second);
+                    m_far.erase(f);
+                }
+                m_loaded.emplace(u.key, std::move(u.gpu));
+            }
             m_uploading.reset();
             continue;
         }
         if (done.empty() || te::nowSeconds() > deadline) break;
         Done d = std::move(done.front());
         done.pop_front();
-        const auto [cx, cz] = unpack(d.key);
-        if (chunkDistance(cx, cz, at) > kDropRadius || m_loaded.contains(d.key)) {
-            m_requested.erase(d.key);
+        if (!wanted(d.key, d.far, at)) {
+            (d.far ? m_farRequested : m_requested).erase(d.key);
             continue;
         }
-        m_uploading = Uploading{d.key, std::move(d.build), std::move(d.track), {}, 0};
+        m_uploading = Uploading{d.key, d.far, std::move(d.build), std::move(d.track), {}, 0};
     }
     if (!done.empty()) {
         std::lock_guard lock(m_mutex);

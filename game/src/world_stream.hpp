@@ -51,19 +51,27 @@ public:
     [[nodiscard]] std::size_t pending() const noexcept { return m_requested.size(); }
 
 private:
+    struct Job {
+        int cx = 0, cz = 0;
+        bool far = false;
+    };
     struct Done {
         te::i64 key = 0;
+        bool far = false;
         SceneryChunkBuild build;
         TrackChunkBuild track;
     };
     struct Uploading {
         te::i64 key = 0;
+        bool far = false;
         SceneryChunkBuild build;
         TrackChunkBuild track;
         SceneryChunkGpu gpu;
         std::size_t next = 0;
     };
     bool uploadStep(te::render::Renderer& renderer, Uploading& u, double deadline);
+    static double priority(const Job& j, const glm::dvec3& at);
+    [[nodiscard]] bool wanted(te::i64 key, bool far, const glm::dvec3& at) const;
     void work();
     void shutdown();
 
@@ -74,9 +82,11 @@ private:
     TrackVisuals* m_trackVisuals = nullptr;
     std::unordered_map<te::i64, SceneryChunkGpu> m_loaded;
     std::unordered_set<te::i64> m_requested;
+    std::unordered_map<te::i64, SceneryChunkGpu> m_far;
+    std::unordered_set<te::i64> m_farRequested;
     std::mutex m_mutex;
     std::condition_variable m_wake;
-    std::vector<std::pair<int, int>> m_queue;
+    std::vector<Job> m_queue;
     std::deque<Done> m_done;
     std::optional<Uploading> m_uploading;
     glm::dvec3 m_at{0.0};

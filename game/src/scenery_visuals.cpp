@@ -42,7 +42,9 @@ constexpr double kTreeDistanceScale = 0.5;
 constexpr double kImpostorDistance = 200.0; // grid cells farther than this draw impostors
 constexpr double kImpostorDistanceScale = 0.8;
 constexpr double kCarpetDistance = 1500.0; // owner: beyond this a forest is one flat green "carpet", no tree cards
-constexpr double kCarpetCell = 32.0;       // canopy blocks on this grid where trees stand
+constexpr double kCarpetCell = 32.0;
+constexpr double kFarForestDensity = 50.0; // ASSUMPTION: zones denser than this read as forest from afar
+constexpr double kFarForestHeight = 9.0;       // canopy blocks on this grid where trees stand
 constexpr double kTreeCell = 128.0;
 constexpr double kGrassCell = 32.0;     // grass patches: small cells, so only the ones in view are drawn
 constexpr double kGrassDistance = 200.0;
@@ -1261,6 +1263,76 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     }
     take(fenceSolid, 1, "fences");
     take(fenceWire, 5, "fence_mesh");
+    return out;
+}
+
+SceneryChunkBuild SceneryVisuals::buildFarChunk(const SceneryChunkSource& src, int cx, int cz) const {
+    SceneryChunkBuild out;
+    auto take = [&](ChunkedMeshes& chunks, int material, const char* name) {
+        chunks.forEach([&](const glm::dvec3& origin, MeshData& mesh) {
+            if (mesh.indices.empty()) return;
+            out.meshes.push_back({std::move(mesh), origin, material, name, 0.0, 0.0});
+        });
+    };
+    const double x0 = static_cast<double>(cx) * kStreamChunk, z0 = static_cast<double>(cz) * kStreamChunk;
+    const auto cells = static_cast<i64>(kStreamChunk / kUvCell);
+    const CellLimit limit{cx * cells, cx * cells + cells - 1, cz * cells, cz * cells + cells - 1};
+    ChunkedMeshes ground;
+    const Point2 a{x0, z0}, b{x0 + kStreamChunk, z0}, c{x0 + kStreamChunk, z0 + kStreamChunk}, d{x0, z0 + kStreamChunk};
+    addGroundTriangle(ground, a, b, c, kSurroundY, limit);
+    addGroundTriangle(ground, a, c, d, kSurroundY, limit);
+    take(ground, 0, "ground_far");
+
+    ChunkedMeshes flat;
+    auto addFlat = [&](ChunkedMeshes& from, glm::vec2 uv) {
+        from.forEach([&](const glm::dvec3& origin, MeshData& mesh) {
+            MeshData& m = flat.at(origin.x + 1.0, origin.z + 1.0);
+            const auto base = static_cast<u32>(m.vertices.size());
+            for (te::assets::MeshVertex v : mesh.vertices) {
+                v.uv = uv;
+                m.vertices.push_back(v);
+            }
+            for (const u32 i : mesh.indices) m.indices.push_back(base + i);
+        });
+    };
+    ChunkedMeshes roads;
+    for (const auto& [road, index] : src.roads) addRoad(roads, road, index);
+    addFlat(roads, paletteUv(kAsphalt));
+    ChunkedMeshes walls, roofs;
+    for (const te::world::Building& bld : src.buildings) addBuilding(walls, roofs, bld);
+    addFlat(walls, paletteUv(kWall0 + 1));
+    addFlat(roofs, paletteUv(kRoof));
+    addForestCarpet(flat, src.trees);
+    const glm::vec2 crown = paletteUv(kCrown1);
+    for (const te::world::VegetationZone& z : src.zones) {
+        if (z.density <= kFarForestDensity || z.points.size() < 3) continue;
+        MeshData& m = flat.at(z.points[0].x, z.points[0].z);
+        const glm::dvec3 origin = ChunkedMeshes::origin(z.points[0].x, z.points[0].z);
+        const float top = static_cast<float>(kGroundY + kFarForestHeight), bottom = static_cast<float>(kGroundY);
+        const std::vector<u32> tris = te::world::triangulatePolygon(z.points);
+        const auto base = static_cast<u32>(m.vertices.size());
+        for (const Point2& p : z.points) m.vertices.push_back({relative(p, top, origin), {0.f, 1.f, 0.f}, crown});
+        for (std::size_t i = 0; i + 2 < tris.size(); i += 3) {
+            const glm::vec3 p0 = m.vertices[base + tris[i]].position, p1 = m.vertices[base + tris[i + 1]].position,
+                            p2 = m.vertices[base + tris[i + 2]].position;
+            if (glm::cross(p1 - p0, p2 - p0).y >= 0.f) m.indices.insert(m.indices.end(), {base + tris[i], base + tris[i + 1], base + tris[i + 2]});
+            else m.indices.insert(m.indices.end(), {base + tris[i], base + tris[i + 2], base + tris[i + 1]});
+        }
+        for (std::size_t i = 0; i < z.points.size(); ++i) {
+            const Point2& p = z.points[i];
+            const Point2& q = z.points[(i + 1) % z.points.size()];
+            const glm::vec3 e(static_cast<float>(q.x - p.x), 0.f, static_cast<float>(q.z - p.z));
+            if (glm::length(e) < 1e-3f) continue;
+            const glm::vec3 n = glm::normalize(glm::vec3(e.z, 0.f, -e.x));
+            const auto s = static_cast<u32>(m.vertices.size());
+            m.vertices.push_back({relative(p, bottom, origin), n, crown});
+            m.vertices.push_back({relative(q, bottom, origin), n, crown});
+            m.vertices.push_back({relative(q, top, origin), n, crown});
+            m.vertices.push_back({relative(p, top, origin), n, crown});
+            m.indices.insert(m.indices.end(), {s, s + 1, s + 2, s, s + 2, s + 3, s, s + 2, s + 1, s, s + 3, s + 2});
+        }
+    }
+    take(flat, 1, "scenery_far");
     return out;
 }
 

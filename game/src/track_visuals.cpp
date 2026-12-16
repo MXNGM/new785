@@ -118,7 +118,7 @@ void TrackVisuals::prepare(te::render::Renderer& renderer, const std::filesystem
     if (!m_sleeperMesh) m_sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper", m_sleeper);
 }
 
-void TrackVisuals::addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork& track, te::rail::SegmentId id) const {
+void TrackVisuals::addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork& track, te::rail::SegmentId id, bool farOnly) const {
     const auto& segments = track.segments();
     auto& tiles = out.tiles;
     auto& sleepers = out.sleepers;
@@ -127,10 +127,17 @@ void TrackVisuals::addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork
     const std::pair<long long, long long> key{static_cast<long long>(std::floor(mid.x / kTile)),
                                               static_cast<long long>(std::floor(mid.z / kTile))};
     Tile& tile = tiles[key];
-    if (tile.rails.vertices.empty() && tile.ballast.vertices.empty()) {
+    if (tile.rails.vertices.empty() && tile.ballast.vertices.empty() && tile.far.vertices.empty()) {
         tile.origin = {static_cast<double>(key.first) * kTile, seg.curve.position(0.0).y, static_cast<double>(key.second) * kTile};
     }
     const glm::dvec3 origin = tile.origin;
+    if (farOnly) {
+        const float top = (seg.gauge > 1.2 ? 2.6f : 1.5f) * 0.5f + 0.25f;
+        const float bottom = top + 0.55f;
+        const ProfilePoint flat[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop}, {bottom, kBallastBottom}};
+        extrude(tile.far, seg, origin, flat);
+        return;
+    }
 
     const float railX = static_cast<float>(seg.gauge * 0.5) + kRailHeadWidth * 0.5f;
     const float h = kRailHeadWidth * 0.5f;
@@ -176,10 +183,10 @@ void TrackVisuals::addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork
     }
 }
 
-TrackChunkBuild TrackVisuals::buildChunk(const te::rail::TrackNetwork& track, std::span<const te::u32> segments) const {
+TrackChunkBuild TrackVisuals::buildChunk(const te::rail::TrackNetwork& track, std::span<const te::u32> segments, bool farOnly) const {
     TrackChunkBuild out;
     for (const te::u32 id : segments) {
-        if (id < track.segments().size()) addSegment(out, track, static_cast<te::rail::SegmentId>(id));
+        if (id < track.segments().size()) addSegment(out, track, static_cast<te::rail::SegmentId>(id), farOnly);
     }
     return out;
 }
@@ -227,7 +234,7 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
     clear(renderer);
     prepare(renderer, assetsDir);
     TrackChunkBuild build;
-    for (te::rail::SegmentId id = 0; id < track.segments().size(); ++id) addSegment(build, track, id);
+    for (te::rail::SegmentId id = 0; id < track.segments().size(); ++id) addSegment(build, track, id, false);
     m_stats = {};
     uploadChunk(renderer, build, m_meshes, m_sets, &m_stats);
 }

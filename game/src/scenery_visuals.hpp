@@ -40,6 +40,7 @@ struct SceneryChunkSource {
     std::vector<te::world::Fence> fences;
     std::vector<te::world::PaintCell> paint;
     std::vector<te::u32> segments;
+    std::vector<te::world::VegetationZone> zones;
 };
 
 struct SceneryChunkBuild {
@@ -66,6 +67,7 @@ public:
     [[nodiscard]] SceneryChunkBuild buildChunk(const SceneryChunkSource& source, const te::rail::TrackNetwork& track, int cx, int cz,
                                               std::span<const te::world::Tree> extraTrees = {}) const;
     [[nodiscard]] SceneryChunkGpu uploadChunk(te::render::Renderer& renderer, SceneryChunkBuild& build);
+    [[nodiscard]] SceneryChunkBuild buildFarChunk(const SceneryChunkSource& source, int cx, int cz) const;
     void uploadMesh(te::render::Renderer& renderer, SceneryChunkBuild::Mesh& mesh, SceneryChunkGpu& gpu) const;
     void uploadInstances(te::render::Renderer& renderer, SceneryChunkBuild& build, SceneryChunkGpu& gpu) const;
     static void destroyChunk(te::render::Renderer& renderer, SceneryChunkGpu& gpu);

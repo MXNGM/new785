@@ -34,7 +34,7 @@ struct TrackChunkBuild {
 class TrackVisuals {
 public:
     void prepare(te::render::Renderer& renderer, const std::filesystem::path& assetsDir);
-    [[nodiscard]] TrackChunkBuild buildChunk(const te::rail::TrackNetwork& track, std::span<const te::u32> segments) const;
+    [[nodiscard]] TrackChunkBuild buildChunk(const te::rail::TrackNetwork& track, std::span<const te::u32> segments, bool farOnly = false) const;
     void uploadChunk(te::render::Renderer& renderer, TrackChunkBuild& build, std::vector<te::render::MeshHandle>& meshes,
                      std::vector<te::render::InstanceSetHandle>& sets, TrackVisualStats* stats = nullptr) const;
     void rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track, const std::filesystem::path& assetsDir);
@@ -42,7 +42,7 @@ public:
     [[nodiscard]] const TrackVisualStats& stats() const noexcept { return m_stats; }
 
 private:
-    void addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork& track, te::rail::SegmentId id) const;
+    void addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork& track, te::rail::SegmentId id, bool farOnly) const;
 
     bool m_shared = false;
     te::render::MeshHandle m_sleeperMesh;
