@@ -6,6 +6,7 @@
 #include "import_panel.hpp"
 
 #include "te/assets/model785.hpp"
+#include "te/dyn/engine_def.hpp"
 #include "te/dyn/vehicle_def.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/scenario_file.hpp"
@@ -30,6 +31,7 @@ class Launcher {
 public:
     void setStations(std::vector<LauncherStation> stations);
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
+    void setEngines(const std::map<std::string, te::dyn::EngineDef>* engines) { m_engines = engines; }
     void setVehicleSkins(const std::map<std::string, std::vector<te::assets::SkinEntry>>* skins) { m_skins = skins; }
     void setScenario(te::world::Scenario scenario);
     // Folder of named configurations (<name>.scn: map, consists, placement), saved and loaded by the player.
@@ -92,6 +94,8 @@ private:
 
     std::vector<std::string> m_draft;
     std::vector<std::string> m_draftSkins; // parallel to m_draft, "" = default painting
+    std::vector<std::string> m_draftEngines; // parallel to m_draft, "" = the original engine
+    const std::map<std::string, te::dyn::EngineDef>* m_engines = nullptr;
     const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
     te::i8 m_draftDirection = 1;
     bool m_draftHandbrake = false;

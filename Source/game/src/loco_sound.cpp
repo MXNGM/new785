@@ -17,11 +17,40 @@ void LocoSound::clear(te::audio::AudioEngine& audio) {
     *this = LocoSound{};
 }
 
-void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path& modelDir) {
+void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path& modelDir, const std::filesystem::path& enginePack) {
     clear(audio);
     m_dir = modelDir;
-    std::ifstream in(modelDir / "sounds.txt");
-    if (!in || !audio.ok()) return;
+    m_pack = enginePack;
+    std::ifstream file(modelDir / "sounds.txt");
+    if (!file || !audio.ok()) return;
+    std::string text;
+    {
+        const auto isEngineKind = [](const std::string& kind) { return kind == "engine" || kind == "engine_stop" || kind == "turbo"; };
+        std::ifstream pack;
+        if (!enginePack.empty()) pack.open(enginePack / "sounds.txt");
+        const bool usePack = pack.is_open();
+        for (std::string line; std::getline(file, line);) {
+            std::istringstream ss(line);
+            std::string kind;
+            ss >> kind;
+            if (usePack && isEngineKind(kind)) continue;
+            text += line + '\n';
+        }
+        if (usePack) {
+            for (std::string line; std::getline(pack, line);) {
+                std::istringstream ss(line);
+                std::vector<std::string> tok;
+                for (std::string t; ss >> t;) tok.push_back(t);
+                if (tok.empty() || !isEngineKind(tok[0])) continue;
+                const std::size_t at = tok[0] == "engine" ? 2 : 1;
+                if (tok.size() <= at) continue;
+                if (tok[at] != "-") tok[at] = (enginePack / "sounds" / tok[at]).generic_string();
+                for (const std::string& t : tok) text += t + ' ';
+                text += '\n';
+            }
+        }
+    }
+    std::istringstream in(text);
     auto get = [&](const std::string& file, bool looping) -> Id {
         if (file.empty() || file == "-") return kNone;
         auto id = audio.load(modelDir / "sounds" / file, looping);

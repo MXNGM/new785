@@ -2,6 +2,7 @@
 
 #include "te/dyn/vehicle_io.hpp"
 
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -90,6 +91,19 @@ Result<bool> applyEngine(VehicleDef& def, const EngineDef& engine) {
     def.diesel.engineless = false;
     def.engineName = engine.name;
     return true;
+}
+
+std::string engineWarning(const VehicleDef& def, const EngineDef& engine) {
+    if (!def.diesel.present) return "pojazd nie ma napedu spalinowego";
+    VehicleDef changed = def;
+    if (auto r = applyVehicleText(changed, engine.params); !r) return r.error().message;
+    std::string out;
+    const double was = def.diesel.maxRpm, now = changed.diesel.maxRpm;
+    if (was > 0.0 && std::abs(now - was) > 0.25 * was) {
+        out += std::format("obroty maks. {:.0f} wobec {:.0f} obr/min w pojezdzie (przekladnia, pradnica) ", now, was);
+    }
+    if (changed.diesel.idleRpm >= changed.diesel.maxRpm) out += "obroty jalowe nie mniejsze niz maksymalne ";
+    return out;
 }
 
 } // namespace te::dyn

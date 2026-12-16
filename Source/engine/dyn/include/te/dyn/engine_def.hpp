@@ -21,5 +21,7 @@ struct EngineDef {
 [[nodiscard]] Result<EngineDef> loadEngineDef(const std::filesystem::path& path);
 [[nodiscard]] std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir, std::string* errors = nullptr);
 [[nodiscard]] Result<bool> applyEngine(VehicleDef& def, const EngineDef& engine);
+// "" = fits; otherwise why it may not match the vehicle's drive (a warning, never a block).
+[[nodiscard]] std::string engineWarning(const VehicleDef& def, const EngineDef& engine);
 
 } // namespace te::dyn

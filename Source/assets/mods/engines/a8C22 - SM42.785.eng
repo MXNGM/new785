@@ -2,7 +2,7 @@
 # Dane: Docs/Documentation/tabor-dane/sm42.md (DSU, WP). Parametry cieplne i rozruchu jak w .veh SM42.
 name = a8C22 - SM42
 maker = H. Cegielski Poznan
-sounds = sm42
+sounds = a8C22 - SM42
 diesel.idle_rpm = 496
 diesel.max_rpm = 1000
 diesel.crank_rpm = 127

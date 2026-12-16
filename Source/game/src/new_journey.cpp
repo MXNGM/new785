@@ -520,7 +520,12 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             if (ImGui::InvisibleButton("##row", {rw - 124.f, rowH})) m_sel = static_cast<int>(k);
             std::string text = std::format("{}  {}", k + 1, vehicleLabel(m_consist[k]));
             if (const std::string sl = skinLabel(k); !sl.empty()) text += "  |  " + sl;
-            if (!m_engineOf[k].empty()) text += "  |  " + m_engineOf[k];
+            if (!m_engineOf[k].empty()) {
+                text += "  |  " + m_engineOf[k];
+                if (def != m_vehicles->end() && m_engines) {
+                    if (const auto e = m_engines->find(m_engineOf[k]); e != m_engines->end() && !te::dyn::engineWarning(def->second, e->second).empty()) text += "  !";
+                }
+            }
             ImGui::GetWindowDrawList()->AddText(ui::textFont(), 19.f, {p.x + 14.f, p.y + 5.f}, ui::kSignWhite, text.c_str());
             ImGui::SetCursorScreenPos({p.x + rw - 118.f, p.y + 2.f});
             if (ui::chip("##up", "<") && k > 0) {
@@ -601,6 +606,15 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                         ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignal);
                         ImGui::TextWrapped("Ten pojazd nie ma silnika: bez wybranego silnika nie ruszy.");
                         ImGui::PopStyleColor();
+                    }
+                    if (!m_engineOf[k].empty() && m_engines) {
+                        if (const auto e = m_engines->find(m_engineOf[k]); e != m_engines->end()) {
+                            if (const std::string w = te::dyn::engineWarning(def->second, e->second); !w.empty()) {
+                                ImGui::PushStyleColor(ImGuiCol_Text, ui::kPoster);
+                                ImGui::TextWrapped("Uwaga: %s", w.c_str());
+                                ImGui::PopStyleColor();
+                            }
+                        }
                     }
                     ImGui::TextUnformatted("Prądnica i skrzynia biegów: wkrótce.");
                 } else {

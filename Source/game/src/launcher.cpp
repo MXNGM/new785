@@ -313,6 +313,7 @@ void Launcher::drawLibrary() {
             if (ImGui::SmallButton("+")) {
                 m_draft.push_back(id);
                 m_draftSkins.resize(m_draft.size());
+                m_draftEngines.resize(m_draft.size());
             }
             ImGui::SameLine();
             ImGui::Text("%s  (%.1f m, %.0f t)", def.name.empty() ? id.c_str() : def.name.c_str(), def.length, def.mass / 1000.0);
@@ -348,6 +349,19 @@ void Launcher::drawConsistBuilder() {
         ImGui::SameLine();
         ImGui::Text("%zu. %s", i + 1, m_draft[i].c_str());
         m_draftSkins.resize(m_draft.size());
+        m_draftEngines.resize(m_draft.size());
+        if (const auto veh = m_vehicles->find(m_draft[i]); veh != m_vehicles->end() && veh->second.diesel.present && m_engines && !m_engines->empty()) {
+            ImGui::SameLine();
+            std::string& chosenEngine = m_draftEngines[i];
+            ImGui::SetNextItemWidth(150.f);
+            if (ImGui::BeginCombo("##engine", chosenEngine.empty() ? "silnik: oryg." : chosenEngine.c_str())) {
+                if (ImGui::Selectable("oryginalny", chosenEngine.empty())) chosenEngine.clear();
+                for (const auto& [name, e] : *m_engines) {
+                    if (ImGui::Selectable(name.c_str(), name == chosenEngine)) chosenEngine = name;
+                }
+                ImGui::EndCombo();
+            }
+        }
         if (const auto sk = m_skins ? m_skins->find(m_draft[i]) : decltype(m_skins->end()){}; m_skins && sk != m_skins->end() && !sk->second.empty()) {
             ImGui::SameLine();
             std::string& chosen = m_draftSkins[i];
@@ -366,10 +380,12 @@ void Launcher::drawConsistBuilder() {
     if (remove >= 0) {
         m_draft.erase(m_draft.begin() + remove);
         m_draftSkins.erase(m_draftSkins.begin() + remove);
+        m_draftEngines.erase(m_draftEngines.begin() + remove);
     }
     if (up > 0) {
         std::swap(m_draft[static_cast<std::size_t>(up)], m_draft[static_cast<std::size_t>(up - 1)]);
         std::swap(m_draftSkins[static_cast<std::size_t>(up)], m_draftSkins[static_cast<std::size_t>(up - 1)]);
+        std::swap(m_draftEngines[static_cast<std::size_t>(up)], m_draftEngines[static_cast<std::size_t>(up - 1)]);
     }
     if (!m_draft.empty()) {
         ImGui::Text("%zu poj., %.1f m, %.0f t", m_draft.size(), length, mass / 1000.0);
@@ -380,6 +396,7 @@ void Launcher::drawConsistBuilder() {
         if (ImGui::Button("Wyczysc")) {
             m_draft.clear();
             m_draftSkins.clear();
+            m_draftEngines.clear();
         }
         ImGui::TextDisabled("Kliknij tor na mapie, zeby postawic (czolo w punkcie).");
     }
@@ -509,7 +526,7 @@ void Launcher::drawMap() {
             const glm::vec2 p = toScreen(xz(m_track.worldPosition(m_hover)));
             dl->AddCircle({p.x, p.y}, 6.f, kHoverColor, 0, 2.f);
             if (!m_draft.empty()) {
-                te::world::ScenarioConsist preview{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake};
+                te::world::ScenarioConsist preview{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake, m_draftEngines};
                 const PlacedView view = layout(preview);
                 for (const VehicleSpan& v : view.vehicles) {
                     const glm::vec2 a = toScreen(v.a), b = toScreen(v.b);
@@ -525,7 +542,7 @@ void Launcher::drawMap() {
     }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (m_hoverValid && !m_draft.empty()) {
-            te::world::ScenarioConsist c{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake};
+            te::world::ScenarioConsist c{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake, m_draftEngines};
             const std::string err = validate(c, m_placed.size());
             if (err.empty()) {
                 const bool powered = std::any_of(m_draft.begin(), m_draft.end(), [&](const std::string& id) {

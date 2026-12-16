@@ -2,5 +2,5 @@
 # BRAK: moc silnika, obroty znamionowe i jalowe, masa, uklad cylindrow, skok, krzywa momentu.
 name = 2112SSF - SU45
 maker = Fiat Grandi Motori (licencja)
-sounds = su45
+# BRAK paczki dzwiekow: w MaSzynie nie ma pojazdu su45 (st45_v2 to ST45, inny silnik). Nie zgaduj.
 diesel.max_rpm = 1500  # ASSUMPTION: maks. obroty wg en.wikipedia PKP_class_SU45

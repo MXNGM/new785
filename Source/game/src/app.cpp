@@ -400,6 +400,7 @@ void App::initLauncher() {
     for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setVehicleSkins(&m_vehicleSkins);
+    m_launcher.setEngines(&m_sim.engines());
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_import.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(stations);
@@ -460,6 +461,9 @@ void App::finishScenario(const te::world::Scenario& scenario) {
         TE_LOG_WARN("app", "{}", r.error().message);
     }
     m_launcherActive = false;
+    if (const te::dyn::TrainVehicle* cabAtStart = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr; cabAtStart && cabAtStart->def.diesel.engineless) {
+        ui::toast("Pojazd bez silnika: wybierz silnik w Nowej jezdzie, inaczej nie ruszy.", true);
+    }
     if (m_sim.hasVehicle()) setCameraPreset("train");
     else {
         setCameraPreset("origin");
@@ -1758,9 +1762,15 @@ void App::updateSound() {
     const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
     const auto model = cab ? m_modelPaths.find(cab->def.name) : m_modelPaths.end();
     const std::filesystem::path dir = model != m_modelPaths.end() ? model->second.parent_path() : std::filesystem::path{};
-    if (dir != m_locoSound.modelDir()) {
+    std::filesystem::path pack;
+    if (cab && !cab->def.engineName.empty()) {
+        if (const auto e = m_sim.engines().find(cab->def.engineName); e != m_sim.engines().end() && !e->second.sounds.empty()) {
+            pack = m_assetsDir / "mods" / "engines" / e->second.sounds;
+        }
+    }
+    if (dir != m_locoSound.modelDir() || pack != m_locoSound.enginePack()) {
         if (dir.empty()) m_locoSound.clear(*m_audio);
-        else m_locoSound.load(*m_audio, dir);
+        else m_locoSound.load(*m_audio, dir, pack);
     }
     if (!cab || dir.empty()) return;
     m_audio->setListener(m_camera.forward(), {0.f, 1.f, 0.f});
@@ -2539,6 +2549,9 @@ void App::drawHud() {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float h = 92.f, margin = 20.f;
     const ImVec2 o{margin, screen.y - margin - h};
+    if (cab && cab->def.diesel.engineless) {
+        dl->AddText(text, 24.f, {o.x, o.y - 34.f}, ui::kSignal, "Brak silnika: wybierz silnik w Nowej jezdzie, inaczej pojazd nie ruszy");
+    }
     auto textAt = [&](ImFont* f, float size, ImVec2 at, ImU32 color, const char* s) { dl->AddText(f, size, at, color, s); };
     auto width = [&](ImFont* f, float size, const char* s) { return f->CalcTextSizeA(size, FLT_MAX, 0.f, s).x; };
     dl->ChannelsSplit(2);
