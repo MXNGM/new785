@@ -1,0 +1,2 @@
+# paczki assetów (`Tools/prop_pack.py`, `tree_pack.py`, `retro_nature.py`)
+Pakują modele do formatu 785: rekwizyty/płoty (`prop_pack.py <x.glb> --out assets/mods/scenery/fences`), drzewa (`tree_pack.py`), natura (`python -I Tools/retro_nature.py <paczka> --out assets/pack/retro_nature` + texcook bc3). Struktura paczki: `assets/pack/<paczka>/<typ>/` (tree, bush, grass, grass_texture, tiling_texture, texture, prop, fence, model); opis `assets/pack/SOURCES.md`.

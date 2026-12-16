@@ -1,6 +1,6 @@
 ---
 name: tabor
-description: Research danych technicznych pojazdu kolejowego (lokomotywa, EZT, wagon) do gry 785. Szuka w sieci, zbiera dane ze źródłami i zwraca jeden plik tabor-dane/<pojazd>.md. Używaj, gdy użytkownik wpisze /tabor <pojazd> albo poprosi o znalezienie danych technicznych pojazdu.
+description: Research danych technicznych pojazdu kolejowego (lokomotywa, EZT, wagon) do gry 785. Szuka w sieci, zbiera dane ze źródłami i zwraca jeden plik mds/Docs/Documentation/tabor-dane/<pojazd>.md. Używaj, gdy użytkownik wpisze /tabor <pojazd> albo poprosi o znalezienie danych technicznych pojazdu.
 argument-hint: <pojazd, np. "Węglarka Eaos" albo "SM42">
 ---
 
@@ -96,7 +96,7 @@ sterowanie wielokrotne, oświetlenie, wskaźniki na pulpicie.
 **Wygląd (do modelu):** malowania, numeracja, zdjęcia/rysunki referencyjne (tylko URL).
 
 ## 4. Zapisz
-Nowy plik `tabor-dane/<slug>.md` w katalogu głównym projektu (małe litery, bez polskich znaków,
+Nowy plik `mds/Docs/Documentation/tabor-dane/<slug>.md` (małe litery, bez polskich znaków,
 np. `eaos.md`, `st44.md`). Folder nie istnieje → utwórz. Plik z wcześniejszego uruchomienia już
 istnieje → nie nadpisuj go, dodaj datę do nazwy (`st44-2026-12-09.md`). Format:
 

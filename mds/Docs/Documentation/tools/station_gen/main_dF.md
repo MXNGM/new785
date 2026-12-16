@@ -1,0 +1,2 @@
+# station_gen.py (+ `station_generator/index.html`, `osm_station.py`)
+Wzorzec generatora: `python Tools/station_gen.py --polygon assets/osm/<n>.geojson --json assets/osm/<n>.json.gz --out assets/mods/stations/<n>.stn [--origin lat lon]`. `station_generator/index.html` = rysowanie obszaru w przeglądarce (zapis .geojson). `osm_station.py` starszy generator torów. Testy: `python -m unittest discover -s tests -p "test_*.py"`.

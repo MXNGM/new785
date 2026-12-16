@@ -13,11 +13,10 @@ disable-model-invocation: true
    i zapytaj, czy zmergować `main`. Bez `--force`, bez rebase. Błąd → pokaż dokładny tekst i zatrzymaj się.
 3. Pokaż `git log --oneline -10` i krótko, co przyszło (pliki z `git diff --stat ORIG_HEAD..HEAD`, jeśli był pull).
 4. Przeczytaj raz, w tej kolejności (pomiń brakujące, nie czytaj `build/` ani `third_party/`):
-   - `CLAUDE.md`
-   - skill `tengine` (`.claude/skills/tengine/SKILL.md`)
-   - `docs/HANDOFF.md`
-   - `docs/roadmap/NOW.md`
-   - końcówka `docs/DECISIONS.md` (ostatnie ~20 wierszy)
+   - `.claude/CLAUDE.md`
+   - `mds/Docs/Start/Developer/handoff_DF.md`
+   - `mds/Work/work.md`
+   - końcówka `mds/Work/DECISIONS.md` (ostatnie ~20 wierszy)
    - inne `.md`, które zmieniły się w tym pullu (`git diff --name-only ORIG_HEAD..HEAD -- '*.md'`)
 5. Jeśli był pull (są nowe commity), zbuduj od razu, żeby `bar` startował bez czekania:
    `powershell -NoProfile -ExecutionPolicy Bypass -File bar.ps1 --no-run` w tle (`run_in_background`), przed

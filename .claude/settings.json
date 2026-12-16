@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo '## Handoff z poprzedniej sesji (docs/HANDOFF.md) — kontynuuj od sekcji Stan bieżący:'; cat \"$CLAUDE_PROJECT_DIR/docs/HANDOFF.md\""
+            "command": "echo '## Nowa sesja po /clear: wybierz rolę (DEV, PLAN albo AD). Handoffy: mds/Docs/Start/<Rola>/handoff_*.md'"
           }
         ]
       }

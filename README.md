@@ -3,7 +3,7 @@
 Realistyczny symulator kolei na własnym silniku **TEngine** (C++20, OpenGL 4.5, docelowo Vulkan),
 w stylu gier z ery PS1/PS2: low-poly, małe tekstury, czytelne kolory.
 
-![Stacja wygenerowana z OpenStreetMap](docs/img/screenshot.webp)
+![Stacja wygenerowana z OpenStreetMap](img/screenshot.webp)
 
 ## Co jest w grze
 
@@ -53,10 +53,6 @@ Gra: `build\windows\bin\RelWithDebInfo\785.exe --station bedzin`.
 
 ## Dokumentacja
 
-| Plik | Co zawiera |
-|---|---|
-| [docs/ROADMAP.md](docs/ROADMAP.md), [docs/roadmap/](docs/roadmap/) | plan: priorytet teraz (`NOW.md`), etapy `T0`–`T10`, „kiedyś” (`Tbd.md`) |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | dziennik decyzji (co i dlaczego) |
-| [docs/E3D_IMPORT.md](docs/E3D_IMPORT.md) | import pojazdów z MaSzyny |
-| [docs/SCS.md](docs/SCS.md) | integracja ze sterowaniem ruchem SCS-1 |
-| [tools/blender/io_import_e3d.py](tools/blender/io_import_e3d.py) | dodatek do Blendera: import modeli `.e3d` z wyborem numeru lokomotywy |
+- Pomoc dla graczy i betatesterów: [hoppe.org.pl/785/help](https://hoppe.org.pl/785/help).
+- Changelog: [hoppe.org.pl/785/changelog.html](https://hoppe.org.pl/785/changelog.html).
+- Dodatek do Blendera (import modeli `.e3d`): [Tools/blender/io_import_e3d.py](Tools/blender/io_import_e3d.py).

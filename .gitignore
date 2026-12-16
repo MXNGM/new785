@@ -39,3 +39,7 @@ assets/mods/_backup_vehicles_*/*/model/
 assets/osm/tiles/
 # saved games (player data)
 assets/mods/saves/
+
+# restructure
+mds/Work/tmp/
+mds/Marketing/*.mp4
