@@ -1,0 +1,29 @@
+definiuj A_wyjazd_B "A_1,A_2,A_3,A_4,A_5,A_6 P A_D,A_C,A_E,A_B,A_F,A_A - A_1B - - Poc A-B_it21*,A-B_it31*,B_1,B_2,B_3,B_4,B-C_it51,N"
+definiuj A_wjazd_B "A-B_it21|A-B_it11 L A_G - A_Dk,A_Ck,A_Ek,A_Bk,A_Fk,A_Ak - - Poc"
+
+definiuj B_wjazd_A "A-B_it21|A-B_it31 P B_A - B_L,B_K,B_M,B_H - - Poc B-C_it51"
+definiuj B_wyjazd_A "B_1,B_2,B_3,B_4 L B_C,B_D,B_B,B_E - B_1A - - Poc A-B_it21*,A-B_it11*,A_1,A_2,A_3,A_4,A_5,A_6,-,P"
+definiuj B_wyjazd_C "B_1,B_2,B_3,B_4 P B_L,B_K,B_M,B_H - B_1C - - Poc B-C_it61*,B-C_it71*,C_1,C_2,C_3,C-D_it91,N"
+definiuj B_wjazd_C "B-C_it61|B-C_it51 L B_P - B_C,B_D,B_B,B_E - - Poc A-B_it31"
+
+definiuj C_wjazd_B "B-C_it61|B-C_it71 P C_A - C_H,C_G,C_K - - Poc C-D_it91"
+definiuj C_wyjazd_B "C_1,C_2,C_3 L C_C,C_D,C_B - C_1B - - Poc B-C_it61*,B-C_it51*,B_1,B_2,B_3,B_4,A-B_it31,P"
+definiuj C_wyjazd_D "C_1,C_2,C_3 P C_H,C_G,C_K - C_1D - - Poc C-D_it91*,C-D_it101*,D_1,D_2,D_3,D_4,D_5,D_6,-,N"
+definiuj C_wjazd_D "C-D_it101|C-D_it91 L C_M - C_C,C_D,C_B - - Poc B-C_it71"
+
+definiuj D_wjazd_C "C-D_it101|C-D_it111 P D_A - D_Dk,D_Ek,D_Ck,D_Fk,D_Bk,D_Gk - - Poc"
+definiuj D_wyjazd_C "D_1,D_2,D_3,D_4,D_5,D_6 L D_D,D_E,D_C,D_F,D_B,D_G - D_1C - - Poc C-D_it101*,C-D_it91*,C_1,C_2,C_3,B-C_it71,P"
+
+przebieg N - - - A_wyjazd_B
+przebieg N - - - B_wjazd_A
+przebieg N - - - B_wyjazd_C
+przebieg N - - - C_wjazd_B
+przebieg N - - - C_wyjazd_D
+przebieg N - - - D_wjazd_C
+
+przebieg P - - - D_wyjazd_C
+przebieg P - - - C_wjazd_D
+przebieg P - - - C_wyjazd_B
+przebieg P - - - B_wjazd_C
+przebieg P - - - B_wyjazd_A
+przebieg P - - - A_wjazd_B

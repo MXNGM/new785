@@ -1,0 +1,45 @@
+# Build output
+/build/
+/out/
+/bin/
+/_deps/
+
+# Visual Studio / CMake
+/.vs/
+*.user
+*.suo
+CMakeUserPresets.json
+CMakeSettings.json
+
+# Runtime-generated
+imgui.ini
+/Source/assets/mods/scenarios/last.scn
+/Source/assets/mods/settings.txt
+
+# Profiling / crash dumps
+*.tracy
+*.dmp
+
+# Local Claude settings
+.claude/settings.local.json
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+__pycache__/
+Tools/osm_cache/
+/Source/assets/mods/scenarios/configs/
+
+# imported vehicle models (MaSzyna data, licence unclear): local only
+Source/assets/mods/vehicles/*/model/
+Source/assets/mods/_backup_vehicles_*/*/model/
+
+# map tiles downloaded by 785editor (OSM / Esri), cache only
+Source/assets/osm/tiles/
+# saved games (player data)
+Source/assets/mods/saves/
+
+# restructure
+mds/Work/tmp/
+mds/Marketing/*.mp4

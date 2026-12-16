@@ -1,0 +1,36 @@
+Polecenia, komunikaty, alarmy:
+
+00:00:00 (19:44:01) A Nieprawidłowo zobrazowany odcinek JzWk1 (sam obiekt zwr./Wk Wk1)
+00:00:00 (19:44:01) A Brak sąsiedztwa odcinków izolowanych zwr./Wk sprzężonych 3/4
+00:00:00 (19:44:03) I Tryb testowy
+00:00:00 (19:44:03) I Włączono generator meldunków
+00:00:00 (19:44:03) I Transmisja OK
+00:00:40 (19:44:43) P B2 1Lk 1Lk Pociąg
+00:00:40 (19:44:43) I Nie można wykonać polecenia: B2 1Lk 1Lk Pociąg
+
+Rozkazy dla urządzeń wykonawczych:
+
+00:00:13 (19:44:16) R gotow_niegowonice_test
+00:00:25 (19:44:28) R gotow_niegowonice_test
+00:00:38 (19:44:41) R gotow_niegowonice_test
+00:00:50 (19:44:53) R gotow_niegowonice_test
+
+Meldunki od urządzeń wykonawczych:
+
+00:00:00 (19:44:03) M gotow_niegowonice_test
+00:00:00 (19:44:03) M JzWk1_zwl
+00:00:00 (19:44:03) M it1L_zwl
+00:00:00 (19:44:03) M it1G_zwl
+00:00:00 (19:44:03) M JtD_zwl
+00:00:00 (19:44:03) M Jz5_zwl
+00:00:00 (19:44:03) M Jt2_zwl
+00:00:00 (19:44:03) M Jt1_zwl
+00:00:00 (19:44:03) M Jz4_zwl
+00:00:00 (19:44:03) M Jz2_zwl
+00:00:00 (19:44:03) M Jz1_zwl
+00:00:00 (19:44:03) M Jz3_zwl
+00:00:00 (19:44:03) M JtA_zwl
+00:00:14 (19:44:17) M gotow_niegowonice_test
+00:00:26 (19:44:29) M gotow_niegowonice_test
+00:00:39 (19:44:41) M gotow_niegowonice_test
+00:00:51 (19:44:54) M gotow_niegowonice_test

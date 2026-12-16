@@ -1,0 +1,7 @@
+world 1
+name Zagłębie
+tile bedzin auto
+tile dabrowa_gornicza auto
+tile zawiercie auto
+link 0 0 1 0
+link 1 1 2 2

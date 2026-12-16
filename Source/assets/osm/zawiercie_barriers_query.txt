@@ -1,0 +1,1 @@
+[out:json][timeout:180];(way["barrier"~"^(fence|wall|retaining_wall)$"](50.476,19.392,50.505,19.452););out body;>;out skel qt;

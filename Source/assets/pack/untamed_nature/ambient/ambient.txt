@@ -1,0 +1,4 @@
+# 785 ambience: forest | open <volume> <file>  (game/src/ambient_sound.hpp)
+forest 0.55 forest_birds.mp3
+forest 0.30 bird_spring_concert.mp3
+open 0.30 bird_calls_variety.mp3

@@ -1,0 +1,78 @@
+Polecenia, komunikaty, alarmy:
+
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_1)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_3)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_2b)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_2a)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_7)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_11)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_6)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_10cd)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_9)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_16)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_10ab)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_14b)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_14a)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_13)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_20)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_12)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_15)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_21cd)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_21ab)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_22)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_28)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_24)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_27)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_34)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_32)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_33)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_35)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_23)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_18)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_19cd)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_19ab)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_29)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_25)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_31)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_26)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_30)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_Wk3)
+00:00:00 (21:42:40) A Nieprawidłowo zobrazowany odcinek It6 (sam obiekt zwr./Wk Zeb1_Wk4)
+00:00:00 (21:42:44) I Tryb testowy
+00:00:00 (21:42:44) I Włączono generator meldunków
+00:00:00 (21:42:44) I Transmisja OK
+00:00:28 (21:43:12) P Zeb1_H11 Zeb1_22 Zeb1_14a Zeb1_10cd Zeb1_Tm5 Manewr
+00:00:28 (21:43:12) I Nie można wykonać polecenia: Zeb1_H11 Zeb1_22 Zeb1_14a Zeb1_10cd Zeb1_Tm5 Manewr
+00:00:33 (21:43:17) P Zeb1_H11 Zeb1_22 Zeb1_21ab Zeb1_21cd Zeb1_Tm9 Manewr
+00:00:33 (21:43:17) I Nie można wykonać polecenia: Zeb1_H11 Zeb1_22 Zeb1_21ab Zeb1_21cd Zeb1_Tm9 Manewr
+00:00:36 (21:43:20) P Zeb1_H13 Zeb1_Tm9 Manewr
+00:00:36 (21:43:20) I Nie można nastawić przebiegu
+
+Rozkazy dla urządzeń wykonawczych:
+
+00:00:00 (21:42:44) R 746N_S5
+00:00:00 (21:42:44) R 746_s2
+00:00:01 (21:42:44) R 745_s5
+00:00:13 (21:42:57) R gotow_zeb
+00:00:25 (21:43:09) R gotow_zeb
+00:00:38 (21:43:22) R gotow_zeb
+
+Meldunki od urządzeń wykonawczych:
+
+00:00:00 (21:42:44) M gotow_zeb
+00:00:00 (21:42:44) M It6_zwl
+00:00:00 (21:42:44) M It4b_zwl
+00:00:00 (21:42:44) M It2a_zwl
+00:00:00 (21:42:44) M ItA_zwl
+00:00:00 (21:42:44) M ItA2_zwl
+00:00:00 (21:42:44) M it1Kc_zwl
+00:00:00 (21:42:44) M it745_zwl
+00:00:00 (21:42:44) M it758_zwl
+00:00:00 (21:42:44) M it735_zwl
+00:00:00 (21:42:44) M it746_zwl
+00:00:01 (21:42:45) M 746n_knpoc
+00:00:01 (21:42:45) M 746_knpoc
+00:00:01 (21:42:45) M 745_knpoc
+00:00:14 (21:42:58) M gotow_zeb
+00:00:26 (21:43:10) M gotow_zeb
+00:00:39 (21:43:23) M gotow_zeb

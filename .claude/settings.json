@@ -1,0 +1,18 @@
+{
+  "env": {
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "60"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '## Nowa sesja po /clear: wybierz rolę (DEV, PLAN albo AD). Handoffy: mds/Docs/Start/<Rola>/handoff_*.md'"
+          }
+        ]
+      }
+    ]
+  }
+}

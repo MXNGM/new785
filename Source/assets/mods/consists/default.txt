@@ -1,0 +1,3 @@
+# Player train until the launcher (M4.5). Format: engine/world/include/te/world/mods.hpp
+train sm42 430wa 430wa 430wa 430wa
+cut 430wa 430wa 430wa

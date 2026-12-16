@@ -1,0 +1,202 @@
+Nowe funkcje w wersji 2021.05.03rob względem wersji stabilnej:
+
+- poprawiony błąd z kolejnością nastawiania,
+- poprawiony błąd w sterowaniu W19,
+- poprawiony błąd z brakiem zwolnienia Eap gdy wyjazd na szlak styczny,
+- poprawiony błąd z zawieszaniem się nastawiania przebiegu przez odcinek z v=0,
+- poprawiony błąd z zapęleniem wyszukiwania przebiegu,
+- poprawione wyświetlanie wykolejnic,
+- poprawione wyświetlanie zajętych odcinków (zależnie od stanu utwierdzenia, zgodnie z Ie-104),
+- poprawione wyświetlanie przejazdów,
+- poprawiona dokładność zegara,
+- poprawione rysowanie odcinków z przeniesieniem w edytorze,
+
+- zmienione polecenia menu dla przebiegów,
+- ujednolicone nazwy poleceń Stop/oStop i Zmk/oZmk dla różnych typów obiektów, przy czym dla rozróżnienia zwrotnic i torów w poleceniach Zmk/oZmk polecenia dla torów adresowane są nazwą odcinka izolowanego zamiast nazwy toru,
+- zaznaczenie nastawianego przebiegu,
+- zwiększona liczba jednocześnie nastawianych przebiegowo zwrotnic do 4,
+- wyeliminowanie konieczności ręcznego zwalniania zamknięcia zwrotnic i przejazdów kat. A gdy przebieg zostanie anulowany,
+- możliwość umieszczenia punktu końca przebiegu na szlak z kontrolą niezajętości przed semaforem wjazdowym,
+- markowanie, okienko czasowe i przekolorowanie tła dla poleceń specjalnych,
+
+- definicje dróg ochronnych,
+- definicje ochrony bocznej,
+- definicje zwrotnic w torze odjazdowym,
+- nowe definicje skróconych dróg hamowania i kolejności nastawiania,
+- działanie ZCZ zależne od zajętości odcinka przed sygnalizatorem i w drodze przebiegu,
+- poprawione zwalnianie sekcji przebiegów,
+- gdy Rkpd przejeżdżany jest przez oba odgałęzienia skonfigurowane z v=40 (na wprost "po skosie"), ogranicza prędkość do 100 km/h zamiast do 40 km/h,
+- nastawianie przebiegów bez zatrzymania (przebiegów złożonych) bez konieczności ręcznego zaznaczania wszystkich sygnalizatorów pośrednich,
+- definiowanie domyślnych przebiegów bez zatrzymania,
+
+- rozszerzona obsługa SBL, w trzech wariantach - Eac, SHL, CBL2010,
+- implementacja APO jako wariant SBL typu CBL2010,
+- implementacja samoczynnych blokad jednoodstępowych jako wariant Eac, SHL, CBL2010 (należy jako pierwszy sem. za stacją podać sąsiedni semafor wjazdowy, a ostatni pozostawić pusty),
+- możliwość działania SBL na szlakach stycznych, z powiązaniem z blokadami SWDR,
+
+- SSP działają na zasadzie liczenia osi,
+- możliwość konfiguracji sterowania, uzależnienia w przebiegach i automatycznego zamykania przejazdów kat. A,
+- opóźnienie wyświetlenia sygnału zezwalającego przy powiązaniu z ssp,
+- uzależnienie sygnału od powiązanej ssp,
+- aktualizacja sposobu sterowania przejazdami, wysyłanie komunikatów utwierdzenia przejazdu sterowanego spoza SCS,
+
+- usprawnienia w logice ANP, w tym wjazd na bok na krzyżowanie i prowadzenie ruchu po odcinku jednotorowym z SBL,
+- możliwość ustawiania kierunku blokady przez ANP (SBL i PBL),
+
+- skalowanie i przewijanie obrazu,
+- możliwość definiowania skali domyślniej pulpitu, a także definiowania różnego rozmiaru i skali różnych obrazów (wpisy "obraz ..."),
+- możliwość rysowania układu torowego ze skosami dróg zwrotnicowych 1:2 i 1:3,
+- alternatywne symbole powtarzaczy sygnalizatorów,
+- odcinki grupowo kontrolujące zajętość różnych odcinków izolowanych - z nazwami odcinków izolowanych rozdzielonych przecinkami,
+- możliwość wpisania tarczy ostrzegawczej niezobrazowanej na pulpicie do pola dodatkowych To/Sp (dotąd tylko Sp),
+- możliwość indywidualnej konfiguracji dla odcinków czy numer toru ma wyświetlać się w osi toru czy nad nim,
+- możliwość włączenia rozróżniania wielkości znaków w nazwach obiektów,
+- definicje zamiany treści rozkazów, pozwalające np. na mapowanie standardowych rozkazów na rozkazy dla innego systemu sygnalizacji lub generowanie dodatkowych rozkazów wysyłanych wraz z wybranymi,
+- możliwość ustawiania koloru, rozmiaru i wyrównania opisów,
+- etykiety obrazów na pulpicie do szybkiego przełączania obrazów,
+- zmieniony wygląd menu z wyróżnieniem poleceń specjalnych,
+- możliwość uruchomienia z natychmiastowym połączeniem z TD2 na automatycznie znalezionym porcie (IP 127.0.0.1), poprzez wywolanie "SCS.exe <plikSCS> -t".
+
+
+Uwagi ogólne:
+
+1. Ochrona boczna, drogi ochronne, SDH definiowane są dodatkowymi wpisami tekstowymi w zakładce Ustawienia edytora.
+2. Możliwe jest zdefiniowanie wielu wpisów defOB, defDo, defZwTO, defZwTOm dla tego samego semafora/zwrotnicy - w takim przypadku będą one traktowane jako wariantowe, a SCS nastawi pierwszy dostępny wariant (możliwe wymuszenie innego wariantu przez zastopowanie zwrotnic go wyróżniających).
+3. Wpisy defSDH umożliwiają definicję sygnalizacji skróconych dróg hamowania dla dowolnych kombinacji prędkości (nie tylko dla "Stój" na semaforze końcowym), albo kolejności nastawiania, dla dowolnych par semaforów, i działają równolegle do starego parametru sdh (możliwe jest użycie obu jednocześnie).
+4. Jeżeli punkt końca przebiegu pociągowego sąsiaduje bezpośrednio z semaforem wjazdowym, a bezpośrednio za tym semaforem wjazdowym znajduje się odcinek z kontrolą niezajętości, odcinek ten będzie kontrolowany na niezajętość w przebiegach pociągowych do tego punktu końcowego.
+5. Odcinki grupowo kontrolujące zajętość mogą pełnić funkcję symbolu kTor - wówczas należy wpisać dla nich nazwy wszystkich odcinków odstępów SBL, albo mogą być zwykłym odcinkiem w drodze przebiegu, dodatkowo pokazującym zajętość gdy inny odcinek/odcinki zostaną zajęte (patrz demo_apo_sbl).
+6. Opóźnienie wyświetlenia sygnału przy aktywacji ssp wpisywane jest opcjonalnie po średniku we wpisie definiującym przebieg w obiekcie ssp, np. "A-H;10" (10 s).
+7. Nowa wersja wpisu obrazu ma składnię "obraz <x> <y> <w> <h> <skala> <nazwa>", gdzie <w>, <h> - rozmiar obrazu w jednostkach siatki, <skala> - rozmiar jednostki siatki w px (z zakresu: 10, 12, 14, 16, 20, 24, 28, 32).
+8. Kolor, rozmiar i wyrównanie opisu tekstowego definiowane są tagami w jego treści, w formacie "tekst[c=x][s=y][a=z]" (lub pojedynczo, np. "tekst[a=z]"), gdzie x - kolor: r - czerwony, g - zielony, b - niebieski, y - żółty, w - biały, m - magenta, o - pomarańczowy; y - rozmiar tekstu; z - wyrównanie: l - do lewej, r - do prawej (domyślnie opis wycentrowany).
+9. Nastawienie przebiegu bez zatrzymania (złożonego) bez ręcznego zaznaczenia wszystkich sygnalizatorów pośrednich spowoduje automatyczny wybór sygnalizatorów pośrednich. Jeżeli automatycznie nie jest wybierany pożądany domyślny przebieg, np. program wybiera przebieg po przejściach zwrotnicowych o prędkości mniejszej niż maksymalnej, możliwe jest ręczne zdefiniowanie domyślnego przebiegu bez zatrzymania przy pomocy wpisu w zakładce Ustawienia edytora.
+10. Etykiety do przełączania obrazów tworzone są jako opisy tekstowe w formacie "obraz:nazwa", albo "<obraz:nazwa" lub "obraz>:nazwa" (wyświetlane ze strzałką - dla pól przy brzegu obrazu), gdzie nazwa - nazwa obrazu, zgodnie z definicją w zakładce Ustawienia; np. "<obraz:Łodygowice[a=l]" (tu dodatkowo z wyrównaniem do lewej).
+
+
+Uwagi dotyczące konfiguracji SBL dla szlaku zewnętrznego:
+
+a) edycja:
+
+- należy utworzyć obie strzałki blokady; strzałka od strony szlaku będzie niewidoczna po uruchomieniu SCS,
+- w nazwach strzałek od strony własnej stacji należy dodać "/1", "/2" oznaczające numer toru TD2, analogicznie jak dla Eap na szlaku zewnętrznym,
+- strzałkę od strony szlaku należy nazwać jak strzałkę od strony stacji z dodaniem "s" na końcu, jednak bez "/1", "/2",
+- dla strzałek od strony szlaku należy jako pierwszy/ostatni semafor podać pierwszy/ostatni semafor SBL szlaku,
+- nie należy zaznaczać "To/Sp" dla ostatniego odwzorowanego semafora SBL w kierunku szlaku,
+- za ostatnim odwzorowanym semaforem SBL w kierunku szlaku i ostatnim odstępem za tym semaforem należy utworzyć punkt końcowy przebiegu, nazwany np. "<numer sem. SBL>k", skonfigurowany identycznie jak semafor SBL danego kierunku, ale z odznaczeniem "poc." oraz z zaznaczeniem "koniec p. bez powiązania syg.",
+
+b) obsługa:
+
+- działanie SBL przy połączeniu opiera się na stanach Eap z serwera TD2, nie wszystkie stany SBL są obsługiwane i przekazywane między sceneriami (obsługiwane jest włączenie lub zmiana kierunku blokady, także automatyczne włączenie gdy po połączeniu szlaku blokada była już w stanie odjazd, oraz automatyczne pozwolenie gdy po połączeniu szlaku blokada była już w stanie przyjazd, nie jest obsługiwane zwolnienie kierunku do stanu neutralnego od strony drugiej scenerii),
+- ostatnie semafory SBL w kierunku szlaku nie są uzależnione od semaforów ani odcinków w sąsiedniej scenerii, a jedynie od odcinka na własnej scenerii i działają jako dwustawne,
+- znak "!" obok nazwy blokady oznacza, że mimo ustawionego kierunku odjazd stan blokady TD2 nie zezwala na wyświetlenie sygnału zezwalającego (np. połączono szlak przy ustawionym już kierunku odjazd, ale sąsiednia stacja nie wysłała Poz).
+
+
+Uwagi dotyczące rysowania skosów 1:2 i 1:3:
+
+Elementy pulpitów ze skosami 1:2 i 1:3 rozmieszczane są w siatce jak dotychczas, ale poprzez konfigurację zwrotnic i odcinków ich linie rysowane są z przesuniętymi punktami końcowymi.
+
+Przewidziane są trzy sposoby konfiguracji elementów:
+
+a) ustawienie skosu 1:2 lub 1:3 dla zwrotnicy (tylko dla zwrotnicy w układzie "poziomym") - wówczas punkt jej odgałęzienia przesuwany jest tak, aby uzyskać odpowiedni skos; odpowiednio przesuwane są także końcówki sąsiadujących z nimi odcinków (uwaga: ale nie innych zwrotnic),
+b) przesunięcie całego symbolu zwrotnicy - np. dla dopasowania zwrotnicy do przejścia o skosie 1:2 lub 1:3, gdy umieszczona jest w rozstawie innym niż odpowiednio 2 lub 3 jednostki siatki; odpowiednio przesuwane są także końcówki sąsiadujących ze zwrotnicą odcinków (uwaga: ale nie innych zwrotnic),
+c) ustawienie skosu 1:2 lub 1:3 dla odcinka - wówczas, jeżeli skos wynikający z położenia punktów końcowych odcinka (po uwzględnieniu przesunięć zwrotnic) nie zgadza się z zadanym, odcinek rysowany są w postaci łamanej z dwóch części - poziomą/pionową oraz ukośną z zadanym skosem, przy czym:
+
+- jeżeli jest część pionowa (skos punktów odcinka za stromy):
+  - jeżeli odcinek ma sąsiedztwo z innymi elementami poziome i pionowe, część pionowa rysowana jest od strony sąsiedztwa pionowego,
+  - w przeciwnym razie, gdy odcinek sąsiaduje ze zwrotnicą, część skośna rysowana jest od strony zwrotnicy,
+  - w przeciwnym razie, część pionowa rysowana jest od strony drugiego punktu odcinka,
+- jeżeli jest część pozioma (skos punktów odcinka za płaski):
+  - jeżeli odcinek ma sąsiedztwo z innymi elementami poziome i pionowe, część pozioma rysowana jest od strony sąsiedztwa poziomego,
+  - w przeciwnym razie część pozioma rysowana jest od strony drugiego punktu odcinka.
+
+Możliwe jest łączenie ze sobą konfiguracji a), b) i c), np. zadanie skosu 1:2 albo 1:3 oraz przesunięcie całego symbolu zwrotnicy.
+
+W edytorze domyślnie układ torowy rysowany jest z przesunięciami, możliwe jest chwilowe wyłączenie przesunięć w menu Widok - wówczas elementy z zadanymi przesunięciami lub skosami oznaczone są dla odróżnienia kolorem jasnozielonym.
+
+
+Uwagi dotyczące nowych funkcji w ANP:
+
+- ANP automatycznie ustawia/odwraca kierunek blokady liniowej, jeżeli zdefiniowano przebieg kończący się na blokadzie; w przypadku nastawienia przebiegu przez ANP na szlak wewnętrzny z blokadą Eap, blokada ta zostanie automatycznie zwolniona po wjeździe pociągu, o ile ma kontrolę niezajętości szlaku; po wjeździe pociągu zwolniona zostanie również samoczynna blokada liniowa o ile wcześniej została włączona przez ANP (dla odcinków jednotorowych),
+- uzupełniono warunki mijanki o zakaz wyjazdu w stronę mijanki, gdy pozostał jeden wolny tor, i na mijance znajdują się pociągi tego samego kierunku, ale brak jest pociągów przeciwnego kierunku (dla wykluczenia zajęcia wszystkich torów mijanki przez pociągi tego samego kierunku),
+- rozszerzono warunki mijanki o obsługę szlaków jednotorowych wieloodstępowych (z SBL): w takim przypadku stosowane są identyczne warunki wyjazdu na szlak, ale od liczby wolnych torów mijanki odejmowana jest liczba odstępów szlaku zajętych już przez wcześniej wyprawione pociągi, pomnożona przez 2 - nazwy odstępów przed mijanką (oprócz pierwszego za stacją z której wyjeżdża pociąg) należy wpisać w tym samym miejscu, gdzie określone są tory mijanki, jednak z dodaniem "*" na końcu nazwy,
+- dodano możliwość określenia, że przy wjeździe na mijankę w pierwszej kolejności ma zostać wybrany tor dodatkowy (wjazd na krzyżowanie), jeżeli szlak za mijanką jest zajęty przez pociąg jadący w przeciwnym kierunku - w tym celu należy w miejscu grupy parametrów warunków mijanki podać nazwę odcinka szlakowego za mijanką.
+
+
+Opis nowych wpisów w zakładce Ustawienia edytora:
+
+1. Wpis z definicją ochrony bocznej dla zwrotnicy:
+
+defOB <zwrotnica><poł> <zależności>
+
+gdzie:
+- <zwrotnica> - nazwa zwrotnicy lub pary zwrotnic rozdzielonych "/",
+- <poł> - "+", "-", "+P", "-P", "+M" lub "-M" (ochrona boczna dla zwrotnicy przejeżdżanej w +, -, we wszystkich przebiegach lub tylko pociągowych, manewrowych),
+- <zależności> = "elem1,elem2,...", elemi = nazwa zw. + "+"/"-", nazwa it lub nazwa sygn. OB, np. "1+,2-,It1,E";
+
+np. "defOB Db_1/Db_3- Db_Tm2,Db_Tm5,Db_B"
+
+
+2. Wpis z definicją drogi ochronnej za semaforem:
+      
+defDo <semafor> <długość> <zależności>
+
+gdzie:
+- <semafor> - nazwa semafora za którym znajduje się droga ochronna,
+- <długość> - "50" lub "100" (różne drogi ochronne zależnie czy wjazd <=60, >60), lub "*" (niezależnie od prędkości),
+- <zależności> - jak w defOB; możliwe także podanie nazwy przejazdu kat. A uzależnionego w drodze ochronnej;
+
+np. "defDo Db_H7 50 Db_Iz28/30,Db_30+,Db_28+,Db_km12567"
+
+
+3. Wpis z definicją zwrotnic (ew. innych zależności) uzależnianych w torze odjazdowym przy przebiegu pociągowym z tego toru:
+      
+defZwTO <semafor> <zależności>
+
+lub, dla przebiegów manewrowych:
+
+defZwTOm <semafor> <zależności>
+
+gdzie:
+- <semafor> - nazwa semafora początkowego przebiegu,
+- <zależności> - jak w defOB;
+
+np. "defZwTO Db_G4 Db_22+,Db_29+"
+
+
+4. Wpis z definicją skróconej drogi hamowania lub kolejności nastawiania między dwoma semaforami lub grupami semaforów:
+
+defSDH <sygnp> <sygnk> <vsygnp> <vsygnk>
+
+gdzie:
+- <sygnp>, <sygnk> - nazwa lub nazwy semaforów początkowego i końcowego, możliwe również podanie wielu semaforów rozdzielonych przecinkami, możliwe również podanie "*" - dowolny semafor ("*" tylko dla <sygnp> albo tylko dla <sygnk>, nie dla obu jednocześnie),
+- <vsygnp>, <vsygnk> - na semaforze <sygnp> sygnalizowana prędkość nie większa niż <vsygnp>, gdy <sygnk> zezwala na jazdę z prędkością <= <vsygnk> (0 = "Stój"), albo obowiązuje kolejność nastawiania gdy podano <vsygnp> = <vsygnk> = 0;
+
+np. "defSDH Db_X Db_K2,Db_K5 100 40" ("X wskazuje V <= 100 gdy K2,K5 wskazuje V <= 40")
+
+Uwaga: dla skróconej drogi hamowania wskaźnik W20 zostanie wysterowany, jeżeli dopasowana zostanie para semaforów, a semafor początkowy sygnalizować będzie prędkość wyższą niż końcowy, lub gdy zdefiniowano <vsygnp> = <vsygnk> = 160.
+
+
+5. Wpis z definicją domyślnego przebiegu bez zatrzymania (jeżeli automatycznie znajdowany jest inny niż pożądany przebieg bez zatrzymania):
+
+przebBZ <sygnPocz> <elemPosr1> <elemPosr2> ... <sygnKonc>
+
+lub, dla przebiegów manewrowych:
+
+przebBZm <sygnPocz> <elemPosr1> <elemPosr2> ... <sygnKonc>
+
+gdzie:
+- <sygnPocz> - nazwa sygnalizatora początkowego (np. semafora wjazdowego),
+- <elemPosri> - jeden lub więcej kolejnych sygnalizatorów pośrednich, możliwe także wpisanie zwrotnicy wyróżniającej wariant między dwoma sygnalizatorami,
+- <sygnKonc> - nazwa sygnalizatora końcowego, punktu końca przebiegu lub blokady liniowej;
+
+np. "przebBZ Gr_D Gr_M1 Gr_P3 Gr_1Z"
+
+
+6. Wpis do zamiany rozkazów:
+
+zamien <rozkazZ> <rozkazNA>
+
+gdzie:
+- <rozkazZ> - treść rozkazu który ma zostać zamieniony, lub kilku rozkazów rozdzielonych przecinkami (wówczas zamiana dowolnego z podanych); zamiast pełnej treści rozkazu możliwe także użycie gwiazdki na początku lub końcu - wówczas podmiana dowolnego rozkazu zaczynającego się danym łańcuchem tekstowym (gdy gwiazdka na końcu) lub kończącego się danym łańcuchem tekstowym (gdy gwiazdka na początku),
+- <rozkazNA> - treść rozkazu na który ma nastąpić zamiana, lub kilku rozkazów rozdzielonych przecinkami (wówczas wysłana zostanie grupa rozkazów); zamiast pełnej treści rozkazu możliwe także użycie gwiazdki na początku lub końcu - wówczas gdy <rozkazZ> również podany jest z gwiadką odpowiednio na początku lub końcu, podmieniona zostanie część za/przed gwiazdką, a pozostała część rozkazu, zastąpiona gwiazdką, pozostanie bez zmiany;
+
+np. "zamien Tz1:S1 Tz1:Zs1"
