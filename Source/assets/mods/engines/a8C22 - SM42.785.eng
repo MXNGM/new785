@@ -3,6 +3,15 @@
 name = a8C22 - SM42
 maker = H. Cegielski Poznan
 sounds = a8C22 - SM42
+info.layout = V  # dane z sieci (wyszukiwanie: 8 cylindrow w ukladzie V)
+info.stroke_cycle = 4  # ASSUMPTION szacunek: 4-suw
+info.cylinders = 8  # dane z sieci (a8C22)
+info.bore_mm = 220  # ASSUMPTION szacunek: dobrane do 588 kW przy 1000 obr/min (nie znaleziono w zrodlach)
+info.stroke_mm = 240  # ASSUMPTION szacunek (nie znaleziono w zrodlach)
+info.rod_ratio = 3.4  # ASSUMPTION szacunek: typowe 3..4
+info.compression = 13  # ASSUMPTION szacunek
+info.bmep_bar = 9.7  # wyliczone z mocy 588 kW (ASSUMPTION)
+info.aspiration = turbosprezarka  # ASSUMPTION szacunek
 diesel.idle_rpm = 496
 diesel.max_rpm = 1000
 diesel.crank_rpm = 127

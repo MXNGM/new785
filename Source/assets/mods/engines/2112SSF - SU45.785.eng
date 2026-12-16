@@ -5,7 +5,13 @@ sounds = 2112SSF - SU45
 info.power_kw = 1250  # ok. 1700 KM, polrails/jareks
 info.mass_kg = 6500  # ASSUMPTION szacunek
 info.layout = V  # dane z sieci
-info.stroke_mm = 250  # ASSUMPTION szacunek (skok nie podany)
+info.stroke_cycle = 4  # dane z sieci: 4-suw
+info.bore_mm = 170  # ASSUMPTION szacunek: dobrane do 1250 kW przy 1500 obr/min i predkosci tloka ok. 9.5 m/s
+info.stroke_mm = 190  # ASSUMPTION szacunek (skok nie podany; wczesniejsze 250 mm dawalo 12.5 m/s)
+info.rod_ratio = 3.4  # ASSUMPTION szacunek: typowe 3..4
+info.compression = 14  # ASSUMPTION szacunek
+info.bmep_bar = 19  # wyliczone z mocy 1250 kW (ASSUMPTION)
+info.aspiration = turbosprezarka  # ASSUMPTION szacunek: Fiat 2112SSF doladowany
 info.cylinders = 12  # dane z sieci
 diesel.idle_rpm = 500  # ASSUMPTION szacunek: ok. 1/3 obrotow znamionowych
 diesel.max_rpm = 1500  # obroty znamionowe = maksymalne
