@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "..", "Tools"))
 import station_gen  # noqa: E402
 
 DATA = os.path.join(ROOT, "tests", "data", "osm")
@@ -266,7 +266,7 @@ class StationGenTest(unittest.TestCase):
 
     def test_osm_station_cli(self):
         out = os.path.join(self.tmp.name, "osm.stn")
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "osm_station.py"), "--json", FIXTURE,
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "..", "Tools", "osm_station.py"), "--json", FIXTURE,
                             "--origin", "50.325", "19.13", "--box", "-500", "-200", "500", "200", "--out", out],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -257,8 +257,9 @@ te::assets::E3dImportOptions ImportPanel::manualOptions(const fs::path& e3d, con
 }
 
 void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool manual) {
-    const fs::path script = m_vehiclesDir / ".." / ".." / ".." / "tools" / "ps2_vehicle" / "ps2_vehicle.py";
+    fs::path script = m_vehiclesDir / ".." / ".." / ".." / "tools" / "ps2_vehicle" / "ps2_vehicle.py";
     std::error_code ec;
+    if (!fs::is_regular_file(script, ec)) script = m_vehiclesDir / ".." / ".." / ".." / ".." / "Tools" / "ps2_vehicle" / "ps2_vehicle.py";
     if (!fs::is_regular_file(script, ec)) {
         m_message = "Błąd: nie ma " + fs::weakly_canonical(script, ec).string();
         return;

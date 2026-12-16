@@ -1,8 +1,8 @@
 # Check build for cloud sessions (Linux, clang, Mesa under Xvfb). Not the real build (MSVC, CMakePresets.json).
-# Needs: libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev. See .claude/skills/tengine/references/build.md
+# Needs: libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev. See mds/Docs/Program/modules/build/how_dF.md
 cmake_minimum_required(VERSION 3.25)
 project(te_linux_check C CXX)
-get_filename_component(R ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
+get_filename_component(R ${CMAKE_CURRENT_SOURCE_DIR}/../../Source ABSOLUTE)
 set(PROJECT_SOURCE_DIR ${R})
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,7 +18,7 @@ function(te_set_compile_options target)
 endfunction()
 function(te_copy_asan_runtime target)
 endfunction()
-include(${R}/cmake/Dependencies.cmake)
+include(${R}/../cmake/Dependencies.cmake)
 add_subdirectory(${R}/engine engine)
 add_subdirectory(${R}/game game)
 enable_testing()

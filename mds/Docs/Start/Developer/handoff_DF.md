@@ -23,4 +23,4 @@ Poprzednia pełna wersja: `Docs/other/HANDOFF_old.md` (historia sesji, nie czyta
 - Dźwięki tylko z własnego `.mmd` pojazdu.
 
 ## Stan bieżący
-Restrukturyzacja projektu (2026-12-16): foldery `mds/`, role DEV/PLAN/AD, roadmapa S0-S11. Zob. `Work/done.md`.
+Restrukturyzacja projektu (2026-12-16): foldery `mds/`, role DEV/PLAN/AD, roadmapa S1-S11. Zob. `Work/done.md`.

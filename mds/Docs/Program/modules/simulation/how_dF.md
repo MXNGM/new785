@@ -80,7 +80,7 @@ jazdę i mogą się zepsuć, ale bez przesady (nie liczymy rezystancji każdego 
   ustalane przy ładowaniu pojazdu, nie wyszukiwanie w trakcie ticku.
 - **Pierwsza lokomotywa: WLs150 (Lyd2), rozstaw 785 mm**, spalinowa z przekładnią
   mechaniczną. Karta danych (co wiemy, co wyliczone, czego brak):
-  `docs/vehicles/wls150.md`. Czytaj ją przed pracą nad tym pojazdem.
+  `mds/Docs/Documentation/vehicles/wls150.md`. Czytaj ją przed pracą nad tym pojazdem.
   **Nie zgaduj parametrów technicznych.** Jeśli brak danych, oznacz wartość jako
   `// TODO: placeholder` i zapytaj. Nowe dane dopisuj do karty.
 - **Sterowanie**: kabina ma fizyczne elementy (nastawnik, bocznik, kranik,

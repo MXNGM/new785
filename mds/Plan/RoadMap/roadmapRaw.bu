@@ -4,7 +4,6 @@
 
 | S | Temat | Zależy od | Status |
 |---|---|---|---|
-| S0 | Tutorial HTML dla betatesterów (hoppe.org.pl/785/help) | - | wersja 1 gotowa, zrzuty do dodania |
 | S1 | Generator + chunki 512/2048 (bez LOD), format `.stn2`, konwerter stacji | miniz (zgoda) | do zrobienia |
 | S2 | TESTOWY SEMAFOR | ? | zarezerwowane, brak opisu |
 | S3.1 | Import: naprawy tekstur, 6Dg, ładunki, szybszy import | - | do zrobienia |

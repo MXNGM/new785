@@ -127,12 +127,12 @@ te_add_module(osm
     DEPS te::world)
 target_link_libraries(te_osm PRIVATE stb)
 
-add_executable(stationgen ${PROJECT_SOURCE_DIR}/tools/stationgen/main.cpp)
+add_executable(stationgen ${PROJECT_SOURCE_DIR}/../Tools/stationgen/main.cpp)
 target_link_libraries(stationgen PRIVATE te::osm)
 te_set_compile_options(stationgen)
 set_target_properties(stationgen PROPERTIES FOLDER "tools")
 
-add_executable(texcook ${PROJECT_SOURCE_DIR}/tools/texcook/main.cpp)
+add_executable(texcook ${PROJECT_SOURCE_DIR}/../Tools/texcook/main.cpp)
 target_link_libraries(texcook PRIVATE te::assets stb)
 te_set_compile_options(texcook)
 set_target_properties(texcook PROPERTIES FOLDER "tools")

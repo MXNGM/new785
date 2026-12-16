@@ -17,7 +17,7 @@ import unittest
 from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, os.path.join(ROOT, "..", "Tools"))
 import station_gen  # noqa: E402
 
 STATIONS = ["bedzin", "dabrowa_gornicza", "wroclaw_glowny"]
@@ -28,7 +28,7 @@ def find_exe():
     env = os.environ.get("STATIONGEN")
     if env and os.path.exists(env):
         return env
-    for pat in ("build/windows/bin/*/stationgen.exe", "build/*/bin/stationgen", "/tmp/lc/bin/stationgen"):
+    for pat in ("../build/windows/bin/*/stationgen.exe", "../build/*/bin/stationgen", "/tmp/lc/bin/stationgen"):
         hits = sorted(glob.glob(pat if os.path.isabs(pat) else os.path.join(ROOT, pat)))
         if hits:
             return hits[0]

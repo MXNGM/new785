@@ -20,6 +20,9 @@ fs::path searchUp(fs::path start) {
         if (isAssetsDir(start / "assets")) {
             return start / "assets";
         }
+        if (isAssetsDir(start / "Source" / "assets")) {
+            return start / "Source" / "assets";
+        }
         if (!start.has_parent_path() || start.parent_path() == start) {
             break;
         }

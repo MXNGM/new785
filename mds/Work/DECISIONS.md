@@ -131,3 +131,9 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-15 | Świat: kafle ustawiane dowolnie, złącze do złącza (TD2), nie geografia; tory całego świata w symulacji od razu, doczytywana tylko sceneria (2,5 km / 3,5 km); zapis gry = scenariusz `.scn` ze składami i zwrotnicami | decyzja właściciela |
 
 - 2026-12-16: każdy większy release ma wpis w `CHANGELOG.md` (i na stronie: repo `MXNGM/hoppe-org-pl`, plik `785/changelog.html`): co nowego, zrzuty ekranu, statystyki FPS i czasów wczytywania z tego samego testu.
+
+| 2026-12-16 | Restrukturyzacja: korzeń 785/ = `.claude`, `cmake`, `Tools`, `Source` (kod, assets, third_party, CMakeLists), `build`, `mds` (Docs, Work, Plan, Marketing). Role DEV/PLAN/AD wybierane pierwszą wiadomością, flagi w nazwach plików, jeden agent naraz | decyzja właściciela |
+| 2026-12-16 | Wersjonowanie X.Y.Z+litera (NPM); pierwsze wydanie w nowym schemacie to v1.0.0 (prerelease) | decyzja właściciela |
+| 2026-12-16 | Chunk 512 m, sektor 2048 m (4x4), łączenie geograficzne, nowy format `.stn2` z konwerterem, LOD (ldc/lds/ldl) w S7 z histerezą, zip czytany do pamięci (miniz do zatwierdzenia) | decyzja właściciela |
+| 2026-12-16 | Gałęzie: `dev` (wszystko), `main` (bez .claude i mds), `remote-m` (pełna kopia); snapshoty z `Tools/publish.ps1`. Modele i tekstury pociągów nie trafiają na żadną gałąź | decyzja właściciela |
+| 2026-12-16 | `build/release/` = gotowa do uruchomienia gra + narzędzia Python (`Tools/package.ps1`) | decyzja właściciela |

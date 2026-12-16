@@ -23,7 +23,7 @@ option(TE_ENABLE_ASAN   "Build with AddressSanitizer (/fsanitize=address)" OFF)
 option(TE_FORCE_ASSERTS "Keep TE_ASSERT active in optimized builds" OFF)
 option(TE_BUILD_TESTS   "Build unit tests" ON)
 
-list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
 include(CompilerOptions)
 include(Dependencies)
 

@@ -4,7 +4,6 @@ Gdzie jesteśmy: **wersja 1.0.0** już wyszła. Działa gra z jazdą po stacjach
 
 | # | Etap | Co zyskasz |
 |---|------|------------|
-| 0 | **Poradnik dla betatesterów** | Strona pomocy z opisem gry i wszystkich narzędzi: jazda, edytor, generator, kreator światów, import pojazdów. Jest już na hoppe.org.pl/785/help, zrzuty ekranu dojdą. |
 | 1 | **Generator i mapa z kawałków** | Generator dokończony: zaznaczasz na mapie, które kawałki terenu chcesz, a gra składa z nich stację. Sąsiednie stacje pasują do siebie, budynki mają prawdziwe kształty, a fabryki wyglądają jak fabryki. |
 | 2 | **Testowy semafor** | *(miejsce zarezerwowane, opis wkrótce)* |
 | 3.1 | **Pojazdy z MaSzyny: naprawy i ładunki** | Poprawne tekstury, działający import 6Dg, ładunki na wagonach towarowych, szybszy import. |

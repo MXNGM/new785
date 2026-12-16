@@ -13,8 +13,8 @@ CMakeSettings.json
 
 # Runtime-generated
 imgui.ini
-/assets/mods/scenarios/last.scn
-/assets/mods/settings.txt
+/Source/assets/mods/scenarios/last.scn
+/Source/assets/mods/settings.txt
 
 # Profiling / crash dumps
 *.tracy
@@ -28,17 +28,17 @@ Thumbs.db
 desktop.ini
 .DS_Store
 __pycache__/
-tools/osm_cache/
-/assets/mods/scenarios/configs/
+Tools/osm_cache/
+/Source/assets/mods/scenarios/configs/
 
 # imported vehicle models (MaSzyna data, licence unclear): local only
-assets/mods/vehicles/*/model/
-assets/mods/_backup_vehicles_*/*/model/
+Source/assets/mods/vehicles/*/model/
+Source/assets/mods/_backup_vehicles_*/*/model/
 
 # map tiles downloaded by 785editor (OSM / Esri), cache only
-assets/osm/tiles/
+Source/assets/osm/tiles/
 # saved games (player data)
-assets/mods/saves/
+Source/assets/mods/saves/
 
 # restructure
 mds/Work/tmp/
