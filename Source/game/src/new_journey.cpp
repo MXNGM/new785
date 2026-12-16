@@ -497,6 +497,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             const ImVec2 p = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + cw, p.y + 38.f}, IM_COL32(244, 244, 239, 12));
             const auto def = m_vehicles->find(m_consist[i]);
+            float extraRow = 0.f;
             const bool powered = def != m_vehicles->end() && def->second.powered();
             ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + 4.f, p.y + 38.f}, powered ? ui::kPoster : kWagon);
             ImGui::SetCursorScreenPos({p.x + 16.f, p.y + 5.f});
@@ -504,6 +505,32 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             const std::string n = std::format("× {}", count);
             ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f, p.y + 5.f});
             ui::display(n.c_str(), 24.f, ui::kSignWhite);
+            if (def != m_vehicles->end() && def->second.diesel.present && m_engines && !m_engines->empty()) {
+                std::string& chosenEngine = m_enginePick[m_consist[i]];
+                extraRow = 30.f;
+                ImGui::SetCursorScreenPos({p.x + 16.f, p.y + 40.f});
+                ImGui::SetNextItemWidth(220.f);
+                if (ImGui::BeginCombo("##engine", chosenEngine.empty() ? "silnik: oryginalny" : chosenEngine.c_str())) {
+                    if (ImGui::Selectable("oryginalny", chosenEngine.empty())) chosenEngine.clear();
+                    for (const auto& [name, e] : *m_engines) {
+                        if (ImGui::Selectable(name.c_str(), name == chosenEngine)) chosenEngine = name;
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+            if (const auto sk = m_skins ? m_skins->find(m_consist[i]) : decltype(m_skins->end()){}; m_skins && sk != m_skins->end() && sk->second.size() > 1) {
+                std::string& chosen = m_skinPick[m_consist[i]];
+                const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == chosen; });
+                const te::assets::SkinEntry& shown = cur == sk->second.end() ? sk->second.front() : *cur;
+                ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f - 150.f, p.y + 6.f});
+                ImGui::SetNextItemWidth(140.f);
+                if (ImGui::BeginCombo("##skin", shown.number.empty() ? shown.stem.c_str() : shown.number.c_str())) {
+                    for (const te::assets::SkinEntry& e : sk->second) {
+                        if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  " + e.stem).c_str(), &e == &shown)) chosen = e.stem;
+                    }
+                    ImGui::EndCombo();
+                }
+            }
             ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f + 4.f, p.y + 4.f});
             if (ui::chip("##minus", "-")) {
                 m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i));
@@ -519,7 +546,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i), m_consist.begin() + static_cast<std::ptrdiff_t>(j));
                 changed = true;
             }
-            ImGui::SetCursorScreenPos({p.x, p.y + 42.f});
+            ImGui::SetCursorScreenPos({p.x, p.y + 42.f + extraRow});
             ImGui::Dummy({0.f, 0.f});
             ImGui::PopID();
             i = j;
@@ -553,17 +580,19 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         if (ui::tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
         ImGui::SameLine(0.f, 8.f);
         if (ui::tile("Z zewnątrz", half, 44.f, !m_cab)) m_cab = false;
+        if (ui::tile("Bez gracza: skład tylko stoi, swobodna kamera", cw, 44.f, m_noPlayer)) m_noPlayer = !m_noPlayer;
         ImGui::EndChild();
         ImGui::Dummy({0.f, 8.f});
         std::string problem = m_error;
         if (problem.empty() && !st.error.empty()) problem = "Stacja się nie wczytała.";
-        if (problem.empty() && !hasLoco()) problem = "Dodaj lokomotywę.";
+        if (problem.empty() && !hasLoco() && !m_noPlayer) problem = "Dodaj lokomotywę.";
+        if (problem.empty() && m_consist.empty()) problem = "Dodaj pojazdy.";
         if (problem.empty() && !m_placed) problem = "Skład nie mieści się na torach. Skróć go.";
         ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignal);
         ImGui::TextUnformatted(problem.c_str());
         ImGui::PopStyleColor();
         ImGui::Dummy({0.f, 8.f});
-        const bool ready = st.error.empty() && hasLoco() && m_placed;
+        const bool ready = st.error.empty() && (hasLoco() || m_noPlayer) && !m_consist.empty() && m_placed;
         if (ui::bigButton("Jedź", {inner, 62.f}, ready)) {
             m_scenario = {};
             if (m_mode == 1) m_scenario.world = s.stem;
@@ -571,7 +600,17 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             te::world::ScenarioConsist c;
             c.front = m_front;
             c.vehicles = m_consist;
-            c.player = true;
+            for (const std::string& v : m_consist) {
+                const auto pick = m_skinPick.find(v);
+                c.skins.push_back(pick == m_skinPick.end() ? std::string{} : pick->second);
+            }
+            for (const std::string& v : m_consist) {
+                const auto pick = m_enginePick.find(v);
+                c.engines.push_back(pick == m_enginePick.end() ? std::string{} : pick->second);
+            }
+            c.player = !m_noPlayer;
+            c.handbrake = m_noPlayer;
+            m_scenario.noPlayer = m_noPlayer;
             m_scenario.consists.push_back(std::move(c));
             action = JourneyAction::Play;
         }

@@ -2,6 +2,7 @@
 
 #include "launcher.hpp"
 
+#include "te/dyn/engine_def.hpp"
 #include "te/dyn/vehicle_def.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
@@ -22,12 +23,14 @@ class NewJourney {
 public:
     void setStations(std::vector<LauncherStation> stations);
     void setWorlds(std::vector<LauncherStation> worlds);
+    void setEngines(const std::map<std::string, te::dyn::EngineDef>* engines) { m_engines = engines; }
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
     void select(const std::string& stem);
     void refresh(std::vector<LauncherStation> stations, std::vector<LauncherStation> worlds);
     [[nodiscard]] JourneyAction draw();
     [[nodiscard]] const te::world::Scenario& scenario() const noexcept { return m_scenario; }
-    [[nodiscard]] bool startInCab() const noexcept { return m_cab; }
+    [[nodiscard]] bool startInCab() const noexcept { return m_cab && !m_noPlayer; }
+    void setVehicleSkins(const std::map<std::string, std::vector<te::assets::SkinEntry>>* skins) { m_skins = skins; }
 
 private:
     struct StationInfo {
@@ -76,6 +79,11 @@ private:
     te::rail::TrackPosition m_front{};
     bool m_placed = false;
     bool m_cab = true;
+    const std::map<std::string, te::dyn::EngineDef>* m_engines = nullptr;
+    std::map<std::string, std::string> m_enginePick;
+    bool m_noPlayer = false;
+    const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
+    std::map<std::string, std::string> m_skinPick;
     bool m_viewFitted = false;
     bool m_started = false;
     bool m_back = false;

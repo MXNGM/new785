@@ -1,1 +1,1 @@
-1. Generowanie mapy z OSM w generatorze nie działa (nie znaleziona przyczyna, potrzebny komunikat z panelu generatora).
+1. Generowanie z OSM: pobieranie kończy się błędem (komunikat teraz pełny i widoczny, z błędem per serwer). Przyczyna niepotwierdzona: sprawdzić komunikat w grze (możliwy ban IP overpass-api.de).

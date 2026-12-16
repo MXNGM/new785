@@ -405,6 +405,8 @@ void App::initLauncher() {
     m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
+    m_journey.setEngines(&m_sim.engines());
+    m_journey.setVehicleSkins(&m_vehicleSkins);
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
     for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
@@ -450,8 +452,8 @@ void App::finishScenario(const te::world::Scenario& scenario) {
             te::rail::TrackPosition at{0, 0.0, 1};
             if (!scenario.consists.empty()) at = scenario.consists.front().front;
             const glm::dvec3 p = m_sim.track().worldPosition(at);
-            m_camera.position = p + glm::dvec3(0.0, 40.0, 0.0);
-            m_camera.pitch = -0.6f;
+            m_camera.position = p + glm::dvec3(0.0, 35.0, 0.0);
+            m_camera.pitch = -1.45f;
         }
     }
     if (m_options.autostart && m_sim.hasVehicle()) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
@@ -2305,6 +2307,12 @@ void App::loadVehicles() {
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
     m_sim.setVehicles(defs);
+    {
+        std::string engineErrors;
+        m_sim.setEngines(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors));
+        if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
+        TE_LOG_INFO("app", "{} engines loaded", m_sim.engines().size());
+    }
     if (const auto text = readText(m_assetsDir / "mods" / "consists" / "default.txt")) {
         if (auto consist = te::world::parseConsistFile(*text)) {
             m_sim.setConsists(consist.value().train, consist.value().cut);
@@ -2419,6 +2427,7 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     const te::dyn::DieselDef& def = cab->def.diesel;
     const te::dyn::DieselState& d = cab->diesel;
     const te::TickIndex next = m_sim.currentTick() + 1;
+    if (def.engineless) ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "Brak silnika: wybierz silnik w Nowej jezdzie");
     label("Silnik");
     auto toggle = [&](const char* text, bool on, LocoSwitch which) {
         if (keyButton(text, on, 0.f)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, !on});

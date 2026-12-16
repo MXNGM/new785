@@ -350,6 +350,7 @@ void GeneratorPanel::startFetch() {
                                          "https://overpass.private.coffee/api/interpreter"};
         CURL* curl = curl_easy_init();
         std::string error = "brak połączenia";
+        std::string all;
         bool ok = false;
         for (const char* server : kServers) {
             if (!curl) break;
@@ -381,10 +382,12 @@ void GeneratorPanel::startFetch() {
             curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
             if (rc != CURLE_OK) {
                 error = curl_easy_strerror(rc);
+                all += std::string(server).substr(8, std::string(server).find('/', 8) - 8) + ": " + error + "; ";
                 continue;
             }
             if (status != 200 || body.find("\"elements\"") == std::string::npos) {
                 error = std::format("serwer odpowiedział {}", status);
+                all += std::string(server).substr(8, std::string(server).find('/', 8) - 8) + ": " + error + "; ";
                 continue;
             }
             std::error_code ec;
@@ -396,7 +399,7 @@ void GeneratorPanel::startFetch() {
         if (curl) curl_easy_cleanup(curl);
         {
             std::lock_guard lock(m_fetchMutex);
-            m_fetchError = error;
+            m_fetchError = ok || all.empty() ? error : all;
         }
         m_fetchState = ok ? 2 : 3;
     });
@@ -714,7 +717,7 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         const float inner = panel - 48.f;
         ui::display("Nowa stacja", 44.f, ui::kSignWhite);
         ui::display("z OpenStreetMap", 20.f, ui::kConcrete);
-        ImGui::BeginChild("##gen_scroll", {0.f, -150.f}, ImGuiChildFlags_None);
+        ImGui::BeginChild("##gen_scroll", {0.f, -214.f}, ImGuiChildFlags_None);
         const float cw = ImGui::GetContentRegionAvail().x - 2.f;
         ui::heading("Dane OSM");
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
@@ -807,13 +810,15 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         ImGui::EndChild();
 
         ImGui::Dummy({0.f, 6.f});
+        ImGui::BeginChild("##gen_msg", {0.f, 54.f}, ImGuiChildFlags_None);
         if (!m_message.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
+            ImGui::PushTextWrapPos(inner);
             ImGui::TextUnformatted(m_message.c_str());
             ImGui::PopTextWrapPos();
             ImGui::PopStyleColor();
         }
+        ImGui::EndChild();
         ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
         const bool busy = m_fetchState == 1;
         if (busy) {
