@@ -412,8 +412,23 @@ void App::initLauncher() {
     for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
     m_journey.setWorlds(std::move(worlds));
     if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
-        m_journey.select(last.value().station);
-        m_launcher.setScenario(std::move(last).value());
+        te::world::Scenario sc = std::move(last).value();
+        std::erase_if(sc.consists, [&](const te::world::ScenarioConsist& c) {
+            return std::any_of(c.vehicles.begin(), c.vehicles.end(), [&](const std::string& v) { return !m_sim.vehicles().contains(v); });
+        });
+        for (te::world::ScenarioConsist& c : sc.consists) {
+            for (std::size_t k = 0; k < c.vehicles.size(); ++k) {
+                if (k < c.skins.size() && !c.skins[k].empty()) {
+                    const auto sk = m_vehicleSkins.find(c.vehicles[k]);
+                    const bool known = sk != m_vehicleSkins.end() &&
+                                       std::any_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == c.skins[k]; });
+                    if (!known) c.skins[k].clear();
+                }
+                if (k < c.engines.size() && !c.engines[k].empty() && !m_sim.engines().contains(c.engines[k])) c.engines[k].clear();
+            }
+        }
+        m_journey.select(sc.station);
+        m_launcher.setScenario(std::move(sc));
     }
     m_journeyOpen = m_options.newJourney;
 }

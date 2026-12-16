@@ -58,6 +58,7 @@ DemoSim::DemoSim() {
 }
 
 void DemoSim::setVehicles(const std::vector<std::pair<std::string, te::dyn::VehicleDef>>& defs) {
+    if (!defs.empty()) m_vehicles.clear();
     for (const auto& [stem, def] : defs) {
         if (te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
     }

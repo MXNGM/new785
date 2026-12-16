@@ -602,11 +602,16 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             c.vehicles = m_consist;
             for (const std::string& v : m_consist) {
                 const auto pick = m_skinPick.find(v);
-                c.skins.push_back(pick == m_skinPick.end() ? std::string{} : pick->second);
+                std::string skin = pick == m_skinPick.end() ? std::string{} : pick->second;
+                const auto sk = m_skins ? m_skins->find(v) : decltype(m_skins->end()){};
+                if (!m_skins || sk == m_skins->end() || std::none_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == skin; })) skin.clear();
+                c.skins.push_back(std::move(skin));
             }
             for (const std::string& v : m_consist) {
                 const auto pick = m_enginePick.find(v);
-                c.engines.push_back(pick == m_enginePick.end() ? std::string{} : pick->second);
+                std::string eng = pick == m_enginePick.end() ? std::string{} : pick->second;
+                if (!m_engines || !m_engines->contains(eng)) eng.clear();
+                c.engines.push_back(std::move(eng));
             }
             c.player = !m_noPlayer;
             c.handbrake = m_noPlayer;
