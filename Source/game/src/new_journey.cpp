@@ -488,6 +488,15 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 ImGui::PopStyleColor();
             }
         }
+        {
+            const char* steps[] = {"1  Świat", "2  Skład", "3  Start"};
+            const float sw = (inner - 2.f * 6.f) / 3.f;
+            for (int t = 0; t < 3; ++t) {
+                if (t) ImGui::SameLine(0.f, 6.f);
+                if (ui::tile(steps[t], sw, 36.f, m_step == t)) m_step = t;
+            }
+            ImGui::Dummy({0.f, 4.f});
+        }
         const float footer = 176.f;
         ImGui::BeginChild("##consist", {0.f, -footer}, ImGuiChildFlags_None);
         const float cw = ImGui::GetContentRegionAvail().x - 2.f;
@@ -504,13 +513,20 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 mass += it->second.mass / 1000.0;
             }
         }
+        if (m_step == 0) {
+            ui::heading("1  Świat");
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::TextWrapped("Wybierz stację albo świat z listy po lewej, potem przejdź do składu.");
+            ImGui::PopStyleColor();
+        }
+        bool changed = false;
+        if (m_step == 1) {
         ui::heading("2  Skład");
         ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
         if (m_consist.empty()) ImGui::TextUnformatted("Pusty. Dodaj pojazdy poniżej.");
         else ImGui::Text("%zu pojazdów, %s m, %s t", m_consist.size(), decimal(length, 0).c_str(), decimal(mass, 0).c_str());
         ImGui::PopStyleColor();
         ImGui::Dummy({0.f, 4.f});
-        bool changed = false;
         auto skinLabel = [&](std::size_t k) -> std::string {
             const auto sk = m_skins ? m_skins->find(m_consist[k]) : decltype(m_skins->end()){};
             if (!m_skins || sk == m_skins->end() || sk->second.empty()) return {};
@@ -581,7 +597,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             const std::size_t k = static_cast<std::size_t>(m_sel);
             const auto def = m_vehicles->find(m_consist[k]);
             ImGui::Dummy({0.f, 6.f});
-            ui::heading(("Pojazd " + std::to_string(k + 1) + ": " + vehicleLabel(m_consist[k])).c_str());
+            if (ImGui::CollapsingHeader(("Pojazd " + std::to_string(k + 1) + ": " + vehicleLabel(m_consist[k])).c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
             const char* tabs[] = {"Wygląd", "Napęd", "Hamulec", "Ładunek"};
             const float tw = (cw - 3.f * 6.f) / 4.f;
             for (int t = 0; t < 4; ++t) {
@@ -674,7 +690,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 }
             } else if (m_tab == 2) {
                 const auto air = def != m_vehicles->end() ? def->second.air : te::dyn::AirBrakeDef{};
-                if (def != m_vehicles->end() && (air.mainVolume > 0.0 || air.driverValve != te::dyn::DriverValve::None)) {
+                const bool isLoco = air.mainVolume > 0.0 || air.driverValve != te::dyn::DriverValve::None;
+                if (def != m_vehicles->end() && (isLoco || air.distributor != te::dyn::Distributor::None)) {
                     te::dyn::AirCondition cond = te::dyn::parseAirCondition(m_airOf[k]);
                     bool edited = false;
                     auto percent = [&](const char* label, double& value, double lo, double hi, bool inverted) {
@@ -689,34 +706,37 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                     percent("Zużycie klocków", cond.padWear, 0.0, 1.0, false);
                     percent("Szczelność cylindrów", cond.cylinder, 0.9, 1.0, false);
                     percent("Szczelność PG", cond.pipe, 0.9, 1.0, false);
-                    percent("Szczelność ZG", cond.main, 0.9, 1.0, false);
+                    if (isLoco) percent("Szczelność ZG", cond.main, 0.9, 1.0, false);
                     percent("Szczelność ZP", cond.aux, 0.9, 1.0, false);
                     float mainL = static_cast<float>(cond.mainL > 0.0 ? cond.mainL : air.mainVolume);
                     float auxL = static_cast<float>(cond.auxL > 0.0 ? cond.auxL : air.auxVolume);
-                    ImGui::TextUnformatted("Pojemność ZG");
-                    ImGui::SetNextItemWidth(cw);
-                    if (ImGui::SliderFloat("##zg", &mainL, 200.f, 2000.f, "%.0f l")) {
-                        cond.mainL = static_cast<double>(mainL);
-                        edited = true;
+                    if (isLoco) {
+                        ImGui::TextUnformatted("Pojemność ZG");
+                        ImGui::SetNextItemWidth(cw);
+                        if (ImGui::SliderFloat("##zg", &mainL, 200.f, 2000.f, "%.0f l")) {
+                            cond.mainL = static_cast<double>(mainL);
+                            edited = true;
+                        }
                     }
                     ImGui::TextUnformatted("Pojemność ZP");
                     ImGui::SetNextItemWidth(cw);
-                    if (ImGui::SliderFloat("##zp", &auxL, 20.f, 300.f, "%.0f l")) {
+                    if (ImGui::SliderFloat("##zp", &auxL, 20.f, isLoco ? 300.f : 200.f, "%.0f l")) {
                         cond.auxL = static_cast<double>(auxL);
                         edited = true;
                     }
                     if (edited) m_airOf[k] = te::dyn::formatAirCondition(cond);
                     if (ImGui::SmallButton("Przywróć ustawienia pojazdu")) m_airOf[k].clear();
                 } else {
-                    ImGui::TextUnformatted("Pneumatyka: suwaki tylko dla lokomotyw.");
+                    ImGui::TextUnformatted("Ten pojazd nie ma hamulca pneumatycznego.");
                 }
             } else {
                 ImGui::TextUnformatted("Ładunek: wkrótce.");
             }
             ImGui::PopStyleColor();
+            }
         }
 
-        ui::heading("Dodaj");
+        if (ImGui::CollapsingHeader("Dodaj pojazd", ImGuiTreeNodeFlags_DefaultOpen)) {
         int tileIndex = 0;
         const float tileW = (cw - 8.f) * 0.5f;
         for (const auto& [id, def] : *m_vehicles) {
@@ -747,6 +767,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             ImGui::PopID();
             ++tileIndex;
         }
+        }
         if (!m_consist.empty()) {
             ImGui::Dummy({0.f, 6.f});
             if (ui::textLink("Wyczyść skład") && !changed) {
@@ -761,12 +782,18 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
             }
         }
         if (changed) consistChanged();
-        ui::heading("3  Start");
-        const float half = (cw - 8.f) * 0.5f;
-        if (ui::tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
-        ImGui::SameLine(0.f, 8.f);
-        if (ui::tile("Z zewnątrz", half, 44.f, !m_cab)) m_cab = false;
-        if (ui::tile("Bez gracza: skład tylko stoi, swobodna kamera", cw, 44.f, m_noPlayer)) m_noPlayer = !m_noPlayer;
+        }
+        if (m_step == 2) {
+            ui::heading("3  Start");
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+            ImGui::TextWrapped("Kliknij tor na mapie, żeby postawić skład; Obróć zmienia kierunek.");
+            ImGui::PopStyleColor();
+            const float half = (cw - 8.f) * 0.5f;
+            if (ui::tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
+            ImGui::SameLine(0.f, 8.f);
+            if (ui::tile("Z zewnątrz", half, 44.f, !m_cab)) m_cab = false;
+            if (ui::tile("Bez gracza: skład tylko stoi, swobodna kamera", cw, 44.f, m_noPlayer)) m_noPlayer = !m_noPlayer;
+        }
         ImGui::EndChild();
         ImGui::Dummy({0.f, 8.f});
         std::string problem = m_error;
@@ -779,7 +806,9 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         ImGui::PopStyleColor();
         ImGui::Dummy({0.f, 8.f});
         const bool ready = st.error.empty() && (hasLoco() || m_noPlayer) && !m_consist.empty() && m_placed;
-        if (ui::bigButton("Jedź", {inner, 62.f}, ready)) {
+        if (m_step < 2) {
+            if (ui::bigButton("Dalej", {inner, 62.f}, st.error.empty())) ++m_step;
+        } else if (ui::bigButton("Jedź", {inner, 62.f}, ready)) {
             m_scenario = {};
             if (m_mode == 1) m_scenario.world = s.stem;
             else m_scenario.station = s.stem;

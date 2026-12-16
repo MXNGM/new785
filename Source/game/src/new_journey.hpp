@@ -92,6 +92,7 @@ private:
     const std::map<std::string, te::dyn::EngineDef>* m_gearboxes = nullptr;
     std::vector<std::string> m_skinOf;
     int m_sel = -1;
+    int m_step = 0;
     int m_tab = 0;
     bool m_noPlayer = false;
     const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
