@@ -88,6 +88,8 @@ void NewJourney::select(const std::string& stem) {
     m_skinOf.resize(m_consist.size());
     m_engineOf.resize(m_consist.size());
     m_airOf.resize(m_consist.size());
+    m_genOf.resize(m_consist.size());
+    m_gbxOf.resize(m_consist.size());
     for (std::size_t k = m_consist.size(); k-- > 0;) {
         const auto d = m_vehicles->find(m_consist[k]);
         if (d != m_vehicles->end() && std::abs(d->second.gauge - st.gauge) <= 0.01) continue;
@@ -95,6 +97,8 @@ void NewJourney::select(const std::string& stem) {
         m_skinOf.erase(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k));
         m_engineOf.erase(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k));
         m_airOf.erase(m_airOf.begin() + static_cast<std::ptrdiff_t>(k));
+        m_genOf.erase(m_genOf.begin() + static_cast<std::ptrdiff_t>(k));
+        m_gbxOf.erase(m_gbxOf.begin() + static_cast<std::ptrdiff_t>(k));
     }
     if (m_consist.empty()) {
         std::string loco, wagon;
@@ -108,6 +112,8 @@ void NewJourney::select(const std::string& stem) {
         m_skinOf.assign(m_consist.size(), std::string{});
         m_engineOf.assign(m_consist.size(), std::string{});
         m_airOf.assign(m_consist.size(), std::string{});
+        m_genOf.assign(m_consist.size(), std::string{});
+        m_gbxOf.assign(m_consist.size(), std::string{});
         m_sel = m_consist.empty() ? -1 : 0;
     }
     autoPlace();
@@ -488,6 +494,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         m_skinOf.resize(m_consist.size());
         m_engineOf.resize(m_consist.size());
         m_airOf.resize(m_consist.size());
+        m_genOf.resize(m_consist.size());
+        m_gbxOf.resize(m_consist.size());
         if (m_sel >= static_cast<int>(m_consist.size())) m_sel = static_cast<int>(m_consist.size()) - 1;
         double length = 0.0, mass = 0.0;
         for (const std::string& v : m_consist) {
@@ -538,6 +546,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 std::swap(m_skinOf[k], m_skinOf[k - 1]);
                 std::swap(m_engineOf[k], m_engineOf[k - 1]);
                 std::swap(m_airOf[k], m_airOf[k - 1]);
+                std::swap(m_genOf[k], m_genOf[k - 1]);
+                std::swap(m_gbxOf[k], m_gbxOf[k - 1]);
                 m_sel = static_cast<int>(k) - 1;
                 changed = true;
             }
@@ -547,6 +557,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_skinOf.insert(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k), m_skinOf[k]);
                 m_engineOf.insert(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k), m_engineOf[k]);
                 m_airOf.insert(m_airOf.begin() + static_cast<std::ptrdiff_t>(k), m_airOf[k]);
+                m_genOf.insert(m_genOf.begin() + static_cast<std::ptrdiff_t>(k), m_genOf[k]);
+                m_gbxOf.insert(m_gbxOf.begin() + static_cast<std::ptrdiff_t>(k), m_gbxOf[k]);
                 changed = true;
             }
             ImGui::SameLine(0.f, 3.f);
@@ -555,6 +567,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_skinOf.erase(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k));
                 m_engineOf.erase(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k));
                 m_airOf.erase(m_airOf.begin() + static_cast<std::ptrdiff_t>(k));
+                m_genOf.erase(m_genOf.begin() + static_cast<std::ptrdiff_t>(k));
+                m_gbxOf.erase(m_gbxOf.begin() + static_cast<std::ptrdiff_t>(k));
                 changed = true;
             }
             ImGui::SetCursorScreenPos({p.x, p.y + rowH + 3.f});
@@ -624,7 +638,23 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                             }
                         }
                     }
-                    ImGui::TextUnformatted("Prądnica i skrzynia biegów: wkrótce.");
+                    auto pick = [&](const char* label, const char* id, std::string& chosen, const std::map<std::string, te::dyn::EngineDef>* list) {
+                        ImGui::TextUnformatted(label);
+                        if (!list || list->empty()) {
+                            ImGui::TextUnformatted("  brak w assets/mods/engines");
+                            return;
+                        }
+                        ImGui::SetNextItemWidth(cw);
+                        if (ImGui::BeginCombo(id, chosen.empty() ? "oryginalna" : chosen.c_str())) {
+                            if (ImGui::Selectable("oryginalna", chosen.empty())) chosen.clear();
+                            for (const auto& [name, e] : *list) {
+                                if (ImGui::Selectable(name.c_str(), name == chosen)) chosen = name;
+                            }
+                            ImGui::EndCombo();
+                        }
+                    };
+                    pick("Prądnica", "##gen", m_genOf[k], m_generators);
+                    pick("Skrzynia biegów", "##gbx", m_gbxOf[k], m_gearboxes);
                 } else {
                     ImGui::TextUnformatted("Pojazd bez napędu spalinowego.");
                 }
@@ -686,12 +716,16 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                     m_skinOf.insert(m_skinOf.begin(), std::string{});
                     m_engineOf.insert(m_engineOf.begin(), std::string{});
                     m_airOf.insert(m_airOf.begin(), std::string{});
+                    m_genOf.insert(m_genOf.begin(), std::string{});
+                    m_gbxOf.insert(m_gbxOf.begin(), std::string{});
                     m_sel = 0;
                 } else {
                     m_consist.push_back(id);
                     m_skinOf.emplace_back();
                     m_engineOf.emplace_back();
                     m_airOf.emplace_back();
+                    m_genOf.emplace_back();
+                    m_gbxOf.emplace_back();
                     m_sel = static_cast<int>(m_consist.size()) - 1;
                 }
                 changed = true;
@@ -706,6 +740,8 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_skinOf.clear();
                 m_engineOf.clear();
                 m_airOf.clear();
+                m_genOf.clear();
+                m_gbxOf.clear();
                 m_sel = -1;
                 changed = true;
             }
@@ -745,6 +781,12 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 if (!m_engines || !m_engines->contains(eng)) eng.clear();
                 c.engines.push_back(std::move(eng));
                 c.air.push_back(k < m_airOf.size() ? m_airOf[k] : std::string{});
+                std::string gen = k < m_genOf.size() ? m_genOf[k] : std::string{};
+                if (!m_generators || !m_generators->contains(gen)) gen.clear();
+                c.generators.push_back(std::move(gen));
+                std::string gbx = k < m_gbxOf.size() ? m_gbxOf[k] : std::string{};
+                if (!m_gearboxes || !m_gearboxes->contains(gbx)) gbx.clear();
+                c.gearboxes.push_back(std::move(gbx));
             }
             c.player = !m_noPlayer;
             c.handbrake = m_noPlayer;

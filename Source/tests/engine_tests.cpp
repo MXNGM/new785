@@ -150,3 +150,39 @@ TEST_CASE("pneumatics: scenario round trip keeps the air condition") {
     CHECK(r.value().consists[0].air[0] == "air.pad_wear=0.3,air.main_l=900");
     CHECK(r.value().consists[0].engines[0] == "a8C22 - SM42");
 }
+
+TEST_CASE("components: generator and gearbox files accept only their own keys") {
+    auto gen = parseEngineDef("name = G\ndiesel.excitation_up_s = 3\ndiesel.hyperbola_speed_ms = 2\n", ComponentKind::Generator);
+    REQUIRE(gen.ok());
+    CHECK_FALSE(parseEngineDef("name = G\ndiesel.max_rpm = 900\n", ComponentKind::Generator).ok());
+    CHECK_FALSE(parseEngineDef("name = E\ndiesel.excitation_up_s = 3\n", ComponentKind::Engine).ok());
+    CHECK(parseEngineDef("name = B\nmaker = X\n", ComponentKind::Gearbox).ok());
+    CHECK_FALSE(parseEngineDef("name = B\nratio = 3\n", ComponentKind::Gearbox).ok());
+    VehicleDef v = sm42();
+    REQUIRE(applyGenerator(v, gen.value()).ok());
+    CHECK(v.diesel.excitationUpS == doctest::Approx(3.0));
+    CHECK(v.diesel.hyperbolaSpeed == doctest::Approx(2.0));
+    CHECK(v.generatorName == "G");
+}
+
+TEST_CASE("components: scenario keeps generator and gearbox names") {
+    te::world::Scenario s;
+    s.station = "bedzin";
+    te::world::ScenarioConsist c;
+    c.front = {1, 5.0, 1};
+    c.vehicles = {"sm42"};
+    c.engines = {"a8C22 - SM42"};
+    c.generators = {"LSPa-740 - SM42"};
+    c.gearboxes = {"Box 1"};
+    c.air = {"air.pad_wear=0.3"};
+    c.player = true;
+    s.consists = {c};
+    auto r = te::world::parseScenario(te::world::formatScenario(s));
+    REQUIRE(r.ok());
+    const auto& p = r.value().consists[0];
+    CHECK(p.vehicles[0] == "sm42");
+    CHECK(p.engines[0] == "a8C22 - SM42");
+    CHECK(p.generators[0] == "LSPa-740 - SM42");
+    CHECK(p.gearboxes[0] == "Box 1");
+    CHECK(p.air[0] == "air.pad_wear=0.3");
+}

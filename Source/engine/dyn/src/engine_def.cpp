@@ -19,7 +19,17 @@ std::string_view trimView(std::string_view s) {
 
 } // namespace
 
-Result<EngineDef> parseEngineDef(std::string_view text) {
+namespace {
+bool isGeneratorKey(std::string_view key) {
+    return key == "diesel.excitation_up_s" || key == "diesel.excitation_down_s" || key == "diesel.hyperbola_speed_ms";
+}
+} // namespace
+
+const char* componentExtension(ComponentKind kind) noexcept {
+    return kind == ComponentKind::Engine ? ".785.eng" : kind == ComponentKind::Generator ? ".785.gen" : ".785.gbx";
+}
+
+Result<EngineDef> parseEngineDef(std::string_view text, ComponentKind kind) {
     EngineDef e;
     int lineNo = 0;
     while (!text.empty() || lineNo == 0) {
@@ -47,10 +57,13 @@ Result<EngineDef> parseEngineDef(std::string_view text) {
         } else if (key == "sounds") {
             e.sounds = std::string(value);
             e.params += '\n';
-        } else if (key.starts_with("diesel.") && key != "diesel.present" && key != "diesel.engineless") {
+        } else if (kind == ComponentKind::Gearbox) {
+            return Error{std::format("line {}: key '{}': no gearbox parameter is supported yet (name, maker only)", lineNo, key)};
+        } else if (key.starts_with("diesel.") && key != "diesel.present" && key != "diesel.engineless" && isGeneratorKey(key) == (kind == ComponentKind::Generator)) {
             e.params += std::string(line) + '\n';
         } else {
-            return Error{std::format("line {}: key '{}' is not an engine key (name, maker, sounds, diesel.*)", lineNo, key)};
+            return Error{std::format("line {}: key '{}' does not belong in this file (name, maker, sounds, {})", lineNo, key,
+                                     kind == ComponentKind::Generator ? "diesel.excitation_*, diesel.hyperbola_speed_ms" : "diesel.* of the engine")};
         }
         if (nl == std::string_view::npos) break;
     }
@@ -60,22 +73,22 @@ Result<EngineDef> parseEngineDef(std::string_view text) {
     return e;
 }
 
-Result<EngineDef> loadEngineDef(const std::filesystem::path& path) {
+Result<EngineDef> loadEngineDef(const std::filesystem::path& path, ComponentKind kind) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return Error{"cannot open " + path.string()};
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    auto r = parseEngineDef(text);
+    auto r = parseEngineDef(text, kind);
     if (!r) return Error{path.filename().string() + ": " + r.error().message};
     return r;
 }
 
-std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir, std::string* errors) {
+std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir, std::string* errors, ComponentKind kind) {
     std::map<std::string, EngineDef> out;
     std::error_code ec;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
         const std::string file = entry.path().filename().string();
-        if (!file.ends_with(".785.eng")) continue;
-        auto e = loadEngineDef(entry.path());
+        if (!file.ends_with(componentExtension(kind))) continue;
+        auto e = loadEngineDef(entry.path(), kind);
         if (!e) {
             if (errors) *errors += e.error().message + "\n";
             continue;
@@ -90,6 +103,18 @@ Result<bool> applyEngine(VehicleDef& def, const EngineDef& engine) {
     if (auto r = applyVehicleText(def, engine.params); !r) return r;
     def.diesel.engineless = false;
     def.engineName = engine.name;
+    return true;
+}
+
+Result<bool> applyGenerator(VehicleDef& def, const EngineDef& generator) {
+    if (!def.diesel.present) return Error{"vehicle has no diesel drive"};
+    if (auto r = applyVehicleText(def, generator.params); !r) return r;
+    def.generatorName = generator.name;
+    return true;
+}
+
+Result<bool> applyGearbox(VehicleDef& def, const EngineDef& gearbox) {
+    def.gearboxName = gearbox.name;
     return true;
 }
 

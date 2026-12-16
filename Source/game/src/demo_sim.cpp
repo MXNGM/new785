@@ -209,6 +209,25 @@ bool DemoSim::placeScenario(std::string& error) {
             }
             defs.push_back(it->second);
             if (const std::size_t k = defs.size() - 1; k < c.air.size() && !c.air[k].empty()) (void)te::dyn::applyAirCondition(defs.back(), c.air[k]);
+            if (const std::size_t k = defs.size() - 1; k < c.generators.size() && !c.generators[k].empty()) {
+                const auto gen = m_generators.find(c.generators[k]);
+                if (gen == m_generators.end()) {
+                    fail(i, "unknown generator " + c.generators[k]);
+                    break;
+                }
+                if (auto r = te::dyn::applyGenerator(defs.back(), gen->second); !r) {
+                    fail(i, id + ": " + r.error().message);
+                    break;
+                }
+            }
+            if (const std::size_t k = defs.size() - 1; k < c.gearboxes.size() && !c.gearboxes[k].empty()) {
+                const auto gbx = m_gearboxes.find(c.gearboxes[k]);
+                if (gbx == m_gearboxes.end()) {
+                    fail(i, "unknown gearbox " + c.gearboxes[k]);
+                    break;
+                }
+                (void)te::dyn::applyGearbox(defs.back(), gbx->second);
+            }
             if (const std::size_t k = defs.size() - 1; k < c.engines.size() && !c.engines[k].empty()) {
                 const auto eng = m_engines.find(c.engines[k]);
                 if (eng == m_engines.end()) {

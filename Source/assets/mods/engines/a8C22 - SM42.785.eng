@@ -30,3 +30,4 @@ diesel.fan_on_c = 82
 diesel.fan_off_c = 78
 diesel.coolant_warn_c = 92
 diesel.coolant_trip_c = 98
+diesel.power_exponent = 2  # ASSUMPTION: moc silnika ~ (obroty/max)^n wzdluz linii regulatora (decyzja Managera: nalezy do silnika)

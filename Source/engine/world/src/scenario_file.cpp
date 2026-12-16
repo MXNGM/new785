@@ -69,6 +69,17 @@ Result<Scenario> parseScenario(std::string_view text) {
                     air = id.substr(caret + 1);
                     id.resize(caret);
                 }
+                auto take = [&](char mark) {
+                    std::string value;
+                    if (const auto at = id.rfind(mark); at != std::string::npos) {
+                        value = id.substr(at + 1);
+                        id.resize(at);
+                        std::replace(value.begin(), value.end(), '+', ' ');
+                    }
+                    return value;
+                };
+                std::string gearbox = take('*');
+                std::string generator = take('&');
                 std::string engine;
                 if (const auto pct = id.find('%'); pct != std::string::npos) {
                     engine = id.substr(pct + 1);
@@ -79,9 +90,13 @@ Result<Scenario> parseScenario(std::string_view text) {
                 c.skins.resize(c.vehicles.size());
                 c.engines.resize(c.vehicles.size());
                 c.air.resize(c.vehicles.size());
+                c.generators.resize(c.vehicles.size());
+                c.gearboxes.resize(c.vehicles.size());
                 c.skins.push_back(at == std::string::npos ? std::string{} : id.substr(at + 1));
                 c.engines.push_back(std::move(engine));
                 c.air.push_back(std::move(air));
+                c.generators.push_back(std::move(generator));
+                c.gearboxes.push_back(std::move(gearbox));
                 c.vehicles.push_back(id.substr(0, at));
                 ok = !c.vehicles.back().empty();
             }
@@ -118,6 +133,14 @@ std::string formatScenario(const Scenario& scenario) {
                 std::replace(engine.begin(), engine.end(), ' ', '+');
                 out += '%' + engine;
             }
+            auto named = [&](const std::vector<std::string>& list, char mark) {
+                if (i >= list.size() || list[i].empty()) return;
+                std::string name = list[i];
+                std::replace(name.begin(), name.end(), ' ', '+');
+                out += mark + name;
+            };
+            named(c.generators, '&');
+            named(c.gearboxes, '*');
             if (i < c.air.size() && !c.air[i].empty()) {
                 out += '^' + c.air[i];
             }

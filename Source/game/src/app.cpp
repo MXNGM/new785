@@ -407,6 +407,7 @@ void App::initLauncher() {
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
     m_journey.setEngines(&m_sim.engines());
+    m_journey.setComponents(&m_sim.generators(), &m_sim.gearboxes());
     m_journey.setVehicleSkins(&m_vehicleSkins);
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
@@ -2336,7 +2337,10 @@ void App::loadVehicles() {
         std::string engineErrors;
         m_sim.setEngines(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors));
         if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
-        TE_LOG_INFO("app", "{} engines loaded", m_sim.engines().size());
+        m_sim.setGenerators(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::Generator));
+        m_sim.setGearboxes(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::Gearbox));
+        if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
+        TE_LOG_INFO("app", "{} engines, {} generators, {} gearboxes loaded", m_sim.engines().size(), m_sim.generators().size(), m_sim.gearboxes().size());
     }
     if (const auto text = readText(m_assetsDir / "mods" / "consists" / "default.txt")) {
         if (auto consist = te::world::parseConsistFile(*text)) {

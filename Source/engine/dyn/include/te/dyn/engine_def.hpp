@@ -10,6 +10,8 @@
 
 namespace te::dyn {
 
+enum class ComponentKind { Engine, Generator, Gearbox };
+
 struct EngineDef {
     std::string name;
     std::string maker;
@@ -17,10 +19,15 @@ struct EngineDef {
     std::string params;
 };
 
-[[nodiscard]] Result<EngineDef> parseEngineDef(std::string_view text);
-[[nodiscard]] Result<EngineDef> loadEngineDef(const std::filesystem::path& path);
-[[nodiscard]] std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir, std::string* errors = nullptr);
+[[nodiscard]] Result<EngineDef> parseEngineDef(std::string_view text, ComponentKind kind = ComponentKind::Engine);
+[[nodiscard]] Result<EngineDef> loadEngineDef(const std::filesystem::path& path, ComponentKind kind = ComponentKind::Engine);
+// .785.eng (engines), .785.gen (generators), .785.gbx (gearboxes) in one folder.
+[[nodiscard]] std::map<std::string, EngineDef> loadEngineDir(const std::filesystem::path& dir, std::string* errors = nullptr,
+                                                           ComponentKind kind = ComponentKind::Engine);
+[[nodiscard]] const char* componentExtension(ComponentKind kind) noexcept;
 [[nodiscard]] Result<bool> applyEngine(VehicleDef& def, const EngineDef& engine);
+[[nodiscard]] Result<bool> applyGenerator(VehicleDef& def, const EngineDef& generator);
+[[nodiscard]] Result<bool> applyGearbox(VehicleDef& def, const EngineDef& gearbox);
 // "" = fits; otherwise why it may not match the vehicle's drive (a warning, never a block).
 [[nodiscard]] std::string engineWarning(const VehicleDef& def, const EngineDef& engine);
 

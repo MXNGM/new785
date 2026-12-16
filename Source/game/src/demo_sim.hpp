@@ -66,6 +66,10 @@ public:
     [[nodiscard]] const std::map<std::string, te::dyn::VehicleDef>& vehicles() const noexcept { return m_vehicles; }
     void setEngines(std::map<std::string, te::dyn::EngineDef> engines) { m_engines = std::move(engines); }
     [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& engines() const noexcept { return m_engines; }
+    void setGenerators(std::map<std::string, te::dyn::EngineDef> list) { m_generators = std::move(list); }
+    void setGearboxes(std::map<std::string, te::dyn::EngineDef> list) { m_gearboxes = std::move(list); }
+    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& generators() const noexcept { return m_generators; }
+    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& gearboxes() const noexcept { return m_gearboxes; }
 
     [[nodiscard]] te::TickIndex currentTick() const noexcept { return m_tick; }
     [[nodiscard]] const DemoState& state() const noexcept { return m_state; }
@@ -190,6 +194,8 @@ private:
     [[nodiscard]] const te::dyn::VehicleDef& vehicle(const std::string& stem) const;
     std::map<std::string, te::dyn::VehicleDef> m_vehicles;
     std::map<std::string, te::dyn::EngineDef> m_engines;
+    std::map<std::string, te::dyn::EngineDef> m_generators;
+    std::map<std::string, te::dyn::EngineDef> m_gearboxes;
     te::rail::TrackPosition m_start{};
     te::dyn::TrainSystem m_trains;
     te::dyn::Driver m_driver;
