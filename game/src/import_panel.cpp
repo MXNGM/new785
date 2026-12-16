@@ -11,7 +11,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <format>
 #include <fstream>
+#include <future>
+#include <iterator>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -22,6 +25,8 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
+#include <shobjidl.h>
+#pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "comdlg32.lib")
 #endif
 
@@ -120,6 +125,50 @@ fs::path vehicleFolder(const fs::path& picked) {
     std::error_code ec;
     if (fs::is_directory(picked, ec)) return picked;
     return picked.has_extension() ? picked.parent_path() : fs::path{};
+}
+
+std::string pickFolder() {
+#ifdef _WIN32
+    std::string out;
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dialog)))) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_PICKFOLDERS);
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&item))) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                out = fs::path(path).string();
+                CoTaskMemFree(path);
+            }
+            item->Release();
+        }
+        dialog->Release();
+    }
+    if (SUCCEEDED(init)) CoUninitialize();
+    return out;
+#else
+    return {};
+#endif
+}
+
+std::string engineType(const fs::path& dir) {
+    std::error_code ec;
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        std::string ext = e.path().extension().string();
+        for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (ext != ".fiz") continue;
+        std::ifstream in(e.path(), std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const auto at = text.find("EngineType=");
+        if (at == std::string::npos) continue;
+        std::size_t end = at + 11;
+        while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end]))) ++end;
+        return text.substr(at + 11, end - at - 11);
+    }
+    return {};
 }
 
 std::string folderVehicleName(const fs::path& dir) {
@@ -290,15 +339,16 @@ void ImportPanel::draw() {
     if (ImGui::Begin("##import", nullptr, kFlags)) {
         ui::display("Import pojazdu", 40.f, ui::kSignWhite);
         ImGui::Dummy({0.f, 6.f});
-        const char* tabs[] = {"Cały folder", "Jeden model", "Malowania"};
-        for (int i = 0; i < 3; ++i) {
+        const char* tabs[] = {"MaSzyna", "Cały folder", "Jeden model", "Malowania"};
+        for (int i = 0; i < 4; ++i) {
             if (i) ImGui::SameLine(0.f, 8.f);
             if (ui::tile(tabs[i], 180.f, 40.f, m_tab == i)) m_tab = i;
         }
         ImGui::Dummy({0.f, 10.f});
         ImGui::BeginChild("##body", {0.f, -64.f}, ImGuiChildFlags_None);
-        if (m_tab == 0) drawAuto();
-        else if (m_tab == 1) drawNewModel();
+        if (m_tab == 0) drawLibrary();
+        else if (m_tab == 1) drawAuto();
+        else if (m_tab == 2) drawNewModel();
         else drawAddSkins();
         if (!m_message.empty()) {
             ImGui::Dummy({0.f, 8.f});
@@ -313,6 +363,86 @@ void ImportPanel::draw() {
         ImGui::PopFont();
     }
     ImGui::End();
+}
+
+void ImportPanel::drawLibrary() {
+    ui::heading("Folder MaSzyny");
+    ImGui::SetNextItemWidth(400.f);
+    ImGui::InputText("##root", m_root, sizeof(m_root));
+    ImGui::SameLine();
+    const bool scanning = m_libraryJob.valid();
+    ImGui::BeginDisabled(scanning);
+    bool scan = false;
+    if (ImGui::Button("Wybierz…##root")) {
+        if (const std::string f = pickFolder(); !f.empty()) {
+            setText(m_root, sizeof(m_root), f);
+            scan = true;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Szukaj")) scan = true;
+    ImGui::EndDisabled();
+    if (scan && m_root[0]) {
+        m_library.clear();
+        m_libraryJob = std::async(std::launch::async, [root = fs::path(m_root)] {
+            std::vector<LibraryEntry> out;
+            std::error_code ec;
+            std::vector<fs::path> dirs;
+            for (const auto& e : fs::directory_iterator(root / "dynamic" / "pkp", ec)) {
+                if (!e.is_directory()) continue;
+                dirs.push_back(e.path());
+                std::error_code ec2;
+                for (const auto& sub : fs::directory_iterator(e.path(), ec2))
+                    if (sub.is_directory()) dirs.push_back(sub.path());
+            }
+            for (const fs::path& d : dirs) {
+                LibraryEntry le;
+                le.dir = d;
+                le.groups = te::assets::scanVehicleFolder(d);
+                if (le.groups.empty()) continue;
+                le.name = folderVehicleName(d);
+                std::string lower = d.filename().string();
+                for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                const std::string engine = engineType(d);
+                if (le.groups.size() > 1) le.problem = "EZT (zespół): niekompatybilne";
+                else if (engine.find("Electric") != std::string::npos && engine.find("Diesel") == std::string::npos)
+                    le.problem = "elektrowóz: niekompatybilne";
+                else if (lower.find("6dg") != std::string::npos) le.problem = "6Dg: niekompatybilne (import się wywala)";
+                out.push_back(std::move(le));
+            }
+            std::sort(out.begin(), out.end(), [](const LibraryEntry& a, const LibraryEntry& b) { return a.name < b.name; });
+            return out;
+        });
+    }
+    if (m_libraryJob.valid()) {
+        if (m_libraryJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) m_library = m_libraryJob.get();
+        else ImGui::TextUnformatted("Szukanie pojazdów…");
+    }
+    if (m_library.empty()) return;
+    ImGui::BeginChild("library", {0.f, 330.f}, ImGuiChildFlags_Borders);
+    for (LibraryEntry& le : m_library) {
+        ImGui::PushID(le.dir.string().c_str());
+        if (le.problem.empty()) {
+            ImGui::Checkbox(le.name.c_str(), &le.selected);
+        } else {
+            le.selected = false;
+            ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "%s  (%s)", le.name.c_str(), le.problem.c_str());
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    const auto count = std::count_if(m_library.begin(), m_library.end(), [](const LibraryEntry& le) { return le.selected; });
+    ImGui::BeginDisabled(count == 0 || m_worker.joinable());
+    if (ImGui::Button(std::format("Importuj zaznaczone ({})", count).c_str(), {260.f, 30.f})) {
+        std::string report;
+        for (const LibraryEntry& le : m_library) {
+            if (!le.selected) continue;
+            report += le.name + ": " + importFolder(le.groups, m_vehiclesDir, cleanName(le.name), true) + "\n";
+        }
+        m_message = report;
+        m_imported = true;
+    }
+    ImGui::EndDisabled();
 }
 
 void ImportPanel::drawPs2Options() {

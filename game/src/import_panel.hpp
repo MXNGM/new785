@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <future>
 #include <string>
 #include <thread>
 #include <vector>
@@ -70,6 +71,17 @@ private:
     std::vector<te::assets::VehicleGroup> m_variants;
     std::filesystem::path m_variantsDir;
     int m_tab = 0;
+    struct LibraryEntry {
+        std::filesystem::path dir;
+        std::string name;
+        std::string problem;
+        std::vector<te::assets::VehicleGroup> groups;
+        bool selected = false;
+    };
+    void drawLibrary();
+    char m_root[512] = {};
+    std::vector<LibraryEntry> m_library;
+    std::future<std::vector<LibraryEntry>> m_libraryJob;
     char m_autoPath[512] = {};
     bool m_ps2 = false;
     int m_ps2Level = 1;
