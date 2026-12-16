@@ -34,24 +34,30 @@ if ($Mode -eq "editor") { $exe = "build\windows\bin\$config\785editor.exe" }
 
 if (-not (Test-Path "build\windows\CMakeCache.txt")) {
     Write-Host "configure (cmake --preset windows)"
+    Push-Location Source
     cmake --preset windows
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    $code = $LASTEXITCODE
+    Pop-Location
+    if ($code) { exit $code }
 }
 
 $build = $Force -or -not (Test-Path $exe)
 if (-not $build) {
     $exeTime = (Get-Item $exe).LastWriteTime
-    $newer = Get-ChildItem engine, game, editor, tools\texcook, tools\stationgen, cmake -Recurse -File -Include *.cpp, *.hpp, *.h, *.c, *.cmake, CMakeLists.txt |
+    $newer = Get-ChildItem Source\engine, Source\game, Source\editor, Tools\texcook, Tools\stationgen, cmake -Recurse -File -Include *.cpp, *.hpp, *.h, *.c, *.cmake, CMakeLists.txt |
         Where-Object { $_.LastWriteTime -gt $exeTime } | Select-Object -First 1
-    if (-not $newer -and (Get-Item CMakeLists.txt).LastWriteTime -gt $exeTime) { $newer = Get-Item CMakeLists.txt }
+    if (-not $newer -and (Get-Item Source\CMakeLists.txt).LastWriteTime -gt $exeTime) { $newer = Get-Item Source\CMakeLists.txt }
     if ($newer) { Write-Host "changed: $($newer.FullName)"; $build = $true }
 }
 if ($build) {
     if (Get-Process 785, 785editor -ErrorAction SilentlyContinue) { Write-Host "785.exe or 785editor.exe is running: close it first (LNK1104)"; exit 1 }
     Write-Host "build ($config)"
+    Push-Location Source
     cmake --preset windows | Out-Null
     cmake --build --preset $preset
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    $code = $LASTEXITCODE
+    Pop-Location
+    if ($code) { exit $code }
 } else {
     Write-Host "up to date: $exe"
 }
