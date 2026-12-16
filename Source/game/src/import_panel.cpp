@@ -41,6 +41,7 @@ std::string pickFile(bool dds) {
     wchar_t buffer[MAX_PATH] = {};
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetForegroundWindow();
     ofn.lpstrFilter = dds ? L"Tekstura DDS (*.dds)\0*.dds\0" : L"Pojazd MaSzyny (*.mmd;*.fiz;*.e3d)\0*.mmd;*.fiz;*.e3d\0";
     ofn.lpstrFile = buffer;
     ofn.nMaxFile = MAX_PATH;
@@ -137,7 +138,7 @@ std::string pickFolder() {
         dialog->GetOptions(&options);
         dialog->SetOptions(options | FOS_PICKFOLDERS);
         IShellItem* item = nullptr;
-        if (SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&item))) {
+        if (SUCCEEDED(dialog->Show(GetForegroundWindow())) && SUCCEEDED(dialog->GetResult(&item))) {
             PWSTR path = nullptr;
             if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
                 out = fs::path(path).string();
@@ -156,25 +157,25 @@ std::string pickFolder() {
 
 std::string engineType(const fs::path& dir) {
     std::error_code ec;
+    std::string found;
     for (const auto& e : fs::directory_iterator(dir, ec)) {
-        std::string ext = e.path().extension().string();
-        for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (ext != ".fiz") continue;
+        const std::string ext = lower(e.path().extension().string());
+        if (ext != ".fiz" && ext != ".inc") continue;
         std::ifstream in(e.path(), std::ios::binary);
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const auto at = text.find("EngineType=");
-        if (at == std::string::npos) continue;
-        std::size_t end = at + 11;
-        while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end]))) ++end;
-        return text.substr(at + 11, end - at - 11);
+        const std::string text = lower(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+        for (std::size_t at = text.find("enginetype="); at != std::string::npos; at = text.find("enginetype=", at + 11)) {
+            std::size_t end = at + 11;
+            while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end]))) ++end;
+            found += text.substr(at + 11, end - at - 11) + ";";
+        }
     }
-    return {};
+    return found;
 }
 
 std::string incompatibility(const fs::path& dir, std::size_t groupCount) {
     if (groupCount > 1) return "EZT (zespół): niekompatybilne";
     const std::string engine = engineType(dir);
-    if (engine.find("Electric") != std::string::npos && engine.find("Diesel") == std::string::npos) return "elektrowóz: niekompatybilne";
+    if (engine.find("electric") != std::string::npos && engine.find("diesel") == std::string::npos) return "elektrowóz: niekompatybilne";
     if (lower(dir.filename().string()).find("6dg") != std::string::npos) return "6Dg: niekompatybilne (import się wywala)";
     return {};
 }

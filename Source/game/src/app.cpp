@@ -447,7 +447,9 @@ void App::finishScenario(const te::world::Scenario& scenario) {
     else {
         setCameraPreset("origin");
         if (!m_sim.track().segments().empty()) {
-            const glm::dvec3 p = m_sim.track().worldPosition(te::rail::TrackPosition{0, 0.0, 1});
+            te::rail::TrackPosition at{0, 0.0, 1};
+            if (!scenario.consists.empty()) at = scenario.consists.front().front;
+            const glm::dvec3 p = m_sim.track().worldPosition(at);
             m_camera.position = p + glm::dvec3(0.0, 40.0, 0.0);
             m_camera.pitch = -0.6f;
         }
@@ -1152,7 +1154,6 @@ void App::handleInput() {
         m_commands.push(m_sim.currentTick() + 1, 0, VigilanceCommand{m_sim.cabVehicle()});
     }
     // Local actions.
-    if (in.wasPressed(Key::F11)) m_window->setFullscreen(!m_window->fullscreen());
     if (m_actions.wasPressed(Action::ToggleVsync, in)) {
         m_window->setVsync(!m_window->vsync());
     }
@@ -3551,6 +3552,10 @@ int App::run() {
         last = now;
 
         m_window->pollEvents();
+        if (m_window->input().wasPressed(Key::F11)) {
+            m_window->setFullscreen(!m_window->fullscreen());
+            m_settingsSaveAt = te::nowSeconds() + 1.0;
+        }
         if (m_settingsSaveAt > 0.0 && te::nowSeconds() >= m_settingsSaveAt) {
             m_settingsSaveAt = 0.0;
             saveSettings();

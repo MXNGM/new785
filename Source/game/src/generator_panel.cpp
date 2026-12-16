@@ -410,6 +410,7 @@ void GeneratorPanel::pollFetch(std::optional<std::filesystem::path>&) {
     if (state == 3) {
         std::lock_guard lock(m_fetchMutex);
         m_message = "Nie udało się pobrać danych OSM: " + m_fetchError;
+        TE_LOG_WARN("generator", "{}", m_message);
         m_generateAfterFetch = false;
         return;
     }
