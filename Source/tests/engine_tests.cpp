@@ -186,3 +186,19 @@ TEST_CASE("components: scenario keeps generator and gearbox names") {
     CHECK(p.gearboxes[0] == "Box 1");
     CHECK(p.air[0] == "air.pad_wear=0.3");
 }
+
+TEST_CASE("components: info keys are data only and generator warnings compare rpm and power") {
+    auto e = parseEngineDef("name = E\ninfo.power_kw = 1000\ndiesel.max_rpm = 1000\n");
+    auto g = parseEngineDef("name = G\ninfo.rated_rpm = 1500\ninfo.power_kw = 500\n", ComponentKind::Generator);
+    REQUIRE(e.ok());
+    REQUIRE(g.ok());
+    CHECK(infoNumber(e.value(), "info.power_kw") == doctest::Approx(1000.0));
+    VehicleDef v = sm42();
+    VehicleDef applied = v;
+    REQUIRE(applyEngine(applied, e.value()).ok());
+    CHECK(applied.diesel.maxRpm == doctest::Approx(1000.0));
+    CHECK_FALSE(generatorWarning(v, &e.value(), g.value()).empty());
+    auto fine = parseEngineDef("name = G2\ninfo.rated_rpm = 1000\ninfo.power_kw = 1000\n", ComponentKind::Generator);
+    REQUIRE(fine.ok());
+    CHECK(generatorWarning(v, &e.value(), fine.value()).empty());
+}

@@ -1,6 +1,37 @@
-# Silnik 2112SSF z SU45 (licencja Fiat). DANE NIEPELNE, wartosci niepotwierdzone (ASSUMPTION).
-# BRAK: moc silnika, obroty znamionowe i jalowe, masa, uklad cylindrow, skok, krzywa momentu.
+# Silnik 2112SSF z SU45 (licencja Fiat). Dane z sieci (polrails.net, jareks.zonk.pl, en.wikipedia PKP_class_SU45) + szacunki (Docs/Documentation/engines/silniki.md).
 name = 2112SSF - SU45
 maker = Fiat Grandi Motori (licencja)
-# BRAK paczki dzwiekow: w MaSzynie nie ma pojazdu su45 (st45_v2 to ST45, inny silnik). Nie zgaduj.
-diesel.max_rpm = 1500  # ASSUMPTION: maks. obroty wg en.wikipedia PKP_class_SU45
+sounds = 2112SSF - SU45
+info.power_kw = 1250  # ok. 1700 KM, polrails/jareks
+info.mass_kg = 6500  # ASSUMPTION szacunek
+info.layout = V  # dane z sieci
+info.stroke_mm = 250  # ASSUMPTION szacunek (skok nie podany)
+info.cylinders = 12  # dane z sieci
+diesel.idle_rpm = 500  # ASSUMPTION szacunek: ok. 1/3 obrotow znamionowych
+diesel.max_rpm = 1500  # obroty znamionowe = maksymalne
+diesel.crank_rpm = 190  # ASSUMPTION szacunek: a8C22 127 obr/min x 1.50
+diesel.crank_s = 2.5  # ASSUMPTION szacunek: jak a8C22
+diesel.rpm_up_per_s = 270  # ASSUMPTION szacunek: a8C22 180 x 1.50
+diesel.rpm_down_per_s = 450  # ASSUMPTION szacunek: a8C22 300 x 1.50
+diesel.min_oil_start_bar = 0.7  # ASSUMPTION szacunek: jak a8C22
+diesel.min_fuel_start_bar = 1  # ASSUMPTION szacunek: jak a8C22
+diesel.min_oil_run_bar = 2  # ASSUMPTION szacunek: jak a8C22
+diesel.oil_idle_bar = 3  # ASSUMPTION szacunek: jak a8C22
+diesel.oil_rated_bar = 5  # ASSUMPTION szacunek: jak a8C22
+diesel.idle_notch_share = 0.363636  # ASSUMPTION szacunek: jak a8C22
+diesel.min_start_charge = 0.15  # ASSUMPTION szacunek: jak a8C22
+diesel.idle_fuel_l_per_h = 53  # ASSUMPTION szacunek: a8C22 25 x moc 2.13
+diesel.full_fuel_l_per_h = 330  # ASSUMPTION szacunek: a8C22 155 x moc 2.13 (ok. 224 g/kWh)
+diesel.idle_heat_kw = 96  # ASSUMPTION szacunek: a8C22 45 x 2.13
+diesel.rpm_heat_kw = 213  # ASSUMPTION szacunek: a8C22 100 x 2.13
+diesel.load_heat_kw = 723  # ASSUMPTION szacunek: a8C22 340 x 2.13
+diesel.coolant_mj_per_k = 11.7  # ASSUMPTION szacunek: a8C22 5.5 x 2.13
+diesel.radiator_w_per_k = 9906  # ASSUMPTION szacunek: a8C22 4660 x 2.13
+diesel.fan_gain = 0.6  # ASSUMPTION szacunek: jak a8C22
+diesel.shutters_open_c = 75  # ASSUMPTION szacunek: jak a8C22
+diesel.shutters_close_c = 70  # ASSUMPTION szacunek: jak a8C22
+diesel.fan_on_c = 82  # ASSUMPTION szacunek: jak a8C22
+diesel.fan_off_c = 78  # ASSUMPTION szacunek: jak a8C22
+diesel.coolant_warn_c = 92  # ASSUMPTION szacunek: jak a8C22
+diesel.coolant_trip_c = 98  # ASSUMPTION szacunek: jak a8C22
+diesel.power_exponent = 2  # ASSUMPTION szacunek: jak a8C22 (ASSUMPTION)

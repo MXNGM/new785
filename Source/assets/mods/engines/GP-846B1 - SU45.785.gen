@@ -1,2 +1,9 @@
-# Pradnica GP-846B1 (Dolmel, licencja Alstom) z SU45. DANE BRAK (ASSUMPTION): brak parametrow, nie zgaduje.
+# Pradnica GP-846B1 z SU45 (Dolmel Wroclaw, licencja Alsthom). Dane z sieci (polrails.net, jareks.zonk.pl), niezweryfikowane w DTR.
 name = GP-846B1 - SU45
+maker = Dolmel (licencja Alsthom)
+info.rated_rpm = 1500
+info.voltage_v = 725  # dane z sieci (max 1000 V)
+info.power_kw = 1150  # ASSUMPTION szacunek: ok. 0.92 x moc silnika 1250 kW; podawane 1450 kW odrzucone (sprzeczne z silnikiem)
+info.current_a = 1600  # ASSUMPTION szacunek: P/U
+diesel.excitation_up_s = 5  # ASSUMPTION szacunek: jak LSPa-740
+diesel.excitation_down_s = 1  # ASSUMPTION szacunek: jak LSPa-740

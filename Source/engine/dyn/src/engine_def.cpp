@@ -2,6 +2,7 @@
 
 #include "te/dyn/vehicle_io.hpp"
 
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <fstream>
@@ -57,12 +58,15 @@ Result<EngineDef> parseEngineDef(std::string_view text, ComponentKind kind) {
         } else if (key == "sounds") {
             e.sounds = std::string(value);
             e.params += '\n';
+        } else if (key.starts_with("info.")) {
+            e.info.emplace_back(std::string(key), std::string(value));
+            e.params += '\n';
         } else if (kind == ComponentKind::Gearbox) {
             return Error{std::format("line {}: key '{}': no gearbox parameter is supported yet (name, maker only)", lineNo, key)};
         } else if (key.starts_with("diesel.") && key != "diesel.present" && key != "diesel.engineless" && isGeneratorKey(key) == (kind == ComponentKind::Generator)) {
             e.params += std::string(line) + '\n';
         } else {
-            return Error{std::format("line {}: key '{}' does not belong in this file (name, maker, sounds, {})", lineNo, key,
+            return Error{std::format("line {}: key '{}' does not belong in this file (name, maker, sounds, info.*, {})", lineNo, key,
                                      kind == ComponentKind::Generator ? "diesel.excitation_*, diesel.hyperbola_speed_ms" : "diesel.* of the engine")};
         }
         if (nl == std::string_view::npos) break;
@@ -111,6 +115,38 @@ Result<bool> applyGenerator(VehicleDef& def, const EngineDef& generator) {
     if (auto r = applyVehicleText(def, generator.params); !r) return r;
     def.generatorName = generator.name;
     return true;
+}
+
+double infoNumber(const EngineDef& e, std::string_view key) noexcept {
+    for (const auto& [k, v] : e.info) {
+        if (k != key) continue;
+        double x = 0.0;
+        if (std::from_chars(v.data(), v.data() + v.size(), x).ec == std::errc{}) return x;
+    }
+    return 0.0;
+}
+
+std::string generatorWarning(const VehicleDef& def, const EngineDef* engine, const EngineDef& generator) {
+    if (!def.diesel.present) return "pojazd nie ma napedu spalinowego";
+    std::string out;
+    double rpm = def.diesel.maxRpm;
+    if (engine) {
+        VehicleDef scratch = def;
+        if (applyVehicleText(scratch, engine->params).ok()) rpm = scratch.diesel.maxRpm;
+    }
+    const double rated = infoNumber(generator, "info.rated_rpm");
+    if (rated > 0.0 && rpm > 0.0 && std::abs(rated - rpm) > 0.1 * rpm) {
+        out += std::format("obroty pradnicy {:.0f} wobec {:.0f} obr/min silnika ", rated, rpm);
+    }
+    const double genKw = infoNumber(generator, "info.power_kw");
+    const double engKw = engine ? infoNumber(*engine, "info.power_kw") : 0.0;
+    if (genKw > 0.0 && engKw > 0.0 && genKw < 0.8 * engKw) {
+        out += std::format("moc pradnicy {:.0f} kW znacznie mniejsza niz silnika {:.0f} kW ", genKw, engKw);
+    }
+    if (genKw > 0.0 && engKw > 0.0 && genKw > 1.3 * engKw) {
+        out += std::format("moc pradnicy {:.0f} kW znacznie wieksza niz silnika {:.0f} kW ", genKw, engKw);
+    }
+    return out;
 }
 
 Result<bool> applyGearbox(VehicleDef& def, const EngineDef& gearbox) {

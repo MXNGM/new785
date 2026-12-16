@@ -7,6 +7,8 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace te::dyn {
 
@@ -17,6 +19,7 @@ struct EngineDef {
     std::string maker;
     std::string sounds;
     std::string params;
+    std::vector<std::pair<std::string, std::string>> info; // "info.*" keys: data only (power, mass, layout), no simulation effect
 };
 
 [[nodiscard]] Result<EngineDef> parseEngineDef(std::string_view text, ComponentKind kind = ComponentKind::Engine);
@@ -30,5 +33,8 @@ struct EngineDef {
 [[nodiscard]] Result<bool> applyGearbox(VehicleDef& def, const EngineDef& gearbox);
 // "" = fits; otherwise why it may not match the vehicle's drive (a warning, never a block).
 [[nodiscard]] std::string engineWarning(const VehicleDef& def, const EngineDef& engine);
+// Generator vs the engine in use (the chosen one or the vehicle's own rpm): rated rpm and power. "" = fits.
+[[nodiscard]] std::string generatorWarning(const VehicleDef& def, const EngineDef* engine, const EngineDef& generator);
+[[nodiscard]] double infoNumber(const EngineDef& e, std::string_view key) noexcept; // leading number of an info.* value, 0 = none
 
 } // namespace te::dyn

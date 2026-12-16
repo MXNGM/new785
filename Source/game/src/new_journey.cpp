@@ -654,6 +654,20 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                         }
                     };
                     pick("Prądnica", "##gen", m_genOf[k], m_generators);
+                    if (!m_genOf[k].empty() && m_generators) {
+                        const auto g = m_generators->find(m_genOf[k]);
+                        const te::dyn::EngineDef* used = nullptr;
+                        if (m_engines && !m_engineOf[k].empty()) {
+                            if (const auto e = m_engines->find(m_engineOf[k]); e != m_engines->end()) used = &e->second;
+                        }
+                        if (g != m_generators->end()) {
+                            if (const std::string w = te::dyn::generatorWarning(def->second, used, g->second); !w.empty()) {
+                                ImGui::PushStyleColor(ImGuiCol_Text, ui::kPoster);
+                                ImGui::TextWrapped("Uwaga: %s", w.c_str());
+                                ImGui::PopStyleColor();
+                            }
+                        }
+                    }
                     pick("Skrzynia biegów", "##gbx", m_gbxOf[k], m_gearboxes);
                 } else {
                     ImGui::TextUnformatted("Pojazd bez napędu spalinowego.");

@@ -401,6 +401,7 @@ void App::initLauncher() {
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setVehicleSkins(&m_vehicleSkins);
     m_launcher.setEngines(&m_sim.engines());
+    m_launcher.setComponents(&m_sim.generators(), &m_sim.gearboxes());
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_import.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(stations);
