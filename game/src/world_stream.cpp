@@ -295,4 +295,19 @@ bool SceneryStreamer::ready(const glm::dvec3& at, double radius) const {
     return true;
 }
 
+float SceneryStreamer::readyFraction(const glm::dvec3& at, double radius) const {
+    if (!m_store) return 1.f;
+    int total = 0, done = 0;
+    const int x0 = ChunkStore::cell(at.x - radius), x1 = ChunkStore::cell(at.x + radius);
+    const int z0 = ChunkStore::cell(at.z - radius), z1 = ChunkStore::cell(at.z + radius);
+    for (int cx = x0; cx <= x1; ++cx) {
+        for (int cz = z0; cz <= z1; ++cz) {
+            if (chunkDistance(cx, cz, at) > radius) continue;
+            ++total;
+            if (m_loaded.contains(ChunkStore::key(cx, cz))) ++done;
+        }
+    }
+    return total == 0 ? 1.f : static_cast<float>(done) / static_cast<float>(total);
+}
+
 } // namespace game

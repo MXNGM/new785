@@ -17,3 +17,4 @@
 - Świat (T5): sceneria kafla budowana w wątku w tle (teraz ok. 0,4 s zacięcia, gdy kafel wchodzi w zasięg 2,5 km), nachodzenie scenerii sąsiednich kafli (obrysy OSM wychodzą poza złącza).
 - Scenariusz bez żadnego składu (np. ręcznie napisany `.scn` tylko z `station`) wywala grę (segfault, także w starej ścieżce). Menu takiego nie tworzy; sprawdzić `applyScenario` / kamerę bez pociągu.
 - Raytracing (preset „RTX”): cienie / odbicia / GI na RT; wymaga backendu Vulkan (VK_KHR_ray_tracing) albo DXR.
+- Dym porządnie: realistyczny (miękkie cząstki z oświetleniem, opływanie pojazdów, kolor zależny od obciążenia, wiatr, rozwiewanie przy prędkości), ale tani dla FPS. Na razie dym jest uproszczony (600 kłębów, bez opływania), suwaki tylko w debugu (F1).

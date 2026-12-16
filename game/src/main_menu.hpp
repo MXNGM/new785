@@ -43,7 +43,7 @@ public:
     [[nodiscard]] MenuAction drawMain(const MenuInfo& info, SettingsState& settings, bool& settingsChanged);
     [[nodiscard]] MenuAction drawPause(SettingsState& settings, bool& settingsChanged);
     // Full screen while a station loads: its name on a station sign.
-    static void drawLoading(const std::string& station);
+    static void drawLoading(const std::string& station, float progress = -1.f);
     [[nodiscard]] bool settingsOpen() const noexcept { return m_settings; }
     // Index into MenuInfo::saves after LoadSave / DeleteSave.
     [[nodiscard]] int pickedSave() const noexcept { return m_pickedSave; }

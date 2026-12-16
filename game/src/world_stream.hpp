@@ -48,6 +48,7 @@ public:
     [[nodiscard]] bool active() const noexcept { return m_store != nullptr; }
     void update(te::render::Renderer& renderer, const glm::dvec3& at, double budgetSeconds);
     [[nodiscard]] bool ready(const glm::dvec3& at, double radius) const;
+    [[nodiscard]] float readyFraction(const glm::dvec3& at, double radius) const;
     [[nodiscard]] std::size_t loaded() const noexcept { return m_loaded.size(); }
     [[nodiscard]] std::size_t pending() const noexcept { return m_requested.size(); }
 

@@ -129,3 +129,5 @@ Nowe decyzje dopisuj na końcu tabeli.
 | 2026-12-15 | libcurl (FetchContent, `curl-8_11_1`, statycznie, HTTPS przez Schannel) do kafelków mapy w 785editor; tło: OSM standard i satelita Esri z przełącznikiem, pamięć na dysku `assets/osm/tiles/` (poza gitem) | decyzja właściciela |
 | 2026-12-15 | Złącza stacji w kreatorze świata (T5), nie w generatorze (T4) | decyzja właściciela |
 | 2026-12-15 | Świat: kafle ustawiane dowolnie, złącze do złącza (TD2), nie geografia; tory całego świata w symulacji od razu, doczytywana tylko sceneria (2,5 km / 3,5 km); zapis gry = scenariusz `.scn` ze składami i zwrotnicami | decyzja właściciela |
+
+- 2026-12-16: każdy większy release ma wpis w `CHANGELOG.md` (i na stronie 785): co nowego, zrzuty ekranu, statystyki FPS i czasów wczytywania z tego samego testu.

@@ -29,6 +29,7 @@
 #include "te/rhi/device.hpp"
 
 #include <array>
+#include <atomic>
 #include <filesystem>
 #include <future>
 #include <map>
@@ -179,10 +180,14 @@ private:
     std::future<std::shared_ptr<LoadedMap>> m_loadJob;
     std::optional<te::world::Scenario> m_loadScenario;
     std::string m_loadTitle;
+    std::atomic<float> m_loadProgress{0.f};
     bool m_waitChunks = false;
     double m_waitStarted = 0.0;
     glm::dvec3 m_streamFocus{0.0};
     SceneryStreamer m_streamer;
+    static constexpr std::size_t kMaxSmokePuffs = 600;
+    static constexpr double kSmokeRate = 0.35;
+    static constexpr double kCabSmokeClear = 9.0;
     float m_treeDistance = 1500.f;
     float m_treeDistanceApplied = 1500.f;
     double m_treeDistanceAt = 0.0;

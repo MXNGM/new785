@@ -12,6 +12,7 @@
 
 #include <glm/vec2.hpp>
 
+#include <atomic>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -40,6 +41,7 @@ struct LoadedMap {
 
 [[nodiscard]] std::shared_ptr<LoadedMap> loadMap(const te::world::Scenario& scenario,
                                                  const std::map<std::string, std::filesystem::path>& stationFiles,
-                                                 const std::map<std::string, std::filesystem::path>& worldFiles);
+                                                 const std::map<std::string, std::filesystem::path>& worldFiles,
+                                                 std::atomic<float>* progress = nullptr);
 
 } // namespace game

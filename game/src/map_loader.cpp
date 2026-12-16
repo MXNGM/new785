@@ -112,12 +112,17 @@ bool loadStation(LoadedMap& out, const std::string& name, const std::map<std::st
 } // namespace
 
 std::shared_ptr<LoadedMap> loadMap(const te::world::Scenario& scenario, const std::map<std::string, std::filesystem::path>& stationFiles,
-                                   const std::map<std::string, std::filesystem::path>& worldFiles) {
+                                   const std::map<std::string, std::filesystem::path>& worldFiles, std::atomic<float>* progress) {
+    auto step = [&](float v) {
+        if (progress) *progress = v;
+    };
     auto out = std::make_shared<LoadedMap>();
+    step(0.05f);
     const double t0 = te::nowSeconds();
     out->stem = scenario.world.empty() ? scenario.station : scenario.world;
     const bool ok = scenario.world.empty() ? loadStation(*out, scenario.station, stationFiles) : loadWorld(*out, scenario.world, stationFiles, worldFiles);
     if (!ok) return out;
+    step(0.3f);
     const double t1 = te::nowSeconds();
     out->validation = out->net.validate();
     te::world::Scenery& full = *out->full;
@@ -125,6 +130,7 @@ std::shared_ptr<LoadedMap> loadMap(const te::world::Scenario& scenario, const st
     out->vegetation = std::make_shared<VegetationField>();
     out->vegetation->build(full, out->net, out->platforms, out->connectors);
     const double t2 = te::nowSeconds();
+    step(0.45f);
     out->store = std::make_shared<ChunkStore>();
     out->store->add(full);
     out->store->addTrack(out->net);
@@ -134,6 +140,7 @@ std::shared_ptr<LoadedMap> loadMap(const te::world::Scenario& scenario, const st
     for (const te::world::VegetationZone& z : full.zones) {
         for (const te::world::Point2& p : z.points) out->treePositions.emplace_back(p.x, p.z);
     }
+    step(0.5f);
     TE_LOG_INFO("app", "map {}: file {:.0f} ms, vegetation {:.0f} ms, chunks {:.0f} ms ({} chunks)", out->stem, (t1 - t0) * 1000.0,
                 (t2 - t1) * 1000.0, (te::nowSeconds() - t2) * 1000.0, out->store->chunks.size());
     return out;

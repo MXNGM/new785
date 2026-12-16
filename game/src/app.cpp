@@ -2041,10 +2041,10 @@ void App::submitScene(double alpha) {
                     if (glm::length(exhaustVel) > 80.0) exhaustVel = glm::dvec3(0.0);
                 }
                 double& emit = m_smokeEmit[veh.id];
-                emit += m_frameSeconds * (8.0 + 30.0 * rpmFrac + 12.0 * load + 25.0 * cold) * ss.density;
+                emit += m_frameSeconds * (8.0 + 30.0 * rpmFrac + 12.0 * load + 25.0 * cold) * ss.density * kSmokeRate;
                 for (; emit >= 1.0; emit -= 1.0) {
                     for (const glm::vec3& at : model->smoke) {
-                        if (m_smoke.size() >= 4000) break;
+                        if (m_smoke.size() >= kMaxSmokePuffs) break;
                         auto rnd = [&] {
                             m_smokeSeed = m_smokeSeed * 1664525u + 1013904223u;
                             return static_cast<float>(m_smokeSeed >> 8) / 16777216.f;
@@ -2144,42 +2144,10 @@ void App::submitScene(double alpha) {
             p.position += m_wind * static_cast<double>(dt); // carried by the wind
             // turbulence: each puff drifts its own way and the cloud widens as it ages (cold smoke spreads most)
             p.velocity += p.drift * ((0.12 + 0.3 * p.heavy) * dt);
-            // Smoke flows around the bodies: a puff inside one is pushed out through the nearest side (not the floor).
-            const float r = 0.3f * p.size * (1.f + p.age / p.life * p.growth);
-            for (const SmokeBody& b : m_smokeBodies) {
-                const glm::dvec3 d = p.position - b.center;
-                const double reach = b.radius + static_cast<double>(r);
-                if (glm::dot(d, d) > reach * reach) continue; // only vehicles next to the puff
-                const glm::dquat inv = glm::inverse(b.rotation);
-                glm::dvec3 l = inv * (p.position - b.center);
-                const glm::dvec3 lo = glm::dvec3(b.min) - static_cast<double>(r), hi = glm::dvec3(b.max) + static_cast<double>(r);
-                if (l.x <= lo.x || l.x >= hi.x || l.y <= b.min.y + 0.5 || l.y >= hi.y || l.z <= lo.z || l.z >= hi.z) continue;
-                const double pen[5] = {l.x - lo.x, hi.x - l.x, hi.y - l.y, l.z - lo.z, hi.z - l.z};
-                int k = 0;
-                for (int j = 1; j < 5; ++j) {
-                    if (pen[j] < pen[k]) k = j;
-                }
-                glm::dvec3 n(0.0);
-                if (k == 0) l.x = lo.x, n.x = -1.0;
-                if (k == 1) l.x = hi.x, n.x = 1.0;
-                if (k == 2) l.y = hi.y, n.y = 1.0;
-                if (k == 3) l.z = lo.z, n.z = -1.0;
-                if (k == 4) l.z = hi.z, n.z = 1.0;
-                p.position = b.center + b.rotation * l;
-                // Smoke goes round the body: its own inward motion is removed and a small, short-lived deflection
-                // (mostly up, a little to the side it is on) is added; the vehicle never drags or flings it.
-                const glm::dvec3 nw = b.rotation * n;
-                if (const double into = glm::dot(p.velocity, nw); into < 0.0) p.velocity -= nw * into;
-                const double hit = std::min(std::max(0.0, -glm::dot(p.velocity + p.deflect - b.velocity, nw)), 1.5); // ASSUMPTION
-                const glm::dvec3 up = b.rotation * glm::dvec3(0.0, 1.0, 0.0);
-                const glm::dvec3 side = b.rotation * glm::dvec3(l.x >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
-                glm::dvec3 target = k == 2 ? side * (0.4 * p.heavy) : (up * 0.8 + side * 0.4) * hit;
-                if (glm::length(target) > 1.5) target = glm::normalize(target) * 1.5;
-                p.deflect += (target - p.deflect) * std::min(1.0, 8.0 * dt);
-            }
         }
         std::erase_if(m_smoke, [](const SmokePuff& p) { return p.age >= p.life; });
         for (const SmokePuff& p : m_smoke) {
+            if (m_cabCamera && glm::length(p.position - m_camera.position) < kCabSmokeClear) continue;
             const float t = p.age / p.life;
             te::render::Instance inst;
             inst.position = p.position;
@@ -3551,7 +3519,10 @@ int App::run() {
                 m_loadTitle = m_pendingDepot ? std::string("Lokomotywownia")
                                              : (m_pendingScenario->world.empty() ? stationTitle(m_pendingScenario->station) : worldTitle(m_pendingScenario->world));
             }
-            MainMenu::drawLoading(m_loadTitle);
+            float progress = -1.f;
+            if (m_loadJob.valid()) progress = m_loadProgress.load();
+            else if (m_waitChunks) progress = 0.55f + 0.45f * m_streamer.readyFraction(m_streamFocus, 1100.0);
+            MainMenu::drawLoading(m_loadTitle, progress);
             m_ui->endFrame();
             if (m_waitChunks) m_streamer.update(*m_renderer, m_streamFocus, 0.025);
             m_window->swapBuffers();
@@ -3572,8 +3543,9 @@ int App::run() {
                         m_pendingCab = false;
                     } else {
                         m_loadScenario = sc;
-                        m_loadJob = std::async(std::launch::async, [sc, stations = m_stationFiles, worlds = m_worldFiles] {
-                            return game::loadMap(sc, stations, worlds);
+                        m_loadProgress = 0.f;
+                        m_loadJob = std::async(std::launch::async, [this, sc, stations = m_stationFiles, worlds = m_worldFiles] {
+                            return game::loadMap(sc, stations, worlds, &m_loadProgress);
                         });
                     }
                 } else if (m_loadJob.valid() && m_loadJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {

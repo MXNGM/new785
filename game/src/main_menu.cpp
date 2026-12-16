@@ -125,7 +125,7 @@ bool MainMenu::drawSettings(SettingsState& s, float left) {
         ImGui::Dummy({0.f, 4.f});
         static constexpr const char* kTabs[] = {"Obraz", "Wygląd", "Dym", "Dźwięk", "Klawisze"};
         if (ImGui::BeginTabBar("##tabs")) {
-            for (int i = 0; i < 5; ++i) {
+            for (const int i : {0, 1, 3, 4}) {
                 ImGui::PushFont(ui::displayFont(), 21.f);
                 const bool open = ImGui::BeginTabItem(kTabs[i]);
                 ImGui::PopFont();
@@ -406,7 +406,7 @@ void MainMenu::drawTools(float left, MenuAction& action) {
     ImGui::End();
 }
 
-void MainMenu::drawLoading(const std::string& station) {
+void MainMenu::drawLoading(const std::string& station, float progress) {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     dl->AddRectFilled({0.f, 0.f}, screen, ui::kNavyDeep);
@@ -423,6 +423,12 @@ void MainMenu::drawLoading(const std::string& station) {
     const char* loading = "Ładowanie…";
     const ImVec2 lt = ui::textFont()->CalcTextSizeA(22.f, FLT_MAX, 0.f, loading);
     dl->AddText(ui::textFont(), 22.f, {c.x - lt.x * 0.5f, b.y + size * 0.6f}, ui::kConcrete, loading);
+    if (progress >= 0.f) {
+        const float w = std::min(520.f, screen.x * 0.5f), y = b.y + size * 0.6f + 44.f;
+        const ImVec2 p0{c.x - w * 0.5f, y}, p1{c.x + w * 0.5f, y + 10.f};
+        dl->AddRectFilled(p0, p1, ui::kNavy);
+        dl->AddRectFilled(p0, {p0.x + w * std::clamp(progress, 0.f, 1.f), p1.y}, ui::kPoster);
+    }
 }
 
 MenuAction MainMenu::drawPause(SettingsState& settings, bool& settingsChanged) {
