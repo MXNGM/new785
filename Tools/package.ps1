@@ -22,7 +22,8 @@ if ($ForRelease) {
     if (-not $Version) { throw "-Version required with -ForRelease" }
     $zip = Join-Path $root "build\785-$Version-windows.zip"
     if (Test-Path $zip) { Remove-Item $zip }
-    Compress-Archive -Path (Join-Path $out "*") -DestinationPath $zip -CompressionLevel Optimal
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
     Write-Host "zip: $zip"
 }
 Write-Host "release folder: $out"
