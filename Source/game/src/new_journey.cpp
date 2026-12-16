@@ -2,6 +2,7 @@
 
 #include "ui_theme.hpp"
 
+#include "te/dyn/vehicle_io.hpp"
 #include "te/world/station_file.hpp"
 #include "te/world/world_file.hpp"
 
@@ -86,12 +87,14 @@ void NewJourney::select(const std::string& stem) {
     const StationInfo& st = current();
     m_skinOf.resize(m_consist.size());
     m_engineOf.resize(m_consist.size());
+    m_airOf.resize(m_consist.size());
     for (std::size_t k = m_consist.size(); k-- > 0;) {
         const auto d = m_vehicles->find(m_consist[k]);
         if (d != m_vehicles->end() && std::abs(d->second.gauge - st.gauge) <= 0.01) continue;
         m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(k));
         m_skinOf.erase(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k));
         m_engineOf.erase(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k));
+        m_airOf.erase(m_airOf.begin() + static_cast<std::ptrdiff_t>(k));
     }
     if (m_consist.empty()) {
         std::string loco, wagon;
@@ -104,6 +107,7 @@ void NewJourney::select(const std::string& stem) {
         if (!wagon.empty()) m_consist.insert(m_consist.end(), 4, wagon);
         m_skinOf.assign(m_consist.size(), std::string{});
         m_engineOf.assign(m_consist.size(), std::string{});
+        m_airOf.assign(m_consist.size(), std::string{});
         m_sel = m_consist.empty() ? -1 : 0;
     }
     autoPlace();
@@ -483,6 +487,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
         const float cw = ImGui::GetContentRegionAvail().x - 2.f;
         m_skinOf.resize(m_consist.size());
         m_engineOf.resize(m_consist.size());
+        m_airOf.resize(m_consist.size());
         if (m_sel >= static_cast<int>(m_consist.size())) m_sel = static_cast<int>(m_consist.size()) - 1;
         double length = 0.0, mass = 0.0;
         for (const std::string& v : m_consist) {
@@ -532,6 +537,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 std::swap(m_consist[k], m_consist[k - 1]);
                 std::swap(m_skinOf[k], m_skinOf[k - 1]);
                 std::swap(m_engineOf[k], m_engineOf[k - 1]);
+                std::swap(m_airOf[k], m_airOf[k - 1]);
                 m_sel = static_cast<int>(k) - 1;
                 changed = true;
             }
@@ -540,6 +546,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_consist.insert(m_consist.begin() + static_cast<std::ptrdiff_t>(k), m_consist[k]);
                 m_skinOf.insert(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k), m_skinOf[k]);
                 m_engineOf.insert(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k), m_engineOf[k]);
+                m_airOf.insert(m_airOf.begin() + static_cast<std::ptrdiff_t>(k), m_airOf[k]);
                 changed = true;
             }
             ImGui::SameLine(0.f, 3.f);
@@ -547,6 +554,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(k));
                 m_skinOf.erase(m_skinOf.begin() + static_cast<std::ptrdiff_t>(k));
                 m_engineOf.erase(m_engineOf.begin() + static_cast<std::ptrdiff_t>(k));
+                m_airOf.erase(m_airOf.begin() + static_cast<std::ptrdiff_t>(k));
                 changed = true;
             }
             ImGui::SetCursorScreenPos({p.x, p.y + rowH + 3.f});
@@ -621,7 +629,43 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                     ImGui::TextUnformatted("Pojazd bez napędu spalinowego.");
                 }
             } else if (m_tab == 2) {
-                ImGui::TextUnformatted("Suwaki pneumatyki (klocki, cylinder, PG, ZG, ZP): wkrótce.");
+                const auto air = def != m_vehicles->end() ? def->second.air : te::dyn::AirBrakeDef{};
+                if (def != m_vehicles->end() && (air.mainVolume > 0.0 || air.driverValve != te::dyn::DriverValve::None)) {
+                    te::dyn::AirCondition cond = te::dyn::parseAirCondition(m_airOf[k]);
+                    bool edited = false;
+                    auto percent = [&](const char* label, double& value, double lo, double hi, bool inverted) {
+                        float shown = static_cast<float>((inverted ? value : value) * 100.0);
+                        ImGui::TextUnformatted(label);
+                        ImGui::SetNextItemWidth(cw);
+                        if (ImGui::SliderFloat((std::string("##") + label).c_str(), &shown, static_cast<float>(lo * 100.0), static_cast<float>(hi * 100.0), "%.0f %%")) {
+                            value = static_cast<double>(shown) / 100.0;
+                            edited = true;
+                        }
+                    };
+                    percent("Zużycie klocków", cond.padWear, 0.0, 1.0, false);
+                    percent("Szczelność cylindrów", cond.cylinder, 0.9, 1.0, false);
+                    percent("Szczelność PG", cond.pipe, 0.9, 1.0, false);
+                    percent("Szczelność ZG", cond.main, 0.9, 1.0, false);
+                    percent("Szczelność ZP", cond.aux, 0.9, 1.0, false);
+                    float mainL = static_cast<float>(cond.mainL > 0.0 ? cond.mainL : air.mainVolume);
+                    float auxL = static_cast<float>(cond.auxL > 0.0 ? cond.auxL : air.auxVolume);
+                    ImGui::TextUnformatted("Pojemność ZG");
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##zg", &mainL, 200.f, 2000.f, "%.0f l")) {
+                        cond.mainL = static_cast<double>(mainL);
+                        edited = true;
+                    }
+                    ImGui::TextUnformatted("Pojemność ZP");
+                    ImGui::SetNextItemWidth(cw);
+                    if (ImGui::SliderFloat("##zp", &auxL, 20.f, 300.f, "%.0f l")) {
+                        cond.auxL = static_cast<double>(auxL);
+                        edited = true;
+                    }
+                    if (edited) m_airOf[k] = te::dyn::formatAirCondition(cond);
+                    if (ImGui::SmallButton("Przywróć ustawienia pojazdu")) m_airOf[k].clear();
+                } else {
+                    ImGui::TextUnformatted("Pneumatyka: suwaki tylko dla lokomotyw.");
+                }
             } else {
                 ImGui::TextUnformatted("Ładunek: wkrótce.");
             }
@@ -641,11 +685,13 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                     m_consist.insert(m_consist.begin(), id);
                     m_skinOf.insert(m_skinOf.begin(), std::string{});
                     m_engineOf.insert(m_engineOf.begin(), std::string{});
+                    m_airOf.insert(m_airOf.begin(), std::string{});
                     m_sel = 0;
                 } else {
                     m_consist.push_back(id);
                     m_skinOf.emplace_back();
                     m_engineOf.emplace_back();
+                    m_airOf.emplace_back();
                     m_sel = static_cast<int>(m_consist.size()) - 1;
                 }
                 changed = true;
@@ -659,6 +705,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 m_consist.clear();
                 m_skinOf.clear();
                 m_engineOf.clear();
+                m_airOf.clear();
                 m_sel = -1;
                 changed = true;
             }
@@ -697,6 +744,7 @@ void NewJourney::drawPanel(float x, float width, float height, JourneyAction& ac
                 std::string eng = k < m_engineOf.size() ? m_engineOf[k] : std::string{};
                 if (!m_engines || !m_engines->contains(eng)) eng.clear();
                 c.engines.push_back(std::move(eng));
+                c.air.push_back(k < m_airOf.size() ? m_airOf[k] : std::string{});
             }
             c.player = !m_noPlayer;
             c.handbrake = m_noPlayer;

@@ -17,6 +17,17 @@ namespace te::dyn {
 // Applies "key = value" lines on top of def (no validation of the whole vehicle).
 [[nodiscard]] Result<bool> applyVehicleText(VehicleDef& def, std::string_view text);
 [[nodiscard]] Result<VehicleDef> parseVehicleDef(std::string_view text);
+
+// Pneumatic wear and leaks chosen in Nowa jazda; the string form "air.pad_wear=0.3,air.main_tightness=0.95,..."
+// (no spaces) is what the scenario stores. Volumes 0 = as in the vehicle.
+struct AirCondition {
+    double padWear = 0.0;
+    double cylinder = 1.0, pipe = 1.0, main = 1.0, aux = 1.0;
+    double mainL = 0.0, auxL = 0.0;
+};
+[[nodiscard]] AirCondition parseAirCondition(std::string_view spec);
+[[nodiscard]] std::string formatAirCondition(const AirCondition& c);
+[[nodiscard]] Result<bool> applyAirCondition(VehicleDef& def, std::string_view spec);
 [[nodiscard]] std::string formatVehicleDef(const VehicleDef& def);
 
 [[nodiscard]] Result<VehicleDef> loadVehicleDef(const std::filesystem::path& path);

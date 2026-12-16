@@ -81,6 +81,7 @@ private:
     bool m_cab = true;
     const std::map<std::string, te::dyn::EngineDef>* m_engines = nullptr;
     std::vector<std::string> m_engineOf;
+    std::vector<std::string> m_airOf;
     std::vector<std::string> m_skinOf;
     int m_sel = -1;
     int m_tab = 0;

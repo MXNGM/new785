@@ -82,3 +82,71 @@ TEST_CASE("scenario: engines per vehicle round trip") {
     CHECK(r.value().consists[0].skins[0] == "6d-099");
     CHECK(r.value().consists[0].vehicles[1] == "eaos");
 }
+
+#include "te/dyn/air_brake.hpp"
+#include "te/dyn/vehicle_io.hpp"
+
+TEST_CASE("pneumatics: format and parse the air condition") {
+    AirCondition c;
+    c.padWear = 0.3;
+    c.main = 0.95;
+    c.auxL = 150.0;
+    const std::string text = formatAirCondition(c);
+    const AirCondition back = parseAirCondition(text);
+    CHECK(back.padWear == doctest::Approx(0.3));
+    CHECK(back.main == doctest::Approx(0.95));
+    CHECK(back.auxL == doctest::Approx(150.0));
+    CHECK(back.pipe == doctest::Approx(1.0));
+    CHECK(formatAirCondition(AirCondition{}).empty());
+}
+
+TEST_CASE("pneumatics: worn pads give less braking force") {
+    CHECK(padFactor(0.0) == doctest::Approx(1.0));
+    CHECK(padFactor(1.0) < padFactor(0.5));
+    CHECK(padFactor(1.0) > 0.0);
+}
+
+TEST_CASE("pneumatics: applyAirCondition sets wear, tightness and volumes") {
+    VehicleDef v = sm42();
+    REQUIRE(applyAirCondition(v, "air.pad_wear=0.4,air.main_tightness=0.95,air.main_l=500").ok());
+    CHECK(v.air.padWear == doctest::Approx(0.4));
+    CHECK(v.air.mainTightness == doctest::Approx(0.95));
+    CHECK(v.air.mainVolume == doctest::Approx(500.0));
+    REQUIRE(applyAirCondition(v, "air.cylinder_tightness=0.2").ok());
+    CHECK(v.air.cylinderTightness == doctest::Approx(0.2));
+}
+
+TEST_CASE("pneumatics: a leaking main reservoir loses pressure, a tight one holds it") {
+    auto pressureAfter = [](double tightness) {
+        VehicleDef v = sm42();
+        v.air.mainTightness = tightness;
+        v.air.compressorRate = 0.0;
+        AirState s = chargedAir(v.air);
+        AirVehicle av;
+        av.def = &v.air;
+        av.state = &s;
+        av.length = v.length;
+        av.cab = true;
+        std::vector<AirVehicle> train{av};
+        std::vector<double> scratch;
+        for (int i = 0; i < 300; ++i) stepAirBrakes(train, AirControls{}, 1.0 / 60.0, scratch);
+        return s.main;
+    };
+    CHECK(pressureAfter(1.0) > pressureAfter(0.95));
+}
+
+TEST_CASE("pneumatics: scenario round trip keeps the air condition") {
+    te::world::Scenario s;
+    s.station = "bedzin";
+    te::world::ScenarioConsist c;
+    c.front = {1, 5.0, 1};
+    c.vehicles = {"sm42"};
+    c.engines = {"a8C22 - SM42"};
+    c.air = {"air.pad_wear=0.3,air.main_l=900"};
+    c.player = true;
+    s.consists = {c};
+    auto r = te::world::parseScenario(te::world::formatScenario(s));
+    REQUIRE(r.ok());
+    CHECK(r.value().consists[0].air[0] == "air.pad_wear=0.3,air.main_l=900");
+    CHECK(r.value().consists[0].engines[0] == "a8C22 - SM42");
+}

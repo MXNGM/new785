@@ -64,6 +64,11 @@ Result<Scenario> parseScenario(std::string_view text) {
             std::size_t added = 0;
             for (std::string id; ok && ss >> id; ++added) {
                 ScenarioConsist& c = out.consists.back();
+                std::string air;
+                if (const auto caret = id.find('^'); caret != std::string::npos) {
+                    air = id.substr(caret + 1);
+                    id.resize(caret);
+                }
                 std::string engine;
                 if (const auto pct = id.find('%'); pct != std::string::npos) {
                     engine = id.substr(pct + 1);
@@ -73,8 +78,10 @@ Result<Scenario> parseScenario(std::string_view text) {
                 const auto at = id.find('@');
                 c.skins.resize(c.vehicles.size());
                 c.engines.resize(c.vehicles.size());
+                c.air.resize(c.vehicles.size());
                 c.skins.push_back(at == std::string::npos ? std::string{} : id.substr(at + 1));
                 c.engines.push_back(std::move(engine));
+                c.air.push_back(std::move(air));
                 c.vehicles.push_back(id.substr(0, at));
                 ok = !c.vehicles.back().empty();
             }
@@ -110,6 +117,9 @@ std::string formatScenario(const Scenario& scenario) {
                 std::string engine = c.engines[i];
                 std::replace(engine.begin(), engine.end(), ' ', '+');
                 out += '%' + engine;
+            }
+            if (i < c.air.size() && !c.air[i].empty()) {
+                out += '^' + c.air[i];
             }
         }
         out += '\n';

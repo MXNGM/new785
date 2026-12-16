@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include <cmath>
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -66,6 +67,11 @@ const std::vector<Field>& fields() {
         {"air.running_bar", a(&AirBrakeDef::runningPressure), ""},
         {"air.main_l", a(&AirBrakeDef::mainVolume), "ZG"},
         {"air.compressor_l_per_s", a(&AirBrakeDef::compressorRate), "free air"},
+        {"air.pad_wear", a(&AirBrakeDef::padWear), "0 new .. 1 worn out"},
+        {"air.cylinder_tightness", a(&AirBrakeDef::cylinderTightness), "1 = no leak"},
+        {"air.pipe_tightness", a(&AirBrakeDef::pipeTightness), "1 = no leak"},
+        {"air.main_tightness", a(&AirBrakeDef::mainTightness), "ZG, 1 = no leak"},
+        {"air.aux_tightness", a(&AirBrakeDef::auxTightness), "ZP, 1 = no leak"},
         {"air.governor_on_bar", a(&AirBrakeDef::governorOn), ""},
         {"air.governor_off_bar", a(&AirBrakeDef::governorOff), ""},
         {"air.independent_brake", &AirBrakeDef::independentBrake, "0 | 1"},
@@ -199,6 +205,57 @@ Result<bool> applyVehicleText(VehicleDef& d, std::string_view text) {
         }
         if (!ok) return Error{std::format("line {}: bad value '{}' for {}", lineNo, value, key)};
     }
+    return true;
+}
+
+AirCondition parseAirCondition(std::string_view spec) {
+    AirCondition c;
+    while (!spec.empty()) {
+        const std::size_t comma = spec.find(',');
+        const std::string_view item = spec.substr(0, comma);
+        spec = comma == std::string_view::npos ? std::string_view{} : spec.substr(comma + 1);
+        const std::size_t eq = item.find('=');
+        if (eq == std::string_view::npos) continue;
+        const std::string_view key = item.substr(0, eq), value = item.substr(eq + 1);
+        double x = 0.0;
+        if (std::from_chars(value.data(), value.data() + value.size(), x).ec != std::errc{} || !std::isfinite(x)) continue;
+        if (key == "air.pad_wear") c.padWear = x;
+        else if (key == "air.cylinder_tightness") c.cylinder = x;
+        else if (key == "air.pipe_tightness") c.pipe = x;
+        else if (key == "air.main_tightness") c.main = x;
+        else if (key == "air.aux_tightness") c.aux = x;
+        else if (key == "air.main_l") c.mainL = x;
+        else if (key == "air.aux_l") c.auxL = x;
+    }
+    return c;
+}
+
+std::string formatAirCondition(const AirCondition& c) {
+    std::string out;
+    auto add = [&](const char* key, double v, double neutral) {
+        if (std::abs(v - neutral) < 1e-9) return;
+        out += std::format("{}{}={:.4g}", out.empty() ? "" : ",", key, v);
+    };
+    add("air.pad_wear", c.padWear, 0.0);
+    add("air.cylinder_tightness", c.cylinder, 1.0);
+    add("air.pipe_tightness", c.pipe, 1.0);
+    add("air.main_tightness", c.main, 1.0);
+    add("air.aux_tightness", c.aux, 1.0);
+    add("air.main_l", c.mainL, 0.0);
+    add("air.aux_l", c.auxL, 0.0);
+    return out;
+}
+
+Result<bool> applyAirCondition(VehicleDef& def, std::string_view spec) {
+    if (spec.empty()) return true;
+    const AirCondition c = parseAirCondition(spec);
+    def.air.padWear = std::clamp(c.padWear, 0.0, 1.0);
+    def.air.cylinderTightness = std::clamp(c.cylinder, 0.0, 1.0);
+    def.air.pipeTightness = std::clamp(c.pipe, 0.0, 1.0);
+    def.air.mainTightness = std::clamp(c.main, 0.0, 1.0);
+    def.air.auxTightness = std::clamp(c.aux, 0.0, 1.0);
+    if (c.mainL > 0.0 && def.air.mainVolume > 0.0) def.air.mainVolume = c.mainL;
+    if (c.auxL > 0.0 && def.air.distributor != Distributor::None) def.air.auxVolume = c.auxL;
     return true;
 }
 

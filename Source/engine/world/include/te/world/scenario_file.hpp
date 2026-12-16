@@ -28,6 +28,7 @@ struct ScenarioConsist {
     bool player = false;
     bool handbrake = false;
     std::vector<std::string> engines; // per vehicle, "" = the original engine; may be shorter than vehicles
+    std::vector<std::string> air;     // per vehicle, "" = as in the .veh; "air.key=value,..." (wear, leaks, volumes)
 };
 
 struct ScenarioSwitch {

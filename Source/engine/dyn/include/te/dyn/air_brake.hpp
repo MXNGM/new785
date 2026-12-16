@@ -53,7 +53,18 @@ struct AirBrakeDef {
     double governorOn = 8.0;     // compressor starts below [bar]
     double governorOff = 10.0;   // and stops above
     bool independentBrake = false; // direct brake valve acting on this vehicle's cylinders
+
+    // Wear and leaks (set per vehicle in Nowa jazda). Tightness 1 = no leak; below, the share (1 - tightness)
+    // of the pressure is lost every second (ASSUMPTION: range 0.9 .. 1).
+    double padWear = 0.0;           // 0 = new blocks, 1 = worn out
+    double cylinderTightness = 1.0; // brake cylinders
+    double pipeTightness = 1.0;     // brake pipe (PG) of this vehicle
+    double mainTightness = 1.0;     // ZG
+    double auxTightness = 1.0;      // ZP
 };
+
+// Braking force share left by worn blocks (ASSUMPTION: fully worn blocks give half the force).
+[[nodiscard]] inline double padFactor(double wear) noexcept { return 1.0 - 0.5 * (wear < 0.0 ? 0.0 : wear > 1.0 ? 1.0 : wear); }
 
 struct AirState {
     double pipe = 0.0, aux = 0.0, control = 0.0, cylinder = 0.0, independent = 0.0, main = 0.0,

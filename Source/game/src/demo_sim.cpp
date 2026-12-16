@@ -208,6 +208,7 @@ bool DemoSim::placeScenario(std::string& error) {
                 break;
             }
             defs.push_back(it->second);
+            if (const std::size_t k = defs.size() - 1; k < c.air.size() && !c.air[k].empty()) (void)te::dyn::applyAirCondition(defs.back(), c.air[k]);
             if (const std::size_t k = defs.size() - 1; k < c.engines.size() && !c.engines[k].empty()) {
                 const auto eng = m_engines.find(c.engines[k]);
                 if (eng == m_engines.end()) {

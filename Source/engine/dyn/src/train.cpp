@@ -170,7 +170,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         b.v = veh.v;
         b.force = veh.tractiveForce + grade;
         // Wheel lock: a brake stronger than the rail's grip slides the wheels while moving.
-        const double brakeDemand = veh.brake * d.maxBrakeForce + veh.handbrake * d.handBrakeForce;
+        const double brakeDemand = veh.brake * d.maxBrakeForce * padFactor(d.air.padWear) + veh.handbrake * d.handBrakeForce;
         const double brakeGrip = mu * d.mass * kGravity;
         if (std::abs(veh.v) < kSkidSpeed || brakeDemand < kSlideShare * brakeGrip) veh.skidding = false;
         else if (brakeDemand > brakeGrip) veh.skidding = true;
