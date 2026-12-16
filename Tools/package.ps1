@@ -22,8 +22,8 @@ if ($ForRelease) {
     if (-not $Version) { throw "-Version required with -ForRelease" }
     $zip = Join-Path $root "build\785-$Version-windows.zip"
     if (Test-Path $zip) { Remove-Item $zip }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+    $py = "import sys, os, zipfile`nsrc, dst = sys.argv[1], sys.argv[2]`nz = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED)`nfor r, d, fs in os.walk(src):`n    for f in fs:`n        p = os.path.join(r, f)`n        z.write(p, os.path.relpath(p, src).replace(os.sep, '/'))`nz.close()"
+    python -c $py $out $zip
     Write-Host "zip: $zip"
 }
 Write-Host "release folder: $out"
