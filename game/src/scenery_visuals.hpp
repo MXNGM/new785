@@ -13,6 +13,8 @@
 #include "te/world/connector.hpp"
 #include "te/world/scenery.hpp"
 
+#include <glm/vec3.hpp>
+
 #include <array>
 #include <filesystem>
 #include <span>
@@ -28,8 +30,46 @@ struct SceneryVisualStats {
     te::u32 triangles = 0;
 };
 
+inline constexpr double kStreamChunk = 1024.0;
+
+struct SceneryChunkSource {
+    std::vector<std::array<te::world::Point2, 3>> ground;
+    std::vector<std::pair<te::world::Road, std::size_t>> roads;
+    std::vector<te::world::Building> buildings;
+    std::vector<te::world::Tree> trees;
+    std::vector<te::world::Fence> fences;
+    std::vector<te::world::PaintCell> paint;
+    std::vector<te::u32> segments;
+};
+
+struct SceneryChunkBuild {
+    struct Mesh {
+        te::render::MeshData mesh;
+        glm::dvec3 origin{0.0};
+        int material = 0;
+        const char* name = "";
+        double from = 0.0, to = 0.0;
+    };
+    std::vector<Mesh> meshes;
+    std::vector<std::vector<te::render::Instance>> trees, impostors;
+    std::array<std::vector<te::render::Instance>, te::world::kFenceKinds> fencePieces;
+};
+
+struct SceneryChunkGpu {
+    std::vector<te::render::MeshHandle> meshes;
+    std::vector<te::render::InstanceSetHandle> sets;
+};
+
 class SceneryVisuals {
 public:
+    void prepareChunks(te::render::Renderer& renderer, const std::filesystem::path& assetsDir);
+    [[nodiscard]] SceneryChunkBuild buildChunk(const SceneryChunkSource& source, const te::rail::TrackNetwork& track, int cx, int cz,
+                                              std::span<const te::world::Tree> extraTrees = {}) const;
+    [[nodiscard]] SceneryChunkGpu uploadChunk(te::render::Renderer& renderer, SceneryChunkBuild& build);
+    void uploadMesh(te::render::Renderer& renderer, SceneryChunkBuild::Mesh& mesh, SceneryChunkGpu& gpu) const;
+    void uploadInstances(te::render::Renderer& renderer, SceneryChunkBuild& build, SceneryChunkGpu& gpu) const;
+    static void destroyChunk(te::render::Renderer& renderer, SceneryChunkGpu& gpu);
+
     void rebuild(te::render::Renderer& renderer, const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
                  std::span<const te::world::Connector> connectors, const std::filesystem::path& assetsDir);
     void clear(te::render::Renderer& renderer);
@@ -52,6 +92,12 @@ private:
     te::u32 addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> trees,
                      std::vector<te::render::InstanceSetHandle>& sets, std::vector<te::render::MeshHandle>* carpet = nullptr);
     void loadFenceModels(te::render::Renderer& renderer, const std::filesystem::path& assetsDir);
+    void treeInstances(std::span<const te::world::Tree> list, std::vector<std::vector<te::render::Instance>>& trees,
+                       std::vector<std::vector<te::render::Instance>>& impostors) const;
+    void uploadTreeSets(te::render::Renderer& renderer, const std::vector<std::vector<te::render::Instance>>& trees,
+                        const std::vector<std::vector<te::render::Instance>>& impostors, std::vector<te::render::InstanceSetHandle>& sets,
+                        bool carpet, te::u32* count) const;
+    [[nodiscard]] te::render::MaterialHandle chunkMaterial(int index) const;
 
     bool m_shared = false;
     te::render::MaterialHandle m_grass;

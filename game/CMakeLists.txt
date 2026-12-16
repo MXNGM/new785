@@ -22,7 +22,9 @@ add_library(game785_common STATIC
     src/main_menu.cpp
     src/new_journey.cpp
     src/map_tiles.cpp
-    src/world_creator.cpp)
+    src/world_creator.cpp
+    src/world_stream.cpp
+    src/map_loader.cpp)
 target_include_directories(game785_common PUBLIC src)
 target_link_libraries(game785_common PUBLIC te::osm te::core te::platform te::sim te::rail te::dyn te::world te::rhi_gl te::render te::debugui te::audio stb glad CURL::libcurl)
 te_set_compile_options(game785_common)

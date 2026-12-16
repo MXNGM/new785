@@ -3,8 +3,10 @@
 #include "demo_track.hpp"
 #include "scenery_textures.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <unordered_map>
 #include <vector>
 
 namespace game {
@@ -29,10 +31,43 @@ void addQuad(MeshData& m, const std::array<glm::vec3, 4>& p, const std::array<gl
     }
 }
 
-bool edgeFacesTrack(const te::rail::TrackNetwork& track, const glm::dvec2& a, const glm::dvec2& b) {
+class SegmentGrid {
+public:
+    explicit SegmentGrid(const te::rail::TrackNetwork& track) : m_track(track) {
+        const auto& segments = track.segments();
+        for (std::size_t i = 0; i < segments.size(); ++i) {
+            const auto& cp = segments[i].curve.controlPoints();
+            double x0 = cp[0].x, x1 = x0, z0 = cp[0].z, z1 = z0;
+            for (const glm::dvec3& p : cp) {
+                x0 = std::min(x0, p.x);
+                x1 = std::max(x1, p.x);
+                z0 = std::min(z0, p.z);
+                z1 = std::max(z1, p.z);
+            }
+            for (long long cx = cell(x0 - kEdgeTrackSearch); cx <= cell(x1 + kEdgeTrackSearch); ++cx)
+                for (long long cz = cell(z0 - kEdgeTrackSearch); cz <= cell(z1 + kEdgeTrackSearch); ++cz) m_cells[key(cx, cz)].push_back(i);
+        }
+    }
+    [[nodiscard]] bool near(const glm::dvec2& p) const {
+        const auto it = m_cells.find(key(cell(p.x), cell(p.y)));
+        if (it == m_cells.end()) return false;
+        for (const std::size_t i : it->second) {
+            if (te::rail::closestPoint(m_track.segments()[i].curve, {p.x, 0.0, p.y}, kEdgeTrackSearch)) return true;
+        }
+        return false;
+    }
+
+private:
+    static constexpr double kCell = 32.0;
+    static long long cell(double v) { return static_cast<long long>(std::floor(v / kCell)); }
+    static long long key(long long x, long long z) { return (x << 32) ^ static_cast<unsigned>(z); }
+    const te::rail::TrackNetwork& m_track;
+    std::unordered_map<long long, std::vector<std::size_t>> m_cells;
+};
+
+bool edgeFacesTrack(const SegmentGrid& grid, const glm::dvec2& a, const glm::dvec2& b) {
     for (const double t : {0.1, 0.5, 0.9}) {
-        const glm::dvec2 p = a + (b - a) * t;
-        if (track.nearest({p.x, 0.0, p.y}, kEdgeTrackSearch)) return true;
+        if (grid.near(a + (b - a) * t)) return true;
     }
     return false;
 }
@@ -66,12 +101,26 @@ void PlatformVisuals::rebuild(te::render::Renderer& renderer, std::span<const te
     // mitred joints, so pieces never step or gap where they meet.
     const std::size_t n = platforms.size();
     std::vector<int> next(n, -1), prev(n, -1);
+    auto cellKey = [](double x, double z) {
+        return (static_cast<long long>(std::floor(x / kJoinGap)) << 32) ^ static_cast<unsigned>(static_cast<long long>(std::floor(z / kJoinGap)));
+    };
+    std::unordered_map<long long, std::vector<std::size_t>> starts;
+    for (std::size_t j = 0; j < n; ++j) starts[cellKey(platforms[j].x0, platforms[j].z0)].push_back(j);
+    std::vector<std::size_t> near;
     for (std::size_t i = 0; i < n; ++i) {
         const auto& pi = platforms[i];
         if (pi.length() < 1e-3) continue;
         const glm::dvec2 di = glm::dvec2(pi.x1 - pi.x0, pi.z1 - pi.z0) / pi.length();
         double best = kJoinGap;
-        for (std::size_t j = 0; j < n; ++j) {
+        near.clear();
+        for (int dx = -1; dx <= 1; ++dx) {
+            for (int dz = -1; dz <= 1; ++dz) {
+                const auto it = starts.find(cellKey(pi.x1 + dx * kJoinGap, pi.z1 + dz * kJoinGap));
+                if (it != starts.end()) near.insert(near.end(), it->second.begin(), it->second.end());
+            }
+        }
+        std::sort(near.begin(), near.end());
+        for (const std::size_t j : near) {
             const auto& pj = platforms[j];
             if (j == i || prev[j] >= 0 || pj.length() < 1e-3) continue;
             const double d = std::hypot(pj.x0 - pi.x1, pj.z0 - pi.z1);
@@ -83,6 +132,7 @@ void PlatformVisuals::rebuild(te::render::Renderer& renderer, std::span<const te
         }
         if (next[i] >= 0) prev[static_cast<std::size_t>(next[i])] = static_cast<int>(i);
     }
+    const SegmentGrid grid(track);
     std::vector<bool> used(n, false);
     for (std::size_t first = 0; first < n; ++first) {
         if (used[first] || platforms[first].length() < 1e-3) continue;
@@ -131,8 +181,8 @@ void PlatformVisuals::rebuild(te::render::Renderer& renderer, std::span<const te
             const Vertex& v0 = vs[k];
             const Vertex& v1 = vs[k + 1];
             const double len = glm::length(v1.p - v0.p);
-            const bool stripLeft = edgeFacesTrack(track, v0.p + v0.left * v0.half, v1.p + v1.left * v1.half);
-            const bool stripRight = edgeFacesTrack(track, v0.p - v0.left * v0.half, v1.p - v1.left * v1.half);
+            const bool stripLeft = edgeFacesTrack(grid, v0.p + v0.left * v0.half, v1.p + v1.left * v1.half);
+            const bool stripRight = edgeFacesTrack(grid, v0.p - v0.left * v0.half, v1.p - v1.left * v1.half);
             auto at = [&](const Vertex& v, double across) { return v.p + v.left * across; };
             // across in units of the half width at each end: -1 right edge, 1 left edge
             auto band = [&](MeshData& m, double from0, double to0, double from1, double to1) {

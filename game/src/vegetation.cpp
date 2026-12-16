@@ -130,19 +130,12 @@ struct VegetationObstacles {
 
 namespace {
 
-std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> sceneZones, const te::world::Scenery& scenery,
-                                     const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
-                                     std::span<const te::world::Connector> connectors, const ScatterParams& sp) {
-    std::vector<te::world::Tree> out;
-    const std::vector<te::world::VegetationZone> zones(sceneZones.begin(), sceneZones.end());
-    if (zones.empty()) return out;
-    VegetationObstacles obs;
-    obs.build(scenery, track, platforms, connectors);
-    const double gx0 = obs.gx0, gx1 = obs.gx1, gz0 = obs.gz0, gz1 = obs.gz1;
-    struct Box {
-        double x0, z0, x1, z1;
-        [[nodiscard]] bool contains(const glm::dvec2& q) const { return q.x >= x0 && q.x <= x1 && q.y >= z0 && q.y <= z1; }
-    };
+struct Box {
+    double x0, z0, x1, z1;
+    [[nodiscard]] bool contains(const glm::dvec2& q) const { return q.x >= x0 && q.x <= x1 && q.y >= z0 && q.y <= z1; }
+};
+
+std::vector<Box> zoneBoxes(std::span<const te::world::VegetationZone> zones) {
     std::vector<Box> boxes;
     boxes.reserve(zones.size());
     for (const te::world::VegetationZone& z : zones) {
@@ -150,7 +143,19 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
         for (const Point2& p : z.points) b = {std::min(b.x0, p.x), std::min(b.z0, p.z), std::max(b.x1, p.x), std::max(b.z1, p.z)};
         boxes.push_back(b);
     }
-    for (std::size_t zi = 0; zi < zones.size(); ++zi) {
+    return boxes;
+}
+
+void scatter(const VegetationObstacles& obs, std::span<const te::world::VegetationZone> zones, std::span<const Box> boxes, const Box& clip,
+             const ScatterParams& sp, std::vector<te::world::Tree>& out) {
+    const double gx0 = std::max(obs.gx0, clip.x0), gx1 = std::min(obs.gx1, clip.x1);
+    const double gz0 = std::max(obs.gz0, clip.z0), gz1 = std::min(obs.gz1, clip.z1);
+    std::vector<std::size_t> near;
+    for (std::size_t i = 0; i < zones.size(); ++i) {
+        if (boxes[i].x1 >= gx0 && boxes[i].x0 <= gx1 && boxes[i].z1 >= gz0 && boxes[i].z0 <= gz1) near.push_back(i);
+    }
+    for (std::size_t ni = 0; ni < near.size(); ++ni) {
+        const std::size_t zi = near[ni];
         const te::world::VegetationZone& zone = zones[zi];
         if (zone.density <= 0.0 || zone.density > sp.maxZoneDensity || zone.points.size() < 3) continue;
         const double cell = 100.0 / std::sqrt(std::min(zone.density * sp.densityScale, kMaxScatterDensity));
@@ -173,18 +178,23 @@ std::vector<te::world::Tree> scatter(std::span<const te::world::VegetationZone> 
                 const te::u32 h = mix(static_cast<te::u32>(ix) * 73856093u ^ static_cast<te::u32>(iz) * 19349663u ^ cellBits * 83492791u);
                 const te::u32 h2 = mix(h ^ 0x9e3779b9u);
                 const glm::dvec2 q((static_cast<double>(ix) + unit(h)) * cell, (static_cast<double>(iz) + unit(h2)) * cell);
+                if (q.x < clip.x0 || q.x >= clip.x1 || q.y < clip.z0 || q.y >= clip.z1) continue;
                 if (!obs.onGround(q) || !te::world::pointInPolygon(zone.points, q.x, q.y)) continue;
                 bool later = false;
-                for (std::size_t zj = zi + 1; zj < zones.size() && !later; ++zj)
-                    later = boxes[zj].contains(q) && te::world::pointInPolygon(zones[zj].points, q.x, q.y);
+                for (std::size_t nj = ni + 1; nj < near.size() && !later; ++nj)
+                    later = boxes[near[nj]].contains(q) && te::world::pointInPolygon(zones[near[nj]].points, q.x, q.y);
                 if (later) continue;
                 if (!obs.clear(q, margin)) continue;
                 out.push_back({q.x, q.y, static_cast<te::u8>(sp.variant >= 0 ? sp.variant : static_cast<int>(mix(h2) % static_cast<te::u32>(sp.variants)))});
             }
         }
     }
-    return out;
 }
+
+constexpr Box kEverywhere{-1e18, -1e18, 1e18, 1e18};
+constexpr ScatterParams kTreeParams{.densityScale = kTreeDensityScale, .variants = 2};
+constexpr ScatterParams kBushParams{.densityScale = kFieldBushScale, .salt = 0x5bd1e995u, .marginScale = 0.5, .minMargin = 2.2,
+                                    .maxZoneDensity = kOpenZoneMax, .variant = 2};
 
 } // namespace
 
@@ -256,35 +266,7 @@ void VegetationObstacles::build(const te::world::Scenery& scenery, const te::rai
     }
 }
 
-std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
-                                       const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
-                                       std::span<const te::world::Connector> connectors) {
-    return scatter(zones, scenery, track, platforms, connectors, {.densityScale = kTreeDensityScale, .variants = 2});
-}
-
-std::vector<te::world::Tree> zoneBushes(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
-                                        const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
-                                        std::span<const te::world::Connector> connectors) {
-    return scatter(zones, scenery, track, platforms, connectors,
-                   {.densityScale = kFieldBushScale, .salt = 0x5bd1e995u, .marginScale = 0.5, .minMargin = 2.2,
-                    .maxZoneDensity = kOpenZoneMax, .variant = 2});
-}
-
-GrassField::GrassField() = default;
-GrassField::~GrassField() = default;
-
-void GrassField::build(const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
-                       std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors) {
-    m_obs.reset();
-    if (scenery.ground.empty()) return;
-    m_obs = std::make_unique<VegetationObstacles>();
-    m_obs->build(scenery, track, platforms, connectors);
-}
-
-void GrassField::query(double x, double z, double radius, std::vector<te::world::Tree>& out) const {
-    out.clear();
-    if (!m_obs) return;
-    const VegetationObstacles& o = *m_obs;
+static void grassQuery(const VegetationObstacles& o, double x, double z, double radius, std::vector<te::world::Tree>& out) {
     const double x0 = std::max(x - radius, o.gx0), x1 = std::min(x + radius, o.gx1);
     const double z0 = std::max(z - radius, o.gz0), z1 = std::min(z + radius, o.gz1);
     if (x0 > x1 || z0 > z1) return;
@@ -299,6 +281,80 @@ void GrassField::query(double x, double z, double radius, std::vector<te::world:
             out.push_back({q.x, q.y, static_cast<te::u8>(te::world::kGrassVariant)});
         }
     }
+}
+
+std::vector<te::world::Tree> zoneTrees(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                       const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
+                                       std::span<const te::world::Connector> connectors) {
+    std::vector<te::world::Tree> out;
+    if (zones.empty()) return out;
+    VegetationObstacles obs;
+    obs.build(scenery, track, platforms, connectors);
+    scatter(obs, zones, zoneBoxes(zones), kEverywhere, kTreeParams, out);
+    return out;
+}
+
+std::vector<te::world::Tree> zoneBushes(std::span<const te::world::VegetationZone> zones, const te::world::Scenery& scenery,
+                                        const te::rail::TrackNetwork& track, std::span<const te::world::PlatformPiece> platforms,
+                                        std::span<const te::world::Connector> connectors) {
+    std::vector<te::world::Tree> out;
+    if (zones.empty()) return out;
+    VegetationObstacles obs;
+    obs.build(scenery, track, platforms, connectors);
+    scatter(obs, zones, zoneBoxes(zones), kEverywhere, kBushParams, out);
+    return out;
+}
+
+struct VegetationField::Data {
+    VegetationObstacles obs;
+    std::vector<te::world::VegetationZone> zones;
+    std::vector<Box> boxes;
+};
+
+VegetationField::VegetationField() = default;
+VegetationField::~VegetationField() = default;
+
+void VegetationField::build(const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
+                            std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors) {
+    m_data = std::make_shared<Data>();
+    m_data->obs.build(scenery, track, platforms, connectors);
+    m_data->zones = scenery.zones;
+    m_data->boxes = zoneBoxes(m_data->zones);
+}
+
+void VegetationField::trees(double x0, double z0, double x1, double z1, std::vector<te::world::Tree>& out) const {
+    if (!m_data || m_data->zones.empty()) return;
+    const Box clip{x0, z0, x1, z1};
+    scatter(m_data->obs, m_data->zones, m_data->boxes, clip, kTreeParams, out);
+    scatter(m_data->obs, m_data->zones, m_data->boxes, clip, kBushParams, out);
+}
+
+void VegetationField::grass(double x, double z, double radius, std::vector<te::world::Tree>& out) const {
+    out.clear();
+    if (m_data && !m_data->obs.ground.empty()) grassQuery(m_data->obs, x, z, radius, out);
+}
+
+GrassField::GrassField() = default;
+GrassField::~GrassField() = default;
+
+void GrassField::use(std::shared_ptr<const VegetationField> field) {
+    m_obs.reset();
+    m_field = std::move(field);
+}
+
+void GrassField::build(const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
+                       std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors) {
+    m_obs.reset();
+    m_field.reset();
+    if (scenery.ground.empty()) return;
+    m_obs = std::make_unique<VegetationObstacles>();
+    m_obs->build(scenery, track, platforms, connectors);
+}
+
+void GrassField::query(double x, double z, double radius, std::vector<te::world::Tree>& out) const {
+    out.clear();
+    if (m_field) m_field->grass(x, z, radius, out);
+    else if (m_obs) grassQuery(*m_obs, x, z, radius, out);
 }
 
 } // namespace game

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <limits>
 #include <map>
 #include <string>
 #include <utility>
@@ -276,11 +277,16 @@ void clipAxis(std::vector<Point2>& poly, std::vector<Point2>& scratch, bool xAxi
     poly.swap(scratch);
 }
 
-void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, const Point2& c, double y = kGroundY) {
-    const auto x0 = static_cast<i64>(std::floor(std::min({a.x, b.x, c.x}) / kUvCell));
-    const auto x1 = static_cast<i64>(std::floor(std::max({a.x, b.x, c.x}) / kUvCell));
-    const auto z0 = static_cast<i64>(std::floor(std::min({a.z, b.z, c.z}) / kUvCell));
-    const auto z1 = static_cast<i64>(std::floor(std::max({a.z, b.z, c.z}) / kUvCell));
+struct CellLimit {
+    i64 x0 = std::numeric_limits<i64>::min(), x1 = std::numeric_limits<i64>::max();
+    i64 z0 = std::numeric_limits<i64>::min(), z1 = std::numeric_limits<i64>::max();
+};
+
+void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, const Point2& c, double y = kGroundY, const CellLimit& limit = {}) {
+    const auto x0 = std::max(limit.x0, static_cast<i64>(std::floor(std::min({a.x, b.x, c.x}) / kUvCell)));
+    const auto x1 = std::min(limit.x1, static_cast<i64>(std::floor(std::max({a.x, b.x, c.x}) / kUvCell)));
+    const auto z0 = std::max(limit.z0, static_cast<i64>(std::floor(std::min({a.z, b.z, c.z}) / kUvCell)));
+    const auto z1 = std::min(limit.z1, static_cast<i64>(std::floor(std::max({a.z, b.z, c.z}) / kUvCell)));
     std::vector<Point2> poly;
     std::vector<Point2> scratch;
     const glm::vec3 up(0.f, 1.f, 0.f);
@@ -957,12 +963,42 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
                 m_stats.trees, connectors.size());
 }
 
-u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> list,
-                             std::vector<te::render::InstanceSetHandle>& sets, std::vector<te::render::MeshHandle>* carpet) {
-    std::vector<std::vector<te::render::Instance>> trees(m_treeMeshes.size());
-    std::vector<std::vector<te::render::Instance>> impostors(m_impostorMeshes.size());
-    std::vector<bool> grass(m_treeMeshes.size(), false);
-    for (u32 m : m_treesByKind[te::world::kGrassVariant]) grass[m] = true;
+static void addForestCarpet(ChunkedMeshes& blocks, std::span<const te::world::Tree> list) {
+    std::map<std::pair<i64, i64>, int> cells;
+    for (const te::world::Tree& t : list) {
+        if (t.variant == te::world::kGrassVariant) continue;
+        ++cells[{static_cast<i64>(std::floor(t.x / kCarpetCell)), static_cast<i64>(std::floor(t.z / kCarpetCell))}];
+    }
+    for (const auto& [key, n] : cells) {
+        if (n < 2) continue;
+        const double x0 = static_cast<double>(key.first) * kCarpetCell, z0 = static_cast<double>(key.second) * kCarpetCell;
+        const float top = 7.f + std::min(6.f, static_cast<float>(n) * 0.4f); // ASSUMPTION: denser cells read taller
+        MeshData& m = blocks.at(x0 + 1.0, z0 + 1.0);
+        const glm::vec3 a = ChunkedMeshes::local(x0, kGroundY, z0);
+        const glm::vec3 b = a + glm::vec3(static_cast<float>(kCarpetCell), 0.f, static_cast<float>(kCarpetCell));
+        const glm::vec2 uv = paletteUv(kCrown1);
+        auto quad = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 n) {
+            const auto base = static_cast<u32>(m.vertices.size());
+            for (const glm::vec3& p : {p0, p1, p2, p3}) m.vertices.push_back({p, n, uv});
+            if (glm::dot(glm::cross(p1 - p0, p2 - p0), n) >= 0.f) {
+                m.indices.insert(m.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+            } else {
+                m.indices.insert(m.indices.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
+            }
+        };
+        const float y0 = a.y + 1.f, y1 = a.y + top;
+        quad({a.x, y1, a.z}, {a.x, y1, b.z}, {b.x, y1, b.z}, {b.x, y1, a.z}, {0.f, 1.f, 0.f});
+        quad({a.x, y0, a.z}, {a.x, y1, a.z}, {b.x, y1, a.z}, {b.x, y0, a.z}, {0.f, 0.f, -1.f});
+        quad({b.x, y0, b.z}, {b.x, y1, b.z}, {a.x, y1, b.z}, {a.x, y0, b.z}, {0.f, 0.f, 1.f});
+        quad({a.x, y0, b.z}, {a.x, y1, b.z}, {a.x, y1, a.z}, {a.x, y0, a.z}, {-1.f, 0.f, 0.f});
+        quad({b.x, y0, a.z}, {b.x, y1, a.z}, {b.x, y1, b.z}, {b.x, y0, b.z}, {1.f, 0.f, 0.f});
+    }
+}
+
+void SceneryVisuals::treeInstances(std::span<const te::world::Tree> list, std::vector<std::vector<te::render::Instance>>& trees,
+                                   std::vector<std::vector<te::render::Instance>>& impostors) const {
+    trees.assign(m_treeMeshes.size(), {});
+    impostors.assign(m_impostorMeshes.size(), {});
     for (const te::world::Tree& t : list) {
         const u32 h = hashPoint(t.x, t.z) ^ kTreeSeed * 0x9e3779b9u;
         const u32 h2 = hashPoint(t.z + 0.37, t.x - 0.71) ^ kTreeSeed;
@@ -972,7 +1008,7 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
         inst.position = {t.x, kGroundY, t.z};
         inst.rotation = glm::angleAxis(unit(h) * static_cast<float>(kTwoPi), glm::vec3(0.f, 1.f, 0.f));
         const float size = 0.75f + 0.5f * unit(h >> 16);
-        const float stretch = 0.9f + 0.2f * unit(h2 >> 16); // a bit taller or wider
+        const float stretch = 0.9f + 0.2f * unit(h2 >> 16);
         inst.scale = glm::vec3(size, size * stretch, size);
         const auto shade = static_cast<u8>(210 + (h2 & 0xffffu) % 46u);
         inst.color = te::render::rgba(shade, shade, shade);
@@ -980,9 +1016,15 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
         const auto& far = m_impostorsByKind[std::min<std::size_t>(t.variant, m_impostorsByKind.size() - 1)];
         if (!far.empty()) impostors[far[(h2 >> 5) % far.size()]].push_back(inst);
     }
-    u32 count = 0;
+}
+
+void SceneryVisuals::uploadTreeSets(te::render::Renderer& renderer, const std::vector<std::vector<te::render::Instance>>& trees,
+                                    const std::vector<std::vector<te::render::Instance>>& impostors,
+                                    std::vector<te::render::InstanceSetHandle>& sets, bool carpet, u32* count) const {
+    std::vector<bool> grass(m_treeMeshes.size(), false);
+    for (u32 m : m_treesByKind[te::world::kGrassVariant]) grass[m] = true;
     const bool lod = !m_impostorMeshes.empty();
-    for (std::size_t m = 0; m < trees.size(); ++m) {
+    for (std::size_t m = 0; m < trees.size() && m < m_treeMeshes.size(); ++m) {
         if (trees[m].empty()) continue;
         if (grass[m]) {
             sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 4096, kGrassCell, 1.0));
@@ -991,45 +1033,24 @@ u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te:
         }
         sets.push_back(renderer.createInstanceSet(m_treeMeshes[m], trees[m], 8192, kTreeCell, kTreeDistanceScale));
         if (lod) renderer.setInstanceSetCellRange(sets.back(), 0.0, kImpostorDistance);
-        count += static_cast<u32>(trees[m].size());
+        if (count) *count += static_cast<u32>(trees[m].size());
     }
-    for (std::size_t m = 0; m < impostors.size(); ++m) {
+    for (std::size_t m = 0; m < impostors.size() && m < m_impostorMeshes.size(); ++m) {
         if (impostors[m].empty()) continue;
         sets.push_back(renderer.createInstanceSet(m_impostorMeshes[m], impostors[m], 8192, kTreeCell, kImpostorDistanceScale));
         renderer.setInstanceSetCellRange(sets.back(), kImpostorDistance, carpet ? kCarpetDistance : 0.0);
     }
+}
+
+u32 SceneryVisuals::addTrees(te::render::Renderer& renderer, std::span<const te::world::Tree> list,
+                             std::vector<te::render::InstanceSetHandle>& sets, std::vector<te::render::MeshHandle>* carpet) {
+    std::vector<std::vector<te::render::Instance>> trees, impostors;
+    treeInstances(list, trees, impostors);
+    u32 count = 0;
+    uploadTreeSets(renderer, trees, impostors, sets, carpet != nullptr, &count);
     if (carpet) {
-        // Far forest: a canopy block (PS1-style) over each 32 m cell with trees, merged per 256 m chunk.
-        std::map<std::pair<i64, i64>, int> cells;
-        for (const te::world::Tree& t : list) {
-            if (t.variant == te::world::kGrassVariant) continue;
-            ++cells[{static_cast<i64>(std::floor(t.x / kCarpetCell)), static_cast<i64>(std::floor(t.z / kCarpetCell))}];
-        }
         ChunkedMeshes blocks;
-        for (const auto& [key, n] : cells) {
-            if (n < 2) continue;
-            const double x0 = static_cast<double>(key.first) * kCarpetCell, z0 = static_cast<double>(key.second) * kCarpetCell;
-            const float top = 7.f + std::min(6.f, static_cast<float>(n) * 0.4f); // ASSUMPTION: denser cells read taller
-            MeshData& m = blocks.at(x0 + 1.0, z0 + 1.0);
-            const glm::vec3 a = ChunkedMeshes::local(x0, kGroundY, z0);
-            const glm::vec3 b = a + glm::vec3(static_cast<float>(kCarpetCell), 0.f, static_cast<float>(kCarpetCell));
-            const glm::vec2 uv = paletteUv(kCrown1);
-            auto quad = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 n) {
-                const auto base = static_cast<u32>(m.vertices.size());
-                for (const glm::vec3& p : {p0, p1, p2, p3}) m.vertices.push_back({p, n, uv});
-                if (glm::dot(glm::cross(p1 - p0, p2 - p0), n) >= 0.f) {
-                    m.indices.insert(m.indices.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
-                } else {
-                    m.indices.insert(m.indices.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
-                }
-            };
-            const float y0 = a.y + 1.f, y1 = a.y + top;
-            quad({a.x, y1, a.z}, {a.x, y1, b.z}, {b.x, y1, b.z}, {b.x, y1, a.z}, {0.f, 1.f, 0.f});
-            quad({a.x, y0, a.z}, {a.x, y1, a.z}, {b.x, y1, a.z}, {b.x, y0, a.z}, {0.f, 0.f, -1.f});
-            quad({b.x, y0, b.z}, {b.x, y1, b.z}, {a.x, y1, b.z}, {a.x, y0, b.z}, {0.f, 0.f, 1.f});
-            quad({a.x, y0, b.z}, {a.x, y1, b.z}, {a.x, y1, a.z}, {a.x, y0, a.z}, {-1.f, 0.f, 0.f});
-            quad({b.x, y0, a.z}, {b.x, y1, a.z}, {b.x, y1, b.z}, {b.x, y0, b.z}, {1.f, 0.f, 0.f});
-        }
+        addForestCarpet(blocks, list);
         blocks.forEach([&](const glm::dvec3& origin, const MeshData& mesh) {
             if (mesh.indices.empty()) return;
             const te::render::MeshHandle h = renderer.createMesh(mesh, "forest_far", m_palette);
@@ -1133,6 +1154,147 @@ void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<
     if (trees.empty()) return;
     if (!m_shared) createShared(renderer, assetsDir);
     m_stats.zoneTrees = addTrees(renderer, trees, m_zoneSets, &m_zoneMeshes);
+}
+
+te::render::MaterialHandle SceneryVisuals::chunkMaterial(int index) const {
+    switch (index) {
+    case 0: return m_grass;
+    case 1: return m_palette;
+    case 2: return m_roads;
+    case 3: return m_facades;
+    case 4: return m_roofs;
+    case 5: return m_fenceMesh;
+    default: return m_paintMaterials[static_cast<std::size_t>(std::clamp(index - 6, 0, te::world::kPaintMaterials - 1))];
+    }
+}
+
+void SceneryVisuals::prepareChunks(te::render::Renderer& renderer, const std::filesystem::path& assetsDir) {
+    if (!m_shared) createShared(renderer, assetsDir);
+}
+
+SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, const te::rail::TrackNetwork& track, int cx, int cz,
+                                             std::span<const te::world::Tree> extraTrees) const {
+    SceneryChunkBuild out;
+    auto take = [&](ChunkedMeshes& chunks, int material, const char* name, double from = 0.0, double to = 0.0) {
+        chunks.forEach([&](const glm::dvec3& origin, MeshData& mesh) {
+            if (mesh.indices.empty()) return;
+            out.meshes.push_back({std::move(mesh), origin, material, name, from, to});
+        });
+    };
+    const double x0 = static_cast<double>(cx) * kStreamChunk, z0 = static_cast<double>(cz) * kStreamChunk;
+    const auto cells = static_cast<i64>(kStreamChunk / kUvCell);
+    const CellLimit limit{cx * cells, cx * cells + cells - 1, cz * cells, cz * cells + cells - 1};
+
+    ChunkedMeshes ground;
+    for (const auto& t : src.ground) addGroundTriangle(ground, t[0], t[1], t[2], kGroundY, limit);
+    const Point2 a{x0, z0}, b{x0 + kStreamChunk, z0}, c{x0 + kStreamChunk, z0 + kStreamChunk}, d{x0, z0 + kStreamChunk};
+    addGroundTriangle(ground, a, b, c, kSurroundY, limit);
+    addGroundTriangle(ground, a, c, d, kSurroundY, limit);
+    take(ground, 0, "ground");
+
+    std::array<ChunkedMeshes, te::world::kPaintMaterials> paint;
+    for (std::size_t i = 0; i < src.paint.size();) {
+        const te::world::PaintCell& p = src.paint[i];
+        std::size_t n = 1;
+        while (i + n < src.paint.size() && src.paint[i + n].z == p.z && src.paint[i + n].material == p.material &&
+               src.paint[i + n].x == p.x + static_cast<int>(n))
+            ++n;
+        i += n;
+        if (p.material < 1 || p.material > te::world::kPaintMaterials) continue;
+        const Point2 lo{static_cast<double>(p.x), static_cast<double>(p.z)};
+        const Point2 hi{lo.x + static_cast<double>(n), lo.z + 1.0};
+        addGroundTriangle(paint[p.material - 1u], lo, {hi.x, lo.z}, hi, kPaintY);
+        addGroundTriangle(paint[p.material - 1u], lo, hi, {lo.x, hi.z}, kPaintY);
+    }
+    for (int m = 0; m < te::world::kPaintMaterials; ++m) take(paint[static_cast<std::size_t>(m)], 6 + m, "ground_paint");
+
+    ChunkedMeshes built;
+    std::vector<te::world::Road> roads;
+    roads.reserve(src.roads.size());
+    for (const auto& [road, index] : src.roads) {
+        addRoad(built, road, index);
+        roads.push_back(road);
+    }
+    built.forEach([&](const glm::dvec3& origin, MeshData& mesh) {
+        if (mesh.indices.empty()) return;
+        MeshData flat = mesh;
+        for (te::assets::MeshVertex& v : flat.vertices) v.uv = paletteUv(kAsphalt);
+        out.meshes.push_back({std::move(flat), origin, 1, "roads_far", kBuildingLodDistance, 0.0});
+    });
+    take(built, 2, "roads", 0.0, kBuildingLodDistance);
+    ChunkedMeshes crossings;
+    addLevelCrossings(crossings, roads, track);
+    take(crossings, 6 + 3, "level_crossings");
+
+    ChunkedMeshes walls, roofs, farBuildings;
+    for (const te::world::Building& bld : src.buildings) addBuilding(walls, roofs, bld);
+    auto addFlat = [&](const glm::dvec3& origin, const MeshData& mesh, glm::vec2 uv) {
+        MeshData& m = farBuildings.at(origin.x + 1.0, origin.z + 1.0);
+        const auto base = static_cast<u32>(m.vertices.size());
+        for (te::assets::MeshVertex v : mesh.vertices) {
+            v.uv = uv;
+            m.vertices.push_back(v);
+        }
+        for (const u32 i : mesh.indices) m.indices.push_back(base + i);
+    };
+    walls.forEach([&](const glm::dvec3& origin, MeshData& mesh) { addFlat(origin, mesh, paletteUv(kWall0 + 1)); });
+    roofs.forEach([&](const glm::dvec3& origin, MeshData& mesh) { addFlat(origin, mesh, paletteUv(kRoof)); });
+    take(farBuildings, 1, "buildings_far", kBuildingLodDistance, 0.0);
+    take(walls, 3, "walls", 0.0, kBuildingLodDistance);
+    take(roofs, 4, "roofs", 0.0, kBuildingLodDistance);
+
+    std::vector<te::world::Tree> trees;
+    trees.reserve(src.trees.size() + extraTrees.size());
+    trees.insert(trees.end(), src.trees.begin(), src.trees.end());
+    trees.insert(trees.end(), extraTrees.begin(), extraTrees.end());
+    treeInstances(trees, out.trees, out.impostors);
+    ChunkedMeshes carpet;
+    addForestCarpet(carpet, trees);
+    take(carpet, 1, "forest_far", kCarpetDistance, 0.0);
+
+    ChunkedMeshes fenceSolid, fenceWire;
+    for (const te::world::Fence& f : src.fences) {
+        const auto kind = static_cast<std::size_t>(std::clamp(f.kind, 0, te::world::kFenceKinds - 1));
+        const FenceModel& fm = m_fenceModels[kind];
+        if (fm.model.parts.empty()) addFence(fenceSolid, fenceWire, f);
+        else addFenceInstances(out.fencePieces[kind], f, fm.x0, fm.x1);
+    }
+    take(fenceSolid, 1, "fences");
+    take(fenceWire, 5, "fence_mesh");
+    return out;
+}
+
+void SceneryVisuals::uploadMesh(te::render::Renderer& renderer, SceneryChunkBuild::Mesh& m, SceneryChunkGpu& gpu) const {
+    const te::render::MeshHandle h = renderer.createMesh(m.mesh, m.name, chunkMaterial(m.material));
+    te::render::Instance inst;
+    inst.position = m.origin;
+    gpu.meshes.push_back(h);
+    gpu.sets.push_back(renderer.createInstanceSet(h, {&inst, 1}, 1024, kChunkSize, 1.0));
+    if (m.from > 0.0 || m.to > 0.0) renderer.setInstanceSetCellRange(gpu.sets.back(), m.from, m.to);
+    m.mesh = {};
+}
+
+void SceneryVisuals::uploadInstances(te::render::Renderer& renderer, SceneryChunkBuild& build, SceneryChunkGpu& gpu) const {
+    uploadTreeSets(renderer, build.trees, build.impostors, gpu.sets, true, nullptr);
+    for (std::size_t k = 0; k < build.fencePieces.size(); ++k) {
+        if (build.fencePieces[k].empty()) continue;
+        for (te::render::MeshHandle part : m_fenceModels[k].model.parts)
+            gpu.sets.push_back(renderer.createInstanceSet(part, build.fencePieces[k], 512, 64.0, kFenceDistanceScale));
+    }
+}
+
+SceneryChunkGpu SceneryVisuals::uploadChunk(te::render::Renderer& renderer, SceneryChunkBuild& build) {
+    SceneryChunkGpu gpu;
+    for (SceneryChunkBuild::Mesh& m : build.meshes) uploadMesh(renderer, m, gpu);
+    uploadInstances(renderer, build, gpu);
+    return gpu;
+}
+
+void SceneryVisuals::destroyChunk(te::render::Renderer& renderer, SceneryChunkGpu& gpu) {
+    for (auto set : gpu.sets) renderer.destroyInstanceSet(set);
+    for (auto mesh : gpu.meshes) renderer.destroyMesh(mesh);
+    gpu.sets.clear();
+    gpu.meshes.clear();
 }
 
 } // namespace game

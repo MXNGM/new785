@@ -16,6 +16,8 @@
 #include "track_editor.hpp"
 #include "track_visuals.hpp"
 #include "vegetation.hpp"
+#include "map_loader.hpp"
+#include "world_stream.hpp"
 
 #include "te/assets/model785.hpp"
 #include "te/world/world_file.hpp"
@@ -113,6 +115,10 @@ private:
     void refreshWorldScenery(const glm::dvec3& at, bool force);
     void saveStation();
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
+    bool applyLoadedMap(LoadedMap& map);
+    void finishScenario(const te::world::Scenario& scenario);
+    void stopStreaming();
+    void materializeStreamed();
     void scanStations();
     void initLauncher();
     void launchEditorTool(const wchar_t* flag);
@@ -170,6 +176,14 @@ private:
     std::optional<te::world::Scenario> m_pendingScenario;
     bool m_pendingDepot = false;
     int m_pendingFrames = 0;
+    std::future<std::shared_ptr<LoadedMap>> m_loadJob;
+    std::optional<te::world::Scenario> m_loadScenario;
+    std::string m_loadTitle;
+    bool m_waitChunks = false;
+    double m_waitStarted = 0.0;
+    glm::dvec3 m_streamFocus{0.0};
+    SceneryStreamer m_streamer;
+    std::shared_ptr<te::world::Scenery> m_streamScenery;
     [[nodiscard]] std::string stationTitle(const std::string& stem) const;
     [[nodiscard]] std::string worldTitle(const std::string& stem) const;
     void setPauseMenu(bool open);

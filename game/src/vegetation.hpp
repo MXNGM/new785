@@ -29,6 +29,22 @@ struct VegetationObstacles;
 
 // Grass tufts (variant kGrassVariant) over the station ground's bounds, up to the ballast edge. A station has
 // a million of them, so only the ones near the camera are made (same places on every query).
+class VegetationField {
+public:
+    VegetationField();
+    ~VegetationField();
+    VegetationField(const VegetationField&) = delete;
+    VegetationField& operator=(const VegetationField&) = delete;
+    void build(const te::world::Scenery& scenery, const te::rail::TrackNetwork& track,
+               std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors = {});
+    void trees(double x0, double z0, double x1, double z1, std::vector<te::world::Tree>& out) const;
+    void grass(double x, double z, double radius, std::vector<te::world::Tree>& out) const;
+
+private:
+    struct Data;
+    std::shared_ptr<Data> m_data;
+};
+
 class GrassField {
 public:
     GrassField();
@@ -39,9 +55,11 @@ public:
                std::span<const te::world::PlatformPiece> platforms, std::span<const te::world::Connector> connectors = {});
     // Tufts within `radius` of (x, z); `out` is cleared and reused.
     void query(double x, double z, double radius, std::vector<te::world::Tree>& out) const;
+    void use(std::shared_ptr<const VegetationField> field);
 
 private:
     std::unique_ptr<VegetationObstacles> m_obs;
+    std::shared_ptr<const VegetationField> m_field;
 };
 
 } // namespace game

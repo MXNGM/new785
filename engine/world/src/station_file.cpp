@@ -3,47 +3,91 @@
 #include "te/rail/curve_builders.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <fstream>
 #include <sstream>
 
 namespace te::world {
 
+namespace {
+
+struct Tokens {
+    std::string_view rest;
+    void skip() {
+        while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t' || rest.front() == '\r')) rest.remove_prefix(1);
+    }
+    bool word(std::string_view& w) {
+        skip();
+        if (rest.empty()) return false;
+        std::size_t n = 0;
+        while (n < rest.size() && rest[n] != ' ' && rest[n] != '\t' && rest[n] != '\r') ++n;
+        w = rest.substr(0, n);
+        rest.remove_prefix(n);
+        return true;
+    }
+    bool word(std::string& w) {
+        std::string_view v;
+        if (!word(v)) return false;
+        w.assign(v);
+        return true;
+    }
+    template <class T> bool num(T& value) {
+        skip();
+        if (rest.empty()) return false;
+        const char* first = rest.data();
+        const char* last = first + rest.size();
+        if (*first == '+') ++first;
+        const auto r = std::from_chars(first, last, value);
+        if (r.ec != std::errc{} || (r.ptr < last && *r.ptr != ' ' && *r.ptr != '\t' && *r.ptr != '\r')) return false;
+        rest.remove_prefix(static_cast<std::size_t>(r.ptr - rest.data()));
+        return true;
+    }
+    bool atEnd() {
+        skip();
+        return rest.empty();
+    }
+};
+
+} // namespace
+
 Result<StationFile> parseStationFile(std::string_view text) {
     using namespace te::rail;
-    std::istringstream in{std::string(text)};
     StationFile out;
-    std::string line;
     int lineNo = 0;
     std::size_t segments = 0;
     std::vector<EndRef> bufferStops;
     double gauge = kGauge1435;
-    auto endRef = [&](std::istringstream& ss, EndRef& e) {
+    auto endRef = [&](Tokens& ss, EndRef& e) {
         long long seg = -1;
         int end = -1;
-        ss >> seg >> end;
-        if (!ss || seg < 0 || static_cast<std::size_t>(seg) >= segments || (end != 0 && end != 1)) return false;
+        if (!ss.num(seg) || !ss.num(end) || seg < 0 || static_cast<std::size_t>(seg) >= segments || (end != 0 && end != 1)) return false;
         e = {static_cast<SegmentId>(seg), end == 0 ? End::Start : End::Finish};
         return true;
     };
-    auto readPoints = [](std::istringstream& ss, std::vector<Point2>& points, usize minPoints) {
-        std::vector<double> v;
-        for (double x; ss >> x;) v.push_back(x);
-        if (!ss.eof() || v.size() % 2 != 0) return false;
+    std::vector<double> v;
+    auto readNums = [&](Tokens& ss) {
+        v.clear();
+        for (double x; ss.num(x);) v.push_back(x);
+        return ss.atEnd();
+    };
+    auto readPoints = [&](Tokens& ss, std::vector<Point2>& points, usize minPoints) {
+        if (!readNums(ss) || v.size() % 2 != 0) return false;
+        points.reserve(v.size() / 2);
         for (usize i = 0; i + 1 < v.size(); i += 2) points.push_back({v[i], v[i + 1]});
         if (minPoints >= 3 && points.size() > 3 && points.front().x == points.back().x && points.front().z == points.back().z) points.pop_back();
         return points.size() >= minPoints;
     };
-    while (std::getline(in, line)) {
+    while (!text.empty()) {
+        const std::size_t nl = text.find('\n');
+        Tokens ss{text.substr(0, nl)};
+        text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
         ++lineNo;
-        std::istringstream ss(line);
-        std::string kind;
-        if (!(ss >> kind) || kind[0] == '#') continue;
+        std::string_view kind;
+        if (!ss.word(kind) || kind[0] == '#') continue;
         bool ok = true;
         if (kind == "s") {
-            std::vector<double> v;
-            for (double x; ss >> x;) v.push_back(x);
-            ok = v.size() == 8 || v.size() == 12;
+            ok = readNums(ss) && (v.size() == 8 || v.size() == 12);
             if (ok) {
                 glm::dvec3 p[4];
                 for (int i = 0; i < 4; ++i) {
@@ -54,10 +98,9 @@ Result<StationFile> parseStationFile(std::string_view text) {
                 ++segments;
             }
         } else if (kind == "gauge") {
-            ss >> gauge;
-            ok = ss && gauge > 0.3 && gauge < 2.0;
+            ok = ss.num(gauge) && gauge > 0.3 && gauge < 2.0;
         } else if (kind == "station") {
-            ss >> out.name;
+            ss.word(out.name);
             for (char& c : out.name) c = c == '_' ? ' ' : c;
         } else if (kind == "j") {
             EndRef a, b;
@@ -65,9 +108,8 @@ Result<StationFile> parseStationFile(std::string_view text) {
             if (ok) out.net.connect(a, b);
         } else if (kind == "w") {
             int number = 0;
-            ss >> number;
             EndRef c, s, d;
-            ok = ss && endRef(ss, c) && endRef(ss, s) && endRef(ss, d);
+            ok = ss.num(number) && endRef(ss, c) && endRef(ss, s) && endRef(ss, d);
             if (ok) {
                 const NodeId id = out.net.addSwitch(c, s, d);
                 out.net.setSwitchNumber(id, static_cast<u16>(number));
@@ -75,18 +117,16 @@ Result<StationFile> parseStationFile(std::string_view text) {
         } else if (kind == "start") {
             long long seg = -1;
             int dir = 1;
-            ss >> seg >> out.start.s >> dir;
-            ok = ss && seg >= 0 && static_cast<std::size_t>(seg) < segments;
+            ok = ss.num(seg) && ss.num(out.start.s) && ss.num(dir) && seg >= 0 && static_cast<std::size_t>(seg) < segments;
             if (ok) {
                 out.start.segment = static_cast<SegmentId>(seg);
                 out.start.direction = static_cast<i8>(dir < 0 ? -1 : 1);
             }
         } else if (kind == "p") {
             PlatformPiece p;
-            ss >> p.x0 >> p.z0 >> p.x1 >> p.z1 >> p.width;
-            ok = ss && p.width > 0.0;
+            ok = ss.num(p.x0) && ss.num(p.z0) && ss.num(p.x1) && ss.num(p.z1) && ss.num(p.width) && p.width > 0.0;
             double h = 0.0;
-            if (ok && (ss >> h)) {
+            if (ok && ss.num(h)) {
                 ok = h > 0.0 && h < 2.0;
                 p.height = h;
             }
@@ -94,8 +134,7 @@ Result<StationFile> parseStationFile(std::string_view text) {
         } else if (kind == "t") {
             long long seg = -1;
             std::string track;
-            ss >> seg >> track;
-            ok = ss && seg >= 0 && static_cast<std::size_t>(seg) < segments;
+            ok = ss.num(seg) && ss.word(track) && seg >= 0 && static_cast<std::size_t>(seg) < segments;
             if (ok) {
                 unsigned number = 0;
                 for (const char c : track) {
@@ -114,60 +153,50 @@ Result<StationFile> parseStationFile(std::string_view text) {
             if (ok) out.scenery.ground.push_back(std::move(g));
         } else if (kind == "road") {
             Road r;
-            ss >> r.width;
-            ok = ss && r.width > 0.0 && readPoints(ss, r.points, 2);
+            ok = ss.num(r.width) && r.width > 0.0 && readPoints(ss, r.points, 2);
             if (ok) out.scenery.roads.push_back(std::move(r));
         } else if (kind == "bld") {
             Building b;
-            ss >> b.height;
-            ok = ss && b.height > 0.0 && readPoints(ss, b.points, 3);
+            ok = ss.num(b.height) && b.height > 0.0 && readPoints(ss, b.points, 3);
             if (ok) out.scenery.buildings.push_back(std::move(b));
         } else if (kind == "house") {
             Building b;
-            ss >> b.height >> b.roof;
-            ok = ss && b.height > 0.0 && b.roof > 0.0 && readPoints(ss, b.points, 3);
+            ok = ss.num(b.height) && ss.num(b.roof) && b.height > 0.0 && b.roof > 0.0 && readPoints(ss, b.points, 3);
             if (ok) out.scenery.buildings.push_back(std::move(b));
         } else if (kind == "fence") {
             Fence f;
-            ss >> f.kind;
-            ok = ss && f.kind >= 0 && f.kind < kFenceKinds && readPoints(ss, f.points, 2);
+            ok = ss.num(f.kind) && f.kind >= 0 && f.kind < kFenceKinds && readPoints(ss, f.points, 2);
             if (ok) out.scenery.fences.push_back(std::move(f));
         } else if (kind == "veg") {
             VegetationZone z;
-            ss >> z.density;
-            ok = ss && z.density >= 0.0 && z.density <= kMaxVegetationDensity && readPoints(ss, z.points, 3);
+            ok = ss.num(z.density) && z.density >= 0.0 && z.density <= kMaxVegetationDensity && readPoints(ss, z.points, 3);
             if (ok) out.scenery.zones.push_back(std::move(z));
         } else if (kind == "prop") {
             Prop p;
             double yawDeg = 0.0;
-            ss >> p.model >> p.x >> p.z >> yawDeg;
+            ok = ss.word(p.model) && ss.num(p.x) && ss.num(p.z) && ss.num(yawDeg) && !p.model.empty();
             p.yaw = yawDeg * 0.017453292519943295;
-            ok = static_cast<bool>(ss) && !p.model.empty();
             if (ok) out.scenery.props.push_back(std::move(p));
         } else if (kind == "gp") {
             int material = 0, z = 0, x = 0, count = 0;
-            ss >> material >> z >> x >> count;
-            ok = ss && material >= 1 && material <= kPaintMaterials && count > 0 && count <= 65536 && z >= -32768 && z <= 32767 &&
+            ok = ss.num(material) && ss.num(z) && ss.num(x) && ss.num(count) && material >= 1 && material <= kPaintMaterials && count > 0 && count <= 65536 && z >= -32768 && z <= 32767 &&
                  x >= -32768 && x + count - 1 <= 32767;
             for (int i = 0; ok && i < count; ++i) {
                 out.scenery.paint.push_back({static_cast<i16>(x + i), static_cast<i16>(z), static_cast<u8>(material)});
             }
         } else if (kind == "tree") {
             int variant = -1;
-            ss >> variant;
             std::vector<Point2> points;
-            ok = ss && variant >= 0 && variant < kTreeVariants && readPoints(ss, points, 1);
+            ok = ss.num(variant) && variant >= 0 && variant < kTreeVariants && readPoints(ss, points, 1);
             for (usize i = 0; ok && i < points.size(); ++i) {
                 out.scenery.trees.push_back({points[i].x, points[i].z, static_cast<u8>(variant)});
             }
         } else if (kind == "c") {
             Connector c;
-            ss >> c.tracks >> c.name;
-            ok = ss && (c.tracks == 1 || c.tracks == 2);
+            ok = ss.num(c.tracks) && ss.word(c.name) && (c.tracks == 1 || c.tracks == 2);
             for (char& ch : c.name) ch = ch == '_' ? ' ' : ch;
             for (int t = 0; ok && t < c.tracks; ++t) ok = endRef(ss, c.ends[static_cast<usize>(t)]);
-            std::string extra;
-            if (ok && (ss >> extra)) ok = false;
+            if (ok && !ss.atEnd()) ok = false;
             if (ok) out.connectors.push_back(std::move(c));
         } else if (kind != "origin") {
             ok = false;
@@ -186,9 +215,12 @@ Result<StationFile> parseStationFile(std::string_view text) {
 Result<StationFile> loadStationFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return Error{"cannot open " + path.string()};
-    std::stringstream ss;
-    ss << in.rdbuf();
-    auto r = parseStationFile(ss.str());
+    std::string text;
+    in.seekg(0, std::ios::end);
+    text.resize(static_cast<std::size_t>(std::max<std::streamoff>(0, in.tellg())));
+    in.seekg(0, std::ios::beg);
+    in.read(text.data(), static_cast<std::streamsize>(text.size()));
+    auto r = parseStationFile(text);
     if (!r) return Error{path.filename().string() + ": " + r.error().message};
     if (r.value().name.empty()) r.value().name = path.stem().string();
     return r;

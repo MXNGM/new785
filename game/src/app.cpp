@@ -282,7 +282,8 @@ bool App::init() {
     } else if (!m_options.scenarioPath.empty()) {
         if (auto sc = te::world::loadScenarioFile(m_options.scenarioPath)) {
             m_launcherActive = false;
-            startScenario(sc.value());
+            if (m_options.editor) startScenario(sc.value());
+            else m_pendingScenario = std::move(sc).value();
         } else {
             TE_LOG_ERROR("app", "{}", sc.error().message);
         }
@@ -394,6 +395,10 @@ void App::startScenario(const te::world::Scenario& scenario) {
     m_sim.setViewOnly(false);
     if (!scenario.world.empty()) buildWorld(scenario.world);
     else buildStation(scenario.station);
+    finishScenario(scenario);
+}
+
+void App::finishScenario(const te::world::Scenario& scenario) {
     for (const te::world::ScenarioSwitch& sw : scenario.switches) {
         if (sw.node < m_sim.track().nodes().size() && m_sim.track().node(sw.node).kind == te::rail::NodeKind::Switch &&
             (m_sim.track().node(sw.node).state == te::rail::SwitchState::Diverging) != sw.diverging)
@@ -415,6 +420,7 @@ void App::startScenario(const te::world::Scenario& scenario) {
 }
 
 void App::startDepot() {
+    leaveWorld();
     te::rail::TrackNetwork net;
     net.addSegment(te::rail::CubicCurve::straight({0.0, kTrackHeight, -70.0}, {0.0, kTrackHeight, 70.0}), te::rail::kGauge1435);
     m_sim.resetTrack(std::move(net), te::rail::TrackPosition{0, 80.0, 1});
@@ -589,6 +595,7 @@ void App::scanWorlds() {
 }
 
 bool App::buildWorld(const std::string& stem) {
+    stopStreaming();
     const auto file = m_worldFiles.find(stem);
     if (file == m_worldFiles.end()) {
         m_mapMessage = "unknown world: " + stem + " (assets/mods/worlds/*.wld)";
@@ -651,7 +658,82 @@ bool App::buildWorld(const std::string& stem) {
     return true;
 }
 
+void App::stopStreaming() {
+    if (m_streamer.active()) m_streamer.stop(*m_renderer);
+    m_streamScenery.reset();
+}
+
+void App::materializeStreamed() {
+    if (!m_streamer.active()) return;
+    const std::shared_ptr<te::world::Scenery> full = m_streamScenery;
+    stopStreaming();
+    if (!full) return;
+    te::world::Scenery s = *full;
+    m_sim.resetZones(std::move(s.zones));
+    m_sim.resetFences(std::move(s.fences));
+    s.zones.clear();
+    s.fences.clear();
+    s.props.clear();
+    setScenery(std::move(s), m_connectors);
+}
+
+bool App::applyLoadedMap(LoadedMap& map) {
+    if (!map.error.empty()) {
+        m_mapMessage = map.error;
+        TE_LOG_ERROR("app", "{}", m_mapMessage);
+        ui::toast(map.error, true);
+        return false;
+    }
+    const double started = te::nowSeconds();
+    leaveWorld();
+    if (m_editorActive) setEditorActive(false);
+    m_depot = false;
+    m_sim.setViewOnly(false);
+    TE_LOG_INFO("app", "{}: {} segments, {} validation messages", map.stem, map.net.segments().size(), map.validation.size());
+    for (std::size_t i = 0; i < map.validation.size() && i < 10; ++i) TE_LOG_WARN("app", "{}", map.validation[i]);
+    auto track = std::make_shared<const te::rail::TrackNetwork>(map.net);
+    const bool hasStart = map.start.segment != te::rail::kInvalidId && map.start.segment < map.net.segments().size();
+    m_sim.resetTrack(std::move(map.net), hasStart ? map.start : te::rail::TrackPosition{}, std::move(map.platforms));
+    m_sim.resetProps(std::move(map.props));
+    m_sim.resetZones({});
+    m_sim.resetFences({});
+    setScenery({}, map.connectors);
+    if (m_grassJob.valid()) m_grassJob.get();
+    m_grassField.use(map.vegetation);
+    m_grassDirty = true;
+    m_ambientSound.setTrees(map.treePositions);
+    m_stationName = map.name;
+    m_stationStart = map.start;
+    if (map.world) {
+        m_worldStem = map.stem;
+        m_worldTiles = std::move(map.tiles);
+        m_worldConnectors = map.connectors;
+        m_worldActive.assign(m_worldTiles.size(), true);
+        m_stationPath.clear();
+        glm::dvec2 lo(1e18), hi(-1e18);
+        for (const te::world::WorldTileData& t : m_worldTiles) {
+            lo = glm::min(lo, t.lo);
+            hi = glm::max(hi, t.hi);
+        }
+        m_mapCenter = (lo + hi) * 0.5;
+    } else {
+        m_stationPath = map.stationPath;
+        const std::string mapPath = "maps/" + map.stem + ".785t";
+        m_mapPathBuf.fill('\0');
+        std::strncpy(m_mapPathBuf.data(), mapPath.c_str(), m_mapPathBuf.size() - 1);
+    }
+    m_streamScenery = map.full;
+    m_sceneryVisuals.prepareChunks(*m_renderer, m_assetsDir);
+    m_trackVisuals.prepare(*m_renderer, m_assetsDir);
+    m_streamer.start(map.store, std::move(track), &m_sceneryVisuals, &m_trackVisuals, map.vegetation);
+    m_streamFocus = hasStart ? m_sim.track().worldPosition(map.start) : glm::dvec3(0.0);
+    m_mapMessage = map.name + " loaded.";
+    TE_LOG_INFO("app", "map {} applied in {:.0f} ms", map.stem, (te::nowSeconds() - started) * 1000.0);
+    return true;
+}
+
 void App::leaveWorld() {
+    stopStreaming();
     m_worldStem.clear();
     m_worldTiles.clear();
     m_worldConnectors.clear();
@@ -660,6 +742,10 @@ void App::leaveWorld() {
 
 // Scenery of the tiles near `at` only: built when one comes within range, dropped when far away.
 void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
+    if (m_streamer.active()) {
+        m_streamer.update(*m_renderer, at, 0.004);
+        return;
+    }
     if (m_worldStem.empty()) return;
     constexpr double kLoad = 2500.0, kDrop = 3500.0;
     bool changed = force;
@@ -1261,6 +1347,13 @@ void App::returnToLauncher() {
 }
 
 void App::setEditorActive(bool active) {
+    if (active && m_streamer.active()) {
+        if (!m_worldStem.empty()) {
+            ui::toast("Edytor działa na pojedynczej stacji.", true);
+            return;
+        }
+        materializeStreamed();
+    }
     m_editorActive = active;
     m_editor.cancelChain();
     if (active && m_followTrain) {
@@ -1679,7 +1772,8 @@ void App::syncWorldVisuals() {
     const te::rail::TrackNetwork& track = m_sim.track();
     if (m_sim.trackVersion() != m_trackVersionSeen) {
         m_trackVersionSeen = m_sim.trackVersion();
-        m_trackVisuals.rebuild(*m_renderer, track, m_assetsDir);
+        if (m_streamer.active()) m_trackVisuals.clear(*m_renderer);
+        else m_trackVisuals.rebuild(*m_renderer, track, m_assetsDir);
         rebuildMinimap();
         m_trackErrors = track.validate();
         rebuildTrackLabels();
@@ -1717,14 +1811,16 @@ void App::syncWorldVisuals() {
         const auto bushes = zoneBushes(m_sim.zones(), m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
         trees.insert(trees.end(), bushes.begin(), bushes.end());
         m_sceneryVisuals.rebuildZoneTrees(*m_renderer, trees, m_assetsDir);
-        if (m_grassJob.valid()) m_grassJob.get(); // the worker reads the field: finish before rebuilding it
-        m_grassField.build(m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
-        m_grassDirty = true;
-        std::vector<glm::dvec2> near;
-        near.reserve(trees.size() + m_scenery.trees.size());
-        for (const te::world::Tree& t : trees) near.emplace_back(t.x, t.z);
-        for (const te::world::Tree& t : m_scenery.trees) near.emplace_back(t.x, t.z);
-        m_ambientSound.setTrees(near);
+        if (!m_streamer.active()) {
+            if (m_grassJob.valid()) m_grassJob.get(); // the worker reads the field: finish before rebuilding it
+            m_grassField.build(m_scenery, m_sim.track(), m_sim.platforms(), m_connectors);
+            m_grassDirty = true;
+            std::vector<glm::dvec2> near;
+            near.reserve(trees.size() + m_scenery.trees.size());
+            for (const te::world::Tree& t : trees) near.emplace_back(t.x, t.z);
+            for (const te::world::Tree& t : m_scenery.trees) near.emplace_back(t.x, t.z);
+            m_ambientSound.setTrees(near);
+        }
     }
 }
 
@@ -3432,20 +3528,50 @@ int App::run() {
             saveSettings();
         }
         m_ui->beginFrame();
-        if (m_pendingScenario || m_pendingDepot) {
-            MainMenu::drawLoading(m_pendingDepot ? std::string("Lokomotywownia") : (m_pendingScenario->world.empty() ? stationTitle(m_pendingScenario->station) : worldTitle(m_pendingScenario->world)));
+        if (m_pendingScenario || m_pendingDepot || m_loadJob.valid() || m_waitChunks) {
+            if (m_pendingScenario || m_pendingDepot) {
+                m_loadTitle = m_pendingDepot ? std::string("Lokomotywownia")
+                                             : (m_pendingScenario->world.empty() ? stationTitle(m_pendingScenario->station) : worldTitle(m_pendingScenario->world));
+            }
+            MainMenu::drawLoading(m_loadTitle);
             m_ui->endFrame();
+            if (m_waitChunks) m_streamer.update(*m_renderer, m_streamFocus, 0.025);
             m_window->swapBuffers();
             if (++m_pendingFrames >= 2) {
-                m_pendingFrames = 0;
+                m_pendingFrames = 2;
                 m_launcherActive = false;
                 if (m_pendingDepot) {
                     m_pendingDepot = false;
+                    m_pendingFrames = 0;
                     startDepot();
-                } else {
-                    const te::world::Scenario sc = std::move(*m_pendingScenario);
+                } else if (m_pendingScenario) {
+                    te::world::Scenario sc = std::move(*m_pendingScenario);
                     m_pendingScenario.reset();
-                    startScenario(sc);
+                    if (m_options.editor) {
+                        m_pendingFrames = 0;
+                        startScenario(sc);
+                        if (m_pendingCab) setCameraPreset("cab");
+                        m_pendingCab = false;
+                    } else {
+                        m_loadScenario = sc;
+                        m_loadJob = std::async(std::launch::async, [sc, stations = m_stationFiles, worlds = m_worldFiles] {
+                            return game::loadMap(sc, stations, worlds);
+                        });
+                    }
+                } else if (m_loadJob.valid() && m_loadJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                    const std::shared_ptr<LoadedMap> map = m_loadJob.get();
+                    if (applyLoadedMap(*map)) {
+                        finishScenario(*m_loadScenario);
+                        m_waitChunks = true;
+                        m_waitStarted = te::nowSeconds();
+                    } else {
+                        m_pendingFrames = 0;
+                        m_launcherActive = true;
+                    }
+                    m_loadScenario.reset();
+                } else if (m_waitChunks && (m_streamer.ready(m_streamFocus, 1100.0) || te::nowSeconds() - m_waitStarted > 30.0)) {
+                    m_waitChunks = false;
+                    m_pendingFrames = 0;
                     if (m_pendingCab) setCameraPreset("cab");
                     m_pendingCab = false;
                 }

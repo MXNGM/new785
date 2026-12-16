@@ -86,6 +86,9 @@ void extrude(te::render::MeshData& out, const te::rail::TrackSegment& seg, const
     }
 }
 
+using Tile = TrackChunkBuild::Tile;
+constexpr double kTile = 256.0;
+
 te::render::Instance at(const glm::dvec3& origin, u32 color) {
     te::render::Instance inst;
     inst.position = origin;
@@ -103,9 +106,7 @@ void TrackVisuals::clear(te::render::Renderer& renderer) {
     m_stats = {};
 }
 
-void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track,
-                           const std::filesystem::path& assetsDir) {
-    clear(renderer);
+void TrackVisuals::prepare(te::render::Renderer& renderer, const std::filesystem::path& assetsDir) {
     if (!m_shared) {
         m_shared = true;
         m_rail = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_rail.dds", 110, 105, 100)});
@@ -114,73 +115,82 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         m_far = renderer.createMaterial({});
         m_sleeper = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "texture", "track_sleeper.dds", 150, 148, 145)});
     }
-    TrackVisualStats& stats = m_stats;
-    const te::render::MeshHandle sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper", m_sleeper);
-    m_meshes.push_back(sleeperMesh);
-    std::vector<te::render::Instance> sleepers;
+    if (!m_sleeperMesh) m_sleeperMesh = renderer.createMesh(te::render::makeBox(), "sleeper", m_sleeper);
+}
 
-    // Rails, ballast and bed of all segments in a 256 m tile go into one mesh each (fewer draw calls).
-    struct Tile {
-        glm::dvec3 origin{0.0};
-        te::render::MeshData rails, ballast, bed, far;
-    };
-    constexpr double kTile = 256.0;
-    std::map<std::pair<long long, long long>, Tile> tiles;
+void TrackVisuals::addSegment(TrackChunkBuild& out, const te::rail::TrackNetwork& track, te::rail::SegmentId id) const {
     const auto& segments = track.segments();
-    for (te::rail::SegmentId id = 0; id < segments.size(); ++id) {
-        const te::rail::TrackSegment& seg = segments[id];
-        const glm::dvec3 mid = seg.curve.position(seg.curve.length() * 0.5);
-        const std::pair<long long, long long> key{static_cast<long long>(std::floor(mid.x / kTile)),
-                                                  static_cast<long long>(std::floor(mid.z / kTile))};
-        Tile& tile = tiles[key];
-        if (tile.rails.vertices.empty() && tile.ballast.vertices.empty()) {
-            tile.origin = {static_cast<double>(key.first) * kTile, seg.curve.position(0.0).y, static_cast<double>(key.second) * kTile};
-        }
-        const glm::dvec3 origin = tile.origin;
-
-        const float railX = static_cast<float>(seg.gauge * 0.5) + kRailHeadWidth * 0.5f;
-        const float h = kRailHeadWidth * 0.5f;
-        te::render::MeshData& rails = tile.rails;
-        for (float side : {-1.f, 1.f}) {
-            const float cx = side * railX;
-            const ProfilePoint rail[] = {{cx - h, -kRailHeight - 0.02f}, {cx - h, 0.f}, {cx + h, 0.f},
-                                         {cx + h, -kRailHeight - 0.02f}};
-            extrude(rails, seg, origin, rail);
-        }
-        te::render::MeshData& ballast = tile.ballast;
-        // Sleeper: 1.5 m narrow gauge, 2.6 m standard gauge; ballast shoulder 0.25 m beyond it.
-        const float sleeperLength = seg.gauge > 1.2 ? 2.6f : 1.5f;
-        const float top = sleeperLength * 0.5f + 0.25f;
-        const float bottom = top + 0.55f;
-        const ProfilePoint slopeL[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}};
-        const ProfilePoint slopeR[] = {{top, kBallastTop}, {bottom, kBallastBottom}};
-        extrude(ballast, seg, origin, slopeL);
-        extrude(ballast, seg, origin, slopeR);
-        // Sleepers centered in each spacing interval, so joints between segments stay even.
-        const double len = seg.curve.length();
-        const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));
-        const double step = len / count;
-        te::render::MeshData& bedTop = tile.bed;
-        const ProfilePoint bed[] = {{-top, kBallastTop}, {top, kBallastTop}};
-        extrude(bedTop, seg, origin, bed, {0.5f / top, static_cast<float>(1.0 / (step * kBedSleepersPerRepeat))});
-        const ProfilePoint flat[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop}, {bottom, kBallastBottom}};
-        extrude(tile.far, seg, origin, flat);
-
-
-        for (int i = 0; i < count; ++i) {
-            const double s = (i + 0.5) * step;
-            const glm::dvec3 t = seg.curve.tangent(s);
-            te::render::Instance inst;
-            const double cant = te::rail::cantAt(seg, s);
-            inst.position = seg.curve.position(s) +
-                            glm::dvec3(0.0, -kRailHeight - 0.02 - kSleeperThickness * 0.5 + std::abs(cant) * 0.5, 0.0);
-            inst.rotation = glm::angleAxis(static_cast<float>(std::atan2(t.x, t.z)), glm::vec3(0.f, 1.f, 0.f));
-            if (cant != 0.0) inst.rotation = inst.rotation * glm::angleAxis(static_cast<float>(-te::rail::rollAt(seg, s)), glm::vec3(0.f, 0.f, 1.f));
-            inst.scale = {sleeperLength, kSleeperThickness, kSleeperWidth};
-            inst.color = rgba(235, 235, 235);
-            sleepers.push_back(inst);
-        }
+    auto& tiles = out.tiles;
+    auto& sleepers = out.sleepers;
+    const te::rail::TrackSegment& seg = segments[id];
+    const glm::dvec3 mid = seg.curve.position(seg.curve.length() * 0.5);
+    const std::pair<long long, long long> key{static_cast<long long>(std::floor(mid.x / kTile)),
+                                              static_cast<long long>(std::floor(mid.z / kTile))};
+    Tile& tile = tiles[key];
+    if (tile.rails.vertices.empty() && tile.ballast.vertices.empty()) {
+        tile.origin = {static_cast<double>(key.first) * kTile, seg.curve.position(0.0).y, static_cast<double>(key.second) * kTile};
     }
+    const glm::dvec3 origin = tile.origin;
+
+    const float railX = static_cast<float>(seg.gauge * 0.5) + kRailHeadWidth * 0.5f;
+    const float h = kRailHeadWidth * 0.5f;
+    te::render::MeshData& rails = tile.rails;
+    for (float side : {-1.f, 1.f}) {
+        const float cx = side * railX;
+        const ProfilePoint rail[] = {{cx - h, -kRailHeight - 0.02f}, {cx - h, 0.f}, {cx + h, 0.f},
+                                     {cx + h, -kRailHeight - 0.02f}};
+        extrude(rails, seg, origin, rail);
+    }
+    te::render::MeshData& ballast = tile.ballast;
+    // Sleeper: 1.5 m narrow gauge, 2.6 m standard gauge; ballast shoulder 0.25 m beyond it.
+    const float sleeperLength = seg.gauge > 1.2 ? 2.6f : 1.5f;
+    const float top = sleeperLength * 0.5f + 0.25f;
+    const float bottom = top + 0.55f;
+    const ProfilePoint slopeL[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}};
+    const ProfilePoint slopeR[] = {{top, kBallastTop}, {bottom, kBallastBottom}};
+    extrude(ballast, seg, origin, slopeL);
+    extrude(ballast, seg, origin, slopeR);
+    // Sleepers centered in each spacing interval, so joints between segments stay even.
+    const double len = seg.curve.length();
+    const int count = std::max(1, static_cast<int>(std::floor(len / kSleeperSpacing)));
+    const double step = len / count;
+    te::render::MeshData& bedTop = tile.bed;
+    const ProfilePoint bed[] = {{-top, kBallastTop}, {top, kBallastTop}};
+    extrude(bedTop, seg, origin, bed, {0.5f / top, static_cast<float>(1.0 / (step * kBedSleepersPerRepeat))});
+    const ProfilePoint flat[] = {{-bottom, kBallastBottom}, {-top, kBallastTop}, {top, kBallastTop}, {bottom, kBallastBottom}};
+    extrude(tile.far, seg, origin, flat);
+
+
+    for (int i = 0; i < count; ++i) {
+        const double s = (i + 0.5) * step;
+        const glm::dvec3 t = seg.curve.tangent(s);
+        te::render::Instance inst;
+        const double cant = te::rail::cantAt(seg, s);
+        inst.position = seg.curve.position(s) +
+                        glm::dvec3(0.0, -kRailHeight - 0.02 - kSleeperThickness * 0.5 + std::abs(cant) * 0.5, 0.0);
+        inst.rotation = glm::angleAxis(static_cast<float>(std::atan2(t.x, t.z)), glm::vec3(0.f, 1.f, 0.f));
+        if (cant != 0.0) inst.rotation = inst.rotation * glm::angleAxis(static_cast<float>(-te::rail::rollAt(seg, s)), glm::vec3(0.f, 0.f, 1.f));
+        inst.scale = {sleeperLength, kSleeperThickness, kSleeperWidth};
+        inst.color = rgba(235, 235, 235);
+        sleepers.push_back(inst);
+    }
+}
+
+TrackChunkBuild TrackVisuals::buildChunk(const te::rail::TrackNetwork& track, std::span<const te::u32> segments) const {
+    TrackChunkBuild out;
+    for (const te::u32 id : segments) {
+        if (id < track.segments().size()) addSegment(out, track, static_cast<te::rail::SegmentId>(id));
+    }
+    return out;
+}
+
+void TrackVisuals::uploadChunk(te::render::Renderer& renderer, TrackChunkBuild& build, std::vector<te::render::MeshHandle>& meshes,
+                               std::vector<te::render::InstanceSetHandle>& sets, TrackVisualStats* statsOut) const {
+    TrackVisualStats local;
+    TrackVisualStats& stats = statsOut ? *statsOut : local;
+    const auto& tiles = build.tiles;
+    const auto& sleepers = build.sleepers;
+    const te::render::MeshHandle sleeperMesh = m_sleeperMesh;
     for (const auto& [key, tile] : tiles) {
         stats.vertices += static_cast<u32>(tile.rails.vertices.size() + tile.ballast.vertices.size() + tile.bed.vertices.size());
         const std::string name = "track" + std::to_string(key.first) + "_" + std::to_string(key.second);
@@ -197,19 +207,29 @@ void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::Track
         for (const Part& part : parts) {
             if (part.mesh->indices.empty()) continue;
             const auto handle = renderer.createMesh(*part.mesh, name, part.material);
-            m_meshes.push_back(handle);
-            m_sets.push_back(renderer.createInstanceSet(handle, {part.instance, 1}, 1024, kTile, 1.0));
+            meshes.push_back(handle);
+            sets.push_back(renderer.createInstanceSet(handle, {part.instance, 1}, 1024, kTile, 1.0));
             // LOD: the full track up to kTrackLodDistance, then one flat strip in a single colour per tile
-            if (part.mesh == &tile.far) renderer.setInstanceSetCellRange(m_sets.back(), kTrackLodDistance, 0.0);
-            else renderer.setInstanceSetCellRange(m_sets.back(), 0.0, kTrackLodDistance);
+            if (part.mesh == &tile.far) renderer.setInstanceSetCellRange(sets.back(), kTrackLodDistance, 0.0);
+            else renderer.setInstanceSetCellRange(sets.back(), 0.0, kTrackLodDistance);
             ++stats.meshes;
         }
     }
     if (!sleepers.empty()) {
-        m_sets.push_back(renderer.createInstanceSet(sleeperMesh, sleepers, 1024, 64.0, kSleeperDistanceScale));
-        renderer.setInstanceSetCellRange(m_sets.back(), 0.0, kTrackLodDistance);
+        sets.push_back(renderer.createInstanceSet(sleeperMesh, sleepers, 1024, 64.0, kSleeperDistanceScale));
+        renderer.setInstanceSetCellRange(sets.back(), 0.0, kTrackLodDistance);
     }
-    stats.sleepers = static_cast<u32>(sleepers.size());
+    stats.sleepers += static_cast<u32>(sleepers.size());
+}
+
+void TrackVisuals::rebuild(te::render::Renderer& renderer, const te::rail::TrackNetwork& track,
+                           const std::filesystem::path& assetsDir) {
+    clear(renderer);
+    prepare(renderer, assetsDir);
+    TrackChunkBuild build;
+    for (te::rail::SegmentId id = 0; id < track.segments().size(); ++id) addSegment(build, track, id);
+    m_stats = {};
+    uploadChunk(renderer, build, m_meshes, m_sets, &m_stats);
 }
 
 } // namespace game
