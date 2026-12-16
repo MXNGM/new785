@@ -177,7 +177,56 @@ void GeneratorPanel::loadData(te::usize index) {
     std::strncpy(m_name.data(), stem.c_str(), m_name.size() - 1);
     const auto poly = m_assets / "osm" / (stem + ".geojson");
     if (std::filesystem::exists(poly)) loadPolygonFile(poly);
+    loadNeighbors(stem);
     m_message = std::format("{}: {} elements", path.filename().string(), m_data.elements.size());
+}
+
+void GeneratorPanel::loadNeighbors(const std::string& ownStem) {
+    m_neighbors.clear();
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(m_assets / "osm", ec)) {
+        if (e.path().extension() != ".geojson" || e.path().stem().string() == ownStem) continue;
+        auto p = te::osm::loadPolygonGeoJson(e.path());
+        if (!p || p.value().lonLat.size() < 3) continue;
+        Neighbor n;
+        n.name = p.value().name.empty() ? e.path().stem().string() : p.value().name;
+        n.lonLat = std::move(p.value().lonLat);
+        for (const auto& [lon, lat] : n.lonLat) n.pts.push_back(toLocal(lat, lon));
+        m_neighbors.push_back(std::move(n));
+    }
+}
+
+glm::dvec2 GeneratorPanel::snapToNeighbors(glm::dvec2 p, double radius) const {
+    double best = radius;
+    glm::dvec2 result = p;
+    for (const Neighbor& n : m_neighbors) {
+        const std::size_t count = n.pts.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            const double dv = glm::length(n.pts[i] - p);
+            if (dv < best) {
+                best = dv;
+                result = n.pts[i];
+            }
+        }
+    }
+    if (best < radius) return result;
+    for (const Neighbor& n : m_neighbors) {
+        const std::size_t count = n.pts.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            const glm::dvec2 a = n.pts[i], b = n.pts[(i + 1) % count];
+            const glm::dvec2 ab = b - a;
+            const double len2 = glm::dot(ab, ab);
+            if (len2 <= 0.0) continue;
+            const double t = std::clamp(glm::dot(p - a, ab) / len2, 0.0, 1.0);
+            const glm::dvec2 q = a + ab * t;
+            const double d = glm::length(q - p);
+            if (d < best) {
+                best = d;
+                result = q;
+            }
+        }
+    }
+    return result;
 }
 
 void GeneratorPanel::loadPolygonFile(const std::filesystem::path& path) {
@@ -556,7 +605,7 @@ void GeneratorPanel::drawMap() {
             std::memset(m_exitName.data(), 0, m_exitName.size());
             std::strncpy(m_exitName.data(), (e.name.empty() ? e.autoName : e.name).c_str(), m_exitName.size() - 1);
         } else {
-            m_polygon.push_back(toWorld(io.MousePos));
+            m_polygon.push_back(snapToNeighbors(toWorld(io.MousePos), 12.0 / m_scale));
         }
     }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && !m_polygon.empty()) m_polygon.pop_back();
@@ -592,6 +641,18 @@ void GeneratorPanel::drawMap() {
         const ImVec2 s = toScreen(lb.p);
         dl->AddCircleFilled(s, 4.f, IM_COL32(200, 30, 30, 255));
         dl->AddText({s.x + 6, s.y - 7}, IM_COL32(20, 20, 20, 255), lb.text.c_str());
+    }
+    for (const Neighbor& n : m_neighbors) {
+        pts.clear();
+        glm::dvec2 sum{0.0};
+        for (const auto& p : n.pts) {
+            pts.push_back(toScreen(p));
+            sum += p;
+        }
+        dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), IM_COL32(40, 110, 200, 255), 2.f, ImDrawFlags_Closed);
+        const ImVec2 c = toScreen(sum / static_cast<double>(n.pts.size()));
+        const ImVec2 ts = ImGui::CalcTextSize(n.name.c_str());
+        dl->AddText({c.x - ts.x * 0.5f, c.y - ts.y * 0.5f}, IM_COL32(20, 60, 140, 255), n.name.c_str());
     }
     if (!m_polygon.empty()) {
         pts.clear();

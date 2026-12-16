@@ -51,6 +51,8 @@ private:
     void scanData();
     void loadData(te::usize index);
     void loadPolygonFile(const std::filesystem::path& path);
+    void loadNeighbors(const std::string& ownStem);
+    [[nodiscard]] glm::dvec2 snapToNeighbors(glm::dvec2 p, double radius) const;
     void drawMap();
     struct ExitPoint {
         glm::dvec2 p{0.0};    // map coordinates
@@ -96,6 +98,12 @@ private:
         bool buffer = false;
     };
     std::vector<Marker> m_markers;
+    struct Neighbor {
+        std::string name;
+        std::vector<std::pair<double, double>> lonLat;
+        std::vector<glm::dvec2> pts;
+    };
+    std::vector<Neighbor> m_neighbors;
 
     glm::dvec2 m_center{0.0};
     double m_scale = 0.5; // pixels per metre

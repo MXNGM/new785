@@ -418,8 +418,16 @@ void App::finishScenario(const te::world::Scenario& scenario) {
         TE_LOG_WARN("app", "{}", r.error().message);
     }
     m_launcherActive = false;
-    setCameraPreset("train");
-    if (m_options.autostart) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
+    if (m_sim.hasVehicle()) setCameraPreset("train");
+    else {
+        setCameraPreset("origin");
+        if (!m_sim.track().segments().empty()) {
+            const glm::dvec3 p = m_sim.track().worldPosition(te::rail::TrackPosition{0, 0.0, 1});
+            m_camera.position = p + glm::dvec3(0.0, 40.0, 0.0);
+            m_camera.pitch = -0.6f;
+        }
+    }
+    if (m_options.autostart && m_sim.hasVehicle()) m_commands.push(m_sim.currentTick() + 1, 0, AutostartCommand{m_sim.cabVehicle()});
 }
 
 void App::startDepot() {
@@ -1021,7 +1029,7 @@ void App::buildTestScene() {
 
 void App::handleInput() {
     const auto& in = m_window->input();
-    {
+    if (m_sim.hasVehicle()) {
         // Held controls also from the F3 panel buttons and the cab (ImGui holds the keyboard while a button is pressed).
         const bool keys = !m_ui->wantsKeyboard();
         const te::TickIndex next = m_sim.currentTick() + 1;
@@ -1038,7 +1046,7 @@ void App::handleInput() {
             m_commands.push(next, 0, SetSandCommand{held});
         }
     }
-    if (m_ui->wantsKeyboard()) {
+    if (m_ui->wantsKeyboard() || !m_sim.hasVehicle()) {
         return;
     }
     // Simulation actions become commands applied at the next tick.
@@ -3334,8 +3342,8 @@ void App::drawDebugPanel() {
         ImGui::Text("scenery: %u meshes, %u triangles, %u trees, %zu connectors", ss.meshes, ss.triangles, ss.trees,
                     m_connectors.size());
     }
-    const te::dyn::Train& train = m_sim.train();
     if (m_sim.hasVehicle()) {
+        const te::dyn::Train& train = m_sim.train();
         const te::dyn::TrainControls& c = train.controls;
         double tractive = 0.0, maxPull = 0.0, maxPush = 0.0;
         for (const auto& v : train.vehicles) tractive += v.tractiveForce;
