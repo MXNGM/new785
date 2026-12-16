@@ -1168,21 +1168,20 @@ private:
         constexpr double piece = 15.0, lineWidth = 4.0;
         std::vector<Platform> out;
         std::unordered_set<i64> done;
-        for (const Element& el : m_data.elements) {
-            if (el.type != ElementType::Way || done.count(el.id)) continue;
-            if (!(el.tag("railway") == "platform" || (el.tag("public_transport") == "platform" && el.tag("train") == "yes"))) {
-                continue;
-            }
-            done.insert(el.id);
+        auto isPlatform = [](const Element& el) {
+            return el.tag("railway") == "platform" || (el.tag("public_transport") == "platform" && el.tag("train") == "yes");
+        };
+        auto add = [&](const std::vector<i64>& nodes) {
+            if (nodes.size() < 2) return;
             std::vector<V> pts;
-            for (const i64 n : el.nodes) {
+            for (const i64 n : nodes) {
                 const auto it = insidePos.find(n);
                 if (it != insidePos.end()) pts.push_back(it->second);
             }
-            if (pts.size() < 2) continue;
+            if (pts.size() < 2) return;
             std::vector<V> centre;
             std::vector<double> widths;
-            const bool closed = el.nodes.front() == el.nodes.back() && pts.size() >= 4;
+            const bool closed = nodes.front() == nodes.back() && pts.size() >= 4;
             if (closed) {
                 const std::vector<V> ring(pts.begin(), pts.end() - 1);
                 usize bi = 0, bj = 1;
@@ -1216,6 +1215,20 @@ private:
             for (usize k = 0; k + 1 < centre.size(); ++k) {
                 const double w = std::clamp((widths[k] + widths[k + 1]) / 2, 2.0, 15.0);
                 if (dist(centre[k], centre[k + 1]) > 0.5) out.push_back({centre[k], centre[k + 1], w});
+            }
+        };
+        for (const Element& el : m_data.elements) {
+            if (el.type == ElementType::Way && !done.count(el.id) && isPlatform(el)) {
+                done.insert(el.id);
+                add(el.nodes);
+            } else if (el.type == ElementType::Relation && isPlatform(el)) {
+                for (const Member& m : el.members) {
+                    if (m.type != ElementType::Way || m.role != "outer" || done.count(m.ref)) continue;
+                    const auto w = m_wayById.find(m.ref);
+                    if (w == m_wayById.end()) continue;
+                    done.insert(m.ref);
+                    add(w->second->nodes);
+                }
             }
         }
         return out;
@@ -2139,7 +2152,7 @@ std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonL
     const std::string wide = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", s - dlat * k, w - dlon * k, n + dlat * k, e + dlon * k);
     return "[out:json][timeout:180];(" + std::format("way[\"railway\"=\"rail\"]{0};node[\"railway\"~\"^(switch|buffer_stop|signal|"
            "level_crossing|crossing|railway_crossing|derail|milestone)$\"]{0};"
-           "way[\"railway\"=\"platform\"]{0};way[\"public_transport\"=\"platform\"][\"train\"=\"yes\"]{0};"
+           "way[\"railway\"=\"platform\"]{0};way[\"public_transport\"=\"platform\"][\"train\"=\"yes\"]{0};rel[\"railway\"=\"platform\"]{0};"
            "way[\"building\"]{0};way[\"highway\"]{0};nwr[\"landuse\"]{0};nwr[\"natural\"~\"^(wood|water|wetland|beach)$\"]{0};"
            "nwr[\"leisure\"]{0};node[\"natural\"=\"tree\"]{0};way[\"barrier\"~\"^(fence|wall)$\"]{0};"
            ");out body;>;out skel qt;node[\"railway\"~\"^(station|halt)$\"]{1};out body;",
