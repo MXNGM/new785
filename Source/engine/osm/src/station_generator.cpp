@@ -1646,7 +1646,7 @@ private:
     void buildBuildings() {
         for (const Element* w : m_ways) {
             const auto b = w->tag("building");
-            if (b.empty() || b == "no") continue;
+            if (b.empty() || b == "no" || !objectModel(*w).empty()) continue;
             if (w->nodes.size() < 4 || w->nodes.front() != w->nodes.back()) continue;
             auto ring = wayPts(*w);
             if (!ring.empty()) ring.pop_back();
@@ -1802,7 +1802,7 @@ private:
         if (mm == "silo") return "c_silo";
         if (mm == "storage_tank") return "c_tank";
         if (mm == "water_tower") return "c_water_tower";
-        if (mm == "mast") return "c_mast";
+        if (mm == "mast" || mm == "tower") return "c_mast";
         if (mm == "crane") return "c_crane";
         const auto pw = el.tag("power");
         if (pw == "tower") return "c_power_tower";
