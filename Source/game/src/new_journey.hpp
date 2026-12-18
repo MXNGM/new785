@@ -57,6 +57,7 @@ public:
     void setVehiclesDir(std::filesystem::path dir);
     void setCacheDir(std::filesystem::path dir);
     void select(const std::string& stem);
+    void selectWorld(const std::string& stem) { setMode(1); select(stem); }
     void setStep(int step) { m_step = m_prevStep = std::clamp(step, 0, 2); m_progress = static_cast<float>(m_step + 1) / 3.f; }
     void refresh(std::vector<LauncherStation> stations, std::vector<LauncherStation> worlds);
     [[nodiscard]] JourneyAction draw();

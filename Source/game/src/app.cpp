@@ -432,6 +432,7 @@ void App::initLauncher() {
     }
     m_journeyOpen = m_options.newJourney;
     m_journey.setStep(m_options.journeyStep);
+    if (!m_options.journeyWorld.empty()) m_journey.selectWorld(m_options.journeyWorld);
 }
 
 void App::startFromLauncher() { startScenario(m_launcher.scenario()); }

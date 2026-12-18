@@ -1089,11 +1089,12 @@ void NewJourney::drawStepWhere(float x, float y, float w, float h) {
             const double sc = std::min((thumbW - 8.0) / extent.x, (cardH - 24.f * s) / extent.y);
             const glm::dvec2 mid = (si->lo + si->hi) * 0.5;
             const glm::vec2 c(a.x + 18.f * s + thumbW * 0.5f, (a.y + b.y) * 0.5f);
-            for (const auto& line : si->lines) {
-                for (std::size_t k = 1; k < line.size(); ++k) {
-                    const glm::dvec2 pa = (line[k - 1] - mid) * sc, pb = (line[k] - mid) * sc;
-                    cl->AddLine({c.x + static_cast<float>(pa.x), c.y + static_cast<float>(pa.y)}, {c.x + static_cast<float>(pb.x), c.y + static_cast<float>(pb.y)}, fade(sel ? ui::kPoster : kTrack, t), 1.3f);
-                }
+            const std::size_t stride = std::max<std::size_t>(1, si->lines.size() / 500);
+            for (std::size_t li = 0; li < si->lines.size(); li += stride) {
+                const auto& line = si->lines[li];
+                if (line.size() < 2) continue;
+                const glm::dvec2 pa = (line.front() - mid) * sc, pb = (line.back() - mid) * sc;
+                cl->AddLine({c.x + static_cast<float>(pa.x), c.y + static_cast<float>(pa.y)}, {c.x + static_cast<float>(pb.x), c.y + static_cast<float>(pb.y)}, fade(sel ? ui::kPoster : kTrack, t), 1.3f);
             }
         }
         const float tx = a.x + 18.f * s + thumbW + 14.f * s;
@@ -1374,6 +1375,7 @@ void NewJourney::drawMap(float x, float y, float w, float h, bool interactive) {
     if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) m_center -= glm::dvec2(io.MouseDelta.x, io.MouseDelta.y) / m_scale;
     dl->PushClipRect({x, y}, {x + w, y + h}, true);
     for (const te::world::PlatformPiece& p : v->platforms) {
+        if (v->platforms.size() > 4000 && m_scale < 0.05) break;
         const glm::dvec2 a{p.x0, p.z0}, b{p.x1, p.z1};
         const double len = glm::length(b - a);
         if (len < 1e-6) continue;
@@ -1383,9 +1385,16 @@ void NewJourney::drawMap(float x, float y, float w, float h, bool interactive) {
     }
     const float lineWidth = std::clamp(static_cast<float>(m_scale) * 1.4f, 1.2f, 3.f);
     for (const auto& line : v->lines) {
+        if (line.size() < 2) continue;
+        glm::vec2 last = toScreen(line.front());
         for (std::size_t i = 1; i < line.size(); ++i) {
-            const glm::vec2 a = toScreen(line[i - 1]), b = toScreen(line[i]);
-            dl->AddLine({a.x, a.y}, {b.x, b.y}, fade(kTrack, m_alpha), lineWidth);
+            const glm::vec2 b = toScreen(line[i]);
+            const bool end = i + 1 == line.size();
+            const glm::vec2 d = b - last;
+            if (!end && d.x * d.x + d.y * d.y < 4.f) continue;
+            const bool outside = (last.x < x && b.x < x) || (last.x > x + w && b.x > x + w) || (last.y < y && b.y < y) || (last.y > y + h && b.y > y + h);
+            if (!outside) dl->AddLine({last.x, last.y}, {b.x, b.y}, fade(kTrack, m_alpha), lineWidth);
+            last = b;
         }
     }
     if (interactive && f) {
