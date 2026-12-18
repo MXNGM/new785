@@ -1,0 +1,18 @@
+param(
+    [string]$Message = "",
+    [string[]]$Files = @()
+)
+$ErrorActionPreference = "Stop"
+$hookFile = Join-Path $PSScriptRoot "discord.local.txt"
+if (-not (Test-Path $hookFile)) { throw "missing Tools\discord.local.txt (webhook URL, one line)" }
+$hook = (Get-Content $hookFile -Raw -Encoding UTF8).Trim()
+if (-not $Message -and $Files.Count -eq 0) { throw "give -Message and/or -Files" }
+$curlArgs = @("-sS", "-o", "NUL", "-w", "%{http_code}", "-F", "payload_json={`"username`":`"785`",`"content`":$(($Message | ConvertTo-Json -Compress))}")
+for ($i = 0; $i -lt [Math]::Min($Files.Count, 10); $i++) {
+    $full = (Resolve-Path $Files[$i]).Path
+    $curlArgs += @("-F", "files[$i]=@$full")
+}
+$curlArgs += $hook
+$code = & curl.exe @curlArgs
+if ($code -ne "200" -and $code -ne "204") { throw "Discord answered HTTP $code" }
+Write-Host "Wyslano ($code)."
