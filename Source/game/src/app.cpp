@@ -406,6 +406,7 @@ void App::initLauncher() {
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
     m_journey.setVehicleSkins(&m_vehicleSkins);
+    m_journey.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
     for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
@@ -429,6 +430,7 @@ void App::initLauncher() {
         m_launcher.setScenario(std::move(sc));
     }
     m_journeyOpen = m_options.newJourney;
+    m_journey.setStep(m_options.journeyStep);
 }
 
 void App::startFromLauncher() { startScenario(m_launcher.scenario()); }

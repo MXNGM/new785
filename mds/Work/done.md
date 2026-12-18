@@ -14,3 +14,11 @@ Czasy (cały folder z `I:\MaSZyna`, RelWithDebInfo, 12 rdzeni):
 
 Wynik: SM42 model.785m 1,82 MB (Python 1,88 MB), tex 38 MB i skins 59 MB (bez różnicy), PSNR tekstur względem wersji Pythona zwykle > 30 dB (różnice z palety).
 Panel: Styl PS1 woła C++ bezpośrednio. Do sprawdzenia przez użytkownika: wygląd w grze (SM42, ST44) i import z panelu.
+
+## 2026-12-18 S3.5 Nowa jazda: pierwsza wersja GUI (do oceny wyglądu)
+Przebudowa `new_journey.cpp/.hpp`: pełny ekran, trzy kroki z paskiem postępu (Dokąd / Czym / Jak), nagłówek i stopka w stylu plakatu, animacje wejścia (fade + przesuw, kolejne wiersze po kolei), skala od 1280x720 do 4K, Esc = krok wstecz, Enter = Dalej, strzałki w górę/dół na liście stacji.
+- Dokąd: lista stacji/światów z wyszukiwarką i miniaturą obrysu torów (ładowana stopniowo), duża mapa stacji ze statystykami.
+- Czym: pasek składu z kafelkami (sylwetka modelu, numer/malowanie na kafelku z listą, × usuwa, przeciągnięcie zmienia kolejność), biblioteka z filtrem lokomotywy/wagony. Malowanie jest teraz per pojazd w składzie.
+- Jak: mapa z kliknięciem toru, Obróć (R), Ustaw automatycznie, W kabinie / Z zewnątrz, Bez gracza, Jedź w stopce. `.scn` i `last.scn` bez zmian.
+- Miniatury: sylwetki z bocznego rzutu modelu `.785m` liczone w tle w pamięci (bez cache na dysku, do dodania po ocenie). Pliki: `--menu --journey-step N --window WxH --screenshot plik.png`.
+Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem). W repo są tylko SM42 i wm15, więc w kroku „Czym” brak wagonów.

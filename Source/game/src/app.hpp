@@ -71,6 +71,7 @@ struct LaunchOptions {
     bool launcher = false; // force the old launcher (debug: lists of stations, consists, configs)
     bool menu = false;     // force the main menu (default when no --station/--map/--editor/--screenshot)
     bool newJourney = false;
+    int journeyStep = 0;
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openWorldCreator = false; // 785editor: open the world creator at start
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start

@@ -2,6 +2,7 @@
 
 #include "ui_theme.hpp"
 
+#include "te/assets/model785.hpp"
 #include "te/world/station_file.hpp"
 #include "te/world/world_file.hpp"
 
@@ -10,25 +11,216 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
+#include <condition_variable>
+#include <cstdint>
+#include <cstring>
+#include <deque>
 #include <format>
+#include <mutex>
+#include <map>
+#include <memory>
 #include <numeric>
+#include <set>
+#include <thread>
 
 namespace game {
+
+struct Silhouette {
+    struct Run {
+        std::uint16_t x0, x1;
+        std::uint8_t level;
+    };
+    int w = 0, h = 0;
+    std::vector<std::vector<Run>> rows; // top row first
+    bool ok = false;
+};
+
+class SilhouetteCache {
+public:
+    ~SilhouetteCache() {
+        {
+            const std::lock_guard lock(m_mutex);
+            m_stop = true;
+        }
+        m_cv.notify_all();
+        if (m_thread.joinable()) m_thread.join();
+    }
+
+    void setDir(std::filesystem::path dir) {
+        const std::lock_guard lock(m_mutex);
+        m_dir = std::move(dir);
+        m_done.clear();
+        m_queued.clear();
+    }
+
+    const Silhouette* get(const std::string& id) {
+        std::unique_lock lock(m_mutex);
+        const auto it = m_done.find(id);
+        if (it != m_done.end()) return it->second.get();
+        if (m_queued.insert(id).second) {
+            m_queue.push_back(id);
+            if (!m_thread.joinable()) m_thread = std::thread([this] { run(); });
+            lock.unlock();
+            m_cv.notify_one();
+        }
+        return nullptr;
+    }
+
+private:
+    static Silhouette build(const std::filesystem::path& file) {
+        Silhouette out;
+        auto m = te::assets::loadModel785(file);
+        if (!m) return out;
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const te::assets::Model785Part& p : m.value().parts) {
+            if (p.group != te::assets::kExterior) continue;
+            for (const te::assets::MeshVertex& v : p.mesh.vertices) {
+                lo = glm::min(lo, v.position);
+                hi = glm::max(hi, v.position);
+            }
+        }
+        if (!(hi.z > lo.z) || !(hi.y > lo.y)) return out;
+        constexpr int kW = 160;
+        const float ppm = static_cast<float>(kW - 1) / (hi.z - lo.z);
+        const int h = std::clamp(static_cast<int>(std::ceil((hi.y - lo.y) * ppm)) + 1, 4, 64);
+        out.w = kW;
+        out.h = h;
+        std::vector<float> depth(static_cast<std::size_t>(kW) * static_cast<std::size_t>(h), -1e30f);
+        std::vector<std::uint8_t> level(depth.size(), 0);
+        for (const te::assets::Model785Part& p : m.value().parts) {
+            if (p.group != te::assets::kExterior) continue;
+            const auto& vs = p.mesh.vertices;
+            for (std::size_t i = 0; i + 2 < p.mesh.indices.size(); i += 3) {
+                const glm::vec3 a = vs[p.mesh.indices[i]].position, b = vs[p.mesh.indices[i + 1]].position, c = vs[p.mesh.indices[i + 2]].position;
+                const glm::vec3 n = glm::cross(b - a, c - a);
+                const float nl = glm::length(n);
+                const float shade = nl > 1e-9f ? std::abs(n.x) / nl : 0.f;
+                const int lvl = 1 + std::min(3, static_cast<int>(shade * 4.f));
+                const glm::vec2 pa((a.z - lo.z) * ppm, (hi.y - a.y) * ppm), pb((b.z - lo.z) * ppm, (hi.y - b.y) * ppm), pc((c.z - lo.z) * ppm, (hi.y - c.y) * ppm);
+                const float minX = std::min({pa.x, pb.x, pc.x}), maxX = std::max({pa.x, pb.x, pc.x});
+                const float minY = std::min({pa.y, pb.y, pc.y}), maxY = std::max({pa.y, pb.y, pc.y});
+                const float det = (pb.y - pc.y) * (pa.x - pc.x) + (pc.x - pb.x) * (pa.y - pc.y);
+                const bool degenerate = std::abs(det) < 1e-6f;
+                for (int y = std::max(0, static_cast<int>(std::floor(minY))); y <= std::min(h - 1, static_cast<int>(std::floor(maxY))); ++y) {
+                    for (int x = std::max(0, static_cast<int>(std::floor(minX))); x <= std::min(kW - 1, static_cast<int>(std::floor(maxX))); ++x) {
+                        const glm::vec2 q(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+                        float depthHere = (a.x + b.x + c.x) / 3.f;
+                        if (!degenerate) {
+                            const float l1 = ((pb.y - pc.y) * (q.x - pc.x) + (pc.x - pb.x) * (q.y - pc.y)) / det;
+                            const float l2 = ((pc.y - pa.y) * (q.x - pc.x) + (pa.x - pc.x) * (q.y - pc.y)) / det;
+                            const float l3 = 1.f - l1 - l2;
+                            if (l1 < -0.02f || l2 < -0.02f || l3 < -0.02f) continue;
+                            depthHere = l1 * a.x + l2 * b.x + l3 * c.x;
+                        }
+                        const std::size_t k = static_cast<std::size_t>(y) * kW + static_cast<std::size_t>(x);
+                        if (depthHere > depth[k]) {
+                            depth[k] = depthHere;
+                            level[k] = static_cast<std::uint8_t>(lvl);
+                        }
+                    }
+                }
+            }
+        }
+        out.rows.resize(static_cast<std::size_t>(h));
+        for (int y = 0; y < h; ++y) {
+            int x = 0;
+            while (x < kW) {
+                const std::uint8_t l = level[static_cast<std::size_t>(y) * kW + static_cast<std::size_t>(x)];
+                int e = x;
+                while (e + 1 < kW && level[static_cast<std::size_t>(y) * kW + static_cast<std::size_t>(e) + 1] == l) ++e;
+                if (l != 0) out.rows[static_cast<std::size_t>(y)].push_back({static_cast<std::uint16_t>(x), static_cast<std::uint16_t>(e), l});
+                x = e + 1;
+            }
+        }
+        out.ok = true;
+        return out;
+    }
+
+    void run() {
+        for (;;) {
+            std::string id;
+            std::filesystem::path dir;
+            {
+                std::unique_lock lock(m_mutex);
+                m_cv.wait(lock, [&] { return m_stop || !m_queue.empty(); });
+                if (m_stop) return;
+                id = std::move(m_queue.front());
+                m_queue.pop_front();
+                dir = m_dir;
+            }
+            auto sil = std::make_unique<Silhouette>(build(dir / id / "model" / "model.785m"));
+            const std::lock_guard lock(m_mutex);
+            m_done[id] = std::move(sil);
+        }
+    }
+
+    std::mutex m_mutex;
+    std::condition_variable m_cv;
+    std::thread m_thread;
+    std::deque<std::string> m_queue;
+    std::set<std::string> m_queued;
+    std::map<std::string, std::unique_ptr<Silhouette>> m_done;
+    std::filesystem::path m_dir;
+    bool m_stop = false;
+};
+
 namespace {
 
-constexpr ImGuiWindowFlags kPanel = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
 constexpr ImU32 kMapBg = IM_COL32(8, 22, 44, 255);
 constexpr ImU32 kTrack = IM_COL32(154, 160, 166, 255);
 constexpr ImU32 kPlatform = IM_COL32(70, 80, 94, 255);
 constexpr ImU32 kWagon = IM_COL32(244, 244, 239, 255);
 constexpr ImU32 kPreview = IM_COL32(242, 194, 0, 120);
+constexpr ImU32 kCard = IM_COL32(18, 48, 90, 255);
+constexpr ImU32 kCardHot = IM_COL32(28, 66, 118, 255);
+constexpr const char* kStepNames[3] = {"DOKĄD", "CZYM", "JAK"};
 
 glm::dvec2 xz(const glm::dvec3& p) { return {p.x, p.z}; }
 
 std::string decimal(double v, int digits) {
     std::string s = std::format("{:.{}f}", v, digits);
     std::replace(s.begin(), s.end(), '.', ',');
+    return s;
+}
+
+float ease(float t) {
+    t = std::clamp(t, 0.f, 1.f);
+    const float u = 1.f - t;
+    return 1.f - u * u * u;
+}
+
+ImU32 fade(ImU32 c, float a) {
+    const ImU32 alpha = static_cast<ImU32>(static_cast<float>((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.f, 1.f));
+    return (c & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
+}
+
+ImU32 scaled(ImU32 c, float f) {
+    auto ch = [&](int shift) { return static_cast<ImU32>(std::clamp(static_cast<float>((c >> shift) & 0xFF) * f, 0.f, 255.f)); };
+    return (c & IM_COL32_A_MASK) | (ch(IM_COL32_R_SHIFT) << IM_COL32_R_SHIFT) | (ch(IM_COL32_G_SHIFT) << IM_COL32_G_SHIFT) | (ch(IM_COL32_B_SHIFT) << IM_COL32_B_SHIFT);
+}
+
+float textWidth(float size, const char* t) { return ui::displayFont()->CalcTextSizeA(size, FLT_MAX, 0.f, t).x; }
+
+void text(ImDrawList* dl, float size, ImVec2 p, ImU32 c, const std::string& t) { dl->AddText(ui::displayFont(), size, p, c, t.c_str()); }
+
+void smallText(ImDrawList* dl, ImVec2 p, ImU32 c, const std::string& t) { dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), p, c, t.c_str()); }
+
+std::string fitText(float size, const std::string& t, float maxWidth) {
+    if (textWidth(size, t.c_str()) <= maxWidth) return t;
+    std::string s = t;
+    while (!s.empty() && textWidth(size, (s + "...").c_str()) > maxWidth) {
+        std::size_t cut = s.size() - 1;
+        while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80) --cut;
+        s.resize(cut);
+    }
+    return s + "...";
+}
+
+std::string lowerCase(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
 
@@ -42,7 +234,32 @@ void frontArrow(ImDrawList* dl, glm::vec2 front, glm::vec2 back, ImU32 color) {
     dl->AddTriangleFilled({tip.x, tip.y}, {base.x + side.x * 7.f, base.y + side.y * 7.f}, {base.x - side.x * 7.f, base.y - side.y * 7.f}, color);
 }
 
+void drawSilhouette(ImDrawList* dl, const Silhouette* sil, ImVec2 origin, float width, float maxHeight, ImU32 base, float alpha, bool bottomAlign) {
+    if (!sil || !sil->ok) {
+        dl->AddRectFilled({origin.x, origin.y + maxHeight * 0.4f}, {origin.x + width, origin.y + maxHeight * 0.8f}, fade(IM_COL32(244, 244, 239, 18), alpha));
+        return;
+    }
+    float sx = width / static_cast<float>(sil->w);
+    if (static_cast<float>(sil->h) * sx > maxHeight) sx = maxHeight / static_cast<float>(sil->h);
+    const float drawW = sx * static_cast<float>(sil->w);
+    const float drawH = sx * static_cast<float>(sil->h);
+    const float ox = origin.x + (width - drawW) * 0.5f;
+    const float oy = origin.y + (bottomAlign ? maxHeight - drawH : (maxHeight - drawH) * 0.5f);
+    static constexpr float kShade[5] = {0.f, 0.34f, 0.55f, 0.78f, 1.f};
+    for (int y = 0; y < sil->h; ++y) {
+        for (const Silhouette::Run& r : sil->rows[static_cast<std::size_t>(y)]) {
+            dl->AddRectFilled({ox + sx * r.x0, oy + sx * static_cast<float>(y)}, {ox + sx * static_cast<float>(r.x1 + 1), oy + sx * static_cast<float>(y + 1) + 0.5f},
+                              fade(scaled(base, kShade[r.level]), alpha));
+        }
+    }
+}
+
 } // namespace
+
+NewJourney::NewJourney() : m_sil(std::make_unique<SilhouetteCache>()) {}
+NewJourney::~NewJourney() = default;
+
+void NewJourney::setVehiclesDir(std::filesystem::path dir) { m_sil->setDir(std::move(dir)); }
 
 void NewJourney::setStations(std::vector<LauncherStation> stations) {
     m_stations = std::move(stations);
@@ -64,6 +281,10 @@ void NewJourney::refresh(std::vector<LauncherStation> stations, std::vector<Laun
     setStations(std::move(stations));
     setWorlds(std::move(worlds));
     m_mode = mode == 1 && m_worlds.empty() ? 0 : mode;
+    m_step = 0;
+    m_prevStep = 0;
+    m_progress = 0.f;
+    m_enter = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
     if (!stem.empty()) select(stem);
     else if (!list().empty()) select(list().front().stem);
 }
@@ -75,6 +296,15 @@ void NewJourney::setMode(int mode) {
     if (!list().empty()) select(list().front().stem);
 }
 
+void NewJourney::gotoStep(int step) {
+    step = std::clamp(step, 0, 2);
+    if (step == m_step) return;
+    m_prevStep = m_step;
+    m_step = step;
+    m_enter = ImGui::GetTime();
+    m_viewFitted = false;
+}
+
 void NewJourney::select(const std::string& stem) {
     const auto& items = list();
     const auto it = std::find_if(items.begin(), items.end(), [&](const LauncherStation& s) { return s.stem == stem; });
@@ -82,10 +312,11 @@ void NewJourney::select(const std::string& stem) {
     m_error.clear();
     m_viewFitted = false;
     m_started = true;
+    m_scrollToSel = true;
     if (!m_vehicles || items.empty()) return;
     const StationInfo& st = current();
-    std::erase_if(m_consist, [&](const std::string& v) {
-        const auto d = m_vehicles->find(v);
+    std::erase_if(m_consist, [&](const Car& v) {
+        const auto d = m_vehicles->find(v.id);
         return d == m_vehicles->end() || std::abs(d->second.gauge - st.gauge) > 0.01;
     });
     if (m_consist.empty()) {
@@ -95,8 +326,10 @@ void NewJourney::select(const std::string& stem) {
             if (def.powered() && loco.empty()) loco = id;
             if (!def.powered() && wagon.empty()) wagon = id;
         }
-        if (!loco.empty()) m_consist.push_back(loco);
-        if (!wagon.empty()) m_consist.insert(m_consist.end(), 4, wagon);
+        if (!loco.empty()) m_consist.push_back({loco, {}});
+        if (!wagon.empty()) {
+            for (int i = 0; i < 4; ++i) m_consist.push_back({wagon, {}});
+        }
     }
     autoPlace();
 }
@@ -199,8 +432,8 @@ std::string NewJourney::vehicleLabel(const std::string& stem) const {
 }
 
 bool NewJourney::hasLoco() const {
-    return m_vehicles && std::any_of(m_consist.begin(), m_consist.end(), [&](const std::string& v) {
-               const auto it = m_vehicles->find(v);
+    return m_vehicles && std::any_of(m_consist.begin(), m_consist.end(), [&](const Car& v) {
+               const auto it = m_vehicles->find(v.id);
                return it != m_vehicles->end() && it->second.powered();
            });
 }
@@ -211,7 +444,7 @@ bool NewJourney::layout(const StationInfo& st, te::rail::TrackPosition front, st
     te::rail::TrackPosition pos = front;
     double previous = 0.0;
     for (std::size_t i = 0; i < m_consist.size(); ++i) {
-        const auto it = m_vehicles->find(m_consist[i]);
+        const auto it = m_vehicles->find(m_consist[i].id);
         if (it == m_vehicles->end()) return false;
         const double len = it->second.length;
         if (i > 0) {
@@ -266,13 +499,22 @@ void NewJourney::consistChanged() {
     autoPlace();
 }
 
+void NewJourney::addCar(const std::string& id) {
+    const auto it = m_vehicles->find(id);
+    if (it == m_vehicles->end()) return;
+    if (it->second.powered() && !hasLoco()) m_consist.insert(m_consist.begin(), {id, {}});
+    else m_consist.push_back({id, {}});
+    consistChanged();
+}
+
 void NewJourney::fitView() {
     const StationInfo& st = current();
     if (st.lines.empty()) return;
     m_center = (st.lo + st.hi) * 0.5;
     const glm::dvec2 extent = glm::max(st.hi - st.lo, glm::dvec2(50.0));
-    m_scale = std::min((m_mapSize.x - 60.0) / extent.x, (m_mapSize.y - 140.0) / extent.y);
+    m_scale = std::min((m_mapSize.x - 80.0) / extent.x, (m_mapSize.y - 160.0) / extent.y);
     if (!(m_scale > 0.0)) m_scale = 1.0;
+    m_center.y -= 40.0 / m_scale;
     m_viewFitted = true;
 }
 
@@ -285,89 +527,483 @@ glm::dvec2 NewJourney::toWorld(const glm::vec2& p) const {
     return m_center + glm::dvec2(p - m_mapOrigin - m_mapSize * 0.5f) / m_scale;
 }
 
-void NewJourney::drawStations(float width, float height) {
-    ImGui::SetNextWindowPos({0.f, 0.f});
-    ImGui::SetNextWindowSize({width, height});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavyDeep);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
-    if (ImGui::Begin("##journey_stations", nullptr, kPanel | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
-        ImGui::SetCursorPos({32.f, 30.f});
-        ui::display("Nowa jazda", 50.f, ui::kSignWhite);
-        ImGui::SetCursorPos({32.f, ImGui::GetCursorPosY() + 10.f});
-        if (m_worlds.empty()) {
-            ui::display("Stacja", 22.f, ui::kConcrete);
-        } else {
-            const float half = (width - 72.f) * 0.5f;
-            if (ui::tile("Stacje", half, 38.f, m_mode == 0)) setMode(0);
-            ImGui::SameLine(0.f, 8.f);
-            if (ui::tile("Światy", half, 38.f, m_mode == 1)) setMode(1);
-        }
-        ImGui::Dummy({0.f, 10.f});
-        ImGui::SetCursorPosX(16.f);
-        ImGui::BeginChild("##list", {width - 16.f, -70.f}, ImGuiChildFlags_None);
-        for (int i = 0; i < static_cast<int>(list().size()); ++i) {
-            const LauncherStation& s = list()[static_cast<std::size_t>(i)];
-            ImGui::PushID(i);
-            if (ui::menuRow(s.name.c_str(), nullptr, width - 32.f, ui::RowStyle::Panel, true, i == m_station) && i != m_station) select(s.stem);
-            ImGui::PopID();
-        }
-        ImGui::EndChild();
-        ImGui::SetCursorPos({32.f, height - 46.f});
-        if (ui::textLink("Wróć do menu")) m_back = true;
-    }
-    ImGui::End();
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor();
+std::string NewJourney::problem() {
+    StationInfo& st = current();
+    if (!m_error.empty()) return m_error;
+    if (!st.error.empty()) return "Stacja się nie wczytała.";
+    if (m_consist.empty()) return "Dodaj pojazdy.";
+    if (!hasLoco() && !m_noPlayer) return "Dodaj lokomotywę albo wybierz Bez gracza.";
+    if (!m_placed) return "Skład nie mieści się na torach. Skróć go.";
+    return {};
 }
 
-void NewJourney::drawMap(float x, float width, float height) {
+void NewJourney::startScenario() {
+    const LauncherStation& s = list()[static_cast<std::size_t>(m_station)];
+    m_scenario = {};
+    if (m_mode == 1) m_scenario.world = s.stem;
+    else m_scenario.station = s.stem;
+    te::world::ScenarioConsist c;
+    c.front = m_front;
+    for (const Car& car : m_consist) {
+        c.vehicles.push_back(car.id);
+        std::string skin = car.skin;
+        const auto sk = m_skins ? m_skins->find(car.id) : decltype(m_skins->end()){};
+        if (!m_skins || sk == m_skins->end() || std::none_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == skin; })) skin.clear();
+        c.skins.push_back(std::move(skin));
+    }
+    c.player = !m_noPlayer;
+    c.handbrake = m_noPlayer;
+    m_scenario.noPlayer = m_noPlayer;
+    m_scenario.consists.push_back(std::move(c));
+}
+
+void NewJourney::drawHeader(float w) {
+    const float s = m_s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float h = 92.f * s;
+    dl->AddRectFilled({0.f, 0.f}, {w, h}, ui::kNavy);
+    dl->AddRectFilled({0.f, h - 4.f * s}, {w, h}, ui::kPoster);
+    const float fill = w * (m_progress);
+    dl->AddRectFilled({0.f, h - 4.f * s}, {fill, h}, ui::kSignWhite);
+    text(dl, 40.f * s, {32.f * s, 18.f * s}, ui::kSignWhite, "Nowa jazda");
+    const float box = 156.f * s;
+    const float gap = 14.f * s;
+    const float total = 3.f * box + 2.f * gap;
+    float x = (w - total) * 0.5f;
+    for (int i = 0; i < 3; ++i) {
+        const bool active = i == m_step;
+        const bool done = i < m_step;
+        ImGui::SetCursorScreenPos({x, 20.f * s});
+        ImGui::PushID(i);
+        const bool clicked = ImGui::InvisibleButton("##step", {box, 48.f * s});
+        const bool hot = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const ImVec2 a{x, 20.f * s}, b{x + box, 68.f * s};
+        dl->AddRectFilled(a, b, active ? ui::kPoster : hot && i < m_step ? kCardHot : IM_COL32(11, 30, 58, 255));
+        dl->AddRect(a, b, active ? ui::kPoster : done ? ui::kSignWhite : IM_COL32(244, 244, 239, 70), 0.f, 2.f);
+        const std::string label = std::to_string(i + 1) + "  " + kStepNames[i];
+        const float fs = 26.f * s;
+        const float tw = textWidth(fs, label.c_str());
+        text(dl, fs, {x + (box - tw) * 0.5f, 20.f * s + (48.f * s - fs) * 0.5f - 2.f * s}, active ? ui::kNavy : done ? ui::kSignWhite : ui::kConcrete, label);
+        if (clicked && i < m_step) gotoStep(i);
+        x += box + gap;
+    }
+}
+
+void NewJourney::drawFooter(float w, float h, JourneyAction& action) {
+    const float s = m_s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float fh = 92.f * s;
+    const float y = h - fh;
+    dl->AddRectFilled({0.f, y}, {w, h}, ui::kNavy);
+    dl->AddRectFilled({0.f, y}, {w, y + 2.f * s}, IM_COL32(244, 244, 239, 40));
+    ImGui::SetCursorScreenPos({32.f * s, y + 24.f * s});
+    if (ui::tile(m_step == 0 ? "Menu" : "Wstecz", 150.f * s, 44.f * s)) {
+        if (m_step == 0) action = JourneyAction::Back;
+        else gotoStep(m_step - 1);
+    }
+    ImGui::SetCursorScreenPos({32.f * s + 166.f * s, y + 34.f * s});
+    if (ui::textLink("Zaawansowane")) action = JourneyAction::Advanced;
+
+    const std::string prob = m_step >= 1 ? problem() : std::string{};
+    const LauncherStation& st = list()[static_cast<std::size_t>(m_station)];
+    double length = 0.0, mass = 0.0;
+    for (const Car& c : m_consist) {
+        if (const auto it = m_vehicles->find(c.id); it != m_vehicles->end()) {
+            length += it->second.length;
+            mass += it->second.mass / 1000.0;
+        }
+    }
+    const std::string summary = m_step == 0 ? st.name : st.name + "  ·  " + std::to_string(m_consist.size()) + " pojazdów  ·  " + decimal(length, 0) + " m  ·  " + decimal(mass, 0) + " t";
+    const float bw = 280.f * s;
+    const float textLeft = 32.f * s + 166.f * s + 170.f * s;
+    const float textRight = w - bw - 64.f * s;
+    const float avail = std::max(80.f, textRight - textLeft);
+    const bool showProblem = !prob.empty() && m_step == 2;
+    const std::string line = fitText(26.f * s, showProblem ? prob : summary, avail);
+    text(dl, 26.f * s, {textLeft, y + (fh - 26.f * s) * 0.5f - 2.f * s}, showProblem ? ui::kSignal : ui::kSignWhite, line);
+
+    const bool last = m_step == 2;
+    const bool ready = !last || prob.empty();
+    ImGui::SetCursorScreenPos({w - bw - 32.f * s, y + 14.f * s});
+    const bool go = ui::bigButton(last ? "Jedź" : "Dalej", {bw, 64.f * s}, ready) || (ready && ImGui::IsKeyPressed(ImGuiKey_Enter, false) && !ImGui::GetIO().WantTextInput);
+    if (go) {
+        if (last) {
+            startScenario();
+            action = JourneyAction::Play;
+        } else {
+            gotoStep(m_step + 1);
+        }
+    }
+}
+
+void NewJourney::drawStepWhere(float x, float y, float w, float h) {
+    const float s = m_s;
+    const float listW = std::clamp(w * 0.34f, 340.f * s, 560.f * s);
+    const float pad = 24.f * s;
+    float cy = y + pad;
+    if (!m_worlds.empty()) {
+        const float half = (listW - pad - 8.f * s) * 0.5f;
+        ImGui::SetCursorScreenPos({x + pad, cy});
+        if (ui::tile("Stacje", half, 44.f * s, m_mode == 0)) setMode(0);
+        ImGui::SetCursorScreenPos({x + pad + half + 8.f * s, cy});
+        if (ui::tile("Światy", half, 44.f * s, m_mode == 1)) setMode(1);
+        cy += 54.f * s;
+    }
+    ImGui::SetCursorScreenPos({x + pad, cy});
+    ImGui::SetNextItemWidth(listW - pad);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(18, 48, 90, 255));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(244, 244, 239, 70));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.f * s, 10.f * s});
+    ImGui::InputTextWithHint("##search", "Szukaj…", m_search, sizeof(m_search));
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    cy += 52.f * s;
+
+    std::vector<int> shown;
+    const std::string needle = lowerCase(m_search);
+    for (int i = 0; i < static_cast<int>(list().size()); ++i) {
+        if (needle.empty() || lowerCase(list()[static_cast<std::size_t>(i)].name).find(needle) != std::string::npos) shown.push_back(i);
+    }
+    if (!ImGui::GetIO().WantTextInput && !shown.empty()) {
+        const auto pos = std::find(shown.begin(), shown.end(), m_station);
+        int idx = pos == shown.end() ? 0 : static_cast<int>(pos - shown.begin());
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) idx = std::min(idx + 1, static_cast<int>(shown.size()) - 1);
+        else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) idx = std::max(idx - 1, 0);
+        if (shown[static_cast<std::size_t>(idx)] != m_station) select(list()[static_cast<std::size_t>(shown[static_cast<std::size_t>(idx)])].stem);
+    }
+
+    const float cardH = 96.f * s;
+    ImGui::SetCursorScreenPos({x + pad, cy});
+    ImGui::BeginChild("##where_list", {listW - pad, y + h - cy - pad}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    ImDrawList* cl = ImGui::GetWindowDrawList();
+    int loadedThisFrame = 0;
+    int n = 0;
+    for (const int i : shown) {
+        const LauncherStation& entry = list()[static_cast<std::size_t>(i)];
+        const std::string key = m_mode == 1 ? "w:" + entry.stem : entry.stem;
+        const bool have = m_info.contains(key) && m_info[key].loaded;
+        if (!have && loadedThisFrame == 0 && ImGui::GetCursorScreenPos().y < y + h) {
+            info(key);
+            ++loadedThisFrame;
+        }
+        const float t = ease(static_cast<float>(ImGui::GetTime() - m_enter) * 4.f - static_cast<float>(n) * 0.18f) * m_alpha;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float cw = ImGui::GetContentRegionAvail().x;
+        ImGui::PushID(i);
+        const bool clicked = ImGui::InvisibleButton("##card", {cw, cardH - 8.f * s});
+        const bool hot = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const bool sel = i == m_station;
+        if (sel && m_scrollToSel) {
+            ImGui::SetScrollHereY(0.5f);
+            m_scrollToSel = false;
+        }
+        const float slide = (1.f - t) * 30.f * s;
+        const ImVec2 a{p.x + slide, p.y}, b{p.x + cw + slide, p.y + cardH - 8.f * s};
+        cl->AddRectFilled(a, b, fade(sel ? kCardHot : hot ? kCard : IM_COL32(14, 38, 74, 255), t));
+        if (sel) cl->AddRectFilled(a, {a.x + 6.f * s, b.y}, fade(ui::kPoster, t));
+        cl->AddRect(a, b, fade(sel ? ui::kPoster : IM_COL32(244, 244, 239, 40), t), 0.f, sel ? 2.f : 1.f);
+        const float thumbW = 120.f * s;
+        const auto it = m_info.find(key);
+        if (it != m_info.end() && it->second.loaded && it->second.error.empty()) {
+            ImGui::PushClipRect(a, b, true);
+            const StationInfo& si = it->second;
+            const glm::dvec2 extent = glm::max(si.hi - si.lo, glm::dvec2(30.0));
+            const double sc = std::min((thumbW - 8.0) / extent.x, (cardH - 24.f * s) / extent.y);
+            const glm::dvec2 mid = (si.lo + si.hi) * 0.5;
+            const glm::vec2 c(a.x + 18.f * s + thumbW * 0.5f, (a.y + b.y) * 0.5f);
+            for (const auto& line : si.lines) {
+                for (std::size_t k = 1; k < line.size(); ++k) {
+                    const glm::dvec2 pa = (line[k - 1] - mid) * sc, pb = (line[k] - mid) * sc;
+                    cl->AddLine({c.x + static_cast<float>(pa.x), c.y + static_cast<float>(pa.y)}, {c.x + static_cast<float>(pb.x), c.y + static_cast<float>(pb.y)}, fade(sel ? ui::kPoster : kTrack, t), 1.3f);
+                }
+            }
+            ImGui::PopClipRect();
+        }
+        const float tx = a.x + 18.f * s + thumbW + 14.f * s;
+        const float room = b.x - tx - 12.f * s;
+        text(cl, 28.f * s, {tx, a.y + 14.f * s}, fade(ui::kSignWhite, t), fitText(28.f * s, entry.name, room));
+        if (it != m_info.end() && it->second.loaded && it->second.error.empty()) {
+            const StationInfo& si = it->second;
+            const std::string sub = decimal(si.trackKm, 1) + " km · " + std::to_string(si.switches) + " zwr.";
+            smallText(cl, {tx, a.y + 52.f * s}, fade(ui::kConcrete, t), sub);
+        } else if (it != m_info.end() && it->second.loaded) {
+            smallText(cl, {tx, a.y + 52.f * s}, fade(ui::kSignal, t), "nie wczytano");
+        }
+        if (clicked && !sel) select(entry.stem);
+        ImGui::SetCursorScreenPos({p.x, p.y + cardH});
+        ++n;
+    }
+    if (shown.empty()) smallText(cl, ImGui::GetCursorScreenPos(), ui::kConcrete, "Nic nie pasuje.");
+    ImGui::Dummy({1.f, 1.f});
+    ImGui::EndChild();
+
+    const float mx = x + listW + pad;
+    drawMap(mx, y + pad, x + w - mx - pad, h - 2.f * pad, false);
+}
+
+void NewJourney::drawStepWith(float x, float y, float w, float h) {
+    const float s = m_s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float pad = 32.f * s;
+    const float avail = w - 2.f * pad;
+    double length = 0.0, mass = 0.0;
+    for (const Car& c : m_consist) {
+        if (const auto it = m_vehicles->find(c.id); it != m_vehicles->end()) {
+            length += it->second.length;
+            mass += it->second.mass / 1000.0;
+        }
+    }
+    float cy = y + 22.f * s;
+    text(dl, 30.f * s, {x + pad, cy}, ui::kPoster, "Skład");
+    const std::string stats = m_consist.empty() ? "Pusty" : std::to_string(m_consist.size()) + " pojazdów  ·  " + decimal(length, 0) + " m  ·  " + decimal(mass, 0) + " t";
+    smallText(dl, {x + pad + 110.f * s, cy + 9.f * s}, ui::kConcrete, stats);
+    if (!m_consist.empty()) {
+        ImGui::SetCursorScreenPos({x + pad + avail - 160.f * s, cy - 4.f * s});
+        if (ui::tile("Wyczyść", 160.f * s, 38.f * s)) {
+            m_consist.clear();
+            consistChanged();
+        }
+    }
+    cy += 52.f * s;
+
+    const float stripH = 190.f * s;
+    const int n = static_cast<int>(m_consist.size());
+    const float gap = 8.f * s;
+    const float tileW = n == 0 ? 190.f * s : std::clamp((avail - gap * static_cast<float>(n - 1)) / static_cast<float>(n), 96.f * s, 210.f * s);
+    int removeAt = -1, moveFrom = -1, moveTo = -1;
+    if (n == 0) {
+        dl->AddRect({x + pad, cy}, {x + pad + avail, cy + stripH}, IM_COL32(244, 244, 239, 50), 0.f, 1.f);
+        const std::string hint = "Dodaj pojazdy z biblioteki poniżej";
+        text(dl, 26.f * s, {x + pad + (avail - textWidth(26.f * s, hint.c_str())) * 0.5f, cy + stripH * 0.5f - 14.f * s}, ui::kConcrete, hint);
+    }
+    for (int i = 0; i < n; ++i) {
+        Car& car = m_consist[static_cast<std::size_t>(i)];
+        const auto def = m_vehicles->find(car.id);
+        const bool powered = def != m_vehicles->end() && def->second.powered();
+        const float t = ease(static_cast<float>(ImGui::GetTime() - m_enter) * 4.f - static_cast<float>(i) * 0.1f) * m_alpha;
+        const float tx = x + pad + static_cast<float>(i) * (tileW + gap);
+        const ImVec2 a{tx, cy + (1.f - t) * 20.f * s}, b{tx + tileW, a.y + stripH};
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(i);
+        ImGui::InvisibleButton("##car", {tileW, stripH}, ImGuiButtonFlags_MouseButtonLeft);
+        const bool hot = ImGui::IsMouseHoveringRect(a, b) && !ImGui::IsPopupOpen("##skinpick");
+        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+            ImGui::SetDragDropPayload("CAR", &i, sizeof(int));
+            ImGui::TextUnformatted(vehicleLabel(car.id).c_str());
+            ImGui::EndDragDropSource();
+        }
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("CAR")) {
+                moveFrom = *static_cast<const int*>(pl->Data);
+                moveTo = i;
+            }
+            ImGui::EndDragDropTarget();
+        }
+        const bool tileHot = hot || ImGui::IsItemActive();
+        dl->AddRectFilled(a, b, fade(tileHot ? kCardHot : kCard, t));
+        dl->AddRect(a, b, fade(powered ? ui::kPoster : IM_COL32(244, 244, 239, 60), t), 0.f, powered ? 2.f : 1.f);
+        drawSilhouette(dl, m_sil->get(car.id), {a.x + 6.f * s, a.y + 10.f * s}, tileW - 12.f * s, 90.f * s, powered ? ui::kPoster : kWagon, t, true);
+        const float lw = tileW - 16.f * s;
+        text(dl, 24.f * s, {a.x + 10.f * s, a.y + 108.f * s}, fade(ui::kSignWhite, t), fitText(24.f * s, vehicleLabel(car.id), lw));
+        const auto sk = m_skins ? m_skins->find(car.id) : decltype(m_skins->end()){};
+        const bool hasSkins = m_skins && sk != m_skins->end() && sk->second.size() > 1;
+        if (hasSkins) {
+            const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == car.skin; });
+            const te::assets::SkinEntry& shown = cur == sk->second.end() ? sk->second.front() : *cur;
+            const std::string label = shown.number.empty() ? shown.stem : shown.number;
+            ImGui::SetCursorScreenPos({a.x + 8.f * s, a.y + 140.f * s});
+            ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(11, 30, 58, 255));
+            if (ImGui::Button((fitText(19.f, label, tileW - 50.f * s) + "  v").c_str(), {tileW - 16.f * s, std::max(30.f * s, 28.f)})) {
+                m_skinCar = i;
+                m_openSkin = true;
+            }
+            ImGui::PopStyleColor();
+        } else {
+            smallText(dl, {a.x + 10.f * s, a.y + 146.f * s}, fade(ui::kConcrete, t), decimal(def != m_vehicles->end() ? def->second.length : 0.0, 1) + " m");
+        }
+        if (hot) {
+            ImGui::SetCursorScreenPos({b.x - 34.f * s, a.y + 4.f * s});
+            if (ui::chip("##del", "×", 30.f * s)) removeAt = i;
+        }
+        ImGui::PopID();
+    }
+    if (moveFrom >= 0 && moveTo >= 0 && moveFrom != moveTo) {
+        Car moved = m_consist[static_cast<std::size_t>(moveFrom)];
+        m_consist.erase(m_consist.begin() + moveFrom);
+        m_consist.insert(m_consist.begin() + moveTo, std::move(moved));
+        consistChanged();
+    }
+    if (removeAt >= 0) {
+        m_consist.erase(m_consist.begin() + removeAt);
+        consistChanged();
+    }
+    if (m_openSkin) {
+        ImGui::OpenPopup("##skinpick");
+        m_openSkin = false;
+    }
+    if (ImGui::BeginPopup("##skinpick")) {
+        if (m_skinCar >= 0 && m_skinCar < static_cast<int>(m_consist.size()) && m_skins) {
+            Car& car = m_consist[static_cast<std::size_t>(m_skinCar)];
+            const auto sk = m_skins->find(car.id);
+            if (sk != m_skins->end()) {
+                for (const te::assets::SkinEntry& e : sk->second) {
+                    const std::string label = e.number.empty() ? e.stem : e.number + "   " + e.stem;
+                    if (ImGui::Selectable(label.c_str(), e.stem == car.skin || (car.skin.empty() && &e == &sk->second.front()))) car.skin = e.stem;
+                }
+            }
+        }
+        ImGui::EndPopup();
+    }
+    cy += stripH + 22.f * s;
+
+    text(dl, 30.f * s, {x + pad, cy}, ui::kPoster, "Biblioteka");
+    const char* filters[3] = {"Wszystkie", "Lokomotywy", "Wagony"};
+    float fx = x + pad + 210.f * s;
+    for (int i = 0; i < 3; ++i) {
+        ImGui::SetCursorScreenPos({fx, cy - 4.f * s});
+        if (ui::tile(filters[i], 172.f * s, 40.f * s, m_filter == i)) m_filter = i;
+        fx += 180.f * s;
+    }
+    cy += 52.f * s;
+
+    const StationInfo& st = current();
+    const float cardW = 240.f * s, cardH = 150.f * s;
+    const int cols = std::max(1, static_cast<int>((avail + gap) / (cardW + gap)));
+    ImGui::SetCursorScreenPos({x + pad, cy});
+    ImGui::BeginChild("##library", {avail, y + h - cy - 16.f * s}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    ImDrawList* cl = ImGui::GetWindowDrawList();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    int k = 0;
+    for (const auto& [id, def] : *m_vehicles) {
+        if (std::abs(def.gauge - st.gauge) > 0.01) continue;
+        if (m_filter == 1 && !def.powered()) continue;
+        if (m_filter == 2 && def.powered()) continue;
+        const int col = k % cols, row = k / cols;
+        const float t = ease(static_cast<float>(ImGui::GetTime() - m_enter) * 4.f - static_cast<float>(k) * 0.05f) * m_alpha;
+        const ImVec2 a{origin.x + static_cast<float>(col) * (cardW + gap), origin.y + static_cast<float>(row) * (cardH + gap) + (1.f - t) * 16.f * s};
+        const ImVec2 b{a.x + cardW, a.y + cardH};
+        ImGui::SetCursorScreenPos({a.x, origin.y + static_cast<float>(row) * (cardH + gap)});
+        ImGui::PushID(id.c_str());
+        const bool clicked = ImGui::InvisibleButton("##add", {cardW, cardH});
+        const bool hot = ImGui::IsItemHovered();
+        ImGui::PopID();
+        cl->AddRectFilled(a, b, fade(hot ? kCardHot : kCard, t));
+        cl->AddRect(a, b, fade(hot ? ui::kPoster : IM_COL32(244, 244, 239, 50), t), 0.f, hot ? 2.f : 1.f);
+        drawSilhouette(cl, m_sil->get(id), {a.x + 8.f * s, a.y + 10.f * s}, cardW - 16.f * s, 74.f * s, def.powered() ? ui::kPoster : kWagon, t, true);
+        text(cl, 24.f * s, {a.x + 12.f * s, a.y + 92.f * s}, fade(ui::kSignWhite, t), fitText(24.f * s, vehicleLabel(id), cardW - 24.f * s));
+        smallText(cl, {a.x + 12.f * s, a.y + 122.f * s}, fade(ui::kConcrete, t), std::string(def.powered() ? "lokomotywa" : "wagon") + " · " + decimal(def.length, 1) + " m");
+        if (hot) cl->AddRectFilled({b.x - 40.f * s, a.y}, {b.x, a.y + 40.f * s}, ui::kPoster);
+        if (hot) text(cl, 34.f * s, {b.x - 31.f * s, a.y + 1.f * s}, ui::kNavy, "+");
+        if (clicked) addCar(id);
+        ++k;
+    }
+    ImGui::SetCursorScreenPos({origin.x, origin.y + static_cast<float>((k + cols - 1) / cols) * (cardH + gap)});
+    ImGui::Dummy({0.f, 4.f});
+    ImGui::EndChild();
+}
+
+void NewJourney::drawStepHow(float x, float y, float w, float h) {
+    const float s = m_s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float panelW = std::clamp(w * 0.3f, 360.f * s, 520.f * s);
+    const float pad = 28.f * s;
+    drawMap(x + pad, y + pad, w - panelW - 3.f * pad, h - 2.f * pad, true);
+
+    float cx = x + w - panelW - pad;
+    float cy = y + pad;
+    const float inner = panelW;
+    const LauncherStation& st = list()[static_cast<std::size_t>(m_station)];
+    dl->AddRectFilled({cx, cy}, {cx + inner, cy + 80.f * s}, ui::kNavy);
+    dl->AddRect({cx + 5.f * s, cy + 5.f * s}, {cx + inner - 5.f * s, cy + 75.f * s}, ui::kSignWhite, 0.f, 2.f);
+    text(dl, 32.f * s, {cx + 22.f * s, cy + 20.f * s}, ui::kSignWhite, fitText(32.f * s, st.name, inner - 44.f * s));
+    cy += 100.f * s;
+
+    text(dl, 28.f * s, {cx, cy}, ui::kPoster, "Start");
+    cy += 42.f * s;
+    const float half = (inner - 10.f * s) * 0.5f;
+    ImGui::SetCursorScreenPos({cx, cy});
+    ImGui::BeginDisabled(m_noPlayer);
+    if (ui::tile("W kabinie", half, 64.f * s, m_cab && !m_noPlayer)) m_cab = true;
+    ImGui::SetCursorScreenPos({cx + half + 10.f * s, cy});
+    if (ui::tile("Z zewnątrz", half, 64.f * s, !m_cab && !m_noPlayer)) m_cab = false;
+    ImGui::EndDisabled();
+    cy += 78.f * s;
+    ImGui::SetCursorScreenPos({cx, cy});
+    if (ui::tile("Bez gracza: skład stoi, wolna kamera", inner, 56.f * s, m_noPlayer)) m_noPlayer = !m_noPlayer;
+    cy += 82.f * s;
+
+    text(dl, 28.f * s, {cx, cy}, ui::kPoster, "Pozycja");
+    cy += 42.f * s;
+    ImGui::SetCursorScreenPos({cx, cy});
+    if (ui::tile("Ustaw automatycznie", inner, 52.f * s)) {
+        m_error.clear();
+        if (!autoPlace()) m_error = "Nie ma miejsca na ten skład.";
+        m_viewFitted = false;
+    }
+    cy += 62.f * s;
+    ImGui::SetCursorScreenPos({cx, cy});
+    if (ui::tile("Obróć  (R)", inner, 52.f * s)) m_flipRequest = true;
+    cy += 70.f * s;
+    smallText(dl, {cx, cy}, ui::kConcrete, "Kliknij tor na mapie, aby postawić skład.");
+    cy += 28.f * s;
+    smallText(dl, {cx, cy}, ui::kConcrete, "Prawy przycisk przesuwa mapę, kółko zbliża.");
+    (void)h;
+}
+
+void NewJourney::drawMap(float x, float y, float w, float h, bool interactive) {
     StationInfo& st = current();
-    ImGui::SetNextWindowPos({x, 0.f});
-    ImGui::SetNextWindowSize({width, height});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, kMapBg);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
-    if (ImGui::Begin("##journey_map", nullptr, kPanel | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse)) {
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
-        m_mapOrigin = {origin.x, origin.y};
-        m_mapSize = {width, height};
-        if (!m_viewFitted) {
-            fitView();
-            std::vector<Span> spans;
-            if (m_placed && layout(st, m_front, &spans) && !spans.empty()) {
-                const glm::dvec2 a = spans.front().a, b = spans.back().b;
-                m_center = (a + b) * 0.5;
-                const double reach = std::max(glm::length(a - b) * 3.0, 450.0);
-                m_scale = std::max(m_scale, std::min(width, height) / reach);
-            }
+    const float s = m_s;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    m_mapOrigin = {x, y};
+    m_mapSize = {w, h};
+    dl->AddRectFilled({x, y}, {x + w, y + h}, fade(kMapBg, m_alpha));
+    dl->AddRect({x, y}, {x + w, y + h}, fade(IM_COL32(244, 244, 239, 50), m_alpha), 0.f, 1.f);
+    if (!st.error.empty()) {
+        text(dl, 26.f * s, {x + 24.f * s, y + 24.f * s}, ui::kSignal, fitText(26.f * s, st.error, w - 48.f * s));
+        return;
+    }
+    if (!m_viewFitted) {
+        fitView();
+        std::vector<Span> spans;
+        if (interactive && m_placed && layout(st, m_front, &spans) && !spans.empty()) {
+            const glm::dvec2 a = spans.front().a, b = spans.back().b;
+            m_center = (a + b) * 0.5;
+            const double reach = std::max(glm::length(a - b) * 3.0, 450.0);
+            m_scale = std::max(m_scale, std::min(static_cast<double>(w), static_cast<double>(h)) / reach);
         }
-        ImGui::InvisibleButton("##canvas", {width, height}, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-        const bool hovered = ImGui::IsItemHovered();
-        const bool active = ImGui::IsItemActive();
-        ImGuiIO& io = ImGui::GetIO();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (hovered && io.MouseWheel != 0.f) {
-            const glm::vec2 mouse{io.MousePos.x, io.MousePos.y};
-            const glm::dvec2 before = toWorld(mouse);
-            m_scale = std::clamp(m_scale * std::pow(1.2, io.MouseWheel), 0.02, 40.0);
-            m_center += before - toWorld(mouse);
+    }
+    ImGui::SetCursorScreenPos({x, y});
+    ImGui::InvisibleButton("##canvas", {w, h}, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const bool hovered = ImGui::IsItemHovered();
+    const bool active = ImGui::IsItemActive();
+    ImGuiIO& io = ImGui::GetIO();
+    if (hovered && io.MouseWheel != 0.f) {
+        const glm::vec2 mouse{io.MousePos.x, io.MousePos.y};
+        const glm::dvec2 before = toWorld(mouse);
+        m_scale = std::clamp(m_scale * std::pow(1.2, io.MouseWheel), 0.02, 40.0);
+        m_center += before - toWorld(mouse);
+    }
+    if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) m_center -= glm::dvec2(io.MouseDelta.x, io.MouseDelta.y) / m_scale;
+    dl->PushClipRect({x, y}, {x + w, y + h}, true);
+    for (const te::world::PlatformPiece& p : st.platforms) {
+        const glm::dvec2 a{p.x0, p.z0}, b{p.x1, p.z1};
+        const double len = glm::length(b - a);
+        if (len < 1e-6) continue;
+        const glm::dvec2 n = glm::dvec2(-(b - a).y, (b - a).x) / len * (p.width * 0.5);
+        const glm::vec2 q[4] = {toScreen(a + n), toScreen(b + n), toScreen(b - n), toScreen(a - n)};
+        dl->AddQuadFilled({q[0].x, q[0].y}, {q[1].x, q[1].y}, {q[2].x, q[2].y}, {q[3].x, q[3].y}, fade(kPlatform, m_alpha));
+    }
+    const float lineWidth = std::clamp(static_cast<float>(m_scale) * 1.4f, 1.2f, 3.f);
+    for (const auto& line : st.lines) {
+        for (std::size_t i = 1; i < line.size(); ++i) {
+            const glm::vec2 a = toScreen(line[i - 1]), b = toScreen(line[i]);
+            dl->AddLine({a.x, a.y}, {b.x, b.y}, fade(kTrack, m_alpha), lineWidth);
         }
-        if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) m_center -= glm::dvec2(io.MouseDelta.x, io.MouseDelta.y) / m_scale;
-        for (const te::world::PlatformPiece& p : st.platforms) {
-            const glm::dvec2 a{p.x0, p.z0}, b{p.x1, p.z1};
-            const double len = glm::length(b - a);
-            if (len < 1e-6) continue;
-            const glm::dvec2 n = glm::dvec2(-(b - a).y, (b - a).x) / len * (p.width * 0.5);
-            const glm::vec2 q[4] = {toScreen(a + n), toScreen(b + n), toScreen(b - n), toScreen(a - n)};
-            dl->AddQuadFilled({q[0].x, q[0].y}, {q[1].x, q[1].y}, {q[2].x, q[2].y}, {q[3].x, q[3].y}, kPlatform);
-        }
-        const float lineWidth = std::clamp(static_cast<float>(m_scale) * 1.4f, 1.2f, 3.f);
-        for (const auto& line : st.lines) {
-            for (std::size_t i = 1; i < line.size(); ++i) {
-                const glm::vec2 a = toScreen(line[i - 1]), b = toScreen(line[i]);
-                dl->AddLine({a.x, a.y}, {b.x, b.y}, kTrack, lineWidth);
-            }
-        }
+    }
+    if (interactive) {
         const float trainWidth = std::clamp(static_cast<float>(m_scale) * 3.2f, 5.f, 14.f);
         auto drawTrain = [&](const std::vector<Span>& spans, bool preview) {
             for (const Span& v : spans) {
@@ -385,9 +1021,9 @@ void NewJourney::drawMap(float x, float width, float height) {
         bool hoverValid = false;
         bool hoverTrack = false;
         te::rail::TrackPosition hover{};
-        if (hovered && st.error.empty() && !m_consist.empty()) {
-            const glm::dvec2 w = toWorld({io.MousePos.x, io.MousePos.y});
-            if (const auto near = st.net.nearest({w.x, 0.0, w.y}, 14.0 / m_scale)) {
+        if (hovered && !m_consist.empty()) {
+            const glm::dvec2 wp = toWorld({io.MousePos.x, io.MousePos.y});
+            if (const auto near = st.net.nearest({wp.x, 0.0, wp.y}, 14.0 / m_scale)) {
                 hoverTrack = true;
                 hover = {near->segment, near->s, m_placed ? m_front.direction : te::i8{1}};
                 std::vector<Span> spans;
@@ -407,219 +1043,80 @@ void NewJourney::drawMap(float x, float width, float height) {
                 m_error = "Tu skład się nie zmieści.";
             }
         }
-        ImGui::SetCursorScreenPos({origin.x + 20.f, origin.y + height - 64.f});
-        const bool flip = ui::tile("Obróć", 120.f, 44.f) || ImGui::IsKeyPressed(ImGuiKey_R, false);
-        if (flip && m_placed) {
-            te::rail::TrackPosition flipped = m_front;
-            flipped.direction = static_cast<te::i8>(-flipped.direction);
-            if (layout(st, flipped, nullptr)) m_front = flipped;
-            else m_error = "Po obróceniu skład się nie zmieści.";
+        if (m_flipRequest || ImGui::IsKeyPressed(ImGuiKey_R, false)) {
+            m_flipRequest = false;
+            if (m_placed) {
+                te::rail::TrackPosition flipped = m_front;
+                flipped.direction = static_cast<te::i8>(-flipped.direction);
+                if (layout(st, flipped, nullptr)) m_front = flipped;
+                else m_error = "Po obróceniu skład się nie zmieści.";
+            }
         }
-        ImGui::SetCursorScreenPos({origin.x + 150.f, origin.y + height - 64.f});
-        if (ui::tile(m_mode == 1 ? "Cały świat" : "Cała stacja", 160.f, 44.f)) fitView();
-        ImGui::SetCursorScreenPos({origin.x + 20.f, origin.y + 18.f});
-        ui::display("Kliknij tor, aby postawić skład", 22.f, IM_COL32(244, 244, 239, 150));
     }
-    ImGui::End();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-}
-
-void NewJourney::drawPanel(float x, float width, float height, JourneyAction& action) {
-    StationInfo& st = current();
-    ImGui::SetNextWindowPos({x, 0.f});
-    ImGui::SetNextWindowSize({width, height});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavyDeep);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {26.f, 26.f});
-    if (ImGui::Begin("##journey_panel", nullptr, kPanel | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
-        const LauncherStation& s = list()[static_cast<std::size_t>(m_station)];
-        const float inner = width - 52.f;
-        {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            const float size = 38.f;
-            const ImVec2 t = ui::displayFont()->CalcTextSizeA(size, FLT_MAX, 0.f, s.name.c_str());
-            const ImVec2 a = ImGui::GetCursorScreenPos();
-            const ImVec2 b{a.x + std::min(inner, t.x + 52.f), a.y + t.y + 24.f};
-            dl->AddRectFilled(a, b, ui::kNavy);
-            dl->AddRect({a.x + 5.f, a.y + 5.f}, {b.x - 5.f, b.y - 5.f}, ui::kSignWhite, 0.f, 2.f);
-            dl->AddText(ui::displayFont(), size, {a.x + 26.f, a.y + 12.f}, ui::kSignWhite, s.name.c_str());
-            ImGui::Dummy({inner, b.y - a.y + 10.f});
-        }
-        if (!st.error.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignal);
-            ImGui::TextWrapped("%s", st.error.c_str());
-            ImGui::PopStyleColor();
-        } else {
-            auto stat = [&](const char* name, const std::string& value) {
-                ImGui::BeginGroup();
-                ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
-                ImGui::TextUnformatted(name);
-                ImGui::PopStyleColor();
-                ui::display(value.c_str(), 26.f, ui::kSignWhite);
-                ImGui::EndGroup();
-                ImGui::SameLine(0.f, 30.f);
-            };
-            stat("Tory", decimal(st.trackKm, 1) + " km");
-            stat("Zwrotnice", std::to_string(st.switches));
-            stat("Perony", std::to_string(static_cast<int>(std::lround(st.platformM))) + " m");
-            if (st.tiles > 0) stat("Kafle", std::to_string(st.tiles));
-            ImGui::NewLine();
-            if (!st.exits.empty()) {
-                ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
-                ImGui::TextWrapped("Wyjazdy: %s", st.exits.c_str());
-                ImGui::PopStyleColor();
-            }
-        }
-        const float footer = 176.f;
-        ImGui::BeginChild("##consist", {0.f, -footer}, ImGuiChildFlags_None);
-        const float cw = ImGui::GetContentRegionAvail().x - 2.f;
-        double length = 0.0, mass = 0.0;
-        for (const std::string& v : m_consist) {
-            if (const auto it = m_vehicles->find(v); it != m_vehicles->end()) {
-                length += it->second.length;
-                mass += it->second.mass / 1000.0;
-            }
-        }
-        ui::heading("Skład");
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
-        if (m_consist.empty()) ImGui::TextUnformatted("Pusty. Dodaj pojazdy poniżej.");
-        else ImGui::Text("%zu pojazdów, %s m, %s t", m_consist.size(), decimal(length, 0).c_str(), decimal(mass, 0).c_str());
-        ImGui::PopStyleColor();
-        ImGui::Dummy({0.f, 4.f});
-        bool changed = false;
-        std::size_t i = 0;
-        int row = 0;
-        while (i < m_consist.size() && !changed) {
-            std::size_t j = i;
-            while (j < m_consist.size() && m_consist[j] == m_consist[i]) ++j;
-            const std::size_t count = j - i;
-            ImGui::PushID(row++);
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + cw, p.y + 38.f}, IM_COL32(244, 244, 239, 12));
-            const auto def = m_vehicles->find(m_consist[i]);
-            const bool powered = def != m_vehicles->end() && def->second.powered();
-            ImGui::GetWindowDrawList()->AddRectFilled(p, {p.x + 4.f, p.y + 38.f}, powered ? ui::kPoster : kWagon);
-            ImGui::SetCursorScreenPos({p.x + 16.f, p.y + 5.f});
-            ui::display(vehicleLabel(m_consist[i]).c_str(), 24.f, ui::kSignWhite);
-            const std::string n = std::format("× {}", count);
-            ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f, p.y + 5.f});
-            ui::display(n.c_str(), 24.f, ui::kSignWhite);
-            if (const auto sk = m_skins ? m_skins->find(m_consist[i]) : decltype(m_skins->end()){}; m_skins && sk != m_skins->end() && sk->second.size() > 1) {
-                std::string& chosen = m_skinPick[m_consist[i]];
-                const auto cur = std::find_if(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == chosen; });
-                const te::assets::SkinEntry& shown = cur == sk->second.end() ? sk->second.front() : *cur;
-                ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f - 64.f - 150.f, p.y + 6.f});
-                ImGui::SetNextItemWidth(140.f);
-                if (ImGui::BeginCombo("##skin", shown.number.empty() ? shown.stem.c_str() : shown.number.c_str())) {
-                    for (const te::assets::SkinEntry& e : sk->second) {
-                        if (ImGui::Selectable((e.number.empty() ? e.stem : e.number + "  " + e.stem).c_str(), &e == &shown)) chosen = e.stem;
-                    }
-                    ImGui::EndCombo();
-                }
-            }
-            ImGui::SetCursorScreenPos({p.x + cw - 3.f * 34.f + 4.f, p.y + 4.f});
-            if (ui::chip("##minus", "-")) {
-                m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i));
-                changed = true;
-            }
-            ImGui::SameLine(0.f, 4.f);
-            if (ui::chip("##plus", "+") && !changed) {
-                m_consist.insert(m_consist.begin() + static_cast<std::ptrdiff_t>(i), std::string(m_consist[i]));
-                changed = true;
-            }
-            ImGui::SameLine(0.f, 4.f);
-            if (ui::chip("##del", "×") && !changed) {
-                m_consist.erase(m_consist.begin() + static_cast<std::ptrdiff_t>(i), m_consist.begin() + static_cast<std::ptrdiff_t>(j));
-                changed = true;
-            }
-            ImGui::SetCursorScreenPos({p.x, p.y + 42.f});
-            ImGui::Dummy({0.f, 0.f});
-            ImGui::PopID();
-            i = j;
-        }
-        ui::heading("Dodaj");
-        int k = 0;
-        const float tileW = (cw - 8.f) * 0.5f;
-        for (const auto& [id, def] : *m_vehicles) {
-            if (std::abs(def.gauge - st.gauge) > 0.01) continue;
-            const std::string label = "+ " + vehicleLabel(id);
-            ImGui::PushID(id.c_str());
-            if (k % 2 == 1) ImGui::SameLine(0.f, 8.f);
-            if (ui::tile(label.c_str(), tileW, 44.f) && !changed) {
-                if (def.powered() && !hasLoco()) m_consist.insert(m_consist.begin(), id);
-                else m_consist.push_back(id);
-                changed = true;
-            }
-            ImGui::PopID();
-            ++k;
-        }
-        if (!m_consist.empty()) {
-            ImGui::Dummy({0.f, 6.f});
-            if (ui::textLink("Wyczyść skład") && !changed) {
-                m_consist.clear();
-                changed = true;
-            }
-        }
-        if (changed) consistChanged();
-        ui::heading("Start");
-        const float half = (cw - 8.f) * 0.5f;
-        if (ui::tile("W kabinie", half, 44.f, m_cab)) m_cab = true;
-        ImGui::SameLine(0.f, 8.f);
-        if (ui::tile("Z zewnątrz", half, 44.f, !m_cab)) m_cab = false;
-        if (ui::tile("Bez gracza: skład tylko stoi, swobodna kamera", cw, 44.f, m_noPlayer)) m_noPlayer = !m_noPlayer;
-        ImGui::EndChild();
-        ImGui::Dummy({0.f, 8.f});
-        std::string problem = m_error;
-        if (problem.empty() && !st.error.empty()) problem = "Stacja się nie wczytała.";
-        if (problem.empty() && !hasLoco() && !m_noPlayer) problem = "Dodaj lokomotywę.";
-        if (problem.empty() && m_consist.empty()) problem = "Dodaj pojazdy.";
-        if (problem.empty() && !m_placed) problem = "Skład nie mieści się na torach. Skróć go.";
-        ImGui::PushStyleColor(ImGuiCol_Text, ui::kSignal);
-        ImGui::TextUnformatted(problem.c_str());
-        ImGui::PopStyleColor();
-        ImGui::Dummy({0.f, 8.f});
-        const bool ready = st.error.empty() && (hasLoco() || m_noPlayer) && !m_consist.empty() && m_placed;
-        if (ui::bigButton("Jedź", {inner, 62.f}, ready)) {
-            m_scenario = {};
-            if (m_mode == 1) m_scenario.world = s.stem;
-            else m_scenario.station = s.stem;
-            te::world::ScenarioConsist c;
-            c.front = m_front;
-            c.vehicles = m_consist;
-            for (const std::string& v : m_consist) {
-                const auto pick = m_skinPick.find(v);
-                std::string skin = pick == m_skinPick.end() ? std::string{} : pick->second;
-                const auto sk = m_skins ? m_skins->find(v) : decltype(m_skins->end()){};
-                if (!m_skins || sk == m_skins->end() || std::none_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == skin; })) skin.clear();
-                c.skins.push_back(std::move(skin));
-            }
-            c.player = !m_noPlayer;
-            c.handbrake = m_noPlayer;
-            m_scenario.noPlayer = m_noPlayer;
-            m_scenario.consists.push_back(std::move(c));
-            action = JourneyAction::Play;
-        }
-        ImGui::Dummy({0.f, 8.f});
-        if (ui::textLink("Zaawansowane")) action = JourneyAction::Advanced;
+    dl->PopClipRect();
+    ImGui::SetCursorScreenPos({x + 20.f * s, y + h - 62.f * s});
+    if (ui::tile(m_mode == 1 ? "Cały świat" : "Cała stacja", 170.f * s, 42.f * s)) fitView();
+    const std::string title = list()[static_cast<std::size_t>(m_station)].name;
+    if (!interactive) {
+        text(dl, 38.f * s, {x + 22.f * s, y + 16.f * s}, ui::kSignWhite, fitText(38.f * s, title, w - 44.f * s));
+        std::string stats;
+        auto add = [&](const std::string& part) { stats += (stats.empty() ? "" : "   ·   ") + part; };
+        add(decimal(st.trackKm, 1) + " km torów");
+        add(std::to_string(st.switches) + " zwrotnic");
+        add(std::to_string(static_cast<int>(std::lround(st.platformM))) + " m peronów");
+        if (st.tiles > 0) add(std::to_string(st.tiles) + " kafli");
+        smallText(dl, {x + 24.f * s, y + 64.f * s}, ui::kConcrete, stats);
+        if (!st.exits.empty()) smallText(dl, {x + 24.f * s, y + 88.f * s}, ui::kConcrete, "Wyjazdy: " + st.exits);
     }
-    ImGui::End();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
 }
 
 JourneyAction NewJourney::draw() {
     JourneyAction action = JourneyAction::None;
     if (m_stations.empty() || !m_vehicles) return JourneyAction::Back;
     m_station = std::clamp(m_station, 0, static_cast<int>(list().size()) - 1);
-    if (!m_started) select(list()[static_cast<std::size_t>(m_station)].stem);
+    if (!m_started) {
+        m_enter = ImGui::GetTime();
+        select(list()[static_cast<std::size_t>(m_station)].stem);
+    }
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const float listWidth = std::clamp(screen.x * 0.2f, 300.f, 400.f);
-    const float panel = std::clamp(screen.x * 0.28f, 400.f, 520.f);
-    drawStations(listWidth, screen.y);
-    drawMap(listWidth, std::max(100.f, screen.x - listWidth - panel), screen.y);
-    drawPanel(screen.x - panel, panel, screen.y, action);
-    if (m_back || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) action = JourneyAction::Back;
-    m_back = false;
+    m_s = std::clamp(std::min(screen.x / 1920.f, screen.y / 1080.f), 0.75f, 2.5f);
+    const float s = m_s;
+    const float dt = ImGui::GetIO().DeltaTime;
+    const float target = static_cast<float>(m_step + 1) / 3.f;
+    m_progress += (target - m_progress) * std::min(1.f, dt * 8.f);
+    const float enterT = ease(static_cast<float>(ImGui::GetTime() - m_enter) * 4.f);
+    m_alpha = enterT;
+
+    ImGui::SetNextWindowPos({0.f, 0.f});
+    ImGui::SetNextWindowSize(screen);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavyDeep);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                        ImGuiWindowFlags_NoScrollWithMouse;
+    if (ImGui::Begin("##journey", nullptr, kFlags)) {
+        const float top = 92.f * s, foot = 92.f * s;
+        const float slide = (1.f - enterT) * 60.f * s * (m_step >= m_prevStep ? 1.f : -1.f);
+        const float cy = top;
+        const float ch = screen.y - top - foot;
+        ImGui::PushClipRect({0.f, top}, {screen.x, screen.y - foot}, true);
+        switch (m_step) {
+        case 0: drawStepWhere(slide, cy, screen.x, ch); break;
+        case 1: drawStepWith(slide, cy, screen.x, ch); break;
+        default: drawStepHow(slide, cy, screen.x, ch); break;
+        }
+        ImGui::PopClipRect();
+        drawHeader(screen.x);
+        drawFooter(screen.x, screen.y, action);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor();
+    if (action == JourneyAction::None && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("##skinpick") && !ImGui::GetIO().WantTextInput) {
+        if (m_step == 0) action = JourneyAction::Back;
+        else gotoStep(m_step - 1);
+    }
     return action;
 }
 
