@@ -1800,7 +1800,15 @@ private:
         const auto mm = el.tag("man_made");
         if (mm == "chimney") return "c_chimney";
         if (mm == "silo") return "c_silo";
-        if (oneOf(mm, {"storage_tank", "water_tower"})) return "c_tank";
+        if (mm == "storage_tank") return "c_tank";
+        if (mm == "water_tower") return "c_water_tower";
+        if (mm == "mast") return "c_mast";
+        if (mm == "crane") return "c_crane";
+        const auto pw = el.tag("power");
+        if (pw == "tower") return "c_power_tower";
+        if (pw == "pole") return "c_power_pole";
+        if (pw == "transformer") return "c_transformer";
+        if (el.tag("highway") == "street_lamp") return "c_street_lamp";
         return {};
     }
 
@@ -1817,6 +1825,8 @@ private:
         Rng rnd(static_cast<u64>(m_in.seed) * 0x2545F4914F6CDD1Dull + 0x6f626a73ull);
         std::vector<V> placed;
         for (const auto& pr : m_props) placed.push_back(pr.p);
+        constexpr usize kMaxSmallObjects = 200;
+        usize smallCount = 0;
         for (const Element& el : m_data.elements) {
             const auto model = objectModel(el);
             if (model.empty()) continue;
@@ -1831,7 +1841,15 @@ private:
             } else {
                 continue;
             }
-            if (!inside(c) || inStrip(c) || m_trackIndex.clearance(c, 5.0) < 0.0) continue;
+            const bool small = model == "c_street_lamp" || model == "c_power_pole";
+            if (small && smallCount >= kMaxSmallObjects) continue;
+            if (!inside(c) || inStrip(c) || m_trackIndex.clearance(c, small ? 3.0 : 5.0) < 0.0) continue;
+            if (small) {
+                bool close = false;
+                for (const V& q : placed) close = close || dist(c, q) < 12.0;
+                if (close) continue;
+                ++smallCount;
+            }
             m_props.push_back({std::string(model), c, rnd.uniform(0, 360)});
             placed.push_back(c);
         }

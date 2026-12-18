@@ -35,3 +35,8 @@ Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem
 - Pkt 2 (beżowy klocek): naprawione wcześniej (paski złącza ukryte w świecie).
 - Pkt 3 (dźwięk w "Bez gracza"): właściciel potwierdził, że dźwięk jest; to nie błąd, bez zmian w kodzie.
 - `Bugs.md` wyczyszczony.
+
+## S1.2: modele c_* od MODEL podpięte (2026-12-18)
+- Generator stawia z OSM: `c_chimney/silo/tank/water_tower/mast/crane`, `c_power_tower/pole/transformer`, `c_street_lamp` (latarnie i słupy max 200, odstęp 12 m) oraz kontenery/zbiorniki/silosy na `landuse=industrial`. test2-4 mają m.in. wieże ciśnień, kominy (do 40), transformatory.
+- Gra znajduje propy w paczkach `prop/` i `model/` (ps2_buildings, ps2_industry). Zrzut stacji z propami: modele wczytane bez ostrzeżeń.
+- NIE zrobione (wymaga kodu loadera): skalowanie części `shaft` wg `points.txt` (wysokość/średnica z OSM), druga tekstura `_shaft.dds` na jeden glb (shaft dziś bez własnej tekstury, do sprawdzenia wyglądu), elewacje modułowe `facades.txt`, dachy `roofs.txt`, elementy dachów, semafory `ps2_rail`.
