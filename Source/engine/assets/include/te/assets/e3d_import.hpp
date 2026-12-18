@@ -5,6 +5,7 @@
 // by (material, light, variant). Source folders are only read.
 
 #include "te/assets/model785.hpp"
+#include "te/assets/ps1.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -47,6 +48,7 @@ struct E3dImportOptions {
     std::vector<SkinEntry> skins;  // chosen paintings, with typed numbers
     std::vector<std::string> normals;
     bool sounds = true;
+    Ps1Options ps1;
 };
 
 // One .mmd of a MaSzyna vehicle folder: the vehicle in one build (st44-282 with three horns) and its paintings
@@ -68,13 +70,13 @@ struct VehicleGroup {
 // The whole folder as one vehicle: model.785m (default variant) and <variant>.785m (other models; variants with
 // the same E3D, cab and interior share one), all paintings in skins.txt with their variant.
 [[nodiscard]] Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const std::filesystem::path& outDir,
-                                                      bool normals);
+                                                      bool normals, const Ps1Options& ps1 = {});
 
 // Dds files (stems) in a folder, sorted.
 [[nodiscard]] std::vector<std::string> listDds(const std::filesystem::path& dir);
 // Adds paintings from srcDir to an existing model folder (model/skins/, model/skins.txt); same stem = replaced.
 [[nodiscard]] Result<std::string> addSkins(const std::filesystem::path& modelDir, const std::filesystem::path& srcDir,
-                                           const std::vector<SkinEntry>& skins);
+                                           const std::vector<SkinEntry>& skins, const Ps1Options* ps1 = nullptr);
 
 // Removes a painting from model/skins.txt and deletes its textures (skins/<file>[,N].dds) and its variant model
 // (<model>.785m) when no other painting uses them. model.785m is never deleted.

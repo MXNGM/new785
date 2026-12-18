@@ -1,18 +1,22 @@
 #include "te/assets/e3d_import.hpp"
 
+#include "te/assets/ps1.hpp"
 #include "te/assets/texture_data.hpp"
 
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <future>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <atomic>
@@ -512,11 +516,20 @@ fs::path resolveSource(const std::string& rawName, const fs::path& modelDir, con
 
 std::mutex g_convertedMutex;
 std::map<std::string, std::string> g_converted;
+std::map<std::string, std::shared_ptr<std::mutex>> g_fileLocks;
 
-bool copyDds(const fs::path& from, const fs::path& to, bool decode) {
+bool copyDds(const fs::path& from, const fs::path& to, bool decode, const Ps1Options* ps1 = nullptr, bool skin = false) {
     std::error_code ec;
     fs::create_directories(to.parent_path(), ec);
     if (decode) {
+        std::shared_ptr<std::mutex> fileLock;
+        {
+            const std::lock_guard lock(g_convertedMutex);
+            auto& slot = g_fileLocks[to.string()];
+            if (!slot) slot = std::make_shared<std::mutex>();
+            fileLock = slot;
+        }
+        const std::lock_guard fileGuard(*fileLock);
         {
             const std::lock_guard lock(g_convertedMutex);
             const auto it = g_converted.find(to.string());
@@ -527,16 +540,39 @@ bool copyDds(const fs::path& from, const fs::path& to, bool decode) {
         }
         auto tex = loadDds(from);
         if (!tex) return false;
+        if (ps1 && ps1->enabled) {
+            const int side = skin ? ps1->skinSize : std::max(tex.value().width, tex.value().height) >= 1024 ? ps1->texBig : ps1->texSize;
+            usize level = 0;
+            while (level + 1 < tex.value().mips.size() && (tex.value().width >> (level + 1)) >= static_cast<u32>(side) * 2 &&
+                   (tex.value().height >> (level + 1)) >= 4)
+                ++level;
+            if (level > 0) {
+                TextureData sub;
+                sub.format = tex.value().format;
+                sub.width = std::max(1u, tex.value().width >> level);
+                sub.height = std::max(1u, tex.value().height >> level);
+                sub.mips.push_back(std::move(tex.value().mips[level]));
+                tex = std::move(sub);
+            }
+            auto rgba = decodeRgba8(tex.value());
+            if (rgba) {
+                tex = ps1Texture(rgba.value(), tex.value().width, tex.value().height, side, skin ? 0 : ps1->texColors);
+            }
+        }
         const std::vector<u8> bytes = writeDds(tex.value());
         fs::path tmp = to;
-        tmp += ".part";
+        tmp += "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + ".part";
         {
             std::ofstream out(tmp, std::ios::binary);
             out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
             if (!out.good()) return false;
         }
         fs::rename(tmp, to, ec);
-        if (ec) return false;
+        if (ec) {
+            std::error_code ec2;
+            fs::remove(tmp, ec2);
+            if (!fs::exists(to, ec2) || fs::file_size(to, ec2) == 0) return false;
+        }
         const std::lock_guard lock(g_convertedMutex);
         g_converted[to.string()] = from.string();
         return true;
@@ -950,10 +986,10 @@ fs::path skinSource(const fs::path& dir, const std::string& stem, const fs::path
 }
 
 // Replaceable textures 2..4 of a painting (<stem>,N.mat in MaSzyna) -> skins/<stem>,N.dds.
-void copySkinSlots(const fs::path& dir, const std::string& stem, const fs::path& root, const fs::path& skinsOut) {
+void copySkinSlots(const fs::path& dir, const std::string& stem, const fs::path& root, const fs::path& skinsOut, const Ps1Options* ps1 = nullptr) {
     for (int slot = 2; slot <= 4; ++slot) {
         const std::string name = stem + "," + std::to_string(slot);
-        if (const fs::path src = resolveSource(name, dir, root); !src.empty()) copyDds(src, skinsOut / (name + ".dds"), true);
+        if (const fs::path src = resolveSource(name, dir, root); !src.empty()) copyDds(src, skinsOut / (name + ".dds"), true, ps1, true);
     }
 }
 
@@ -1005,16 +1041,16 @@ std::vector<std::string> listDds(const fs::path& dir) {
     return out;
 }
 
-Result<std::string> addSkins(const fs::path& modelDir, const fs::path& srcDir, const std::vector<SkinEntry>& skins) {
+Result<std::string> addSkins(const fs::path& modelDir, const fs::path& srcDir, const std::vector<SkinEntry>& skins, const Ps1Options* ps1) {
     std::vector<SkinEntry> list = loadSkinList(modelDir);
     std::string failed;
     for (const SkinEntry& s : skins) {
         const fs::path src = skinSource(srcDir, s.stem, findRoot(srcDir / "x.e3d"));
-        if (src.empty() || !copyDds(src, modelDir / "skins" / (s.stem + ".dds"), true)) {
+        if (src.empty() || !copyDds(src, modelDir / "skins" / (s.stem + ".dds"), true, ps1, true)) {
             failed += (failed.empty() ? "skin " : ", ") + s.stem;
             continue;
         }
-        copySkinSlots(srcDir, s.stem, findRoot(srcDir / "x.e3d"), modelDir / "skins");
+        copySkinSlots(srcDir, s.stem, findRoot(srcDir / "x.e3d"), modelDir / "skins", ps1);
         const auto it = std::find_if(list.begin(), list.end(), [&](const SkinEntry& e) { return e.stem == s.stem; });
         if (it != list.end()) it->number = s.number;
         else list.push_back(s);
@@ -1041,6 +1077,19 @@ Result<bool> removeSkin(const fs::path& modelDir, const std::string& stem) {
     return true;
 }
 
+void decimateModel(Model785& model, const Ps1Options& o) {
+    if (!o.enabled) return;
+    std::atomic<usize> next{0};
+    auto work = [&] {
+        for (usize k = next++; k < model.parts.size(); k = next++) ps1Decimate(model.parts[k].mesh, model.parts[k].group, o);
+    };
+    const usize workers = std::clamp<usize>(std::thread::hardware_concurrency(), 1, 16);
+    std::vector<std::thread> pool;
+    for (usize w = 1; w < workers && w < model.parts.size(); ++w) pool.emplace_back(work);
+    work();
+    for (std::thread& t : pool) t.join();
+}
+
 Result<std::string> importE3d(const E3dImportOptions& o) {
     std::ifstream in(o.e3dFile, std::ios::binary);
     if (!in) return Error{"Cannot open " + o.e3dFile.string()};
@@ -1050,8 +1099,16 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
     const fs::path vehDir = mmd.parent_path();
     const fs::path root = findRoot(o.e3dFile);
     std::string report;
-    std::set<std::string> missing;
+    std::set<std::string> missing, soundMissing;
+    std::future<int> soundFuture;
+    if (o.sounds) soundFuture = std::async(std::launch::async, [&] { return copySounds(mmd, root, o.outDir, soundMissing); });
     int copied = 0;
+    struct PendingTex {
+        fs::path src;
+        std::string rel, name;
+    };
+    std::vector<PendingTex> pending;
+    std::set<std::string> queued;
     auto resolver = [&](const std::string& name) -> std::string {
         fs::path src = resolveSource(name, srcDir, root);
         if (src.empty() && vehDir != srcDir) src = resolveSource(name, vehDir, root);
@@ -1060,15 +1117,12 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
             return {};
         }
         const std::string rel = "tex/" + safeName(name) + ".dds";
-        if (!copyDds(src, o.outDir / rel, true)) {
-            missing.insert(name + " (unsupported DDS)");
-            return {};
-        }
-        ++copied;
+        if (queued.insert(rel).second) pending.push_back({src, rel, name});
         return rel;
     };
     auto model = convertE3d(bytes, resolver, kExterior, nullptr, mmdValue(mmd, "animwheelprefix"));
     if (!model) return model.error();
+    decimateModel(model.value(), o.ps1);
     int extras = 0;
     for (const auto& [key, group] : {std::pair<std::string, u8>{"lowpolyinterior", kInterior}, {"cab1model", kCab}}) {
         std::string file = mmdValue(mmd, key);
@@ -1086,6 +1140,7 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
             missing.insert(key + ": " + extra.error().message);
             continue;
         }
+        decimateModel(extra.value(), o.ps1);
         appendModel(model.value(), std::move(extra).value());
         if (group == kCab) {
             std::vector<std::string> t;
@@ -1100,9 +1155,25 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         }
         ++extras;
     }
+    {
+        std::vector<char> okTex(pending.size(), 0);
+        std::atomic<usize> next{0};
+        auto work = [&] {
+            for (usize k = next++; k < pending.size(); k = next++) okTex[k] = copyDds(pending[k].src, o.outDir / pending[k].rel, true, &o.ps1) ? 1 : 0;
+        };
+        const usize workers = std::clamp<usize>(std::thread::hardware_concurrency(), 1, 16);
+        std::vector<std::thread> pool;
+        for (usize w = 1; w < workers && w < pending.size(); ++w) pool.emplace_back(work);
+        work();
+        for (std::thread& t : pool) t.join();
+        for (usize k = 0; k < pending.size(); ++k) {
+            if (okTex[k]) ++copied;
+            else missing.insert(pending[k].name + " (unsupported DDS)");
+        }
+    }
     int skins = 0, normals = 0;
     if (!o.skins.empty()) {
-        auto added = addSkins(o.outDir, vehDir, o.skins);
+        auto added = addSkins(o.outDir, vehDir, o.skins, &o.ps1);
         if (!added) return added.error();
         skins = static_cast<int>(o.skins.size());
         if (!added.value().empty()) missing.insert(added.value());
@@ -1111,7 +1182,8 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
         if (copyDds(vehDir / "normals" / (s + ".dds"), o.outDir / "normals" / (s + ".dds"), false)) ++normals;
         else missing.insert("normal " + s);
     }
-    const int sounds = o.sounds ? copySounds(mmd, root, o.outDir, missing) : 0;
+    const int sounds = soundFuture.valid() ? soundFuture.get() : 0;
+    missing.insert(soundMissing.begin(), soundMissing.end());
     const int soundLines = o.sounds ? writeSoundList(mmd, o.outDir) : 0;
     if (auto r = saveModel785(o.outDir / o.modelFile, model.value()); !r) return r.error();
     usize tris = 0;
@@ -1273,7 +1345,7 @@ std::vector<VehicleGroup> scanVehicleFolder(const fs::path& dir) {
     return groups;
 }
 
-Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const fs::path& outDir, bool normals) {
+Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& variants, const fs::path& outDir, bool normals, const Ps1Options& ps1) {
     if (variants.empty()) return Error{"no .mmd with an existing model in the folder"};
     const fs::path dir = variants.front().mmd.parent_path();
     const fs::path root = findRoot(dir / "x.e3d");
@@ -1285,38 +1357,46 @@ Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& varia
     std::vector<SkinEntry> list;
     std::string report, missing;
     int models = 0;
+    struct ModelTask {
+        usize variant = 0;
+        std::string model;
+        E3dImportOptions o;
+        bool ok = false;
+        std::string text;
+    };
+    std::vector<ModelTask> tasks;
+    std::map<std::string, usize> taskOf;
+    std::vector<usize> variantTask(variants.size(), 0);
+    std::vector<usize> listTask;
     for (usize i = 0; i < variants.size(); ++i) {
         const VehicleVariant& v = variants[i];
         const std::string key = std::to_string(fileHash(v.e3d)) + "|" + lower(mmdValue(v.mmd, "cab1model")) + "|" +
                                 lower(mmdValue(v.mmd, "lowpolyinterior")) + "|" + lower(mmdValue(v.mmd, "animwheelprefix"));
-        auto it = modelOf.find(key);
-        if (it == modelOf.end()) {
-            E3dImportOptions o;
-            o.e3dFile = v.e3d;
-            o.mmdFile = v.mmd;
-            o.outDir = outDir;
-            const std::string model = i == 0 ? std::string{} : safeName(lower(v.name));
-            o.modelFile = (model.empty() ? std::string("model") : model) + ".785m";
-            o.sounds = i == 0;
-            if (normals && i == 0) o.normals = listDds(dir / "normals");
-            auto r = importE3d(o);
-            if (!r) {
-                if (i == 0) return r.error();
-                report += "\n" + v.name + ": " + r.error().message;
-                continue;
-            }
-            const std::string& text = r.value();
-            report += "\n" + v.name + " (" + v.e3d.filename().string() + "): " + (i == 0 ? text : text.substr(0, text.find('\n')));
-            it = modelOf.emplace(key, model).first;
-            ++models;
+        auto it = taskOf.find(key);
+        if (it == taskOf.end()) {
+            ModelTask t;
+            t.variant = i;
+            t.model = i == 0 ? std::string{} : safeName(lower(v.name));
+            t.o.e3dFile = v.e3d;
+            t.o.mmdFile = v.mmd;
+            t.o.outDir = outDir;
+            t.o.modelFile = (t.model.empty() ? std::string("model") : t.model) + ".785m";
+            t.o.sounds = i == 0;
+            t.o.ps1 = ps1;
+            if (normals && i == 0) t.o.normals = listDds(dir / "normals");
+            it = taskOf.emplace(key, tasks.size()).first;
+            tasks.push_back(std::move(t));
         }
-        for (SkinEntry s : v.skins) {
-            s.model = it->second;
-            list.push_back(std::move(s));
+        variantTask[i] = it->second;
+        for (SkinEntry sk : v.skins) {
+            sk.model = tasks[it->second].model;
+            list.push_back(std::move(sk));
+            listTask.push_back(it->second);
         }
     }
-    int copied = 0;
-    {
+    auto skinJob = [&]() -> std::pair<int, std::string> {
+        int copiedSkins = 0;
+        std::string missingSkins;
         std::vector<const SkinEntry*> todo;
         std::vector<fs::path> sources;
         for (const SkinEntry& s : list) {
@@ -1329,7 +1409,7 @@ Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& varia
         std::atomic<usize> next{0};
         auto work = [&] {
             for (usize k = next++; k < todo.size(); k = next++) {
-                done[k] = !sources[k].empty() && copyDds(sources[k], outDir / "skins" / (todo[k]->stem + ".dds"), true) ? 1 : 0;
+                done[k] = !sources[k].empty() && copyDds(sources[k], outDir / "skins" / (todo[k]->stem + ".dds"), true, &ps1, true) ? 1 : 0;
             }
         };
         std::vector<std::thread> pool;
@@ -1337,10 +1417,47 @@ Result<std::string> importVehicleFolder(const std::vector<VehicleVariant>& varia
         work();
         for (std::thread& t : pool) t.join();
         for (usize k = 0; k < todo.size(); ++k) {
-            if (done[k]) ++copied;
-            else missing += (missing.empty() ? "" : ", ") + todo[k]->stem;
-            copySkinSlots(dir, todo[k]->stem, root, outDir / "skins");
+            if (done[k]) ++copiedSkins;
+            else missingSkins += (missingSkins.empty() ? "" : ", ") + todo[k]->stem;
+            copySkinSlots(dir, todo[k]->stem, root, outDir / "skins", &ps1);
         }
+        return {copiedSkins, missingSkins};
+    };
+    auto skinFuture = std::async(std::launch::async, skinJob);
+    {
+        std::atomic<usize> next{0};
+        auto work = [&] {
+            for (usize k = next++; k < tasks.size(); k = next++) {
+                auto r = importE3d(tasks[k].o);
+                tasks[k].ok = static_cast<bool>(r);
+                tasks[k].text = r ? r.value() : r.error().message;
+            }
+        };
+        const usize workers = std::clamp<usize>(std::thread::hardware_concurrency(), 1, 8);
+        std::vector<std::thread> pool;
+        for (usize w = 1; w < workers && w < tasks.size(); ++w) pool.emplace_back(work);
+        work();
+        for (std::thread& t : pool) t.join();
+    }
+    if (!tasks.empty() && !tasks.front().ok) return Error{tasks.front().text};
+    std::vector<char> reported(tasks.size(), 0);
+    for (usize i = 0; i < variants.size(); ++i) {
+        const VehicleVariant& v = variants[i];
+        const ModelTask& t = tasks[variantTask[i]];
+        if (!reported[variantTask[i]]) {
+            reported[variantTask[i]] = 1;
+            if (!t.ok) {
+                report += "\n" + v.name + ": " + t.text;
+            } else {
+                report += "\n" + v.name + " (" + v.e3d.filename().string() + "): " + (i == 0 ? t.text : t.text.substr(0, t.text.find('\n')));
+                ++models;
+            }
+        }
+    }
+    auto [copied, missingSkins] = skinFuture.get();
+    missing = missingSkins;
+    for (usize k = list.size(); k-- > 0;) {
+        if (!tasks[listTask[k]].ok) list.erase(list.begin() + static_cast<std::ptrdiff_t>(k));
     }
     if (auto r = saveSkinList(outDir, list); !r) return r.error();
     return std::to_string(variants.size()) + " variants, " + std::to_string(models) + " models, " + std::to_string(list.size()) +

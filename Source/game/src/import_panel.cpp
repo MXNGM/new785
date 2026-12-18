@@ -78,36 +78,30 @@ void setText(char* dst, te::usize size, const std::string& s) {
 }
 
 constexpr const char* kPs2Levels[] = {"lekka", "srednia", "mocna"};
-constexpr const char* kPs2Ext[] = {"0.3,0.035", "0.15,0.07", "0.1,0.1"};
-constexpr const char* kPs2Cab[] = {"0.4,0.008", "0.25,0.015", "0.18,0.025"};
-constexpr const char* kPs2Int[] = {"0.35,0.015", "0.2,0.03", "0.12,0.05"};
 constexpr const char* kPs2Skin[] = {"256", "512", "1024"};
 constexpr const char* kPs2Tex[] = {"64", "128", "256"};
-
-int runHidden(const std::wstring& cmd) {
-#ifdef _WIN32
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::wstring line = cmd;
-    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return -1;
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD code = 1;
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return static_cast<int>(code);
-#else
-    (void)cmd;
-    return -1;
-#endif
-}
-
-std::wstring quoted(const fs::path& p) { return L"\"" + p.wstring() + L"\""; }
-
-std::wstring widen(const std::string& s) { return fs::path(s).wstring(); }
+constexpr float kPs2Ext[][2] = {{0.3f, 0.035f}, {0.15f, 0.07f}, {0.1f, 0.1f}};
+constexpr float kPs2Cab[][2] = {{0.4f, 0.008f}, {0.25f, 0.015f}, {0.18f, 0.025f}};
+constexpr float kPs2Int[][2] = {{0.35f, 0.015f}, {0.2f, 0.03f}, {0.12f, 0.05f}};
+constexpr int kPs2SkinPx[] = {256, 512, 1024};
+constexpr int kPs2TexPx[] = {64, 128, 256};
 
 } // namespace
+
+te::assets::Ps1Options ps1Options(bool on, int level, int skin, int tex) {
+    te::assets::Ps1Options o;
+    o.enabled = on;
+    level = std::clamp(level, 0, 2);
+    o.extRatio = kPs2Ext[level][0];
+    o.extTol = kPs2Ext[level][1];
+    o.cabRatio = kPs2Cab[level][0];
+    o.cabTol = kPs2Cab[level][1];
+    o.intRatio = kPs2Int[level][0];
+    o.intTol = kPs2Int[level][1];
+    o.skinSize = kPs2SkinPx[std::clamp(skin, 0, 2)];
+    o.texSize = kPs2TexPx[std::clamp(tex, 0, 2)];
+    return o;
+}
 
 fs::path vehicleE3d(const fs::path& picked) {
     std::error_code ec;
@@ -192,7 +186,7 @@ std::string groupVehicleName(const std::vector<te::assets::VehicleGroup>& groups
     return groups.size() == 1 && g.name.empty() ? name : cleanName(name + "_" + g.name);
 }
 
-std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const fs::path& vehiclesDir, const std::string& name, bool normals) {
+std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const fs::path& vehiclesDir, const std::string& name, bool normals, const te::assets::Ps1Options& ps1) {
     if (groups.empty()) return "Błąd: brak .mmd z modelem w folderze";
     if (const std::string why = incompatibility(groups.front().variants.front().mmd.parent_path(), groups.size()); !why.empty()) return "Błąd: " + why;
     std::string out;
@@ -200,7 +194,7 @@ std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, co
     for (const te::assets::VehicleGroup& g : groups) {
         const std::string vname = groupVehicleName(groups, g, name);
         const fs::path vehicleDir = vehiclesDir / vname;
-        auto r = te::assets::importVehicleFolder(g.variants, vehicleDir / "model", normals);
+        auto r = te::assets::importVehicleFolder(g.variants, vehicleDir / "model", normals, ps1);
         if (!r) {
             out += "\n" + vname + ": blad: " + r.error().message;
             continue;
@@ -255,6 +249,7 @@ te::assets::E3dImportOptions ImportPanel::manualOptions(const fs::path& e3d, con
     te::assets::E3dImportOptions o;
     o.e3dFile = e3d;
     o.outDir = m_vehiclesDir / name / "model";
+    o.ps1 = ps1Options(m_ps2, m_ps2Level, m_ps2Skin, m_ps2Tex);
     for (const Choice& c : m_skins) {
         if (c.selected) o.skins.push_back({c.name, c.number});
     }
@@ -264,33 +259,6 @@ te::assets::E3dImportOptions ImportPanel::manualOptions(const fs::path& e3d, con
         }
     }
     return o;
-}
-
-void ImportPanel::startPs2(const fs::path& e3d, const std::string& name, bool manual) {
-    fs::path script = m_vehiclesDir / ".." / ".." / ".." / "tools" / "ps2_vehicle" / "ps2_vehicle.py";
-    std::error_code ec;
-    if (!fs::is_regular_file(script, ec)) script = m_vehiclesDir / ".." / ".." / ".." / ".." / "Tools" / "ps2_vehicle" / "ps2_vehicle.py";
-    if (!fs::is_regular_file(script, ec)) {
-        m_message = "Błąd: nie ma " + fs::weakly_canonical(script, ec).string();
-        return;
-    }
-    m_ps2E3d = e3d;
-    m_ps2Manual = manual;
-    m_ps2Name = name;
-    m_ps2Out = fs::temp_directory_path(ec) / "785_ps2" / name;
-    const std::wstring cmd = L"python -I " + quoted(fs::weakly_canonical(script, ec)) + L" " + quoted(m_ps2E3d) + L" " +
-                             quoted(m_ps2Out) + L" --ext " + widen(kPs2Ext[m_ps2Level]) + L" --cab " + widen(kPs2Cab[m_ps2Level]) +
-                             L" --int " + widen(kPs2Int[m_ps2Level]) + L" --skin-size " + widen(kPs2Skin[m_ps2Skin]) +
-                             L" --tex-size " + widen(kPs2Tex[m_ps2Tex]);
-    m_workerDone = false;
-    m_jobKind = 0;
-    m_jobTotal = 0;
-    m_jobLabel = "Kompresja PS1";
-    m_message.clear();
-    m_worker = std::thread([this, cmd] {
-        m_workerExit = runHidden(cmd);
-        m_workerDone = true;
-    });
 }
 
 void ImportPanel::startImportJob(std::string label, int total, std::function<std::string(std::atomic<int>&, bool&)> fn) {
@@ -319,39 +287,9 @@ void ImportPanel::drawProgress() const {
 
 void ImportPanel::finishPs2() {
     m_worker.join();
-    if (m_jobKind == 1) {
-        m_message = m_jobResult + m_jobSuffix;
-        m_jobSuffix.clear();
-        if (m_jobImported) m_imported = true;
-        return;
-    }
-    if (m_workerExit != 0) {
-        m_message = m_workerExit == -1 ? "Błąd: nie da się uruchomić Pythona"
-                                       : "Błąd kompresji, kod " + std::to_string(m_workerExit) + " (python, numpy, Pillow?)";
-        return;
-    }
-    const std::string report = "\nRaport: " + (m_ps2Out / "PS2_raport.txt").string();
-    if (m_ps2Manual) {
-        startImportJob("Import modelu", 0, [o = manualOptions(m_ps2Out / m_ps2E3d.filename(), m_ps2Name, false), name = m_ps2Name, dir = m_vehiclesDir](std::atomic<int>&, bool& imported) -> std::string {
-            auto r = te::assets::importE3d(o);
-            if (!r) return "Błąd: " + r.error().message;
-            imported = true;
-            return "Gotowe: " + r.value() + "\n" + writeVehicleFromFiz(o.e3dFile, dir / name);
-        });
-    } else {
-        std::ifstream f(m_ps2Out / "folder.txt");
-        std::string rel;
-        std::getline(f, rel);
-        auto groups = te::assets::scanVehicleFolder(m_ps2Out / rel);
-        const int total = static_cast<int>(groups.size());
-        startImportJob("Import pojazdu", total, [groups = std::move(groups), dir = m_vehiclesDir, name = m_ps2Name](std::atomic<int>& done, bool& imported) {
-            std::string r = importFolder(groups, dir, name, false);
-            imported = r.starts_with("Gotowe");
-            done = static_cast<int>(groups.size());
-            return r;
-        });
-    }
-    m_jobSuffix = report;
+    m_message = m_jobResult + m_jobSuffix;
+    m_jobSuffix.clear();
+    if (m_jobImported) m_imported = true;
 }
 
 void ImportPanel::fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers) {
@@ -568,12 +506,10 @@ void ImportPanel::drawAuto() {
         m_variantsProblem = incompatibility(m_variantsDir, m_variants.size());
         if (!m_variantsProblem.empty()) {
             m_message = "Błąd: " + m_variantsProblem;
-        } else if (m_ps2) {
-            startPs2(m_variantsDir, name, false);
         } else {
             startImportJob("Import pojazdu", static_cast<int>(m_variants.size()),
-                           [groups = m_variants, dir = m_vehiclesDir, name](std::atomic<int>& done, bool& imported) {
-                               std::string r = importFolder(groups, dir, name, true);
+                           [groups = m_variants, dir = m_vehiclesDir, name, ps1 = ps1Options(m_ps2, m_ps2Level, m_ps2Skin, m_ps2Tex)](std::atomic<int>& done, bool& imported) {
+                               std::string r = importFolder(groups, dir, name, true, ps1);
                                imported = r.starts_with("Gotowe");
                                done = static_cast<int>(groups.size());
                                return r;
@@ -633,8 +569,6 @@ void ImportPanel::drawNewModel() {
         m_modelProblem = incompatibility(dir, te::assets::scanVehicleFolder(dir).size());
         if (!m_modelProblem.empty()) {
             m_message = "Błąd: " + m_modelProblem;
-        } else if (m_ps2) {
-            startPs2(m_path, name, true);
         } else {
             startImportJob("Import modelu", 0, [o = manualOptions(m_path, name, true), name, dir = m_vehiclesDir](std::atomic<int>&, bool& imported) -> std::string {
                 auto r = te::assets::importE3d(o);
