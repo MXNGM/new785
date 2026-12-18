@@ -15,15 +15,16 @@ Copy-Item (Join-Path $bin "785.exe"), (Join-Path $bin "785editor.exe") $out
 $xd = @("_backup_vehicles_*")
 
 if ($ForRelease) {
+    $tmp = Join-Path $env:TEMP "785_release_assets"
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    New-Item -ItemType Directory $tmp | Out-Null
+    $tar = Join-Path $tmp "assets.tar"
     Push-Location $root
-    $tracked = git ls-files -z -- Source/assets
+    git archive --format=tar -o $tar HEAD Source/assets
     Pop-Location
-    foreach ($rel in ($tracked -split "`0")) {
-        if (-not $rel) { continue }
-        $dst = Join-Path $out ("assets\" + $rel.Substring("Source/assets/".Length).Replace("/", "\"))
-        New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
-        Copy-Item -LiteralPath (Join-Path $root $rel.Replace("/", "\")) $dst -Force
-    }
+    tar -xf $tar -C $tmp
+    Move-Item (Join-Path $tmp "Source\assets") (Join-Path $out "assets")
+    Remove-Item $tmp -Recurse -Force
 } else {
     robocopy (Join-Path $root "Source\assets") (Join-Path $out "assets") /E /NFL /NDL /NJH /NJS /XD @xd | Out-Null
 }
