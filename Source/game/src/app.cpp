@@ -731,6 +731,7 @@ void App::materializeStreamed() {
     s.zones.clear();
     s.fences.clear();
     s.props.clear();
+    m_sceneryVisuals.setConnectorStrips(true);
     setScenery(std::move(s), m_connectors);
 }
 
@@ -849,6 +850,7 @@ void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
     all.props.clear();
     all.zones.clear();
     all.fences.clear();
+    m_sceneryVisuals.setConnectorStrips(false);
     setScenery(std::move(all), m_worldConnectors);
     TE_LOG_INFO("app", "world scenery: {} of {} tiles, {:.0f} ms", std::count(m_worldActive.begin(), m_worldActive.end(), true), m_worldTiles.size(),
                 (te::nowSeconds() - started) * 1000.0);
