@@ -1,6 +1,0 @@
-# Silnik 14D40 z ST44 (Kolomna). DANE NIEPELNE, wartosci niepotwierdzone (ASSUMPTION).
-# BRAK: moc silnika, obroty znamionowe i jalowe, masa, uklad cylindrow, krzywa momentu (patrz Docs/Documentation/engines/silniki.md).
-name = 14D40 - ST44
-maker = Kolomna
-sounds = st44
-diesel.max_rpm = 750  # ASSUMPTION: maks. obroty wg en.wikipedia PKP_class_ST44

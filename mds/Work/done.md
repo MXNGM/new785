@@ -1,0 +1,42 @@
+# done.md
+
+## 2026-12-18 Szybszy import E3D (S3.1 pkt 4)
+Kompresja PS1 przeniesiona z Pythona do C++ (`ps1.cpp`): decymacja QEM + wygładzone normalne, tekstury (mip źródła, Lanczos, paleta 256, alfa 4 bity), wszystko równolegle (części modelu, tekstury, warianty, malowania, dźwięki). Bez nowych bibliotek.
+
+Czasy (cały folder z `I:\MaSZyna`, RelWithDebInfo, 12 rdzeni):
+
+| Pojazd | Przed (Python + import) | Po (C++) |
+|---|---|---|
+| SM42 (9 modeli, 44 malowania) | 28 s + 16 s = 44 s | 5,4 s |
+| ST44 (3 modele, 19 malowań) | 31 s + 4,8 s = 36 s | 7,7 s |
+| 430wa_v2 (EZT) | 43,5 s + 0,8 s = 44 s | 2,7 s |
+| EP07 | 85 s Python (odrzucony: elektrowóz) | nie dotyczy |
+
+Wynik: SM42 model.785m 1,82 MB (Python 1,88 MB), tex 38 MB i skins 59 MB (bez różnicy), PSNR tekstur względem wersji Pythona zwykle > 30 dB (różnice z palety).
+Panel: Styl PS1 woła C++ bezpośrednio. Do sprawdzenia przez użytkownika: wygląd w grze (SM42, ST44) i import z panelu.
+
+## 2026-12-18 S3.5 Nowa jazda: pierwsza wersja GUI (do oceny wyglądu)
+Przebudowa `new_journey.cpp/.hpp`: pełny ekran, trzy kroki z paskiem postępu (Dokąd / Czym / Jak), nagłówek i stopka w stylu plakatu, animacje wejścia (fade + przesuw, kolejne wiersze po kolei), skala od 1280x720 do 4K, Esc = krok wstecz, Enter = Dalej, strzałki w górę/dół na liście stacji.
+- Dokąd: lista stacji/światów z wyszukiwarką i miniaturą obrysu torów (ładowana stopniowo), duża mapa stacji ze statystykami.
+- Czym: pasek składu z kafelkami (sylwetka modelu, numer/malowanie na kafelku z listą, × usuwa, przeciągnięcie zmienia kolejność), biblioteka z filtrem lokomotywy/wagony. Malowanie jest teraz per pojazd w składzie.
+- Jak: mapa z kliknięciem toru, Obróć (R), Ustaw automatycznie, W kabinie / Z zewnątrz, Bez gracza, Jedź w stopce. `.scn` i `last.scn` bez zmian.
+- Miniatury: sylwetki z bocznego rzutu modelu `.785m` liczone w tle w pamięci (bez cache na dysku, do dodania po ocenie). Pliki: `--menu --journey-step N --window WxH --screenshot plik.png`.
+Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem). W repo są tylko SM42 i wm15, więc w kroku „Czym” brak wagonów.
+
+## S1.2 generator: klasy budynków i obiekty (2026-12-18)
+- `Source/assets/mods/buildings/classes.txt`: klasy z pliku (`klasa wysokość auto|flat tag=wartości`), pierwsza pasująca wygrywa; generator nie zna klas w kodzie (`GeneratorInput::buildingClasses`, panel i `stationgen --classes`). Jawne `height`/`building:levels` mają pierwszeństwo, `flat` wyłącza dach dwuspadowy.
+- `buildObjects`: `man_made=chimney/silo/storage_tank/water_tower` (węzły i zamknięte drogi) -> `prop c_chimney/c_silo/c_tank`; na `landuse=industrial` kontenery, zbiorniki, silosy (siatka 30 m, seed, odstępy od torów, dróg i budynków, max 80).
+- `prop_visuals.cpp`: propy szukane też w paczkach typu `model/` (ps2_industry).
+- Format `.stn` bez zmian (wstecznie zgodny). Test `generator: building classes file...` (Debug) przechodzi. test1-4: c_props 89/85/135/108.
+- Nie zrobione (brak czasu/danych): paczek CC0 (Kenney, PSX Industrial, Elegant Crow) NIE ma w Downloads, nie importowano nic z Downloads; relacje wielokątne z dziurami, `roof:colour`/`building:colour`, elewacje modułowe, punkty `power=`/lampy, terenowe materiały landuse/leisure, `points.txt`/`facades.txt`, dokumentacja `formats/stn.md`, zrzuty przed/po.
+
+## B: Bugs.md (2026-12-18)
+- Pkt 1 (OSM): ban IP Overpass potwierdzony przez właściciela, nie błąd kodu; komunikat o banie jest w grze.
+- Pkt 2 (beżowy klocek): naprawione wcześniej (paski złącza ukryte w świecie).
+- Pkt 3 (dźwięk w "Bez gracza"): właściciel potwierdził, że dźwięk jest; to nie błąd, bez zmian w kodzie.
+- `Bugs.md` wyczyszczony.
+
+## S1.2: modele c_* od MODEL podpięte (2026-12-18)
+- Generator stawia z OSM: `c_chimney/silo/tank/water_tower/mast/crane`, `c_power_tower/pole/transformer`, `c_street_lamp` (latarnie i słupy max 200, odstęp 12 m) oraz kontenery/zbiorniki/silosy na `landuse=industrial`. test2-4 mają m.in. wieże ciśnień, kominy (do 40), transformatory.
+- Gra znajduje propy w paczkach `prop/` i `model/` (ps2_buildings, ps2_industry). Zrzut stacji z propami: modele wczytane bez ostrzeżeń.
+- NIE zrobione (wymaga kodu loadera): skalowanie części `shaft` wg `points.txt` (wysokość/średnica z OSM), druga tekstura `_shaft.dds` na jeden glb (shaft dziś bez własnej tekstury, do sprawdzenia wyglądu), elewacje modułowe `facades.txt`, dachy `roofs.txt`, elementy dachów, semafory `ps2_rail`.

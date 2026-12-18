@@ -151,3 +151,23 @@ TEST_CASE("generator: Bedzin from the stored OSM extract loads as a station") {
         CHECK(switchesMerged == switchesCur);
     }
 }
+
+TEST_CASE("generator: building classes file changes default heights") {
+    const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "bedzin.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    in.exitNames = poly.value().exits;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    const auto plain = osm::generateStation(data.value(), in);
+    in.buildingClasses = "tall 40 flat building=yes,house,residential,apartments,industrial,retail\n";
+    const auto tall = osm::generateStation(data.value(), in);
+    auto st = world::parseStationFile(tall.text);
+    REQUIRE(st);
+    CHECK(tall.text != plain.text);
+    CHECK(tall.text.find("bld 40 ") != std::string::npos);
+}

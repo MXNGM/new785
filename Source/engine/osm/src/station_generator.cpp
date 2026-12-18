@@ -517,6 +517,12 @@ struct Platform {
     V a, b;
     double w;
 };
+struct BuildingClass {
+    std::string name;
+    double height = 8.0;
+    bool flat = false;
+    std::vector<std::pair<std::string, std::vector<std::string>>> match;
+};
 struct BuildingOut {
     double h;
     std::vector<V> ring;
@@ -567,10 +573,12 @@ public:
         buildIndexes();
         buildPlatforms();
         buildRoads();
+        parseClasses();
         buildBuildings();
         buildTrees();
         buildFences();
         buildProps();
+        buildObjects();
         buildLineside();
         GeneratorResult r;
         r.text = format();
@@ -1528,6 +1536,59 @@ private:
         return out;
     }
 
+    void parseClasses() {
+        std::string_view txt = m_in.buildingClasses;
+        while (!txt.empty()) {
+            const auto nl = txt.find('\n');
+            std::string_view ln = txt.substr(0, nl);
+            txt = nl == std::string_view::npos ? std::string_view{} : txt.substr(nl + 1);
+            if (const auto h = ln.find('#'); h != std::string_view::npos) ln = ln.substr(0, h);
+            std::vector<std::string_view> tok;
+            for (usize i = 0; i < ln.size();) {
+                while (i < ln.size() && std::isspace(static_cast<unsigned char>(ln[i]))) ++i;
+                const usize b = i;
+                while (i < ln.size() && !std::isspace(static_cast<unsigned char>(ln[i]))) ++i;
+                if (i > b) tok.push_back(ln.substr(b, i - b));
+            }
+            if (tok.size() < 3) continue;
+            const auto h = num(tok[1]);
+            if (!h || *h <= 0) continue;
+            BuildingClass c;
+            c.name = std::string(tok[0]);
+            c.height = *h;
+            c.flat = tok[2] == "flat";
+            for (usize i = 3; i < tok.size(); ++i) {
+                const auto eq = tok[i].find('=');
+                if (eq == std::string_view::npos) continue;
+                std::vector<std::string> vals;
+                std::string_view v = tok[i].substr(eq + 1);
+                while (!v.empty()) {
+                    const auto cm = v.find(',');
+                    vals.emplace_back(v.substr(0, cm));
+                    v = cm == std::string_view::npos ? std::string_view{} : v.substr(cm + 1);
+                }
+                c.match.emplace_back(std::string(tok[i].substr(0, eq)), std::move(vals));
+            }
+            m_classes.push_back(std::move(c));
+        }
+    }
+
+    const BuildingClass* classify(const Element& w) const {
+        for (const auto& c : m_classes) {
+            for (const auto& [key, vals] : c.match) {
+                const auto v = w.tag(key);
+                if (!v.empty() && std::find(vals.begin(), vals.end(), v) != vals.end()) return &c;
+            }
+        }
+        return nullptr;
+    }
+
+    static double explicitHeight(const Element& w) {
+        if (const auto h = num(w.tag("height")); h && *h > 0) return *h;
+        if (const auto lv = num(w.tag("building:levels")); lv && *lv > 0) return *lv * 3.0 + 1.0;
+        return 0.0;
+    }
+
     static double buildingHeight(const Element& w) {
         if (!w.tag("height").empty()) {
             if (const auto h = num(w.tag("height")); h && *h > 0) return *h;
@@ -1585,7 +1646,7 @@ private:
     void buildBuildings() {
         for (const Element* w : m_ways) {
             const auto b = w->tag("building");
-            if (b.empty() || b == "no") continue;
+            if (b.empty() || b == "no" || !objectModel(*w).empty()) continue;
             if (w->nodes.size() < 4 || w->nodes.front() != w->nodes.back()) continue;
             auto ring = wayPts(*w);
             if (!ring.empty()) ring.pop_back();
@@ -1594,8 +1655,10 @@ private:
                 ++m_buildingsSkipped;
                 continue;
             }
-            const double h = buildingHeight(*w);
-            const double roof = houseRoof(*w, h, ring);
+            const BuildingClass* cls = classify(*w);
+            double h = explicitHeight(*w);
+            if (h <= 0.0) h = cls ? cls->height : buildingHeight(*w);
+            const double roof = cls && cls->flat ? 0.0 : houseRoof(*w, h, ring);
             m_buildings.push_back({h, std::move(ring), roof});
         }
         for (usize bi = 0; bi < m_buildings.size(); ++bi) {
@@ -1729,6 +1792,91 @@ private:
                 const V q = p + d * 1.9 + out * 0.4;
                 const auto model = kExtra[static_cast<usize>(rnd.next() % 3)];
                 m_props.push_back({std::string(model), q, rnd.uniform(0, 360)});
+            }
+        }
+    }
+
+    static std::string_view objectModel(const Element& el) {
+        const auto mm = el.tag("man_made");
+        if (mm == "chimney") return "c_chimney";
+        if (mm == "silo") return "c_silo";
+        if (mm == "storage_tank") return "c_tank";
+        if (mm == "water_tower") return "c_water_tower";
+        if (mm == "mast" || mm == "tower") return "c_mast";
+        if (mm == "crane") return "c_crane";
+        const auto pw = el.tag("power");
+        if (pw == "tower") return "c_power_tower";
+        if (pw == "pole") return "c_power_pole";
+        if (pw == "transformer") return "c_transformer";
+        if (el.tag("highway") == "street_lamp") return "c_street_lamp";
+        return {};
+    }
+
+    bool propSpotOk(V p, double trackClear, const std::vector<V>& placed, double spacing) const {
+        if (!inside(p) || inStrip(p) || inBuilding(p)) return false;
+        if (m_trackIndex.clearance(p, trackClear) < 0.0 || m_roadIndex.clearance(p, 3.0) < 0.0) return false;
+        for (const V& q : placed) {
+            if (dist(p, q) < spacing) return false;
+        }
+        return true;
+    }
+
+    void buildObjects() {
+        Rng rnd(static_cast<u64>(m_in.seed) * 0x2545F4914F6CDD1Dull + 0x6f626a73ull);
+        std::vector<V> placed;
+        for (const auto& pr : m_props) placed.push_back(pr.p);
+        constexpr usize kMaxSmallObjects = 200;
+        usize smallCount = 0;
+        for (const Element& el : m_data.elements) {
+            const auto model = objectModel(el);
+            if (model.empty()) continue;
+            V c{0.0};
+            if (el.type == ElementType::Node && el.hasPos) {
+                c = project(el.lat, el.lon);
+            } else if (closedWay(el)) {
+                const auto rings = assembleRings({el.id});
+                if (rings.empty()) continue;
+                for (const V& q : rings[0]) c += q;
+                c /= static_cast<double>(rings[0].size());
+            } else {
+                continue;
+            }
+            const bool small = model == "c_street_lamp" || model == "c_power_pole";
+            if (small && smallCount >= kMaxSmallObjects) continue;
+            if (!inside(c) || inStrip(c) || m_trackIndex.clearance(c, small ? 3.0 : 5.0) < 0.0) continue;
+            if (small) {
+                bool close = false;
+                for (const V& q : placed) close = close || dist(c, q) < 12.0;
+                if (close) continue;
+                ++smallCount;
+            }
+            m_props.push_back({std::string(model), c, rnd.uniform(0, 360)});
+            placed.push_back(c);
+        }
+        static constexpr std::array<std::string_view, 6> kYard{"c_container20", "c_container20_blue", "c_container20_grey",
+                                                              "c_tank", "c_container20", "c_silo"};
+        constexpr usize kMaxYardProps = 80;
+        usize yard = 0;
+        for (const Element& el : m_data.elements) {
+            if (el.tag("landuse") != "industrial" || !closedWay(el)) continue;
+            const auto rings = assembleRings({el.id});
+            if (rings.empty()) continue;
+            const auto& ring = rings[0];
+            V lo{kInf, kInf}, hi{-kInf, -kInf};
+            for (const V& q : ring) {
+                lo = glm::min(lo, q);
+                hi = glm::max(hi, q);
+            }
+            constexpr double kCell = 30.0;
+            for (double x = lo.x; x < hi.x && yard < kMaxYardProps; x += kCell) {
+                for (double z = lo.y; z < hi.y && yard < kMaxYardProps; z += kCell) {
+                    const V p{x + rnd.uniform(4.0, kCell - 4.0), z + rnd.uniform(4.0, kCell - 4.0)};
+                    const auto model = kYard[static_cast<usize>(rnd.next() % kYard.size())];
+                    if (rnd.random() > 0.25 || !pointInRing(p, ring) || !propSpotOk(p, 8.0, placed, 12.0)) continue;
+                    m_props.push_back({std::string(model), p, rnd.uniform(0, 360)});
+                    placed.push_back(p);
+                    ++yard;
+                }
             }
         }
     }
@@ -2059,6 +2207,7 @@ private:
     mutable u32 m_platRound = 0;
     std::vector<Platform> m_platforms;
     std::vector<std::pair<double, std::vector<V>>> m_roads;
+    std::vector<BuildingClass> m_classes;
     std::vector<BuildingOut> m_buildings;
     int m_buildingsSkipped = 0;
     std::unordered_map<u64, std::vector<usize>> m_bldCells;

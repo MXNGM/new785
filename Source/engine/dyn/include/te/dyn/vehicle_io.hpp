@@ -14,8 +14,6 @@
 
 namespace te::dyn {
 
-// Applies "key = value" lines on top of def (no validation of the whole vehicle).
-[[nodiscard]] Result<bool> applyVehicleText(VehicleDef& def, std::string_view text);
 [[nodiscard]] Result<VehicleDef> parseVehicleDef(std::string_view text);
 [[nodiscard]] std::string formatVehicleDef(const VehicleDef& def);
 

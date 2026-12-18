@@ -1,0 +1,11 @@
+# nazwa ref_wysokosc_m ref_srednica_m czesc_skalowana min_skala_wys max_skala_wys tile_v_m
+c_chimney 30.00 3.00 shaft 0.5 2.0 6.0
+c_silo 17.60 6.97 shaft 0.5 2.0 3.4
+c_tank 9.60 10.96 shaft 0.5 2.0 2.57
+c_power_tower 31.40 10.57 shaft 0.5 2.0 3.5
+c_mast 36.05 5.20 shaft 0.5 2.0 3.9
+c_crane 39.90 32.03 shaft 0.5 2.0 4.0
+c_street_lamp 8.75 2.52 shaft 0.5 2.0 4.0
+c_power_pole 9.80 2.20 shaft 0.5 2.0 3.0
+c_water_tower 27.30 10.00 shaft 0.5 2.0 3.4
+c_transformer 4.18 3.64 - 1.0 1.0 0

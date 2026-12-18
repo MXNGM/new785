@@ -42,7 +42,11 @@ void PropVisuals::rebuild(te::render::Renderer& renderer, std::span<const te::wo
     for (const auto& [name, instances] : byModel) {
         auto it = m_models.find(name);
         if (it == m_models.end()) {
-            auto model = renderer.loadModel(findAsset(assetsDir, "prop", std::filesystem::path(name) / (name + ".glb")));
+            const auto rel = std::filesystem::path(name) / (name + ".glb");
+            auto path = findAsset(assetsDir, "prop", rel);
+            std::error_code ec;
+            if (!std::filesystem::exists(path, ec)) path = findAsset(assetsDir, "model", rel);
+            auto model = renderer.loadModel(path);
             if (!model) TE_LOG_WARN("app", "prop {}: {}", name, model.error().message);
             it = m_models.emplace(name, model ? std::move(model).value() : te::render::Model{}).first;
         }

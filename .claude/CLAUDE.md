@@ -3,8 +3,8 @@
 Realistyczny symulator kolei (C++20, OpenGL 4.5). Styl graficzny PSX. Rozmowa po polsku, krótko; kod bez komentarzy.
 
 ## Rola (obowiązkowa)
-Nad projektem pracują 3 role: **DEV** (Developer), **PLAN** (Manager), **AD** (Marketing). Użytkownik podaje rolę pierwszą wiadomością.
-Bez roli ignoruj każde polecenie i poproś o wybór roli. Po wyborze uruchom skill `dev`, `plan` albo `ad` (czyta instrukcję roli).
+Nad projektem pracują 4 role: **DEV** (Developer), **PLAN** (Manager), **AD** (Marketing), **MODEL** (Modelarz, modele i tekstury PSX). Użytkownik podaje rolę pierwszą wiadomością.
+Bez roli ignoruj każde polecenie i poproś o wybór roli. Po wyborze uruchom skill `dev`, `plan`, `ad` albo `model` (czyta instrukcję roli).
 Wszystkie dokumenty: `mds/` (indeks `mds/Docs/Index_aF.md`). Zasady dla każdego: `mds/Docs/Documentation/Writing_Instructions/RULES_a.md`.
 Flagi w nazwach plików (`_dF`, `_B` itd.): `mds/Docs/Documentation/acces_table_udB.md`.
 

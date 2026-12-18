@@ -22,7 +22,6 @@ struct CouplerDef {
 
 struct VehicleDef {
     std::string name;
-    std::string engineName; // chosen .785.eng, "" = the original engine of the .veh
     std::string label;         // painted on the sides (series, e.g. "Lxd2"); empty = none
     double mass = 10000.0;     // incl. load [kg]
     double length = 8.0;       // over buffers [m]

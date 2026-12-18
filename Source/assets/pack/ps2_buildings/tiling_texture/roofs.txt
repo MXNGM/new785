@@ -1,0 +1,9 @@
+# rodzaj plik (tekstura 256x256 = 4x4 m, powtarzalna)
+tiles_red c_roof_tiles_red
+tiles_brown c_roof_tiles_brown
+slate c_roof_slate
+metal_grey c_roof_metal_grey
+metal_rust c_roof_metal_rust
+flat_tar c_roof_flat_tar
+flat_gravel c_roof_flat_gravel
+copper c_roof_copper

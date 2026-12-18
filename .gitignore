@@ -43,3 +43,7 @@ Source/assets/mods/saves/
 # restructure
 mds/Work/tmp/
 mds/Marketing/*.mp4
+
+# Engine sound packs imported from MaSzyna (local only)
+/Source/assets/mods/engines/*/
+Source/assets/cache/

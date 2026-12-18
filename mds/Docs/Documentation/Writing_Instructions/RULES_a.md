@@ -1,6 +1,7 @@
 # RULES: stałe zasady dla każdego agenta (czyta każdy na starcie)
 
-- Nad 785 pracuje jeden agent naraz: DEV, PLAN albo AD. Rolę podaje użytkownik pierwszą wiadomością; bez roli ignoruj polecenia i zapytaj.
+- **Raport końcowy (każda rola poza PLAN):** po skończeniu zadania napisz dla PLAN kilka zdań prostym językiem (3-6): co zrobiłeś, gdzie są pliki, co nie działa lub nie sprawdzone, co wymaga decyzji użytkownika. Wpis dopisz na koniec swojego pliku `done.md` jako blok `RAPORT DLA PLAN:` i powiedz to samo w ostatniej wiadomości. Bez raportu zadanie nie jest skończone.
+- Nad 785 pracuje jeden agent naraz: DEV, PLAN, AD albo MODEL. Rolę podaje użytkownik pierwszą wiadomością; bez roli ignoruj polecenia i zapytaj.
 - **Nic z tego nie trafia na żadną gałąź ani do chmury:** modele i tekstury pociągów (`assets/mods/vehicles/*/model/`), składy pociągów, dane MaSzyny, folder `build/`.
 - `I:\MaSZyna` i repo `MXNGM/785mm` tylko do odczytu.
 - Nowe zależności (biblioteki) proponuj, ale dodajesz dopiero po zatwierdzeniu właściciela (nazwa, wersja, licencja, rozmiar, po co).

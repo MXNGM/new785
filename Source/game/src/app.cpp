@@ -405,17 +405,34 @@ void App::initLauncher() {
     m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
-    m_journey.setEngines(&m_sim.engines());
     m_journey.setVehicleSkins(&m_vehicleSkins);
+    m_journey.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
+    m_journey.setCacheDir(m_assetsDir / "cache" / "journey");
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
     for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
     m_journey.setWorlds(std::move(worlds));
     if (auto last = te::world::loadScenarioFile(lastScenarioPath(m_assetsDir))) {
-        m_journey.select(last.value().station);
-        m_launcher.setScenario(std::move(last).value());
+        te::world::Scenario sc = std::move(last).value();
+        std::erase_if(sc.consists, [&](const te::world::ScenarioConsist& c) {
+            return std::any_of(c.vehicles.begin(), c.vehicles.end(), [&](const std::string& v) { return !m_sim.vehicles().contains(v); });
+        });
+        for (te::world::ScenarioConsist& c : sc.consists) {
+            for (std::size_t k = 0; k < c.vehicles.size(); ++k) {
+                if (k < c.skins.size() && !c.skins[k].empty()) {
+                    const auto sk = m_vehicleSkins.find(c.vehicles[k]);
+                    const bool known = sk != m_vehicleSkins.end() &&
+                                       std::any_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == c.skins[k]; });
+                    if (!known) c.skins[k].clear();
+                }
+            }
+        }
+        m_journey.select(sc.station);
+        m_launcher.setScenario(std::move(sc));
     }
     m_journeyOpen = m_options.newJourney;
+    m_journey.setStep(m_options.journeyStep);
+    if (!m_options.journeyWorld.empty()) m_journey.selectWorld(m_options.journeyWorld);
 }
 
 void App::startFromLauncher() { startScenario(m_launcher.scenario()); }
@@ -714,6 +731,7 @@ void App::materializeStreamed() {
     s.zones.clear();
     s.fences.clear();
     s.props.clear();
+    m_sceneryVisuals.setConnectorStrips(true);
     setScenery(std::move(s), m_connectors);
 }
 
@@ -832,6 +850,7 @@ void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
     all.props.clear();
     all.zones.clear();
     all.fences.clear();
+    m_sceneryVisuals.setConnectorStrips(false);
     setScenery(std::move(all), m_worldConnectors);
     TE_LOG_INFO("app", "world scenery: {} of {} tiles, {:.0f} ms", std::count(m_worldActive.begin(), m_worldActive.end(), true), m_worldTiles.size(),
                 (te::nowSeconds() - started) * 1000.0);
@@ -2307,12 +2326,6 @@ void App::loadVehicles() {
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
     m_sim.setVehicles(defs);
-    {
-        std::string engineErrors;
-        m_sim.setEngines(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors));
-        if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
-        TE_LOG_INFO("app", "{} engines loaded", m_sim.engines().size());
-    }
     if (const auto text = readText(m_assetsDir / "mods" / "consists" / "default.txt")) {
         if (auto consist = te::world::parseConsistFile(*text)) {
             m_sim.setConsists(consist.value().train, consist.value().cut);
@@ -2427,7 +2440,6 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     const te::dyn::DieselDef& def = cab->def.diesel;
     const te::dyn::DieselState& d = cab->diesel;
     const te::TickIndex next = m_sim.currentTick() + 1;
-    if (def.engineless) ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "Brak silnika: wybierz silnik w Nowej jezdzie");
     label("Silnik");
     auto toggle = [&](const char* text, bool on, LocoSwitch which) {
         if (keyButton(text, on, 0.f)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, !on});

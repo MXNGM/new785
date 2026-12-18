@@ -954,6 +954,7 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
 
 
     for (const te::world::Connector& c : connectors) {
+        if (!m_connectorStrips) break;
         MeshData strip;
         glm::dvec3 origin(0.0);
         if (addConnectorStrip(strip, origin, track, c)) upload(strip, origin, m_palette, "connector");

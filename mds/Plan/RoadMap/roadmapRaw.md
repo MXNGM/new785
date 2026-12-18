@@ -5,11 +5,11 @@
 | S | Temat | Zależy od | Status |
 |---|---|---|---|
 | S1 | Generator + chunki 512/2048 (bez LOD), format `.stn2`, konwerter stacji | miniz (zgoda) | do zrobienia |
+| S1.2 | Generator: rozpoznawanie fabryk i innych obiektów OSM + nowe paczki modeli (PSXBuildings, Industrial, Buildings, FreeIndustrialAssets) | S1 (bez zmian chunków) | **zlecone teraz** |
 | S2 | TESTOWY SEMAFOR | ? | zarezerwowane, brak opisu |
-| S3.1 | Import: naprawy tekstur, 6Dg, ładunki, szybszy import | - | do zrobienia |
+| S3.1 | Import: naprawy tekstur, 6Dg, ładunki, **szybszy import (kilka sekund, zlecone teraz)** | - | pkt 4 zlecony |
 | S3.2 | Import: kabina z danych, elektryczne, EZT, ekrany | S3.1 | do zrobienia |
-| S3.3 | Wymienne komponenty pojazdów (szablon fizyki, elementy wymienne, pneumatyka): **spalinowe teraz**, reszta rodzin po S3.2 | S3.2 (dla elektryków/EZT/parowozów), spalinowe: silniki `.785.eng` zrobione | spalinowe zlecone |
-| S3.4 | Edytor komponentów (GUI do tworzenia elementów wymiennych) | S3.3 | do zrobienia |
+| S3.5 | Nowa jazda: totalna przebudowa GUI (ładny plakatowy styl, trzy kroki, miniatury) | - | **zlecone teraz** |
 | S4.1 | Zaawansowany edytor | **md od właściciela (BLOKADA)**, S1 | zarezerwowane |
 | S4.2 | Wysokości terenu w edytorze | S4.1, S1 | zarezerwowane |
 | S5 | Podstawa pod misje | dokument md od właściciela (WYMAGANY) | zarezerwowane |
@@ -32,6 +32,7 @@
 - Zablokowane przez właściciela/dane (zostają w swoich S#, oznaczone BLOKADA): pomiar 60 FPS na GTX 960 (S7), DTR SM42 (S3.2), plik dźwięku `fuelpump` SM42/ST44 (S6), odsłuch głośności (S6), licencje paczek (S1).
 
 ## Kiedyś (nie w etapach)
+Wymienne komponenty pojazdów (silnik, prądnica, skrzynia, silniki trakcyjne, pneumatyka z suwakami), edytor komponentów i przebudowa okna Nowa jazda: **wycofane z gry 2026-12-18 decyzją właściciela**, plany zaparkowane w `Plan/Parked/` (S3.3, S3.4, S3.5, ImportBetterPlan), dane silników w `Docs/Documentation/engines/`. Do ponownego zaplanowania. Do tego czasu parametry i dźwięki pojazdu importują się z MaSzyny jak dawniej.
 Parowozy (rdzeń parowy: kocioł, para, tender; kiedy właściciel przypomni); mody etap 2 (paczki modeli) i 3 (skrypty); `docs/dokumentacja/*.md` formaty; wąski tor 785 (WLs150, Lxd2), inne rozstawy, ukresy ≠1435; Vulkan; drzwi pasażerskie i mostki (po EZT/wagonach osobowych i peronach z pasażerami); pogoda (deszcz/burza ambient).
 
 ## Otwarte

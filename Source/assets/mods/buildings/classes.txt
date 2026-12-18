@@ -1,0 +1,12 @@
+# class  default_height_m  roof(auto|flat)  tag=value,value ...   (first matching line wins; explicit height / building:levels override the height)
+church      18  auto  building=church,cathedral,chapel,temple amenity=place_of_worship
+school      11  flat  building=school,kindergarten,university,college amenity=school,kindergarten
+industrial  10  flat  building=industrial,factory,manufacture,hangar man_made=works
+warehouse    8  flat  building=warehouse,storage,depot,logistics,service
+shop         5  flat  building=retail,commercial,supermarket,kiosk shop=supermarket,convenience,mall
+office      15  flat  building=office,public,civic,government,hospital,hotel
+block       16  flat  building=apartments,dormitory
+tenement    16  auto  building=residential
+house        6  auto  building=house,detached,semidetached_house,terrace,bungalow
+garage       3  flat  building=garage,garages,carport,shed,hut,cabin,toilets
+barn         7  auto  building=barn,farm_auxiliary,farm,stable,cowshed,greenhouse
