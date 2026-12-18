@@ -5,12 +5,12 @@ Gdzie jesteśmy: **wersja 1.0.0** już wyszła. Działa gra z jazdą po stacjach
 | # | Etap | Co zyskasz |
 |---|------|------------|
 | 1 | **Generator i mapa z kawałków** | Generator dokończony: zaznaczasz na mapie, które kawałki terenu chcesz, a gra składa z nich stację. Sąsiednie stacje pasują do siebie, budynki mają prawdziwe kształty, a fabryki wyglądają jak fabryki. |
+| 1.2 | **Generator: fabryki i inne obiekty** | Generator rozpoznaje fabryki, hale, magazyny, silosy, zbiorniki, kominy, kościoły, szkoły i sklepy z danych OSM i stawia je w odpowiednim stylu, z nowymi modelami. Tereny przemysłowe dostają kontenery, zbiorniki i rury. |
 | 2 | **Testowy semafor** | *(miejsce zarezerwowane, opis wkrótce)* |
 | 3.0 | **Nowa jazda: malowanie i pociągi bez gracza** *(zrobione)* | Wybór malowania przy stawianiu składu. Można postawić same stojące wagony albo pojedynczą lokomotywę, bez gracza w środku. |
 | 3.1 | **Pojazdy z MaSzyny: naprawy i ładunki** | Poprawne tekstury, działający import 6Dg, ładunki na wagonach towarowych, szybszy import. |
 | 3.2 | **Pojazdy z MaSzyny: systemy sterowania** | Elektrowozy, składy zespolone i kabina działająca według danych pojazdu, a nie jednego sztywnego wzoru. |
-| 3.3 | **Wymienne części pojazdów** | Wybierasz silnik, prądnicę i skrzynię biegów lokomotywy, ustawiasz zużycie klocków i szczelność układu hamulcowego. Najpierw spalinowozy, potem elektrowozy, EZT i reszta. |
-| 3.4 | **Edytor części** | Prosty edytor do tworzenia własnych silników i innych części. |
+| 3.5 | **Nowa jazda: nowe okno** | Całkiem nowy, ładny ekran stawiania składu w stylu menu: wybór stacji, składu z miniaturami pojazdów i startu. |
 | 4.1 | **Zaawansowany edytor** | Skrzyżowania torów, łuki przejściowe, obrotnice, podkład z lotniczego zdjęcia, bramy w płotach. *(po opisie od właściciela)* |
 | 4.2 | **Wysokości terenu w edytorze** | Wzgórza i doliny rysowane w edytorze. |
 | 5 | **Podstawy misji** | *(miejsce zarezerwowane, czeka na osobny dokument)* |

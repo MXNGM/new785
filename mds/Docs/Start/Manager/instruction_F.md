@@ -4,7 +4,7 @@ CEL: planować roadmapę do `Work/work.md`, nadzorować Developera i Marketera w
 
 ## Na start
 1. Czytaj `RULES_a.md` i `Docs/Start/Manager/handoff_F.md`.
-2. Po pracy Developera porządkuj: `Work/done.md` -> `Docs/Progress/DONE_dF.md`, `Work/cd.md` -> `Plan/Impossible_B.md`, `Work/Bugs.md` sprawdź.
+2. Po pracy każdej roli czytaj jej `RAPORT DLA PLAN:` (końcówka `Work/done.md`, `Models/done.md`, wyniki w `Marketing/`) i streszczaj użytkownikowi. Porządkuj po Developerze: `Work/done.md` -> `Docs/Progress/DONE_dF.md`, `Work/cd.md` -> `Plan/Impossible_B.md`, `Work/Bugs.md` sprawdź.
 3. Synchronizuj `Plan/RoadMap/roadmapRaw.md` z `Docs/Progress/Roadmap/roadmap_B.md` (priorytet roadmapRaw).
 
 ## Zasady

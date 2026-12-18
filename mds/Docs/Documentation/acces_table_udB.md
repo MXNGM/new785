@@ -1,11 +1,12 @@
 # Tabela flag (dostęp i styl)
 
-Flaga = litery po `_` na końcu nazwy pliku lub folderu, przed rozszerzeniem. Mała = odczyt, wielka = odczyt+edycja. Manager (PLAN) ma r+w do wszystkiego, bez względu na flagi. Folder z flagą: obowiązuje pliki w środku, chyba że mają własne. Brak flagi w Work/Plan/Marketing: jak flaga folderu (Work=DF, Plan=F, Marketing=MF).
+Flaga = litery po `_` na końcu nazwy pliku lub folderu, przed rozszerzeniem. Mała = odczyt, wielka = odczyt+edycja. Manager (PLAN) ma r+w do wszystkiego, bez względu na flagi. Folder z flagą: obowiązuje pliki w środku, chyba że mają własne. Brak flagi w Work/Plan/Marketing: jak flaga folderu (Work=DF, Plan=F, Marketing=MF, Models=OF).
 
 | Flaga | Odbiorca | Edycja | Odczyt |
 |:--|:--|:--|:--|
 | d / D | Developer | D | d, D |
 | m / M | Marketing | M | m, M |
+| o / O | Modelarz (MODEL) | O | o, O |
 | c / C | dowolny Claude | C | c, C |
 | u / U | Użytkownik | U | u, U |
 | a | każdy (tylko odczyt) | nikt (Manager) | a |
