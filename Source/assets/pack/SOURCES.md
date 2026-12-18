@@ -8,6 +8,9 @@ Gra szuka assetu po typie i nazwie we wszystkich paczkach (kolejność nazw, pie
 | Paczka | Źródło (Downloads) | Zawartość | Licencja |
 |---|---|---|---|
 | `785` | własne (`tools/psx_models.py`, `make_grass.py`, `make_ballast.py`) | ławka, wiata, semafory, trawa, tłuczeń | własna |
+| `ps2_industry` | własne (`Tools/ps2_industry.py`, Blender) | `model`: hala pilasta, magazyn, kontener 20' (3 kolory); styl PS2 (San Andreas), tekstury 256-512 px, filtr liniowy | własna |
+| `ps2_buildings` | własne (`Tools/ps2_buildings.py`, Blender) | `model`: komin, silo, zbiornik w częściach `base`/`shaft`/`top` (+ `points.txt`), elementy dachów; `tiling_texture`: elewacje 11 klas (`facades.txt`), dachy 8 rodzajów (`roofs.txt`); styl PS2 | własna |
+| `ps2_rail` | własne (`Tools/ps2_rail.py`, Blender) | `model`: semafor świetlny stacyjny, tarcza manewrowa niska (styl PS2, lampy jako osobne węzły) | własna |
 | `tree_pack` | `tree_pack_1.1.zip` (`tools/tree_pack.py`) | drzewa, krzaki | do sprawdzenia |
 | `buildings` | `buildings.zip` | fasady | brak pliku licencji |
 | `metro_psx` | `Metro_PSX.rar` | dachy, perony, podkłady, szyny, podsypka | brak pliku licencji |

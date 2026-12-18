@@ -1,0 +1,12 @@
+# klasa plik kolumny wiersze komorka_szer_m komorka_wys_m
+tenement c_facade_tenement 4 3 4 3
+block c_facade_block 4 3 4 3
+house c_facade_house 4 3 4 3
+office c_facade_office 4 3 4 3
+shop c_facade_shop 4 3 4 3
+school c_facade_school 4 3 4 3
+church c_facade_church 4 3 4 3
+industrial c_facade_industrial 4 3 4 3
+warehouse c_facade_warehouse 4 3 4 3
+garage c_facade_garage 4 3 4 3
+barn c_facade_barn 4 3 4 3

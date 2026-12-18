@@ -28,7 +28,8 @@ std::string writeVehicleFromFiz(const std::filesystem::path& mmdOrE3d, const std
                                            const std::string& name);
 // Each vehicle of the folder (all .mmd variants and paintings) into <vehiclesDir>/<vehicle>/model and its .veh. Returns the report.
 std::string importFolder(const std::vector<te::assets::VehicleGroup>& groups, const std::filesystem::path& vehiclesDir,
-                         const std::string& name, bool normals);
+                         const std::string& name, bool normals, const te::assets::Ps1Options& ps1 = {});
+[[nodiscard]] te::assets::Ps1Options ps1Options(bool on, int level, int skin, int tex);
 // "" = importable; else why not (EZT, electric loco, 6Dg). Checked for every import path.
 [[nodiscard]] std::string incompatibility(const std::filesystem::path& dir, std::size_t groupCount);
 // All paintings (numbers guessed from the names) and normal maps of the E3D.
@@ -62,14 +63,12 @@ private:
     void drawNewModel();
     void drawAddSkins();
     static void fill(std::vector<Choice>& into, const std::vector<std::string>& names, bool numbers);
-    void startPs2(const std::filesystem::path& e3d, const std::string& name, bool manual);
     void finishPs2();
     void startImportJob(std::string label, int total, std::function<std::string(std::atomic<int>&, bool&)> fn);
     void drawProgress() const;
     void runImport(const te::assets::E3dImportOptions& o, const std::string& name);
     [[nodiscard]] te::assets::E3dImportOptions manualOptions(const std::filesystem::path& e3d, const std::string& name, bool normals) const;
     void drawPs2Options();
-    bool m_ps2Manual = false;
 
     void drawAuto();
     void scanFolder();
@@ -103,10 +102,6 @@ private:
     std::string m_jobSuffix;
     std::string m_variantsProblem;
     std::string m_modelProblem;
-    int m_workerExit = 0;
-    std::filesystem::path m_ps2Out;
-    std::filesystem::path m_ps2E3d;
-    std::string m_ps2Name;
 
     std::filesystem::path m_vehiclesDir;
     std::filesystem::path m_skinSourceDir;

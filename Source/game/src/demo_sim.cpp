@@ -58,6 +58,7 @@ DemoSim::DemoSim() {
 }
 
 void DemoSim::setVehicles(const std::vector<std::pair<std::string, te::dyn::VehicleDef>>& defs) {
+    if (!defs.empty()) m_vehicles.clear();
     for (const auto& [stem, def] : defs) {
         if (te::rail::isSupportedGauge(def.gauge)) m_vehicles[stem] = def;
     }
@@ -207,17 +208,6 @@ bool DemoSim::placeScenario(std::string& error) {
                 break;
             }
             defs.push_back(it->second);
-            if (const std::size_t k = defs.size() - 1; k < c.engines.size() && !c.engines[k].empty()) {
-                const auto eng = m_engines.find(c.engines[k]);
-                if (eng == m_engines.end()) {
-                    fail(i, "unknown engine " + c.engines[k]);
-                    break;
-                }
-                if (auto r = te::dyn::applyEngine(defs.back(), eng->second); !r) {
-                    fail(i, id + ": " + r.error().message);
-                    break;
-                }
-            }
         }
         if (defs.size() != c.vehicles.size()) continue;
         Train train = placeTrain(m_track, c.front, defs);

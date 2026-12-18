@@ -6,6 +6,7 @@
 #include "te/dyn/vehicle_io.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <sstream>
 
@@ -38,7 +39,8 @@ int main(int argc, char** argv) {
     }
     if (argc >= 4 && std::strcmp(argv[1], "--import-e3d") == 0 && std::filesystem::is_directory(argv[2])) {
         const std::filesystem::path target = argv[3];
-        const std::string r = game::importFolder(te::assets::scanVehicleFolder(argv[2]), target.parent_path(), target.filename().string(), true);
+        const std::string r = game::importFolder(te::assets::scanVehicleFolder(argv[2]), target.parent_path(), target.filename().string(), true,
+                                                game::ps1Options(std::getenv("TE_PS1") != nullptr, std::getenv("TE_PS1") ? std::atoi(std::getenv("TE_PS1")) : 1, 1, 1));
         std::printf("%s\n", r.c_str());
         return r.starts_with("Gotowe") ? 0 : 1;
     }

@@ -261,6 +261,9 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
     in.exitNames = polygon.exits;
     in.startTrack = m_startTrack.data();
     std::tie(in.lat0, in.lon0) = te::osm::polygonOrigin(in.ringLonLat);
+    if (std::ifstream cf(stationsDir.parent_path() / "buildings" / "classes.txt", std::ios::binary); cf) {
+        in.buildingClasses.assign(std::istreambuf_iterator<char>(cf), std::istreambuf_iterator<char>());
+    }
     const auto gen = te::osm::generateStation(data, in);
     for (const auto& w : gen.warnings) TE_LOG_WARN("generator", "{}", w);
     if (gen.text.empty()) {
@@ -386,7 +389,7 @@ void GeneratorPanel::startFetch() {
                 continue;
             }
             if (status != 200 || body.find("\"elements\"") == std::string::npos) {
-                error = std::format("serwer odpowiedział {}", status);
+                error = std::format("serwer odpowiedział {}", status) + (status == 403 || status == 429 ? " (prawdopodobnie ban IP)" : "");
                 all += std::string(server).substr(8, std::string(server).find('/', 8) - 8) + ": " + error + "; ";
                 continue;
             }

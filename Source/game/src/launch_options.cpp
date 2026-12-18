@@ -49,6 +49,11 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.launcher = true;
         } else if (arg == "--menu") {
             options.menu = true;
+        } else if (arg == "--journey-step" && hasValue) {
+            options.journeyStep = std::atoi(argv[++i]);
+            options.newJourney = true;
+        } else if (arg == "--journey-world" && hasValue) {
+            options.journeyWorld = argv[++i];
         } else if (arg == "--new-journey") {
             options.menu = true;
             options.newJourney = true;

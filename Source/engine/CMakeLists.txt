@@ -63,7 +63,6 @@ te_add_module(dyn
         dyn/src/train.cpp
         dyn/src/train_system.cpp
         dyn/src/vehicle_io.cpp
-        dyn/src/engine_def.cpp
         dyn/src/fiz_import.cpp
     DEPS te::rail)
 
@@ -100,6 +99,7 @@ te_add_module(assets
         assets/src/gltf.cpp
         assets/src/model785.cpp
         assets/src/e3d_import.cpp
+        assets/src/ps1.cpp
     DEPS te::rhi)
 target_link_libraries(te_assets PRIVATE cgltf)
 

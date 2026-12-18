@@ -6,7 +6,6 @@
 #include "commands.hpp"
 #include "demo_track.hpp"
 
-#include "te/dyn/engine_def.hpp"
 #include "te/dyn/train_system.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
@@ -64,8 +63,6 @@ public:
         return it == m_skins.end() ? kNone : it->second;
     }
     [[nodiscard]] const std::map<std::string, te::dyn::VehicleDef>& vehicles() const noexcept { return m_vehicles; }
-    void setEngines(std::map<std::string, te::dyn::EngineDef> engines) { m_engines = std::move(engines); }
-    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& engines() const noexcept { return m_engines; }
 
     [[nodiscard]] te::TickIndex currentTick() const noexcept { return m_tick; }
     [[nodiscard]] const DemoState& state() const noexcept { return m_state; }
@@ -189,7 +186,6 @@ private:
     DemoState m_state;
     [[nodiscard]] const te::dyn::VehicleDef& vehicle(const std::string& stem) const;
     std::map<std::string, te::dyn::VehicleDef> m_vehicles;
-    std::map<std::string, te::dyn::EngineDef> m_engines;
     te::rail::TrackPosition m_start{};
     te::dyn::TrainSystem m_trains;
     te::dyn::Driver m_driver;

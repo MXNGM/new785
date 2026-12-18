@@ -13,8 +13,27 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory $out | Out-Null
 Copy-Item (Join-Path $bin "785.exe"), (Join-Path $bin "785editor.exe") $out
 $xd = @("_backup_vehicles_*")
-if ($ForRelease) { $xd += "model" }
-robocopy (Join-Path $root "Source\assets") (Join-Path $out "assets") /E /NFL /NDL /NJH /NJS /XD @xd | Out-Null
+
+if ($ForRelease) {
+    $tmp = Join-Path $env:TEMP "785_release_assets"
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    New-Item -ItemType Directory $tmp | Out-Null
+    $tar = Join-Path $tmp "assets.tar"
+    Push-Location $root
+    git archive --format=tar -o $tar HEAD Source/assets
+    Pop-Location
+    tar -xf $tar -C $tmp
+    Move-Item (Join-Path $tmp "Source\assets") (Join-Path $out "assets")
+    Remove-Item $tmp -Recurse -Force
+} else {
+    robocopy (Join-Path $root "Source\assets") (Join-Path $out "assets") /E /NFL /NDL /NJH /NJS /XD @xd | Out-Null
+}
+if ($ForRelease) {
+    Get-ChildItem (Join-Path $out "assets\mods\vehicles") -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $m = Join-Path $_.FullName "model"
+        if (Test-Path $m) { Remove-Item $m -Recurse -Force }
+    }
+}
 robocopy (Join-Path $root "Tools") (Join-Path $out "tools") /E /NFL /NDL /NJH /NJS /XD linux_check SCS osm_cache __pycache__ | Out-Null
 Copy-Item (Join-Path $bin "texcook.exe"), (Join-Path $bin "stationgen.exe") (Join-Path $out "tools")
 Copy-Item (Join-Path $root "README.md") $out
@@ -22,7 +41,8 @@ if ($ForRelease) {
     if (-not $Version) { throw "-Version required with -ForRelease" }
     $zip = Join-Path $root "build\785-$Version-windows.zip"
     if (Test-Path $zip) { Remove-Item $zip }
-    Compress-Archive -Path (Join-Path $out "*") -DestinationPath $zip -CompressionLevel Optimal
+    $py = "import sys, os, zipfile`nsrc, dst = sys.argv[1], sys.argv[2]`nz = zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED)`nfor r, d, fs in os.walk(src):`n    for f in fs:`n        p = os.path.join(r, f)`n        z.write(p, os.path.relpath(p, src).replace(os.sep, '/'))`nz.close()"
+    python -c $py $out $zip
     Write-Host "zip: $zip"
 }
 Write-Host "release folder: $out"

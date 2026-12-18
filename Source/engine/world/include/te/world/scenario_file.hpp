@@ -27,7 +27,6 @@ struct ScenarioConsist {
     std::vector<std::string> skins; // per vehicle, "" = default; may be shorter than vehicles
     bool player = false;
     bool handbrake = false;
-    std::vector<std::string> engines; // per vehicle, "" = the original engine; may be shorter than vehicles
 };
 
 struct ScenarioSwitch {
