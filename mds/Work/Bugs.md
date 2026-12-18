@@ -1,1 +1,3 @@
 1. Generowanie z OSM: pobieranie kończy się błędem (komunikat teraz pełny i widoczny, z błędem per serwer). Przyczyna niepotwierdzona: sprawdzić komunikat w grze (możliwy ban IP overpass-api.de).
+2. Świat złożony z kafli: łączenie map wygląda źle, na peronie/styku jest beżowy prostokątny "klocek" (płaska płyta bez tekstury) na zrzucie z jazdy po świecie. Brak: nazwa świata i stacji z zrzutu (do ustalenia z użytkownikiem).
+3. Brak dźwięków w jeździe "Bez gracza" (składy stoją, kamera wolna). Sprawdzić, czy dźwięk ma być (silnik na biegu jałowym, otoczenie) i czy nie jest wyciszony przy braku gracza.

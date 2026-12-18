@@ -407,6 +407,7 @@ void App::initLauncher() {
     m_journey.setVehicles(&m_sim.vehicles());
     m_journey.setVehicleSkins(&m_vehicleSkins);
     m_journey.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
+    m_journey.setCacheDir(m_assetsDir / "cache" / "journey");
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
     for (const StationEntry& w : m_worlds) worlds.push_back({w.first, w.second, m_worldFiles[w.first]});
