@@ -29,3 +29,9 @@ Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem
 - `prop_visuals.cpp`: propy szukane też w paczkach typu `model/` (ps2_industry).
 - Format `.stn` bez zmian (wstecznie zgodny). Test `generator: building classes file...` (Debug) przechodzi. test1-4: c_props 89/85/135/108.
 - Nie zrobione (brak czasu/danych): paczek CC0 (Kenney, PSX Industrial, Elegant Crow) NIE ma w Downloads, nie importowano nic z Downloads; relacje wielokątne z dziurami, `roof:colour`/`building:colour`, elewacje modułowe, punkty `power=`/lampy, terenowe materiały landuse/leisure, `points.txt`/`facades.txt`, dokumentacja `formats/stn.md`, zrzuty przed/po.
+
+## B: Bugs.md (2026-12-18)
+- Pkt 1 (OSM): ban IP Overpass potwierdzony przez właściciela, nie błąd kodu; komunikat o banie jest w grze.
+- Pkt 2 (beżowy klocek): naprawione wcześniej (paski złącza ukryte w świecie).
+- Pkt 3 (dźwięk w "Bez gracza"): właściciel potwierdził, że dźwięk jest; to nie błąd, bez zmian w kodzie.
+- `Bugs.md` wyczyszczony.
