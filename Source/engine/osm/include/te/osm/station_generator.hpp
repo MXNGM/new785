@@ -20,6 +20,8 @@ struct GeneratorInput {
     std::string name = "station";
     std::string startTrack = "1";
     u32 seed = 785;
+    // Contents of assets/mods/buildings/classes.txt: "<class> <height m> <auto|flat> <tag>=<v1>,<v2> ..." per line, '#' comments.
+    std::string buildingClasses;
     // Connector names by exit direction: "N".."NW" or "N:<line ref>" -> name (GeoJSON properties.exits).
     std::vector<std::pair<std::string, std::string>> exitNames;
 };

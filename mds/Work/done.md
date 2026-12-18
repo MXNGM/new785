@@ -22,3 +22,10 @@ Przebudowa `new_journey.cpp/.hpp`: pełny ekran, trzy kroki z paskiem postępu (
 - Jak: mapa z kliknięciem toru, Obróć (R), Ustaw automatycznie, W kabinie / Z zewnątrz, Bez gracza, Jedź w stopce. `.scn` i `last.scn` bez zmian.
 - Miniatury: sylwetki z bocznego rzutu modelu `.785m` liczone w tle w pamięci (bez cache na dysku, do dodania po ocenie). Pliki: `--menu --journey-step N --window WxH --screenshot plik.png`.
 Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem). W repo są tylko SM42 i wm15, więc w kroku „Czym” brak wagonów.
+
+## S1.2 generator: klasy budynków i obiekty (2026-12-18)
+- `Source/assets/mods/buildings/classes.txt`: klasy z pliku (`klasa wysokość auto|flat tag=wartości`), pierwsza pasująca wygrywa; generator nie zna klas w kodzie (`GeneratorInput::buildingClasses`, panel i `stationgen --classes`). Jawne `height`/`building:levels` mają pierwszeństwo, `flat` wyłącza dach dwuspadowy.
+- `buildObjects`: `man_made=chimney/silo/storage_tank/water_tower` (węzły i zamknięte drogi) -> `prop c_chimney/c_silo/c_tank`; na `landuse=industrial` kontenery, zbiorniki, silosy (siatka 30 m, seed, odstępy od torów, dróg i budynków, max 80).
+- `prop_visuals.cpp`: propy szukane też w paczkach typu `model/` (ps2_industry).
+- Format `.stn` bez zmian (wstecznie zgodny). Test `generator: building classes file...` (Debug) przechodzi. test1-4: c_props 89/85/135/108.
+- Nie zrobione (brak czasu/danych): paczek CC0 (Kenney, PSX Industrial, Elegant Crow) NIE ma w Downloads, nie importowano nic z Downloads; relacje wielokątne z dziurami, `roof:colour`/`building:colour`, elewacje modułowe, punkty `power=`/lampy, terenowe materiały landuse/leisure, `points.txt`/`facades.txt`, dokumentacja `formats/stn.md`, zrzuty przed/po.

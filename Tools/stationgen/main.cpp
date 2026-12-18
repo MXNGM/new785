@@ -30,6 +30,10 @@ int main(int argc, char** argv) {
         else if (a == "--query") query = true;
         else if (a == "--name" && i + 1 < argc) name = argv[++i];
         else if (a == "--start-track" && i + 1 < argc) in.startTrack = argv[++i];
+        else if (a == "--classes" && i + 1 < argc) {
+            std::ifstream cf(argv[++i], std::ios::binary);
+            in.buildingClasses.assign(std::istreambuf_iterator<char>(cf), std::istreambuf_iterator<char>());
+        }
         else if (a == "--seed" && i + 1 < argc) in.seed = static_cast<te::u32>(std::strtoul(argv[++i], nullptr, 10));
         else if (a == "--origin" && i + 2 < argc) {
             in.lat0 = std::atof(argv[++i]);
