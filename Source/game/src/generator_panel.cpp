@@ -386,7 +386,7 @@ void GeneratorPanel::startFetch() {
                 continue;
             }
             if (status != 200 || body.find("\"elements\"") == std::string::npos) {
-                error = std::format("serwer odpowiedział {}", status);
+                error = std::format("serwer odpowiedział {}", status) + (status == 403 || status == 429 ? " (prawdopodobnie ban IP)" : "");
                 all += std::string(server).substr(8, std::string(server).find('/', 8) - 8) + ": " + error + "; ";
                 continue;
             }
