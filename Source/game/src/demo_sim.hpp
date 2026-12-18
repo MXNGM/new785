@@ -6,7 +6,6 @@
 #include "commands.hpp"
 #include "demo_track.hpp"
 
-#include "te/dyn/engine_def.hpp"
 #include "te/dyn/train_system.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
@@ -43,9 +42,6 @@ public:
     [[nodiscard]] bool hasScenario() const noexcept { return m_scenario.has_value(); }
     // Vehicle viewer (Lokomotywownia): only lights, battery and pause commands are applied.
     void setViewOnly(bool on) noexcept { m_viewOnly = on; }
-    // Depot engine test: the engine and its throttle work, the vehicle stays where it is.
-    void setBench(bool on) noexcept { m_bench = on; }
-    [[nodiscard]] bool bench() const noexcept { return m_bench; }
     [[nodiscard]] bool viewOnly() const noexcept { return m_viewOnly; }
 
     // Vehicle library (file stem -> definition); replaces built-ins of the same name and places
@@ -67,14 +63,6 @@ public:
         return it == m_skins.end() ? kNone : it->second;
     }
     [[nodiscard]] const std::map<std::string, te::dyn::VehicleDef>& vehicles() const noexcept { return m_vehicles; }
-    void setEngines(std::map<std::string, te::dyn::EngineDef> engines) { m_engines = std::move(engines); }
-    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& engines() const noexcept { return m_engines; }
-    void setGenerators(std::map<std::string, te::dyn::EngineDef> list) { m_generators = std::move(list); }
-    void setGearboxes(std::map<std::string, te::dyn::EngineDef> list) { m_gearboxes = std::move(list); }
-    void setTractionMotors(std::map<std::string, te::dyn::EngineDef> list) { m_tractionMotors = std::move(list); }
-    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& tractionMotors() const noexcept { return m_tractionMotors; }
-    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& generators() const noexcept { return m_generators; }
-    [[nodiscard]] const std::map<std::string, te::dyn::EngineDef>& gearboxes() const noexcept { return m_gearboxes; }
 
     [[nodiscard]] te::TickIndex currentTick() const noexcept { return m_tick; }
     [[nodiscard]] const DemoState& state() const noexcept { return m_state; }
@@ -165,7 +153,6 @@ private:
     bool placeScenario(std::string& error);
     std::optional<te::world::Scenario> m_scenario;
     bool m_viewOnly = false;
-    bool m_bench = false;
     std::string m_narrowLoco = "lxd2";
     std::vector<std::string> m_trainIds;
     std::vector<std::string> m_cutIds;
@@ -199,10 +186,6 @@ private:
     DemoState m_state;
     [[nodiscard]] const te::dyn::VehicleDef& vehicle(const std::string& stem) const;
     std::map<std::string, te::dyn::VehicleDef> m_vehicles;
-    std::map<std::string, te::dyn::EngineDef> m_engines;
-    std::map<std::string, te::dyn::EngineDef> m_generators;
-    std::map<std::string, te::dyn::EngineDef> m_gearboxes;
-    std::map<std::string, te::dyn::EngineDef> m_tractionMotors;
     te::rail::TrackPosition m_start{};
     te::dyn::TrainSystem m_trains;
     te::dyn::Driver m_driver;

@@ -1,6 +1,4 @@
 #include "app.hpp"
-
-#include "sound_synth.hpp"
 #include "ui_theme.hpp"
 
 #include "te/assets/model785.hpp"
@@ -210,8 +208,6 @@ bool App::init() {
     scanWorlds();
     {
         m_generator.setAssetsDir(m_assetsDir);
-        m_componentEditor.setAssetsDir(m_assetsDir);
-        if (m_options.openComponentEditor) m_componentEditor.open(m_options.componentToOpen);
         if (m_options.editorApp && m_options.openGenerator) m_generator.open();
         m_worldCreator.setAssetsDir(m_assetsDir);
         std::vector<LauncherStation> creatorStations;
@@ -404,15 +400,11 @@ void App::initLauncher() {
     for (const StationEntry& s : m_stations) stations.push_back({s.first, s.second, m_stationFiles[s.first]});
     m_launcher.setVehicles(&m_sim.vehicles());
     m_launcher.setVehicleSkins(&m_vehicleSkins);
-    m_launcher.setEngines(&m_sim.engines());
-    m_launcher.setComponents(&m_sim.generators(), &m_sim.gearboxes(), &m_sim.tractionMotors());
     m_launcher.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_import.setVehiclesDir(m_assetsDir / "mods" / "vehicles");
     m_launcher.setStations(stations);
     m_launcher.setConfigDir(m_assetsDir / "mods" / "scenarios" / "configs");
     m_journey.setVehicles(&m_sim.vehicles());
-    m_journey.setEngines(&m_sim.engines());
-    m_journey.setComponents(&m_sim.generators(), &m_sim.gearboxes(), &m_sim.tractionMotors());
     m_journey.setVehicleSkins(&m_vehicleSkins);
     m_journey.setStations(std::move(stations));
     std::vector<LauncherStation> worlds;
@@ -431,7 +423,6 @@ void App::initLauncher() {
                                        std::any_of(sk->second.begin(), sk->second.end(), [&](const te::assets::SkinEntry& e) { return e.stem == c.skins[k]; });
                     if (!known) c.skins[k].clear();
                 }
-                if (k < c.engines.size() && !c.engines[k].empty() && !m_sim.engines().contains(c.engines[k])) c.engines[k].clear();
             }
         }
         m_journey.select(sc.station);
@@ -467,9 +458,6 @@ void App::finishScenario(const te::world::Scenario& scenario) {
         TE_LOG_WARN("app", "{}", r.error().message);
     }
     m_launcherActive = false;
-    if (const te::dyn::TrainVehicle* cabAtStart = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr; cabAtStart && cabAtStart->def.diesel.engineless) {
-        ui::toast("Pojazd bez silnika: wybierz silnik w Nowej jezdzie, inaczej nie ruszy.", true);
-    }
     if (m_sim.hasVehicle()) setCameraPreset("train");
     else {
         setCameraPreset("origin");
@@ -485,7 +473,6 @@ void App::finishScenario(const te::world::Scenario& scenario) {
 }
 
 void App::startDepot() {
-    if (!m_options.depotEngine.empty()) m_depotEngine = m_options.depotEngine;
     leaveWorld();
     te::rail::TrackNetwork net;
     net.addSegment(te::rail::CubicCurve::straight({0.0, kTrackHeight, -70.0}, {0.0, kTrackHeight, 70.0}), te::rail::kGauge1435);
@@ -517,11 +504,9 @@ void App::placeDepotVehicle(const std::string& vehicle, const std::string& skin)
     c.skins = {skin};
     c.player = true;
     c.handbrake = true;
-    if (!m_depotEngine.empty()) c.engines = {m_depotEngine};
     s.consists.push_back(std::move(c));
     std::string error;
     if (!m_sim.applyScenario(s, error)) m_mapMessage = "Lokomotywownia: " + error;
-    m_sim.setBench(!m_depotEngine.empty());
     m_depotVehicle = vehicle;
     m_depotSkin = skin;
     m_commands.push(m_sim.currentTick() + 1, 0, LocoSwitchCommand{m_sim.cabVehicle(), LocoSwitch::Battery, true});
@@ -535,28 +520,6 @@ void App::drawDepotWindow() {
     ImGui::TextWrapped("C: kamera na pojazd / w kabinie. L: swiatla. Jazda wylaczona.");
     if (ImGui::Button("Wroc do menu (Esc)")) returnToLauncher();
     ImGui::Separator();
-    if (m_sim.bench() && m_sim.hasVehicle()) {
-        const te::dyn::TrainVehicle* cab = m_sim.cabVehicleState();
-        ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "Test silnika: %s", m_depotEngine.c_str());
-        if (cab && cab->def.diesel.present) {
-            const te::TickIndex next = m_sim.currentTick() + 1;
-            if (ImGui::Button("Uruchom (autostart)")) m_commands.push(next, 0, AutostartCommand{cab->id});
-            ImGui::SameLine();
-            if (ImGui::Button("Zatrzymaj")) {
-                m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, true});
-                m_commands.push(next + 90, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, false});
-            }
-            int notch = m_sim.train().controls.notch;
-            ImGui::SetNextItemWidth(-1.f);
-            if (ImGui::SliderInt("##depotnotch", &notch, 0, std::max(1, cab->def.notches), "nastawnik %d")) {
-                m_commands.push(next, 0, SetThrottleCommand{static_cast<te::i8>(notch)});
-            }
-            ImGui::Text("obroty %.0f / %.0f obr/min", cab->diesel.rpm, cab->def.diesel.maxRpm);
-            ImGui::ProgressBar(static_cast<float>(cab->diesel.rpm / std::max(1.0, cab->def.diesel.maxRpm)), {-1.f, 14.f}, "");
-            ImGui::Text("woda %.0f C, olej %.1f bar, %s", cab->diesel.coolant, cab->diesel.oilPressure, cab->diesel.running ? "pracuje" : "stoi");
-        }
-        ImGui::Separator();
-    }
     std::string removeVehicle, removeVehicleOf, removePainting;
     for (const auto& [stem, skins] : m_vehicleSkins) {
         const bool current = stem == m_depotVehicle;
@@ -1439,8 +1402,6 @@ void App::drawMenuScreen(double frameSeconds) {
 // Esc in the game / "Wroc do menu": back to the launcher, the session's sounds and smoke stopped.
 void App::returnToLauncher() {
     m_depot = false;
-    m_depotEngine.clear();
-    m_sim.setBench(false);
     m_sim.setViewOnly(false);
     if (m_audio) {
         m_locoSound.clear(*m_audio);
@@ -1795,26 +1756,9 @@ void App::updateSound() {
     const te::dyn::TrainVehicle* cab = m_sim.hasVehicle() ? m_sim.cabVehicleState() : nullptr;
     const auto model = cab ? m_modelPaths.find(cab->def.name) : m_modelPaths.end();
     const std::filesystem::path dir = model != m_modelPaths.end() ? model->second.parent_path() : std::filesystem::path{};
-    std::filesystem::path pack, genPack, motorPack;
-    const std::filesystem::path enginesDir = m_assetsDir / "mods" / "engines";
-    if (cab && !cab->def.engineName.empty()) {
-        if (const auto e = m_sim.engines().find(cab->def.engineName); e != m_sim.engines().end() && !e->second.sounds.empty()) {
-            pack = e->second.sounds == kGeneratedSounds ? generatedSoundPack(enginesDir, e->second, te::dyn::ComponentKind::Engine) : enginesDir / e->second.sounds;
-        }
-    }
-    if (cab && !cab->def.generatorName.empty()) {
-        if (const auto g = m_sim.generators().find(cab->def.generatorName); g != m_sim.generators().end() && g->second.sounds == kGeneratedSounds) {
-            genPack = generatedSoundPack(enginesDir, g->second, te::dyn::ComponentKind::Generator);
-        }
-    }
-    if (cab && !cab->def.motorName.empty()) {
-        if (const auto t = m_sim.tractionMotors().find(cab->def.motorName); t != m_sim.tractionMotors().end() && t->second.sounds == kGeneratedSounds) {
-            motorPack = generatedSoundPack(enginesDir, t->second, te::dyn::ComponentKind::TractionMotor);
-        }
-    }
-    if (dir != m_locoSound.modelDir() || pack != m_locoSound.enginePack() || genPack != m_locoSound.generatorPack() || motorPack != m_locoSound.motorPack()) {
+    if (dir != m_locoSound.modelDir()) {
         if (dir.empty()) m_locoSound.clear(*m_audio);
-        else m_locoSound.load(*m_audio, dir, pack, genPack, motorPack);
+        else m_locoSound.load(*m_audio, dir);
     }
     if (!cab || dir.empty()) return;
     m_audio->setListener(m_camera.forward(), {0.f, 1.f, 0.f});
@@ -2376,16 +2320,6 @@ void App::loadVehicles() {
     }
     TE_LOG_INFO("app", "{} vehicle files loaded", defs.size());
     m_sim.setVehicles(defs);
-    {
-        std::string engineErrors;
-        m_sim.setEngines(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors));
-        if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
-        m_sim.setGenerators(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::Generator));
-        m_sim.setGearboxes(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::Gearbox));
-        m_sim.setTractionMotors(te::dyn::loadEngineDir(m_assetsDir / "mods" / "engines", &engineErrors, te::dyn::ComponentKind::TractionMotor));
-        if (!engineErrors.empty()) TE_LOG_ERROR("app", "{}", engineErrors);
-        TE_LOG_INFO("app", "{} engines, {} generators, {} gearboxes loaded", m_sim.engines().size(), m_sim.generators().size(), m_sim.gearboxes().size());
-    }
     if (const auto text = readText(m_assetsDir / "mods" / "consists" / "default.txt")) {
         if (auto consist = te::world::parseConsistFile(*text)) {
             m_sim.setConsists(consist.value().train, consist.value().cut);
@@ -2500,7 +2434,6 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
     const te::dyn::DieselDef& def = cab->def.diesel;
     const te::dyn::DieselState& d = cab->diesel;
     const te::TickIndex next = m_sim.currentTick() + 1;
-    if (def.engineless) ImGui::TextColored({1.f, 0.35f, 0.3f, 1.f}, "Brak silnika: wybierz silnik w Nowej jezdzie");
     label("Silnik");
     auto toggle = [&](const char* text, bool on, LocoSwitch which) {
         if (keyButton(text, on, 0.f)) m_commands.push(next, 0, LocoSwitchCommand{cab->id, which, !on});
@@ -2597,9 +2530,6 @@ void App::drawHud() {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float h = 92.f, margin = 20.f;
     const ImVec2 o{margin, screen.y - margin - h};
-    if (cab && cab->def.diesel.engineless) {
-        dl->AddText(text, 24.f, {o.x, o.y - 34.f}, ui::kSignal, "Brak silnika: wybierz silnik w Nowej jezdzie, inaczej pojazd nie ruszy");
-    }
     auto textAt = [&](ImFont* f, float size, ImVec2 at, ImU32 color, const char* s) { dl->AddText(f, size, at, color, s); };
     auto width = [&](ImFont* f, float size, const char* s) { return f->CalcTextSizeA(size, FLT_MAX, 0.f, s).x; };
     dl->ChannelsSplit(2);
@@ -3722,19 +3652,10 @@ int App::run() {
                 default: break;
                 }
             } else {
-                ImGui::BeginDisabled(m_import.isOpen() || m_componentEditor.isOpen());
+                ImGui::BeginDisabled(m_import.isOpen());
                 action = m_menu.drawMain(info, settings, changed);
                 ImGui::EndDisabled();
                 m_import.draw();
-                m_componentEditor.setAudio(m_audio.get());
-                m_componentEditor.draw();
-                if (m_componentEditor.takeChanged()) reloadVehicles();
-                if (const auto test = m_componentEditor.takeTest()) {
-                    m_componentEditor.close();
-                    m_depotEngine = *test;
-                    m_options.depotVehicle = m_vehicleSkins.contains("sm42") ? "sm42" : std::string{};
-                    m_pendingDepot = true;
-                }
                 if (m_import.takeImported()) {
                     m_modelPaths.clear();
                     m_vehicleModels.clear();
@@ -3780,7 +3701,6 @@ int App::run() {
             case MenuAction::Generator: enterEditorMode(1); break;
             case MenuAction::WorldCreator: enterEditorMode(2); break;
             case MenuAction::Import: m_import.open(); break;
-            case MenuAction::ComponentEditor: m_componentEditor.open(); break;
             case MenuAction::Quit: m_window->requestClose(); break;
             default: break;
             }

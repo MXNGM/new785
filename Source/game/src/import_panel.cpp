@@ -221,15 +221,9 @@ std::string writeVehicleFromFiz(const fs::path& mmdOrE3d, const fs::path& vehicl
     auto def = te::dyn::vehicleDefFromFiz(fiz);
     if (!def) return "Brak " + name + ".veh: " + def.error().message;
     def.value().name = name;
-    const bool diesel = def.value().diesel.present;
-    if (diesel) {
-        def.value().diesel = te::dyn::DieselDef{};
-        def.value().diesel.present = true;
-        def.value().diesel.engineless = true;
-    }
     fs::create_directories(vehicleDir, ec);
     if (auto r = te::dyn::saveVehicleDef(veh, def.value()); !r) return "Błąd zapisu .veh: " + r.error().message;
-    return name + ".veh z " + fiz.filename().string() + (diesel ? " (bez silnika: wybierz silnik .785.eng, inaczej nie ruszy)" : "");
+    return name + ".veh z " + fiz.filename().string();
 }
 
 te::assets::E3dImportOptions autoImportOptions(const fs::path& e3d, const fs::path& vehicleDir) {

@@ -9,7 +9,6 @@ namespace te::dyn {
 
 struct DieselDef {
     bool present = false; // false = legacy loco: traction is available at once
-    bool engineless = false; // imported without an engine: cannot start until an engine mod is chosen
     double idleRpm = 400.0;
     double maxRpm = 1000.0;
     double crankRpm = 130.0;

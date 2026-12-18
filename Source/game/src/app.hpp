@@ -3,7 +3,6 @@
 #include "sky.hpp"
 #include "commands.hpp"
 #include "demo_sim.hpp"
-#include "component_editor.hpp"
 #include "generator_panel.hpp"
 #include "launcher.hpp"
 #include "main_menu.hpp"
@@ -74,9 +73,6 @@ struct LaunchOptions {
     bool newJourney = false;
     bool editorApp = false; // 785editor: station editor with the OSM generator, no launcher
     bool openWorldCreator = false; // 785editor: open the world creator at start
-    std::string componentToOpen;
-    std::string depotEngine; // --depot-engine <name>: depot test of an engine
-    bool openComponentEditor = false; // open the component editor at start (menu mode)
     bool openGenerator = false; // 785editor: open the "New station from OSM" window at start
     std::string scenarioPath;   // start from a .scn file (as the launcher's "Graj")
     bool depot = false;         // Lokomotywownia: vehicle viewer on a straight track
@@ -109,7 +105,7 @@ private:
     void drawToolPanel();
     void drawToolOptions();
     void buildStation(const std::string& name);
-    [[nodiscard]] bool fullScreenTool() const { return m_generator.isOpen() || m_worldCreator.isOpen() || m_componentEditor.isOpen(); }
+    [[nodiscard]] bool fullScreenTool() const { return m_generator.isOpen() || m_worldCreator.isOpen(); }
     void scanWorlds();
     bool buildWorld(const std::string& stem);
     void leaveWorld();
@@ -142,7 +138,6 @@ private:
     void drawDepotWindow();
     bool m_depot = false;
     std::string m_depotVehicle, m_depotSkin;
-    std::string m_depotEngine; // engine under test in the depot ("" = normal depot)
     Launcher m_launcher;
     bool m_launcherActive = false;
     // Player menus (T3.5): main menu over an orbiting station view, the old launcher behind "Wybierz".
@@ -322,7 +317,6 @@ private:
     std::vector<std::string> m_trackErrors;
     TrackEditor m_editor;
     GeneratorPanel m_generator; // 785editor only
-    ComponentEditor m_componentEditor;
     bool m_editorActive = false;
     std::array<char, 260> m_mapPathBuf{};
     std::string m_mapMessage;

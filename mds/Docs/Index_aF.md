@@ -25,7 +25,6 @@
 | Narzędzia w grze | Docs/Program/Game-Tools |
 | Narzędzia deweloperskie | Docs/Documentation/tools |
 | Formaty plików | Docs/Documentation/formats |
-| Silniki spalinowe (dane do `.785.eng`) | Docs/Documentation/engines |
 | Pojazdy (dane) | Docs/Documentation/vehicles, Docs/Documentation/tabor-dane |
 | Import E3D, SCS | Docs/Documentation/E3D_IMPORT_dF.md, SCS_dF.md |
 | Propozycje właściciela | Docs/other |

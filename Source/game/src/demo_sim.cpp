@@ -208,48 +208,6 @@ bool DemoSim::placeScenario(std::string& error) {
                 break;
             }
             defs.push_back(it->second);
-            if (const std::size_t k = defs.size() - 1; k < c.air.size() && !c.air[k].empty()) (void)te::dyn::applyAirCondition(defs.back(), c.air[k]);
-            if (const std::size_t k = defs.size() - 1; k < c.generators.size() && !c.generators[k].empty()) {
-                const auto gen = m_generators.find(c.generators[k]);
-                if (gen == m_generators.end()) {
-                    fail(i, "unknown generator " + c.generators[k]);
-                    break;
-                }
-                if (auto r = te::dyn::applyGenerator(defs.back(), gen->second); !r) {
-                    fail(i, id + ": " + r.error().message);
-                    break;
-                }
-            }
-            if (const std::size_t k = defs.size() - 1; k < c.tractionMotors.size() && !c.tractionMotors[k].empty()) {
-                const auto tm = m_tractionMotors.find(c.tractionMotors[k]);
-                if (tm == m_tractionMotors.end()) {
-                    fail(i, "unknown traction motor " + c.tractionMotors[k]);
-                    break;
-                }
-                if (auto r = te::dyn::applyTractionMotor(defs.back(), tm->second); !r) {
-                    fail(i, id + ": " + r.error().message);
-                    break;
-                }
-            }
-            if (const std::size_t k = defs.size() - 1; k < c.gearboxes.size() && !c.gearboxes[k].empty()) {
-                const auto gbx = m_gearboxes.find(c.gearboxes[k]);
-                if (gbx == m_gearboxes.end()) {
-                    fail(i, "unknown gearbox " + c.gearboxes[k]);
-                    break;
-                }
-                (void)te::dyn::applyGearbox(defs.back(), gbx->second);
-            }
-            if (const std::size_t k = defs.size() - 1; k < c.engines.size() && !c.engines[k].empty()) {
-                const auto eng = m_engines.find(c.engines[k]);
-                if (eng == m_engines.end()) {
-                    fail(i, "unknown engine " + c.engines[k]);
-                    break;
-                }
-                if (auto r = te::dyn::applyEngine(defs.back(), eng->second); !r) {
-                    fail(i, id + ": " + r.error().message);
-                    break;
-                }
-            }
         }
         if (defs.size() != c.vehicles.size()) continue;
         Train train = placeTrain(m_track, c.front, defs);
@@ -312,9 +270,7 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                 using T = std::decay_t<decltype(cmd)>;
                 if (m_viewOnly) {
                     if constexpr (std::is_same_v<T, LocoSwitchCommand>) {
-                        if (!m_bench && cmd.which != LocoSwitch::Battery) return;
-                    } else if constexpr (std::is_same_v<T, SetThrottleCommand> || std::is_same_v<T, AutostartCommand> || std::is_same_v<T, SetHornCommand>) {
-                        if (!m_bench) return;
+                        if (cmd.which != LocoSwitch::Battery) return;
                     } else if constexpr (!std::is_same_v<T, SetLightsCommand> && !std::is_same_v<T, SetCabLightsCommand> &&
                                          !std::is_same_v<T, SetPausedCommand>) {
                         return;
@@ -459,11 +415,6 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
     m_events.runThrough.clear();
     m_events.impacts.clear();
     m_trains.step(m_track, dt, {&m_driver, 1}, &m_events);
-    if (m_viewOnly && m_bench) {
-        for (te::dyn::Train& t : m_trains.trains()) {
-            for (te::dyn::TrainVehicle& v : t.vehicles) v.v = 0.0;
-        }
-    }
     for (const auto& hit : m_events.impacts) {
         if (std::abs(hit.speed) > 0.5) {
             m_lastEditError = std::format("najechanie na sklad: {:.1f} km/h", std::abs(hit.speed) * 3.6);

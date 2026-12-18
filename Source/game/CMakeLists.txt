@@ -7,7 +7,6 @@ add_library(game785_common STATIC
     src/demo_track.cpp
     src/launcher.cpp
     src/import_panel.cpp
-    src/component_editor.cpp
     src/tool_launch.cpp
     src/track_visuals.cpp
     src/scenery_visuals.cpp
@@ -16,7 +15,6 @@ add_library(game785_common STATIC
     src/prop_visuals.cpp
     src/vegetation.cpp
     src/loco_sound.cpp
-    src/sound_synth.cpp
     src/ambient_sound.cpp
     src/tree_impostor.cpp
     src/track_editor.cpp

@@ -388,10 +388,9 @@ void MainMenu::drawTools(float left, MenuAction& action) {
         const std::pair<const char*, const char*> rows[] = {{"Edytor stacji", "tory, zwrotnice, perony, scenerie"},
                                                             {"Generator stacji", "nowa stacja z OpenStreetMap"},
                                                             {"Kreator światów", "stacje połączone w jeden świat"},
-                                                            {"Import pojazdu", "model E3D z MaSzyny"},
-                                                            {"Edytor komponentów", "silniki, prądnice, skrzynie"}};
-        const MenuAction actions[] = {MenuAction::Editor, MenuAction::Generator, MenuAction::WorldCreator, MenuAction::Import, MenuAction::ComponentEditor};
-        for (int i = 0; i < 5; ++i) {
+                                                            {"Import pojazdu", "model E3D z MaSzyny"}};
+        const MenuAction actions[] = {MenuAction::Editor, MenuAction::Generator, MenuAction::WorldCreator, MenuAction::Import};
+        for (int i = 0; i < 4; ++i) {
             if (ui::menuRow(rows[i].first, rows[i].second, w, ui::RowStyle::Panel, true)) {
                 action = actions[i];
                 m_tools = false;

@@ -139,7 +139,6 @@ VehicleDef sm42() {
     // Traction: a8C22 588 kW at 1000 rpm, generator LSPa-740, 4 x LSa-430 (173 kW continuous).
     d.notches = 11;                // controller 0..11 (DSU table 2)
     d.maxTractiveForce = 245000.0; // starting effort (DSU; Wikipedia: 228 kN)
-    d.motors = 4;
     d.maxPower = 588000.0 * 0.80;  // diesel power x generator 0.92 x motors 0.90 x gear, less auxiliaries
     d.maxSpeed = 90.0 / 3.6;
     d.adhesionMass = d.mass;

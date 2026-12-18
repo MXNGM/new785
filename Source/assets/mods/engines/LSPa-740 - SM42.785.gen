@@ -1,6 +1,0 @@
-# Pradnica LSPa-740 (DC) z SM42. Wartosci jak w sm42.veh (zachowanie jazdy bez zmian).
-name = LSPa-740 - SM42
-maker = (ASSUMPTION) Dolmel
-diesel.excitation_up_s = 5  # ASSUMPTION: narastanie wzbudzenia
-diesel.excitation_down_s = 1  # ASSUMPTION
-diesel.hyperbola_speed_ms = 1.944  # MaSzyna 6d.fiz Vhyp = 7 km/h

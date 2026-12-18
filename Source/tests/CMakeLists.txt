@@ -8,7 +8,6 @@ add_executable(te_tests
     scenario_tests.cpp
     dyn_tests.cpp
     diesel_tests.cpp
-    engine_tests.cpp
     editor_tests.cpp
     osm_tests.cpp
     ${PROJECT_SOURCE_DIR}/game/src/demo_sim.cpp

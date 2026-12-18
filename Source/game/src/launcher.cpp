@@ -313,10 +313,6 @@ void Launcher::drawLibrary() {
             if (ImGui::SmallButton("+")) {
                 m_draft.push_back(id);
                 m_draftSkins.resize(m_draft.size());
-                m_draftEngines.resize(m_draft.size());
-                m_draftGenerators.resize(m_draft.size());
-                m_draftGearboxes.resize(m_draft.size());
-                m_draftTractionMotors.resize(m_draft.size());
             }
             ImGui::SameLine();
             ImGui::Text("%s  (%.1f m, %.0f t)", def.name.empty() ? id.c_str() : def.name.c_str(), def.length, def.mass / 1000.0);
@@ -352,67 +348,6 @@ void Launcher::drawConsistBuilder() {
         ImGui::SameLine();
         ImGui::Text("%zu. %s", i + 1, m_draft[i].c_str());
         m_draftSkins.resize(m_draft.size());
-        m_draftEngines.resize(m_draft.size());
-        m_draftGenerators.resize(m_draft.size());
-        m_draftGearboxes.resize(m_draft.size());
-        m_draftTractionMotors.resize(m_draft.size());
-        if (const auto veh = m_vehicles->find(m_draft[i]); veh != m_vehicles->end() && veh->second.diesel.present && m_engines && !m_engines->empty()) {
-            ImGui::SameLine();
-            std::string& chosenEngine = m_draftEngines[i];
-            ImGui::SetNextItemWidth(150.f);
-            if (ImGui::BeginCombo("##engine", chosenEngine.empty() ? "silnik: oryg." : chosenEngine.c_str())) {
-                if (ImGui::Selectable("oryginalny", chosenEngine.empty())) chosenEngine.clear();
-                for (const auto& [name, e] : *m_engines) {
-                    if (ImGui::Selectable(name.c_str(), name == chosenEngine)) chosenEngine = name;
-                }
-                ImGui::EndCombo();
-            }
-        }
-        if (const auto veh = m_vehicles->find(m_draft[i]); veh != m_vehicles->end() && veh->second.diesel.present) {
-            auto pickComponent = [&](const char* id, const char* none, std::string& chosen, const std::map<std::string, te::dyn::EngineDef>* list) {
-                if (!list || list->empty()) return;
-                ImGui::SameLine();
-                ImGui::SetNextItemWidth(150.f);
-                if (ImGui::BeginCombo(id, chosen.empty() ? none : chosen.c_str())) {
-                    if (ImGui::Selectable("oryginalna", chosen.empty())) chosen.clear();
-                    for (const auto& [name, e] : *list) {
-                        if (ImGui::Selectable(name.c_str(), name == chosen)) chosen = name;
-                    }
-                    ImGui::EndCombo();
-                }
-            };
-            pickComponent("##gen", "pradnica: oryg.", m_draftGenerators[i], m_generators);
-            pickComponent("##gbx", "skrzynia: oryg.", m_draftGearboxes[i], m_gearboxes);
-            pickComponent("##tm", "silniki trakc.: oryg.", m_draftTractionMotors[i], m_tractionMotors);
-            if (!m_draftTractionMotors[i].empty() && m_tractionMotors) {
-                if (const auto tm = m_tractionMotors->find(m_draftTractionMotors[i]); tm != m_tractionMotors->end()) {
-                    const te::dyn::EngineDef* eng = nullptr;
-                    const te::dyn::EngineDef* gen = nullptr;
-                    if (m_engines && !m_draftEngines[i].empty()) {
-                        if (const auto e = m_engines->find(m_draftEngines[i]); e != m_engines->end()) eng = &e->second;
-                    }
-                    if (m_generators && !m_draftGenerators[i].empty()) {
-                        if (const auto g = m_generators->find(m_draftGenerators[i]); g != m_generators->end()) gen = &g->second;
-                    }
-                    if (const std::string w = te::dyn::tractionMotorWarning(veh->second, eng, gen, tm->second); !w.empty()) {
-                        ImGui::SameLine();
-                        ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "! %s", w.c_str());
-                    }
-                }
-            }
-            if (!m_draftGenerators[i].empty() && m_generators) {
-                if (const auto g = m_generators->find(m_draftGenerators[i]); g != m_generators->end()) {
-                    const te::dyn::EngineDef* used = nullptr;
-                    if (m_engines && !m_draftEngines[i].empty()) {
-                        if (const auto e = m_engines->find(m_draftEngines[i]); e != m_engines->end()) used = &e->second;
-                    }
-                    if (const std::string w = te::dyn::generatorWarning(veh->second, used, g->second); !w.empty()) {
-                        ImGui::SameLine();
-                        ImGui::TextColored({1.f, 0.8f, 0.2f, 1.f}, "! %s", w.c_str());
-                    }
-                }
-            }
-        }
         if (const auto sk = m_skins ? m_skins->find(m_draft[i]) : decltype(m_skins->end()){}; m_skins && sk != m_skins->end() && !sk->second.empty()) {
             ImGui::SameLine();
             std::string& chosen = m_draftSkins[i];
@@ -431,18 +366,10 @@ void Launcher::drawConsistBuilder() {
     if (remove >= 0) {
         m_draft.erase(m_draft.begin() + remove);
         m_draftSkins.erase(m_draftSkins.begin() + remove);
-        m_draftEngines.erase(m_draftEngines.begin() + remove);
-        m_draftGenerators.erase(m_draftGenerators.begin() + remove);
-        m_draftGearboxes.erase(m_draftGearboxes.begin() + remove);
-        m_draftTractionMotors.erase(m_draftTractionMotors.begin() + remove);
     }
     if (up > 0) {
         std::swap(m_draft[static_cast<std::size_t>(up)], m_draft[static_cast<std::size_t>(up - 1)]);
         std::swap(m_draftSkins[static_cast<std::size_t>(up)], m_draftSkins[static_cast<std::size_t>(up - 1)]);
-        std::swap(m_draftEngines[static_cast<std::size_t>(up)], m_draftEngines[static_cast<std::size_t>(up - 1)]);
-        std::swap(m_draftGenerators[static_cast<std::size_t>(up)], m_draftGenerators[static_cast<std::size_t>(up - 1)]);
-        std::swap(m_draftGearboxes[static_cast<std::size_t>(up)], m_draftGearboxes[static_cast<std::size_t>(up - 1)]);
-        std::swap(m_draftTractionMotors[static_cast<std::size_t>(up)], m_draftTractionMotors[static_cast<std::size_t>(up - 1)]);
     }
     if (!m_draft.empty()) {
         ImGui::Text("%zu poj., %.1f m, %.0f t", m_draft.size(), length, mass / 1000.0);
@@ -453,10 +380,6 @@ void Launcher::drawConsistBuilder() {
         if (ImGui::Button("Wyczysc")) {
             m_draft.clear();
             m_draftSkins.clear();
-            m_draftEngines.clear();
-            m_draftGenerators.clear();
-            m_draftGearboxes.clear();
-            m_draftTractionMotors.clear();
         }
         ImGui::TextDisabled("Kliknij tor na mapie, zeby postawic (czolo w punkcie).");
     }
@@ -586,7 +509,7 @@ void Launcher::drawMap() {
             const glm::vec2 p = toScreen(xz(m_track.worldPosition(m_hover)));
             dl->AddCircle({p.x, p.y}, 6.f, kHoverColor, 0, 2.f);
             if (!m_draft.empty()) {
-                te::world::ScenarioConsist preview{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake, m_draftEngines, m_draftGenerators, m_draftGearboxes, {}, m_draftTractionMotors};
+                te::world::ScenarioConsist preview{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake};
                 const PlacedView view = layout(preview);
                 for (const VehicleSpan& v : view.vehicles) {
                     const glm::vec2 a = toScreen(v.a), b = toScreen(v.b);
@@ -602,7 +525,7 @@ void Launcher::drawMap() {
     }
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (m_hoverValid && !m_draft.empty()) {
-            te::world::ScenarioConsist c{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake, m_draftEngines, m_draftGenerators, m_draftGearboxes, {}, m_draftTractionMotors};
+            te::world::ScenarioConsist c{m_hover, m_draft, m_draftSkins, false, m_draftHandbrake};
             const std::string err = validate(c, m_placed.size());
             if (err.empty()) {
                 const bool powered = std::any_of(m_draft.begin(), m_draft.end(), [&](const std::string& id) {

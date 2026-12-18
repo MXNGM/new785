@@ -105,17 +105,7 @@ Port driversValve(const AirBrakeDef& d, AirState& s, const AirControls& c, doubl
     return {};
 }
 
-void leakage(const AirBrakeDef& d, AirState& s, double dt) {
-    if (d.mainTightness < 1.0 && d.mainVolume > 0.0) s.main = std::max(0.0, s.main * (1.0 - (1.0 - d.mainTightness) * dt));
-    if (d.auxTightness < 1.0) s.aux = std::max(0.0, s.aux * (1.0 - (1.0 - d.auxTightness) * dt));
-    if (d.cylinderTightness < 1.0) {
-        s.cylinder = std::max(0.0, s.cylinder * (1.0 - (1.0 - d.cylinderTightness) * dt));
-        s.independent = std::max(0.0, s.independent * (1.0 - (1.0 - d.cylinderTightness) * dt));
-    }
-}
-
 void compressorAndIndependent(const AirBrakeDef& d, AirState& s, const AirControls& c, double dt) {
-    leakage(d, s, dt);
     if (d.mainVolume > 0.0 && d.compressorRate > 0.0) {
         if (s.main < d.governorOn) s.compressorOn = true;
         if (s.main >= d.governorOff) s.compressorOn = false;
@@ -234,7 +224,7 @@ void stepAirBrakes(std::span<AirVehicle> vehicles, const AirControls& controls, 
             Port port = i == cab ? driversValve(d, s, controls, h) : Port{};
             if (i == cab) cabPort = port;
             // Leakage to atmosphere merged into the same implicit connection.
-            const double gl = d.leak + (1.0 - d.pipeTightness) * vol[i] + kOpenCock * ((vehicles[i].ventFront ? 1 : 0) + (vehicles[i].ventRear ? 1 : 0));
+            const double gl = d.leak + kOpenCock * ((vehicles[i].ventFront ? 1 : 0) + (vehicles[i].ventRear ? 1 : 0));
             g[i] = port.g + gl;
             t[i] = g[i] > 0.0 ? port.g * port.target / g[i] : 0.0;
         }

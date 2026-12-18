@@ -2,7 +2,6 @@
 
 #include "launcher.hpp"
 
-#include "te/dyn/engine_def.hpp"
 #include "te/dyn/vehicle_def.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
@@ -23,13 +22,6 @@ class NewJourney {
 public:
     void setStations(std::vector<LauncherStation> stations);
     void setWorlds(std::vector<LauncherStation> worlds);
-    void setComponents(const std::map<std::string, te::dyn::EngineDef>* generators, const std::map<std::string, te::dyn::EngineDef>* gearboxes,
-                       const std::map<std::string, te::dyn::EngineDef>* tractionMotors = nullptr) {
-        m_tractionMotors = tractionMotors;
-        m_generators = generators;
-        m_gearboxes = gearboxes;
-    }
-    void setEngines(const std::map<std::string, te::dyn::EngineDef>* engines) { m_engines = engines; }
     void setVehicles(const std::map<std::string, te::dyn::VehicleDef>* vehicles) { m_vehicles = vehicles; }
     void select(const std::string& stem);
     void refresh(std::vector<LauncherStation> stations, std::vector<LauncherStation> worlds);
@@ -85,21 +77,9 @@ private:
     te::rail::TrackPosition m_front{};
     bool m_placed = false;
     bool m_cab = true;
-    const std::map<std::string, te::dyn::EngineDef>* m_engines = nullptr;
-    std::vector<std::string> m_engineOf;
-    std::vector<std::string> m_airOf;
-    std::vector<std::string> m_genOf;
-    std::vector<std::string> m_gbxOf;
-    std::vector<std::string> m_tmOf;
-    const std::map<std::string, te::dyn::EngineDef>* m_generators = nullptr;
-    const std::map<std::string, te::dyn::EngineDef>* m_gearboxes = nullptr;
-    const std::map<std::string, te::dyn::EngineDef>* m_tractionMotors = nullptr;
-    std::vector<std::string> m_skinOf;
-    int m_sel = -1;
-    int m_step = 0;
-    int m_tab = 0;
     bool m_noPlayer = false;
     const std::map<std::string, std::vector<te::assets::SkinEntry>>* m_skins = nullptr;
+    std::map<std::string, std::string> m_skinPick;
     bool m_viewFitted = false;
     bool m_started = false;
     bool m_back = false;

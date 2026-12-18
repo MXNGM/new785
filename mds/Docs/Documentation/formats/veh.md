@@ -1,3 +1,0 @@
-
-## Klucze zuzycia i szczelnosci (2026-12-16)
-`air.pad_wear`, `air.cylinder_tightness`, `air.pipe_tightness`, `air.main_tightness`, `air.aux_tightness` (domyslnie 0 i 1 = bez wplywu). Zuzycie klockow mnoży sile hamowania przez `1 - 0.5 * zuzycie` (ASSUMPTION). Nieszczelnosc ZG, ZP i cylindrow zmniejsza cisnienie o `(1 - szczelnosc)` na sekunde; PG dodaje do upustu `(1 - szczelnosc) * objetosc`. `diesel.engineless = 1`: pojazd bez silnika (import z MaSzyny), nie uruchomi sie bez wybranego silnika `.785.eng`. Silniki `.785.eng`: `name`, `maker`, `sounds` (paczka w `assets/mods/engines/<paczka>/`), klucze `diesel.*`.

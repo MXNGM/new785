@@ -63,7 +63,6 @@ te_add_module(dyn
         dyn/src/train.cpp
         dyn/src/train_system.cpp
         dyn/src/vehicle_io.cpp
-        dyn/src/engine_def.cpp
         dyn/src/fiz_import.cpp
     DEPS te::rail)
 
