@@ -3,7 +3,7 @@ name: devlog
 description: Post na kanał Discord devlog-785: kilka zrzutów z gry pokazujących nowości i krótki opis zmian. Używaj, gdy użytkownik napisze /devlog, oraz samodzielnie po każdym dużym kroku (skończony punkt z work.md, większa funkcja), gdy nie jest to jeszcze update/release.
 ---
 
-Rola: DEV. Cel: dziennik postępów na kanale devlog (webhook w `Tools/discord.local.txt`, nigdy nie wypisuj adresu). Właściciel dał stałą zgodę na posty bez pytania i na przejęcie jego PC (computer use) na chwilę, żeby poklikać w grze.
+Rola: DEV. Cel: dziennik postępów na kanale devlog (webhooki w `Tools/discord.local.json`, nigdy nie wypisuj adresów; skrypt `discord_post.ps1` sam pinguje rolę devlogu). Właściciel dał stałą zgodę na posty bez pytania i na przejęcie jego PC (computer use) na chwilę, żeby poklikać w grze.
 
 ## Kroki
 1. **Co nowego:** `mds/Work/devlog_last.txt` (hash ostatniego devloga; brak pliku = ostatnie ok. 10 commitów) -> `git log <hash>..HEAD --oneline` i ostatnie wpisy `mds/Work/done.md`. Wybierz 2-4 rzeczy, które da się pokazać na obrazku.
@@ -21,3 +21,8 @@ Rola: DEV. Cel: dziennik postępów na kanale devlog (webhook w `Tools/discord.l
 - Samodzielnie uruchamiaj po dużym kroku, nie przy każdej drobnostce; nie dubluj, jeśli od ostatniego devloga nie ma nowego efektu widocznego na ekranie.
 - Sieć: pliki powyżej 10 MB tylko po potwierdzeniu właściciela.
 - To nie release: nie tworzy tagów, nie dotyka GitHuba poza zwykłym małym commitem.
+
+## Pozostałe kanały (ten sam plik konfiguracji)
+- Po każdym nowym release: `Tools\discord_release.ps1 -Version X.Y.Z -Send` (kanał release, ping roli, link na GitHub).
+- Wiadomość "strona główna" edytujesz w `Tools/discord_home.md` + `Tools\discord_home.ps1 -Send` (edycja istniejącej wiadomości). Aktualizuj przy nowej wersji.
+- Kanał ogłoszeń (`announce`) jest właściciela: nigdy tam nie pisz.

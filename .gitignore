@@ -49,3 +49,7 @@ mds/Marketing/*.mp4
 Source/assets/cache/
 
 Tools/discord.local.txt
+
+# OSM extracts from Geofabrik (large, ODbL data, download manually)
+Source/assets/osm/pbf/
+Tools/discord.local.json
