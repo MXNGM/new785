@@ -536,6 +536,7 @@ struct PropOut {
     std::string model;
     V p;
     double yaw;
+    double height = 0.0, diameter = 0.0;
 };
 
 std::string pts2(const std::vector<V>& pts) {
@@ -1850,7 +1851,10 @@ private:
                 if (close) continue;
                 ++smallCount;
             }
-            m_props.push_back({std::string(model), c, rnd.uniform(0, 360)});
+            PropOut out{std::string(model), c, rnd.uniform(0, 360)};
+            if (const auto h = num(el.tag("height")); h && *h > 0.0) out.height = *h;
+            if (const auto d = num(el.tag("diameter")); d && *d > 0.0) out.diameter = *d;
+            m_props.push_back(std::move(out));
             placed.push_back(c);
         }
         static constexpr std::array<std::string_view, 6> kYard{"c_container20", "c_container20_blue", "c_container20_grey",
@@ -2148,7 +2152,11 @@ private:
         }
         for (const auto& z : m_zones) line(std::format("veg {:.1f} ", z.density) + pts2(z.ring));
         for (const auto& [kind, run] : m_fences) line(std::format("fence {} ", kind) + pts2(run));
-        for (const auto& p : m_props) line(std::format("prop {} {:.2f} {:.2f} {:.1f}", p.model, p.p.x, p.p.y, p.yaw));
+        for (const auto& p : m_props) {
+            std::string l = std::format("prop {} {:.2f} {:.2f} {:.1f}", p.model, p.p.x, p.p.y, p.yaw);
+            if (p.height > 0.0 || p.diameter > 0.0) l += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
+            line(l);
+        }
         return out;
     }
 

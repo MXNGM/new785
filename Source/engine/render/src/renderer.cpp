@@ -421,11 +421,51 @@ MaterialHandle Renderer::createMaterial(const MaterialDesc& desc) {
     return m_impl->materials.create(m);
 }
 
-Result<Model> Renderer::loadModel(const fs::path& gltfPath) {
+namespace {
+
+void applyModelScale(assets::ModelData& d, const ModelScale& s) {
+    int shaft = -1;
+    for (usize i = 0; i < d.parts.size(); ++i) {
+        const std::string& n = d.materials[d.parts[i].material].name;
+        if (n.size() >= 6 && n.compare(n.size() - 6, 6, "_shaft") == 0) shaft = static_cast<int>(i);
+    }
+    float y0 = 0.f, y1 = 0.f, k = 1.f;
+    if (shaft >= 0 && !d.parts[static_cast<usize>(shaft)].mesh.vertices.empty()) {
+        const auto& sv = d.parts[static_cast<usize>(shaft)].mesh.vertices;
+        y0 = y1 = sv.front().position.y;
+        for (const auto& v : sv) {
+            y0 = std::min(y0, v.position.y);
+            y1 = std::max(y1, v.position.y);
+        }
+        const float len = y1 - y0;
+        if (s.targetHeight > 0.f && len > 0.01f) k = std::clamp((s.targetHeight - (s.refHeight - len)) / len, s.minK, s.maxK);
+    } else {
+        shaft = -1;
+    }
+    const float dy = (k - 1.f) * (y1 - y0);
+    for (usize i = 0; i < d.parts.size(); ++i) {
+        for (auto& v : d.parts[i].mesh.vertices) {
+            if (static_cast<int>(i) == shaft) {
+                const float ny = y0 + (v.position.y - y0) * k;
+                if (s.tileV > 0.f && k != 1.f) v.uv.y = 1.f - (ny - y0) / s.tileV;
+                v.position.y = ny;
+            } else if (shaft >= 0 && v.position.y >= y1 - 0.001f) {
+                v.position.y += dy;
+            }
+            v.position.x *= s.xz;
+            v.position.z *= s.xz;
+        }
+    }
+}
+
+} // namespace
+
+Result<Model> Renderer::loadModel(const fs::path& gltfPath, const ModelScale* scale) {
     auto data = assets::loadGltf(gltfPath);
     if (!data) {
         return data.error();
     }
+    if (scale) applyModelScale(data.value(), *scale);
     std::vector<MaterialHandle> materials;
     for (const assets::MaterialData& md : data.value().materials) {
         MaterialDesc desc;

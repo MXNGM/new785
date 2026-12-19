@@ -40,3 +40,10 @@ Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem
 - Generator stawia z OSM: `c_chimney/silo/tank/water_tower/mast/crane`, `c_power_tower/pole/transformer`, `c_street_lamp` (latarnie i słupy max 200, odstęp 12 m) oraz kontenery/zbiorniki/silosy na `landuse=industrial`. test2-4 mają m.in. wieże ciśnień, kominy (do 40), transformatory.
 - Gra znajduje propy w paczkach `prop/` i `model/` (ps2_buildings, ps2_industry). Zrzut stacji z propami: modele wczytane bez ostrzeżeń.
 - NIE zrobione (wymaga kodu loadera): skalowanie części `shaft` wg `points.txt` (wysokość/średnica z OSM), druga tekstura `_shaft.dds` na jeden glb (shaft dziś bez własnej tekstury, do sprawdzenia wyglądu), elewacje modułowe `facades.txt`, dachy `roofs.txt`, elementy dachów, semafory `ps2_rail`.
+
+## S1.2: skalowanie modeli punktowych (2026-12-19)
+- `prop` w `.stn` ma opcjonalne `<wysokość> <średnica>` (parser, zapis, generator z tagów OSM `height`/`diameter`); wstecznie zgodne, test `station file: prop with optional height and diameter`, Debug 95/95.
+- `Renderer::loadModel(path, ModelScale*)`: rozciąga część z materiałem `*_shaft` w Y (min/max z `points.txt`), przesuwa `top`, skaluje XZ, przelicza V shaftu; `PropVisuals` buduje warianty (cache po nazwie, wysokości i skali). Druga tekstura `_shaft.dds` działa (osobny materiał w glb).
+- Zrzut: komin z OSM (height=200) ma ok. 57 m, limit rozciągnięcia 2x z `points.txt` (MODEL może podnieść max dla komina/masztu).
+- Dokumentacja `formats/stn.md`: sekcje prop i klasy budynków.
+- Buildy i testy z niskim priorytetem (Idle, /m:2).

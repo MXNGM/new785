@@ -461,3 +461,17 @@ TEST_CASE("world: auto placed tile follows its link") {
     CHECK(world.value().places[1].z == doctest::Approx(-400.0));
     CHECK_FALSE(assembleWorld(parseWorld("world 1\ntile a auto\ntile b auto\n").value(), {lineStation(1), lineStation(1)}));
 }
+
+TEST_CASE("station file: prop with optional height and diameter") {
+    const std::string nl(1, '\n');
+    auto st = world::parseStationFile("station X" + nl + "s 0 0 10 0 20 0 30 0" + nl + "prop c_chimney 1.00 2.00 0.0 50.0 4.0" + nl + "prop bench 3.00 4.00 90.0" + nl);
+    REQUIRE(st);
+    REQUIRE(st.value().scenery.props.size() == 2);
+    CHECK(st.value().scenery.props[0].height == doctest::Approx(50.0));
+    CHECK(st.value().scenery.props[0].diameter == doctest::Approx(4.0));
+    CHECK(st.value().scenery.props[1].height == 0.0);
+    const std::string text = world::formatStationFile(st.value());
+    CHECK(text.find("prop c_chimney 1.00 2.00 0.0 50.0 4.0") != std::string::npos);
+    CHECK(text.find("prop bench 3.00 4.00 90.0" + nl) != std::string::npos);
+    CHECK_FALSE(world::parseStationFile("s 0 0 10 0 20 0 30 0" + nl + "prop c_chimney 1 2 0 50" + nl));
+}

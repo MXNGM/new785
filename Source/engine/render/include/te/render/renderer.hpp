@@ -39,6 +39,16 @@ struct MaterialDesc {
     float emissive = 0.f;      // 1 = drawn unlit and bright (lamps)
 };
 
+// Scaling of a pack model with a "<name>_shaft" material (chimney, silo, tank...): the shaft is stretched in Y
+// (parts above it move up), everything is scaled in XZ, shaft V is recomputed so the texture keeps its tile height.
+struct ModelScale {
+    float refHeight = 0.f;    // model height at scale 1, metres
+    float targetHeight = 0.f; // 0 = keep
+    float xz = 1.f;
+    float tileV = 0.f;        // metres per texture repeat of the shaft, 0 = keep UV
+    float minK = 0.5f, maxK = 2.f; // shaft stretch range
+};
+
 // A loaded model: one mesh per material (draw calls = parts).
 struct Model {
     std::vector<MeshHandle> parts;
@@ -145,7 +155,7 @@ public:
     rhi::TextureHandle createTexture(const assets::TextureData& data, const std::string& name);
     MaterialHandle createMaterial(const MaterialDesc& desc);
     // Loads a glTF model, its cooked DDS textures (cached by path) and materials.
-    [[nodiscard]] Result<Model> loadModel(const std::filesystem::path& gltfPath);
+    [[nodiscard]] Result<Model> loadModel(const std::filesystem::path& gltfPath, const ModelScale* scale = nullptr);
 
     // Static instances (scenery, sleepers...). Spatially chunked for culling; chunks are drawn up to
     // drawDistance * distanceScale.

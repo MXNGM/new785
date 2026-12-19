@@ -57,6 +57,7 @@ struct Prop {
     std::string model;
     double x = 0, z = 0;
     double yaw = 0; // radians, about +y
+    double height = 0, diameter = 0; // metres, 0 = model size (scaled models: pack points.txt)
 };
 
 struct Tree {
