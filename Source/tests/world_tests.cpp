@@ -475,3 +475,18 @@ TEST_CASE("station file: prop with optional height and diameter") {
     CHECK(text.find("prop bench 3.00 4.00 90.0" + nl) != std::string::npos);
     CHECK_FALSE(world::parseStationFile("s 0 0 10 0 20 0 30 0" + nl + "prop c_chimney 1 2 0 50" + nl));
 }
+
+TEST_CASE("station file: building class suffix") {
+    const std::string nl(1, '\n');
+    auto st = world::parseStationFile("station X" + nl + "s 0 0 10 0 20 0 30 0" + nl + "bld.industrial 9 0 0 10 0 10 10 0 10" + nl + "house.house 5 2 0 0 10 0 10 10 0 10" + nl + "bld 4 0 0 5 0 5 5" + nl);
+    REQUIRE(st);
+    REQUIRE(st.value().scenery.buildings.size() == 3);
+    CHECK(st.value().scenery.buildings[0].cls == "industrial");
+    CHECK(st.value().scenery.buildings[1].cls == "house");
+    CHECK(st.value().scenery.buildings[1].roof > 0.0);
+    CHECK(st.value().scenery.buildings[2].cls.empty());
+    const std::string text = world::formatStationFile(st.value());
+    CHECK(text.find("bld.industrial 9.00 ") != std::string::npos);
+    CHECK(text.find("house.house 5.00 2.00 ") != std::string::npos);
+    CHECK(text.find("bld 4.00 ") != std::string::npos);
+}

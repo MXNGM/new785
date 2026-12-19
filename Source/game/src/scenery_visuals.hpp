@@ -111,6 +111,8 @@ private:
     te::render::MaterialHandle m_roads;
     te::render::MaterialHandle m_facades;
     te::render::MaterialHandle m_roofs;
+    std::vector<te::render::MaterialHandle> m_classMats;    // chunk kind 20 + class index
+    std::vector<te::render::MaterialHandle> m_roofKindMats; // chunk kind 40 + roof kind index
     te::render::MaterialHandle m_fenceMesh;
     std::array<te::render::MaterialHandle, te::world::kPaintMaterials> m_paintMaterials; // grass slot = m_grass
     std::vector<te::render::InstanceSetHandle> m_paintSets;

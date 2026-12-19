@@ -85,6 +85,11 @@ Result<StationFile> parseStationFile(std::string_view text) {
         ++lineNo;
         std::string_view kind;
         if (!ss.word(kind) || kind[0] == '#') continue;
+        std::string_view buildingClass;
+        if (const auto dot = kind.find('.'); dot != std::string_view::npos && (kind.substr(0, dot) == "bld" || kind.substr(0, dot) == "house")) {
+            buildingClass = kind.substr(dot + 1);
+            kind = kind.substr(0, dot);
+        }
         bool ok = true;
         if (kind == "s") {
             ok = readNums(ss) && (v.size() == 8 || v.size() == 12);
@@ -158,10 +163,12 @@ Result<StationFile> parseStationFile(std::string_view text) {
         } else if (kind == "bld") {
             Building b;
             ok = ss.num(b.height) && b.height > 0.0 && readPoints(ss, b.points, 3);
+            b.cls = std::string(buildingClass);
             if (ok) out.scenery.buildings.push_back(std::move(b));
         } else if (kind == "house") {
             Building b;
             ok = ss.num(b.height) && ss.num(b.roof) && b.height > 0.0 && b.roof > 0.0 && readPoints(ss, b.points, 3);
+            b.cls = std::string(buildingClass);
             if (ok) out.scenery.buildings.push_back(std::move(b));
         } else if (kind == "fence") {
             Fence f;
@@ -275,7 +282,8 @@ std::string formatStationFile(const StationFile& st) {
         out += '\n';
     }
     for (const Building& b : st.scenery.buildings) {
-        out += b.roof > 0.0 ? std::format("house {:.2f} {:.2f}", b.height, b.roof) : std::format("bld {:.2f}", b.height);
+        const std::string suffix = b.cls.empty() ? std::string() : "." + b.cls;
+        out += b.roof > 0.0 ? std::format("house{} {:.2f} {:.2f}", suffix, b.height, b.roof) : std::format("bld{} {:.2f}", suffix, b.height);
         for (const Point2& p : b.points) out += std::format(" {:.2f} {:.2f}", p.x, p.z);
         out += '\n';
     }

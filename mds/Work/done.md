@@ -47,3 +47,10 @@ Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem
 - Zrzut: komin z OSM (height=200) ma ok. 57 m, limit rozciągnięcia 2x z `points.txt` (MODEL może podnieść max dla komina/masztu).
 - Dokumentacja `formats/stn.md`: sekcje prop i klasy budynków.
 - Buildy i testy z niskim priorytetem (Idle, /m:2).
+
+## S1.2: elewacje i dachy wg klasy budynku (2026-12-19)
+- `.stn`: `bld.<klasa>` i `house.<klasa>` (np. `bld.industrial 9 ...`); bez klasy = stary wygląd. `Building::cls`, parser, zapis, generator wpisuje klasę z `classes.txt`. Testy: `station file: building class suffix`.
+- Renderer (`scenery_visuals.cpp`): tablice klas z `tiling_texture/facades.txt` (atlas `c_facade_<klasa>` 4x3 komórki, 4 x 3 m) i dachów z `roofs.txt`; ściany dzielone na przęsła co 4 m z kolumną wybieraną z hasza (parter wiersz 0, piętra wiersz 1, wąskie przęsła pełna ściana), dachy dwuspadowe: tiles_red/tiles_brown/slate, płaskie: flat_tar/flat_gravel/metal_grey. Trzy ścieżki (sync, streaming chunków, far LOD) obsługują klasy; kind chunków 20+klasa (ściany), 40+rodzaj (dachy).
+- Zrzuty Zawiercie: bloki z balkonami, domy z czerwonym dachem, hala przemysłowa z pasmami okien.
+- Testy Debug: 95/96. Jedyna porażka to `generated stations`: brak `Source/assets/mods/stations/wroclaw_glowny.stn` (plik usunięty z dysku przez kogoś, nie z mojej zmiany; test.cpp wymienia go na liście).
+- Pliki `test1-4` (osm, stn, maps) zniknęły z dysku; testy generatora robiłem na `zawiercie`.

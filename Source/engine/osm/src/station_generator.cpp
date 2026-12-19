@@ -527,6 +527,7 @@ struct BuildingOut {
     double h;
     std::vector<V> ring;
     double roof;
+    std::string cls;
 };
 struct Zone {
     double density;
@@ -1660,7 +1661,7 @@ private:
             double h = explicitHeight(*w);
             if (h <= 0.0) h = cls ? cls->height : buildingHeight(*w);
             const double roof = cls && cls->flat ? 0.0 : houseRoof(*w, h, ring);
-            m_buildings.push_back({h, std::move(ring), roof});
+            m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name : std::string()});
         }
         for (usize bi = 0; bi < m_buildings.size(); ++bi) {
             const auto& ring = m_buildings[bi].ring;
@@ -2137,7 +2138,8 @@ private:
         out += paintLines();
         for (const auto& [w, run] : m_roads) line(std::format("road {:g} ", w) + pts2(run));
         for (const auto& b : m_buildings) {
-            line((b.roof > 0 ? std::format("house {:g} {:g} ", b.h, b.roof) : std::format("bld {:g} ", b.h)) + pts2(b.ring));
+            const std::string suffix = b.cls.empty() ? std::string() : "." + b.cls;
+            line((b.roof > 0 ? std::format("house{} {:g} {:g} ", suffix, b.h, b.roof) : std::format("bld{} {:g} ", suffix, b.h)) + pts2(b.ring));
         }
         for (int v = 0; v < 3; ++v) {
             std::vector<V> pts;

@@ -169,5 +169,5 @@ TEST_CASE("generator: building classes file changes default heights") {
     auto st = world::parseStationFile(tall.text);
     REQUIRE(st);
     CHECK(tall.text != plain.text);
-    CHECK(tall.text.find("bld 40 ") != std::string::npos);
+    CHECK(tall.text.find("bld.tall 40 ") != std::string::npos);
 }

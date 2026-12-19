@@ -15,6 +15,7 @@
 #include <sstream>
 #include <limits>
 #include <map>
+#include <unordered_map>
 #include <string>
 #include <utility>
 
@@ -495,7 +496,7 @@ void clipLine(std::vector<Point2>& poly, glm::dvec2 n, double limit, double sign
 // Gable roof over a (near-rectangular) footprint: ridge along the longer side of the smallest edge-aligned
 // bounding rectangle, slopes down to the walls; gable ends close the walls up to the roof.
 void addGableRoof(MeshData& wallMesh, MeshData& roofMesh, const std::vector<Point2>& pts, const te::world::Building& b,
-                  const glm::dvec3& origin, glm::vec2 gableUv) {
+                  const glm::dvec3& origin, glm::vec2 gableUv, double roofUvPerMeter = kRoofUvPerMeter) {
     glm::dvec2 across(0.0);
     double lo = 0.0, hi = 0.0, bestArea = 1e300;
     for (std::size_t i = 0; i < pts.size(); ++i) {
@@ -528,7 +529,7 @@ void addGableRoof(MeshData& wallMesh, MeshData& roofMesh, const std::vector<Poin
         return b.height + b.roof * std::max(0.0, 1.0 - std::abs(s - mid) / half);
     };
     auto roofUv = [&](const glm::vec3& p) {
-        return glm::vec2(static_cast<float>(p.x * kRoofUvPerMeter), static_cast<float>(p.z * kRoofUvPerMeter));
+        return glm::vec2(static_cast<float>(p.x * roofUvPerMeter), static_cast<float>(p.z * roofUvPerMeter));
     };
     for (const double sign : {1.0, -1.0}) {
         std::vector<Point2> side = pts;
@@ -577,7 +578,7 @@ void addGableRoof(MeshData& wallMesh, MeshData& roofMesh, const std::vector<Poin
     }
 }
 
-void addBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::world::Building& b) {
+void addLegacyBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::world::Building& b) {
     if (b.points.size() < 3) return;
     std::vector<Point2> pts = b.points;
     if (te::world::polygonArea(pts) < 0.0) std::reverse(pts.begin(), pts.end());
@@ -629,6 +630,105 @@ void addBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::world::Bu
         const glm::vec3 p2 = roofCorner(tris[i + 2]);
         addTriangle(roofMesh, p0, p1, p2, up, roofUv(p0), roofUv(p1), roofUv(p2));
     }
+}
+
+// Building classes (pack tiling_texture/facades.txt: "class file cols rows cellW cellH") and roof kinds (roofs.txt: "kind file").
+// Filled in createShared before any mesh is built; read-only afterwards (background chunk builders read it).
+struct FacadeClass {
+    int cols = 4, rows = 3;
+    double cellW = 4.0, cellH = 3.0;
+};
+struct BuildingTables {
+    std::unordered_map<std::string, int> classIndex;
+    std::vector<FacadeClass> classes;
+    std::unordered_map<std::string, int> roofIndex;
+};
+BuildingTables g_tables;
+
+struct BuildingSinks {
+    ChunkedMeshes walls, roofs;
+    std::vector<ChunkedMeshes> classWalls, roofKinds;
+    BuildingSinks() : classWalls(g_tables.classes.size()), roofKinds(g_tables.roofIndex.size()) {}
+};
+
+constexpr double kClassRoofUvPerMeter = 0.25;
+
+void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls) {
+    if (b.points.size() < 3) return;
+    std::vector<Point2> pts = b.points;
+    if (te::world::polygonArea(pts) < 0.0) std::reverse(pts.begin(), pts.end());
+    const FacadeClass& fc = g_tables.classes[static_cast<std::size_t>(cls)];
+    MeshData& wallMesh = s.classWalls[static_cast<std::size_t>(cls)].at(pts[0].x, pts[0].z);
+    const u32 h0 = hashPoint(pts[0].x, pts[0].z);
+    static constexpr std::array<const char*, 3> kGableRoofs{"tiles_red", "tiles_brown", "slate"};
+    static constexpr std::array<const char*, 3> kFlatRoofs{"flat_tar", "flat_gravel", "metal_grey"};
+    const char* roofName = b.roof > 0.0 ? kGableRoofs[(h0 >> 4) % 3] : kFlatRoofs[(h0 >> 4) % 3];
+    const auto ri = g_tables.roofIndex.find(roofName);
+    MeshData& roofMesh = (ri != g_tables.roofIndex.end() ? s.roofKinds[static_cast<std::size_t>(ri->second)] : s.roofs).at(pts[0].x, pts[0].z);
+    const glm::dvec3 origin = ChunkedMeshes::origin(pts[0].x, pts[0].z);
+    const float inset = 0.002f;
+    const auto cols = static_cast<float>(fc.cols), rows = static_cast<float>(fc.rows);
+    const int floors = std::max(1, static_cast<int>(std::lround(b.height / fc.cellH)));
+    const double floorHeight = b.height / floors;
+    const double bottom = kGroundY - 0.1;
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        const Point2& a = pts[i];
+        const Point2& c = pts[(i + 1) % pts.size()];
+        const glm::dvec2 e(c.x - a.x, c.z - a.z);
+        const double len = glm::length(e);
+        if (len < 1e-4) continue;
+        const glm::dvec2 out = glm::normalize(glm::dvec2(e.y, -e.x));
+        const glm::vec3 n(static_cast<float>(out.x), 0.f, static_cast<float>(out.y));
+        const int bays = static_cast<int>(std::max(1L, std::lround(len / fc.cellW)));
+        const bool narrow = len / bays < 1.5;
+        for (int k = 0; k < bays; ++k) {
+            const double t0 = static_cast<double>(k) / bays, t1 = static_cast<double>(k + 1) / bays;
+            const Point2 pa{a.x + (c.x - a.x) * t0, a.z + (c.z - a.z) * t0};
+            const Point2 pc{a.x + (c.x - a.x) * t1, a.z + (c.z - a.z) * t1};
+            const u32 hh = hashPoint(a.x + k * 7.13, a.z + static_cast<double>(i) * 5.71);
+            for (int f = 0; f < floors; ++f) {
+                const double y0 = f == 0 ? bottom : floorHeight * f;
+                const double y1 = floorHeight * (f + 1);
+                int row = f == 0 ? 0 : 1;
+                int col = f == 0 ? static_cast<int>((hh >> 3) % 3) : static_cast<int>((hh >> (9 + f % 8)) % 4);
+                if (narrow) {
+                    col = fc.cols - 1;
+                    row = fc.rows - 1;
+                }
+                const float u0 = static_cast<float>(col) / cols + inset, u1 = static_cast<float>(col + 1) / cols - inset;
+                const float vTop = static_cast<float>(row) / rows + inset, vBase = static_cast<float>(row + 1) / rows - inset;
+                const glm::vec3 a0 = relative(pa, y0, origin);
+                const glm::vec3 a1 = relative(pa, y1, origin);
+                const glm::vec3 c0 = relative(pc, y0, origin);
+                const glm::vec3 c1 = relative(pc, y1, origin);
+                addTriangle(wallMesh, a0, c0, c1, n, {u0, vBase}, {u1, vBase}, {u1, vTop});
+                addTriangle(wallMesh, a0, c1, a1, n, {u0, vBase}, {u1, vTop}, {u0, vTop});
+            }
+        }
+    }
+    const glm::vec2 blank((static_cast<float>(fc.cols) - 0.5f) / cols, (static_cast<float>(fc.rows) - 0.5f) / rows);
+    if (b.roof > 0.0) {
+        addGableRoof(wallMesh, roofMesh, pts, b, origin, blank, kClassRoofUvPerMeter);
+        return;
+    }
+    const std::vector<u32> tris = te::world::triangulatePolygon(pts);
+    const glm::vec3 up(0.f, 1.f, 0.f);
+    auto roofCorner = [&](u32 k) { return relative(pts[k], b.height, origin); };
+    auto roofUv = [&](const glm::vec3& p) {
+        return glm::vec2(static_cast<float>(p.x * kClassRoofUvPerMeter), static_cast<float>(p.z * kClassRoofUvPerMeter));
+    };
+    for (std::size_t i = 0; i + 2 < tris.size(); i += 3) {
+        const glm::vec3 p0 = roofCorner(tris[i]);
+        const glm::vec3 p1 = roofCorner(tris[i + 1]);
+        const glm::vec3 p2 = roofCorner(tris[i + 2]);
+        addTriangle(roofMesh, p0, p1, p2, up, roofUv(p0), roofUv(p1), roofUv(p2));
+    }
+}
+
+void addBuilding(BuildingSinks& s, const te::world::Building& b) {
+    const auto ci = b.cls.empty() ? g_tables.classIndex.end() : g_tables.classIndex.find(b.cls);
+    if (ci == g_tables.classIndex.end()) addLegacyBuilding(s.walls, s.roofs, b);
+    else addClassBuilding(s, b, ci->second);
 }
 
 // Box from y0 to y1 around the segment a-c (half thickness `half`), sides and top only.
@@ -759,6 +859,34 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_facades = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "facades.dds", 200, 190, 175)});
     m_fenceMesh = renderer.createMaterial({.albedo = renderer.createTexture(fenceMeshTexture(), "fence_mesh")});
     m_roofs = renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", "roofs.dds", 90, 88, 85)});
+    g_tables = {};
+    m_classMats.clear();
+    m_roofKindMats.clear();
+    for (const std::filesystem::path& dir : assetTypeDirs(assetsDir, "tiling_texture")) {
+        for (const char* list : {"facades.txt", "roofs.txt"}) {
+            std::ifstream in(dir / list);
+            for (std::string line; std::getline(in, line);) {
+                if (line.empty() || line[0] == '#') continue;
+                std::istringstream ls(line);
+                std::string name, file;
+                if (!(ls >> name >> file)) continue;
+                const te::render::MaterialHandle mat =
+                    renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", file + ".dds", 200, 190, 175)});
+                if (std::string_view(list) == "facades.txt") {
+                    FacadeClass fc;
+                    ls >> fc.cols >> fc.rows >> fc.cellW >> fc.cellH;
+                    if (g_tables.classIndex.contains(name) || fc.cols < 1 || fc.rows < 1 || fc.cellW <= 0.0 || fc.cellH <= 0.0) continue;
+                    g_tables.classIndex[name] = static_cast<int>(g_tables.classes.size());
+                    g_tables.classes.push_back(fc);
+                    m_classMats.push_back(mat);
+                } else {
+                    if (g_tables.roofIndex.contains(name)) continue;
+                    g_tables.roofIndex[name] = static_cast<int>(m_roofKindMats.size());
+                    m_roofKindMats.push_back(mat);
+                }
+            }
+        }
+    }
     m_paintMaterials[0] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(168, 152, 118, 9, 9, 18, 11u), "paint_sand"), .macro = 1.f});
     m_paintMaterials[1] = m_grass;
     m_paintMaterials[2] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(128, 124, 118, 18, 3, 30, 23u), "paint_stone"), .macro = 1.f});
@@ -931,11 +1059,18 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         upload(flat, origin, m_palette, "roads_far", kBuildingLodDistance, 0.0);
     });
 
-    ChunkedMeshes walls;
-    ChunkedMeshes roofs;
-    for (const te::world::Building& b : scenery.buildings) addBuilding(walls, roofs, b);
+    BuildingSinks sinks;
+    ChunkedMeshes& walls = sinks.walls;
+    ChunkedMeshes& roofs = sinks.roofs;
+    for (const te::world::Building& b : scenery.buildings) addBuilding(sinks, b);
     walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_facades, "walls", 0.0, kBuildingLodDistance); });
     roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofs, "roofs", 0.0, kBuildingLodDistance); });
+    for (std::size_t k = 0; k < sinks.classWalls.size(); ++k) {
+        sinks.classWalls[k].forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_classMats[k], "walls_class", 0.0, kBuildingLodDistance); });
+    }
+    for (std::size_t k = 0; k < sinks.roofKinds.size(); ++k) {
+        sinks.roofKinds[k].forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_roofKindMats[k], "roofs_kind", 0.0, kBuildingLodDistance); });
+    }
     // Far LOD: walls and roofs of a chunk in one mesh with flat palette colours (one draw, no facade textures).
     ChunkedMeshes farBuildings;
     auto addFlat = [&](const glm::dvec3& origin, const MeshData& mesh, glm::vec2 uv) {
@@ -949,6 +1084,8 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     };
     walls.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { addFlat(origin, mesh, paletteUv(kWall0 + 1)); });
     roofs.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { addFlat(origin, mesh, paletteUv(kRoof)); });
+    for (auto& cw : sinks.classWalls) cw.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { addFlat(origin, mesh, paletteUv(kWall0 + 1)); });
+    for (auto& rk : sinks.roofKinds) rk.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { addFlat(origin, mesh, paletteUv(kRoof)); });
     farBuildings.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_palette, "buildings_far", kBuildingLodDistance, 0.0); });
 
 
@@ -1159,6 +1296,14 @@ void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<
 }
 
 te::render::MaterialHandle SceneryVisuals::chunkMaterial(int index) const {
+    if (index >= 40) {
+        const auto k = static_cast<std::size_t>(index - 40);
+        return k < m_roofKindMats.size() ? m_roofKindMats[k] : m_roofs;
+    }
+    if (index >= 20) {
+        const auto k = static_cast<std::size_t>(index - 20);
+        return k < m_classMats.size() ? m_classMats[k] : m_facades;
+    }
     switch (index) {
     case 0: return m_grass;
     case 1: return m_palette;
@@ -1228,8 +1373,11 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     addLevelCrossings(crossings, roads, track);
     take(crossings, 6 + 3, "level_crossings");
 
-    ChunkedMeshes walls, roofs, farBuildings;
-    for (const te::world::Building& bld : src.buildings) addBuilding(walls, roofs, bld);
+    ChunkedMeshes farBuildings;
+    BuildingSinks sinks;
+    ChunkedMeshes& walls = sinks.walls;
+    ChunkedMeshes& roofs = sinks.roofs;
+    for (const te::world::Building& bld : src.buildings) addBuilding(sinks, bld);
     auto addFlat = [&](const glm::dvec3& origin, const MeshData& mesh, glm::vec2 uv) {
         MeshData& m = farBuildings.at(origin.x + 1.0, origin.z + 1.0);
         const auto base = static_cast<u32>(m.vertices.size());
@@ -1241,9 +1389,13 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     };
     walls.forEach([&](const glm::dvec3& origin, MeshData& mesh) { addFlat(origin, mesh, paletteUv(kWall0 + 1)); });
     roofs.forEach([&](const glm::dvec3& origin, MeshData& mesh) { addFlat(origin, mesh, paletteUv(kRoof)); });
+    for (auto& cw : sinks.classWalls) cw.forEach([&](const glm::dvec3& origin, MeshData& mesh) { addFlat(origin, mesh, paletteUv(kWall0 + 1)); });
+    for (auto& rk : sinks.roofKinds) rk.forEach([&](const glm::dvec3& origin, MeshData& mesh) { addFlat(origin, mesh, paletteUv(kRoof)); });
     take(farBuildings, 1, "buildings_far", kBuildingLodDistance, 0.0);
     take(walls, 3, "walls", 0.0, kBuildingLodDistance);
     take(roofs, 4, "roofs", 0.0, kBuildingLodDistance);
+    for (std::size_t k = 0; k < sinks.classWalls.size(); ++k) take(sinks.classWalls[k], 20 + static_cast<int>(k), "walls_class", 0.0, kBuildingLodDistance);
+    for (std::size_t k = 0; k < sinks.roofKinds.size(); ++k) take(sinks.roofKinds[k], 40 + static_cast<int>(k), "roofs_kind", 0.0, kBuildingLodDistance);
 
     std::vector<te::world::Tree> trees;
     trees.reserve(src.trees.size() + extraTrees.size());
@@ -1298,10 +1450,12 @@ SceneryChunkBuild SceneryVisuals::buildFarChunk(const SceneryChunkSource& src, i
     ChunkedMeshes roads;
     for (const auto& [road, index] : src.roads) addRoad(roads, road, index);
     addFlat(roads, paletteUv(kAsphalt));
-    ChunkedMeshes walls, roofs;
-    for (const te::world::Building& bld : src.buildings) addBuilding(walls, roofs, bld);
-    addFlat(walls, paletteUv(kWall0 + 1));
-    addFlat(roofs, paletteUv(kRoof));
+    BuildingSinks sinks;
+    for (const te::world::Building& bld : src.buildings) addBuilding(sinks, bld);
+    addFlat(sinks.walls, paletteUv(kWall0 + 1));
+    addFlat(sinks.roofs, paletteUv(kRoof));
+    for (auto& cw : sinks.classWalls) addFlat(cw, paletteUv(kWall0 + 1));
+    for (auto& rk : sinks.roofKinds) addFlat(rk, paletteUv(kRoof));
     addForestCarpet(flat, src.trees);
     const glm::vec2 crown = paletteUv(kCrown1);
     for (const te::world::VegetationZone& z : src.zones) {

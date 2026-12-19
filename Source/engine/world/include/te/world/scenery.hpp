@@ -43,6 +43,7 @@ struct Building {
     double height = 9.0; // walls
     std::vector<Point2> points;
     double roof = 0.0; // > 0: gable roof, ridge this high above the walls, along the longer side
+    std::string cls;   // building class (pack tiling_texture/facades.txt), empty = legacy facade atlas
 };
 
 // Fence along a polyline: 0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (models: pack/<pack>/fence/fences.txt).
