@@ -6,6 +6,25 @@
 #include <cmath>
 
 namespace te::dyn {
+
+namespace {
+// Cab devices of a diesel vehicle: on = control set (a missing control counts as on) and the needs met; the lamp follows.
+void stepDevices(TrainVehicle& veh) {
+    bool anyBlower = false, anyOn = false;
+    for (const DeviceDef& dev : veh.def.devices) {
+        const bool powered = (!dev.needsBattery || veh.diesel.batteryOn) && (!dev.needsRunning || veh.diesel.running) &&
+                             veh.diesel.rpm >= dev.minRpm;
+        const bool switched = dev.controlIndex < 0 || veh.cabExtra[static_cast<std::size_t>(dev.controlIndex)] > 0.5f;
+        const bool on = powered && switched;
+        if (dev.lampIndex >= 0) veh.cabExtra[static_cast<std::size_t>(dev.lampIndex)] = on ? 1.f : 0.f;
+        if (dev.type == "blower") {
+            anyBlower = true;
+            anyOn = anyOn || on;
+        }
+    }
+    veh.diesel.motorBlowers = !anyBlower || anyOn;
+}
+} // namespace
 namespace {
 constexpr double kAirDensity = 1.2;
 constexpr double kHandbrakeTime = 8.0;       // winding a hand brake fully on / off [s]
@@ -146,6 +165,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         double notchFrac = 0.0;
         if (driven && d.notches > 0) notchFrac = std::clamp(train.controls.notch, 0, d.notches) / static_cast<double>(d.notches);
         if (d.diesel.present) {
+            stepDevices(veh);
             const double forceShare = d.maxTractiveForce > 0.0 ? std::abs(veh.tractiveForce) / d.maxTractiveForce : 0.0;
             const double powerShare = d.maxPower > 0.0 ? std::abs(veh.tractiveForce * veh.v) / d.maxPower : 0.0;
             notchFrac = stepDiesel(d.diesel, veh.diesel, notchFrac, veh.v, forceShare, powerShare, dt);

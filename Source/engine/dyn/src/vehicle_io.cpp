@@ -157,6 +157,24 @@ Result<VehicleDef> parseVehicleDef(std::string_view text) {
         if (eq == std::string_view::npos) return Error{std::format("line {}: expected 'key = value'", lineNo)};
         const std::string_view key = trim(line.substr(0, eq));
         const std::string_view value = trim(line.substr(eq + 1));
+        if (key == "device") {
+            std::istringstream ds{std::string(value)};
+            DeviceDef dev;
+            ds >> dev.type >> dev.control;
+            if (dev.type.empty() || dev.control.empty()) return Error{std::format("line {}: device needs 'type control [lamp=name] [needs=battery,running]'", lineNo)};
+            dev.needsBattery = false;
+            for (std::string opt; ds >> opt;) {
+                if (opt.starts_with("lamp=")) dev.lamp = opt.substr(5);
+                else if (opt.starts_with("minrpm=")) dev.minRpm = std::atof(opt.c_str() + 7);
+                else if (opt.starts_with("needs=")) {
+                    dev.needsBattery = opt.find("battery") != std::string::npos;
+                    dev.needsRunning = opt.find("running") != std::string::npos;
+                } else return Error{std::format("line {}: unknown device option '{}'", lineNo, opt)};
+            }
+            if (d.devices.size() >= 8) return Error{std::format("line {}: at most 8 devices", lineNo)};
+            d.devices.push_back(std::move(dev));
+            continue;
+        }
         const Field* field = nullptr;
         for (const Field& f : fields()) {
             if (f.key == key) field = &f;
@@ -230,6 +248,16 @@ std::string formatVehicleDef(const VehicleDef& def) {
         }
         out += std::format("{} = {}", f.key, value);
         if (!f.comment.empty()) out += std::format("  # {}", f.comment);
+        out += '\n';
+    }
+    for (const DeviceDef& dev : def.devices) {
+        out += std::format("device = {} {}", dev.type, dev.control);
+        if (!dev.lamp.empty()) out += " lamp=" + dev.lamp;
+        if (dev.minRpm > 0.0) out += std::format(" minrpm={:g}", dev.minRpm);
+        if (dev.needsBattery || dev.needsRunning) {
+            out += std::string(" needs=") + (dev.needsBattery ? "battery" : "") + (dev.needsBattery && dev.needsRunning ? "," : "") +
+                   (dev.needsRunning ? "running" : "");
+        }
         out += '\n';
     }
     return out;

@@ -726,6 +726,8 @@ const std::map<std::string, u8>& cabControlKeys() {
     return k;
 }
 
+E3dControls cabControls(const fs::path& mmd, std::vector<Model785CabControl>& generic, std::set<std::string>& missing);
+
 // model/sounds.txt for the game (game/src/loco_sound.hpp) from the .mmd sound blocks; files as copied to sounds/.
 int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
     std::vector<std::string> t;
@@ -763,7 +765,13 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
             else if (keepSilence) emit(kind + " " + n + " -");
         }
     };
-    const auto& ctlKeys = cabControlKeys();
+    std::map<std::string, u8> ctlKeys = cabControlKeys();
+    {
+        std::vector<Model785CabControl> generic;
+        std::set<std::string> unused;
+        (void)cabControls(mmd, generic, unused);
+        for (usize g = 0; g < generic.size(); ++g) ctlKeys.emplace(generic[g].name, static_cast<u8>(kCtlGeneric + g));
+    }
     std::map<std::string, std::string> hornLines;
     std::set<std::string> done;
     for (usize i = 0; i + 1 < t.size(); ++i) {

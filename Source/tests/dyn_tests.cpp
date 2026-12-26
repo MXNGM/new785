@@ -603,3 +603,32 @@ TEST_CASE("fiz import: SM42-like loco and an empty wagon") {
     REQUIRE(k);
     CHECK(k.value().maxBrakeForce == doctest::Approx(0.15 * 3.14159265 * 0.2032 * 0.2032 * 3.8e5 * 3.43 * 0.83));
 }
+
+TEST_CASE("devices: .veh lines round trip and motor blowers change the motor heating") {
+    using namespace te::dyn;
+    const auto parsed = parseVehicleDef("mass_t = 32\ndevice = blower fan_sw lamp=i-fan needs=battery\ndevice = heating heat_sw needs=battery,running\n");
+    REQUIRE(parsed.ok());
+    REQUIRE(parsed.value().devices.size() == 2);
+    CHECK(parsed.value().devices[0].lamp == "i-fan");
+    CHECK(parsed.value().devices[0].needsBattery);
+    CHECK_FALSE(parsed.value().devices[0].needsRunning);
+    CHECK(parsed.value().devices[1].needsRunning);
+    const auto again = parseVehicleDef(formatVehicleDef(parsed.value()));
+    REQUIRE(again.ok());
+    CHECK(again.value().devices.size() == 2);
+    CHECK(again.value().devices[1].control == "heat_sw");
+    CHECK_FALSE(parseVehicleDef("mass_t = 32\ndevice = blower\n").ok());
+    CHECK_FALSE(parseVehicleDef("mass_t = 32\ndevice = blower a b=c\n").ok());
+
+    DieselDef d;
+    d.present = true;
+    DieselState with = initialDieselState(d);
+    startDieselInstantly(d, with);
+    DieselState without = with;
+    without.motorBlowers = false;
+    for (int i = 0; i < 60 * 600; ++i) {
+        stepDiesel(d, with, 0.8, 1.0, 0.8, 0.5, 1.0 / 60.0);
+        stepDiesel(d, without, 0.8, 1.0, 0.8, 0.5, 1.0 / 60.0);
+    }
+    CHECK(without.motorTemp > with.motorTemp + 5.0);
+}

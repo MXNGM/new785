@@ -73,6 +73,7 @@ struct DieselState {
     bool fan = false;
     bool shutters = false;
     bool motorTripped = false;
+    bool motorBlowers = true;  // traction motor blowers run (set by the vehicle devices; true without a blower device)
     DieselStop lastStop = DieselStop::None;
 
     double rpm = 0.0;

@@ -118,7 +118,8 @@ TEST_CASE("e3d import: SU46 cab gets its own controls (needs I:/MaSZyna)") {
     const auto groups = te::assets::scanVehicleFolder(mmd.parent_path());
     REQUIRE_FALSE(groups.empty());
     const fs::path out = fs::temp_directory_path() / "te_su46_import";
-    fs::remove_all(out);
+    std::error_code rmEc;
+    fs::remove_all(out, rmEc);
     te::assets::VehicleVariant v;
     for (const auto& g : groups) {
         for (const auto& var : g.variants) {
@@ -138,5 +139,14 @@ TEST_CASE("e3d import: SU46 cab gets its own controls (needs I:/MaSZyna)") {
     }
     CHECK(blower);
     CHECK(heating);
-    fs::remove_all(out);
+    std::ifstream snd(out / "sounds.txt");
+    const std::string soundText((std::istreambuf_iterator<char>(snd)), std::istreambuf_iterator<char>());
+    bool genericSound = false;
+    for (std::size_t at = 0; (at = soundText.find("ctl", at)) != std::string::npos; at += 3) {
+        const std::size_t sp = soundText.find(' ', at);
+        if (sp != std::string::npos && std::atoi(soundText.c_str() + sp + 1) >= te::assets::kCtlGeneric) genericSound = true;
+    }
+    CHECK(genericSound);
+    snd.close();
+    fs::remove_all(out, rmEc);
 }

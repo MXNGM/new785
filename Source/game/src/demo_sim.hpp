@@ -70,6 +70,22 @@ public:
     [[nodiscard]] const te::dyn::Train& train() const { return *m_trains.findTrain(m_driver.vehicle); }
     [[nodiscard]] const te::dyn::TrainSystem& trains() const noexcept { return m_trains; }
     [[nodiscard]] te::u32 cabVehicle() const noexcept { return m_driver.vehicle; }
+    // Binds the devices of `vehicle` to the generic controls of its cab model (by name).
+    void bindCabControls(te::u32 vehicle, const std::vector<std::string>& names) {
+        te::dyn::TrainVehicle* v = m_trains.findVehicleMut(vehicle);
+        if (!v) return;
+        const auto find = [&](const std::string& n) {
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                if (names[i] == n) return static_cast<int>(i);
+            }
+            return -1;
+        };
+        for (te::dyn::DeviceDef& d : v->def.devices) {
+            d.controlIndex = find(d.control);
+            d.lampIndex = d.lamp.empty() ? -1 : find(d.lamp);
+        }
+        v->devicesBound = true;
+    }
     [[nodiscard]] const te::dyn::TrainVehicle* cabVehicleState() const { return m_trains.findVehicle(m_driver.vehicle); }
     [[nodiscard]] const te::rail::TrackNetwork& track() const noexcept { return m_track; }
     [[nodiscard]] const std::vector<te::world::PlatformPiece>& platforms() const noexcept { return m_platforms; }

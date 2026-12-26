@@ -6,6 +6,7 @@
 #include "te/dyn/diesel_electric.hpp"
 
 #include <string>
+#include <vector>
 
 namespace te::dyn {
 
@@ -18,6 +19,19 @@ struct CouplerDef {
     double bufferStroke = 0.07;       // after this compression the buffers go solid [m]
     double solidStiffness = 4.0e7;    // [N/m]
     double damping = 1.0e5;           // when engaged (tension or compression) [N s/m]
+};
+
+// A cab device wired in the vehicle data: type (blower, heating, ...), the cab control that switches it and its lamp
+// (names of Model785::cabControls). controlIndex / lampIndex are bound when the cab model is loaded (-1 = none).
+struct DeviceDef {
+    std::string type;
+    std::string control;
+    std::string lamp;
+    bool needsBattery = true;
+    bool needsRunning = false;
+    double minRpm = 0.0; // engine speed needed [rpm], 0 = none
+    int controlIndex = -1;
+    int lampIndex = -1;
 };
 
 struct VehicleDef {
@@ -49,6 +63,7 @@ struct VehicleDef {
     double adhesion = 0.25;        // usable adhesion coefficient on dry rail (starting effort limit)
     bool sander = false;           // sand boxes: more adhesion while sanding
     DieselDef diesel;              // diesel-electric powertrain (present = false: traction at once)
+    std::vector<DeviceDef> devices; // cab devices of this vehicle (.veh "device = ...")
 
     // Running gear (drawn now; guided along the track later): bogies, or all axles in one rigid
     // frame (e.g. WLs150, "C"). axleBase = bogie pivots or outer axles.

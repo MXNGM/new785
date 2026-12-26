@@ -75,3 +75,15 @@ Punkt 0 (S1.3) zrobiony poza walidacją na prawdziwych danych: Overpass ma teraz
 
 RAPORT DLA PLAN:
 S3.6 zrobiona w części: każdy pojazd importowany z MaSzyny ma teraz własną tablicę kontrolek kabiny (format `.785m` v7), każda z nich da się kliknąć, ma stan w symulacji (komenda, bez alokacji) i animację; test na SU46 potwierdza dmuchawy i ogrzewanie. Stare pojazdy działają jak przed zmianą. Brakuje warstwy urządzeń i reguł rozruchu (dmuchawy, ogrzewanie, antislip) oraz dźwięków nowych kontrolek, bo te wymagają warunków rozruchu z DTR, których nie mam: do ustalenia zgłaszam: (1) warunki startu SU46/SM42, (2) czy re-importować lokalny model SU46 teraz. Niczego nie sprawdzałem w uruchomionej grze.
+
+## S3.6 dokończenie: urządzenia, rozruch, re-import SU46, dźwięki (2026-12-26)
+- `.veh`: linie `device = typ kontrolka [lamp=] [needs=battery,running] [minrpm=]` (`DeviceDef` w `vehicle_def.hpp`, parser i zapis w `vehicle_io.cpp`), dokumentacja w `formats/veh.md`. Wiązanie po nazwie z tablicą kontrolek modelu przy wczytaniu kabiny (`DemoSim::bindCabControls`, wywołane w `app.cpp`), ocena w `train.cpp::stepDevices` przed `stepDiesel`.
+- Klocki: `blower` (`DieselState::motorBlowers`; bez działających dmuchaw silniki trakcyjne grzeją się 1,5x, ASSUMPTION), `heating` (stan i lampka, bez poboru mocy). SM42 bez urządzeń jeździ jak przed zmianami (testy dyn przechodzą bez zmian).
+- SU46: `su46.veh` ma 2 dmuchawy (przód, tył; wymagają baterii i pracy silnika, ręczne wg `.fiz` `MotorBlowersStart=Manual`) i ogrzewanie (`minrpm=696` z `HGeneratorMinRPM`). Warunki to `ASSUMPTION` do czasu DTR. `su46.veh` jest nieśledzony w gicie (cały folder `su46` jest właściciela), więc nie commitowany.
+- Re-import SU46: nowe `model.785m`, `303d2/4/5/6.785m` (v7, kontrolki generyczne) i `sounds.txt` (120 linii zamiast 104: dźwięki kontrolek generycznych `ctl 64..`); tekstury, skiny, dźwięki bez zmian. Kopia starego modelu: `%TEMP%\claude\...\scratchpad\su46_model_backup` (tymczasowa).
+- `writeSoundList`: kontrolki generyczne dostają `ctl`/`ctlpos` o id `kCtlGeneric + indeks` (ten sam porządek co tablica modelu).
+- Testy: `devices: .veh lines round trip and motor blowers change the motor heating`, SU46 sprawdza też dźwięki generyczne w `sounds.txt`. Debug 100/100. Gra startuje ze stacją i SU46 (zrzut bez kabiny).
+- Nie zrobione: pobór mocy przez ogrzewanie, antislip/maxcurrent/profil hamulca jako klocki, dodatkowe dźwięki pojazdu (`relay`, `buzzer`, `airsound2-5`), panel F3 tylko z kontrolkami pojazdu, oglądanie kabiny SU46 w grze (klik w dmuchawy, lampki).
+
+RAPORT DLA PLAN:
+S3.6 dokończone w zakresie możliwym bez DTR: SU46 ma własne przełączniki dmuchaw i ogrzewania w kabinie (po re-imporcie lokalnego modelu), dmuchawy realnie wpływają na grzanie silników trakcyjnych, a lampki i dźwięki tych kontrolek działają z danych; SM42 bez zmian. Warunki rozruchu wzięte z `.fiz` i oznaczone ASSUMPTION. Brakuje poboru mocy przez ogrzewanie, klocków antislip/maxcurrent/profil hamulca i dodatkowych dźwięków pojazdu. Kabiny SU46 w uruchomionej grze nie oglądałem.

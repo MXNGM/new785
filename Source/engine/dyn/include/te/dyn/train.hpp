@@ -30,6 +30,7 @@ struct TrainVehicle {
     double v = 0.0;          // + = towards the train front [m/s]
     AirState air;            // pressures of this vehicle's brake equipment
     DieselState diesel;      // powertrain state (used when def.diesel.present)
+    bool devicesBound = false; // def.devices resolved against the cab model
     std::array<float, 64> cabExtra{}; // generic cab controls of the vehicle model (Model785::cabControls), 0..1 or a lever position
     double brake = 0.0;      // brake cylinder / max, 0..1 (telemetry; force follows the cylinder)
     // End cocks of the brake pipe, in train order (front = towards the train front). An open cock

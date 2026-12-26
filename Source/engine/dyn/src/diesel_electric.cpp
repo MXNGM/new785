@@ -41,7 +41,7 @@ void stepThermal(const DieselDef& d, DieselState& s, double speed, double forceS
 
     // Traction motors: heating with the square of the current, cooling by the blower and the speed.
     const double current = d.continuousCurrent > 0.0 ? forceShare / d.continuousCurrent : 0.0;
-    const double cool = 1.6 - 0.6 * std::clamp(std::abs(speed) / 6.0, 0.0, 1.0);
+    const double cool = (1.6 - 0.6 * std::clamp(std::abs(speed) / 6.0, 0.0, 1.0)) * (s.motorBlowers ? 1.0 : 1.5); // ASSUMPTION: 1.5 without blowers
     s.motorTemp = approach(s.motorTemp, ambient + d.motorRise * current * current * cool, d.motorTau, h);
     if (s.motorTemp >= d.motorTrip) s.motorTripped = true;
     if (s.motorTemp <= d.motorReset) s.motorTripped = false;

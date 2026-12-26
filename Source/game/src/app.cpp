@@ -2034,6 +2034,7 @@ void App::submitScene(double alpha) {
             const glm::dvec3 local = glm::inverse(glm::dquat(mi.rotation)) * (m_camera.position - center);
             const bool inside = local.x > model->boundsMin.x && local.x < model->boundsMax.x && local.y > model->boundsMin.y &&
                                 local.y < model->boundsMax.y && local.z > model->boundsMin.z && local.z < model->boundsMax.z;
+            if (!veh.devicesBound && !veh.def.devices.empty()) m_sim.bindCabControls(veh.id, model->cabNames);
             std::array<float, te::assets::kCtlCount> controls{};
             if (veh.id == m_sim.cabVehicle()) {
                 cabControlValues(veh, controls);
