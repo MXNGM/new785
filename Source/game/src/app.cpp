@@ -1813,6 +1813,7 @@ void App::updateSound() {
     s.inCab = m_cabCamera && m_followTrain;
     s.speedKmh = m_haslerSpeed;
     s.haslerTick = m_haslerTick;
+    s.vigilanceWarn = cab->diesel.vigilanceOn && (cab->diesel.vigilanceWarn || cab->diesel.vigilanceTripped);
     m_haslerTick = false;
     if (m_cabEye) s.cabOffset = glm::vec3(*m_cabEye - m_camera.position);
     m_locoSound.update(*m_audio, s, glm::vec3(m_sim.track().worldPosition(cab->pos) - m_camera.position));
@@ -2483,6 +2484,30 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
         ImGui::PushStyleColor(ImGuiCol_Button, warn ? ImVec4(0.85f, 0.55f, 0.1f, 1.f) : ImVec4(0.22f, 0.22f, 0.25f, 1.f));
         if (ImGui::Button("CZUWAK")) m_commands.push(next, 0, VigilanceCommand{cab->id});
         ImGui::PopStyleColor();
+    }
+    if (m_cabModel && !m_cabModel->cabNames.empty()) {
+        using namespace te::assets;
+        label("Pojazd");
+        int shown = 0;
+        for (std::size_t gi = 0; gi < m_cabModel->cabNames.size() && gi < cab->cabExtra.size(); ++gi) {
+            const std::uint8_t kind = gi < m_cabModel->cabKinds.size() ? m_cabModel->cabKinds[gi] : kCabSwitch;
+            if (kind != kCabSwitch && kind != kCabButton) continue;
+            std::string name = m_cabModel->cabNames[gi];
+            for (const char* suffix : {"_sw", "_bt"}) {
+                if (name.ends_with(suffix)) name.resize(name.size() - 3);
+            }
+            const bool on = cab->cabExtra[gi] > 0.5f;
+            const te::u8 index = static_cast<te::u8>(gi);
+            if (kind == kCabSwitch) {
+                if (keyButton(name.c_str(), on, 0.f)) m_commands.push(next, 0, CabControlCommand{cab->id, index, on ? 0.f : 1.f});
+            } else {
+                keyButton(name.c_str(), on, 0.f);
+                const bool held = ImGui::IsItemActive();
+                if (held != on) m_commands.push(next, 0, CabControlCommand{cab->id, index, held ? 1.f : 0.f});
+            }
+            if (++shown % 6 != 0) ImGui::SameLine();
+        }
+        if (shown % 6 != 0) ImGui::NewLine();
     }
     static constexpr const char* kStop[] = {"", "zgaszony", "brak paliwa", "cisn. oleju", "przegrzanie", "zdlawiony"};
     const bool hot = d.coolant >= def.coolantWarn;

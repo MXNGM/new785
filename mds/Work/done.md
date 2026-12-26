@@ -87,3 +87,13 @@ S3.6 zrobiona w części: każdy pojazd importowany z MaSzyny ma teraz własną 
 
 RAPORT DLA PLAN:
 S3.6 dokończone w zakresie możliwym bez DTR: SU46 ma własne przełączniki dmuchaw i ogrzewania w kabinie (po re-imporcie lokalnego modelu), dmuchawy realnie wpływają na grzanie silników trakcyjnych, a lampki i dźwięki tych kontrolek działają z danych; SM42 bez zmian. Warunki rozruchu wzięte z `.fiz` i oznaczone ASSUMPTION. Brakuje poboru mocy przez ogrzewanie, klocków antislip/maxcurrent/profil hamulca i dodatkowych dźwięków pojazdu. Kabiny SU46 w uruchomionej grze nie oglądałem.
+
+## S3.6 klocki urządzeń i dźwięki (2026-12-27)
+- `device` ma opcje `scale=` i `power_kw=`; typy `antislip`, `maxcurrent`, `brakeprofile`, `heating` (pobór mocy, gdy skład ma >1 pojazd) w `train.cpp::stepDevices`; pola `antislip`, `forceLimit`, `brakeScale`, `auxPower` w `TrainVehicle`. Wartości `ASSUMPTION` (opis w `formats/veh.md`).
+- SU46 lokalnie: ogrzewanie `power_kw=440` (`HeatingP`), profile hamulca G 0,85 / R 1,15. Antislip pominięty, bo przycisk jest w `.mmd` zakomentowany.
+- Dźwięki: `ignition` (raz po starcie silnika) i `buzzer` (pętla przy ostrzeżeniu czuwaka) w importerze, `loco_sound` i lokalnym `sounds.txt` SU46. Bez zmian: `relay`, `pneumaticrelay`, `radiostop`, `airsound4-5`: symulacja nie ma zdarzeń, do których by pasowały.
+- F3: panel silnika ma wiersz "Pojazd" z przełącznikami i przyciskami kontrolek generycznych modelu kabiny.
+- Test "devices: antislip holds the grip, current limit, brake profile and heating power"; wynik Debug 101/101. Build RelWithDebInfo gry i edytora OK. Kabiny SU46 w uruchomionej grze nadal nie oglądałem.
+
+RAPORT DLA PLAN:
+Dopisane brakujące klocki S3.6: antislip, ogranicznik prądu, profil hamulca, pobór mocy ogrzewania (wartości ASSUMPTION), dźwięki zapłonu i czuwaka oraz wiersz kontrolek pojazdu w panelu F3. Przekaźniki i `airsound4-5` czekają na zdarzenia w symulacji. Prawdziwe warunki rozruchu SU46/SM42 nadal wymagają DTR.

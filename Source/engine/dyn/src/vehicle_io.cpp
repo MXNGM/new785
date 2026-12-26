@@ -166,6 +166,8 @@ Result<VehicleDef> parseVehicleDef(std::string_view text) {
             for (std::string opt; ds >> opt;) {
                 if (opt.starts_with("lamp=")) dev.lamp = opt.substr(5);
                 else if (opt.starts_with("minrpm=")) dev.minRpm = std::atof(opt.c_str() + 7);
+                else if (opt.starts_with("scale=")) dev.scale = std::clamp(std::atof(opt.c_str() + 6), 0.0, 2.0);
+                else if (opt.starts_with("power_kw=")) dev.powerKw = std::max(0.0, std::atof(opt.c_str() + 9));
                 else if (opt.starts_with("needs=")) {
                     dev.needsBattery = opt.find("battery") != std::string::npos;
                     dev.needsRunning = opt.find("running") != std::string::npos;
@@ -254,6 +256,8 @@ std::string formatVehicleDef(const VehicleDef& def) {
         out += std::format("device = {} {}", dev.type, dev.control);
         if (!dev.lamp.empty()) out += " lamp=" + dev.lamp;
         if (dev.minRpm > 0.0) out += std::format(" minrpm={:g}", dev.minRpm);
+        if (dev.scale != 1.0) out += std::format(" scale={:g}", dev.scale);
+        if (dev.powerKw > 0.0) out += std::format(" power_kw={:g}", dev.powerKw);
         if (dev.needsBattery || dev.needsRunning) {
             out += std::string(" needs=") + (dev.needsBattery ? "battery" : "") + (dev.needsBattery && dev.needsRunning ? "," : "") +
                    (dev.needsRunning ? "running" : "");

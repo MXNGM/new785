@@ -471,6 +471,69 @@ TEST_CASE("slip: wet rail spins the wheels at full notch, easing off regains gri
     }
 }
 
+TEST_CASE("devices: antislip holds the grip, current limit, brake profile and heating power") {
+    const auto parsed = parseVehicleDef("mass_t = 32\ndevice = heating h_sw power_kw=440 scale=0.5\n");
+    REQUIRE(parsed.ok());
+    CHECK(parsed.value().devices[0].powerKw == doctest::Approx(440.0));
+    CHECK(parsed.value().devices[0].scale == doctest::Approx(0.5));
+    const auto again = parseVehicleDef(formatVehicleDef(parsed.value()));
+    REQUIRE(again.ok());
+    CHECK(again.value().devices[0].powerKw == doctest::Approx(440.0));
+    CHECK(again.value().devices[0].scale == doctest::Approx(0.5));
+
+    TrackNetwork net;
+    net.addSegment(CubicCurve::straight({0, 0, 0}, {2000, 0, 0}), kGauge1435);
+    VehicleDef sm = sm42();
+    const auto device = [](const char* type, int index, double scale, double kw) {
+        DeviceDef d;
+        d.type = type;
+        d.control = type;
+        d.controlIndex = index;
+        d.needsBattery = false;
+        d.scale = scale;
+        d.powerKw = kw;
+        return d;
+    };
+    sm.devices = {device("antislip", 0, 1.0, 0.0), device("maxcurrent", 1, 0.5, 0.0), device("brakeprofile", 2, 0.8, 0.0),
+                  device("heating", 3, 1.0, 100.0)};
+    const double grip = 0.6 * sm.adhesion * sm.adhesionMass * kGravity;
+    TrainScratch scratch;
+    const auto make = [&](std::size_t vehicles) {
+        Train t = placeTrain(net, {0, 500.0, 1}, std::vector<VehicleDef>(vehicles, sm));
+        startDieselInstantly(sm.diesel, t.vehicles[0].diesel);
+        t.vehicles[0].diesel.rpm = sm.diesel.maxRpm;
+        t.controls.notch = sm.notches;
+        t.controls.reverser = 1;
+        return t;
+    };
+    Train t = make(1);
+    stepTrain(t, net, kDt, scratch, nullptr, 0.6);
+    CHECK(t.vehicles[0].slipping);
+    CHECK_FALSE(t.vehicles[0].antislip);
+    t.vehicles[0].cabExtra[0] = 1.f;
+    stepTrain(t, net, kDt, scratch, nullptr, 0.6);
+    CHECK(t.vehicles[0].antislip);
+    CHECK_FALSE(t.vehicles[0].slipping);
+    CHECK(t.vehicles[0].tractiveForce == doctest::Approx(grip).epsilon(0.01));
+    CHECK(t.vehicles[0].auxPower == doctest::Approx(0.0));
+
+    t.vehicles[0].cabExtra[1] = 1.f;
+    t.vehicles[0].cabExtra[2] = 1.f;
+    stepTrain(t, net, kDt, scratch, nullptr, 0.6);
+    CHECK(t.vehicles[0].forceLimit == doctest::Approx(0.5));
+    CHECK(t.vehicles[0].brakeScale == doctest::Approx(0.8));
+    CHECK(t.vehicles[0].tractiveForce < 0.51 * sm.maxTractiveForce);
+
+    Train two = make(2);
+    two.vehicles[0].cabExtra[3] = 1.f;
+    stepTrain(two, net, kDt, scratch, nullptr, 1.0);
+    CHECK(two.vehicles[0].auxPower == doctest::Approx(100000.0));
+    Train alone = make(1);
+    alone.vehicles[0].cabExtra[3] = 1.f;
+    stepTrain(alone, net, kDt, scratch, nullptr, 1.0);
+    CHECK(alone.vehicles[0].auxPower == doctest::Approx(0.0));
+}
+
 TEST_CASE("skid: a hand-braked empty wagon slides on leaves and stops later than on dry rail") {
     TrackNetwork net;
     net.addSegment(CubicCurve::straight({0, 0, 0}, {1000, 0, 0}), kGauge785);

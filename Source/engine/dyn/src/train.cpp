@@ -9,8 +9,12 @@ namespace te::dyn {
 
 namespace {
 // Cab devices of a diesel vehicle: on = control set (a missing control counts as on) and the needs met; the lamp follows.
-void stepDevices(TrainVehicle& veh) {
+void stepDevices(TrainVehicle& veh, bool hasTrain) {
     bool anyBlower = false, anyOn = false;
+    veh.antislip = false;
+    veh.forceLimit = 1.0;
+    veh.brakeScale = 1.0;
+    veh.auxPower = 0.0;
     for (const DeviceDef& dev : veh.def.devices) {
         const bool powered = (!dev.needsBattery || veh.diesel.batteryOn) && (!dev.needsRunning || veh.diesel.running) &&
                              veh.diesel.rpm >= dev.minRpm;
@@ -20,6 +24,14 @@ void stepDevices(TrainVehicle& veh) {
         if (dev.type == "blower") {
             anyBlower = true;
             anyOn = anyOn || on;
+        } else if (on && dev.type == "antislip") {
+            veh.antislip = true;
+        } else if (on && dev.type == "maxcurrent") {
+            veh.forceLimit = std::min(veh.forceLimit, dev.scale);
+        } else if (on && dev.type == "brakeprofile") {
+            veh.brakeScale = dev.scale;
+        } else if (on && dev.type == "heating" && hasTrain) {
+            veh.auxPower += dev.powerKw * 1000.0; // ASSUMPTION: the full rated power while any vehicle is coupled
         }
     }
     veh.diesel.motorBlowers = !anyBlower || anyOn;
@@ -33,11 +45,12 @@ constexpr double kSlideShare = 0.7;  // sliding / static adhesion (spinning or l
 constexpr double kSandGain = 1.25;   // sanding raises adhesion (but not above dry rail)
 constexpr double kSkidSpeed = 0.3;   // below this locked wheels stop sliding [m/s]
 
-double tractiveEffort(const VehicleDef& d, double n, double speed, double powerCap = 1.0) {
+double tractiveEffort(const VehicleDef& d, double n, double speed, double powerCap = 1.0, double auxPower = 0.0) {
     if (!d.powered() || n <= 0.0) return 0.0;
     const double v = std::abs(speed);
     const double floor = d.diesel.hyperbolaSpeed > 0.0 ? d.diesel.hyperbolaSpeed : 0.1;
-    double f = std::min(d.maxTractiveForce * n, d.maxPower * std::min(n, powerCap) / std::max(v, floor));
+    const double power = std::max(0.0, d.maxPower - auxPower);
+    double f = std::min(d.maxTractiveForce * n, power * std::min(n, powerCap) / std::max(v, floor));
     if (d.maxSpeed > 0.0) f *= std::clamp((d.maxSpeed - v) / (0.1 * d.maxSpeed), 0.0, 1.0);
     return std::min(f, d.adhesion * d.adhesionMass * kGravity); // rated limit; the rail may give less
 }
@@ -165,17 +178,21 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         double notchFrac = 0.0;
         if (driven && d.notches > 0) notchFrac = std::clamp(train.controls.notch, 0, d.notches) / static_cast<double>(d.notches);
         if (d.diesel.present) {
-            stepDevices(veh);
+            stepDevices(veh, train.vehicles.size() > 1);
             const double forceShare = d.maxTractiveForce > 0.0 ? std::abs(veh.tractiveForce) / d.maxTractiveForce : 0.0;
             const double powerShare = d.maxPower > 0.0 ? std::abs(veh.tractiveForce * veh.v) / d.maxPower : 0.0;
             notchFrac = stepDiesel(d.diesel, veh.diesel, notchFrac, veh.v, forceShare, powerShare, dt);
         }
-        const double demand = driven ? train.controls.reverser * (veh.reversed ? -1.0 : 1.0) *
-                                           tractiveEffort(d, notchFrac, veh.v, d.diesel.present ? veh.diesel.powerCap : 1.0)
-                                     : 0.0;
+        double demand = driven ? train.controls.reverser * (veh.reversed ? -1.0 : 1.0) * veh.forceLimit *
+                                     tractiveEffort(d, notchFrac, veh.v, d.diesel.present ? veh.diesel.powerCap : 1.0, veh.auxPower)
+                               : 0.0;
         // Wheel slip: past the grip the wheels spin and only sliding adhesion pulls; they grip again
         // once the driver eases the controller below it.
         const double grip = mu * d.adhesionMass * kGravity;
+        if (veh.antislip) {
+            demand = std::clamp(demand, -grip, grip);
+            veh.slipping = false;
+        }
         if (std::abs(demand) > grip * (1.0 + 1e-9)) veh.slipping = true;
         else if (std::abs(demand) < kSlideShare * grip || demand == 0.0) veh.slipping = false;
         veh.tractiveForce = veh.slipping ? std::copysign(kSlideShare * grip, demand) : demand;
@@ -190,7 +207,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
         b.v = veh.v;
         b.force = veh.tractiveForce + grade;
         // Wheel lock: a brake stronger than the rail's grip slides the wheels while moving.
-        const double brakeDemand = veh.brake * d.maxBrakeForce + veh.handbrake * d.handBrakeForce;
+        const double brakeDemand = veh.brake * d.maxBrakeForce * veh.brakeScale + veh.handbrake * d.handBrakeForce;
         const double brakeGrip = mu * d.mass * kGravity;
         if (std::abs(veh.v) < kSkidSpeed || brakeDemand < kSlideShare * brakeGrip) veh.skidding = false;
         else if (brakeDemand > brakeGrip) veh.skidding = true;

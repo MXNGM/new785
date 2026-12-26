@@ -30,6 +30,8 @@ struct DeviceDef {
     bool needsBattery = true;
     bool needsRunning = false;
     double minRpm = 0.0; // engine speed needed [rpm], 0 = none
+    double scale = 1.0;  // maxcurrent: share of the tractive force allowed; brakeprofile: share of the brake force
+    double powerKw = 0.0; // heating: power taken from the engine [kW]
     int controlIndex = -1;
     int lampIndex = -1;
 };

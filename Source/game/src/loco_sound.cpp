@@ -63,6 +63,10 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             m_emEnd = get(c, false);
         } else if (kind == "tick") {
             m_tick = get(a, false);
+        } else if (kind == "ignition") {
+            m_ignition = get(a, false);
+        } else if (kind == "buzzer") {
+            m_buzzer = get(a, true);
         } else if (kind == "engine_stop") {
             m_engineStop = get(a, false);
         } else if (kind == "turbo") {
@@ -212,7 +216,12 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
         audio.setPosition(m_engineStop, at);
         audio.play(m_engineStop);
     }
+    if (!m_wasRunning && s.running && m_ignition != kNone) {
+        audio.setPosition(m_ignition, at);
+        audio.play(m_ignition);
+    }
     m_wasRunning = s.running;
+    loop(audio, m_buzzer, s.vigilanceWarn ? 0.5f * out : 0.f, 1.f, at, false);
 
     const double rpmFrac = std::clamp((s.rpm - s.idleRpm) / std::max(1.0, s.maxRpm - s.idleRpm), 0.0, 1.0);
     loop(audio, m_turbo, s.running ? out * f(0.15 + 0.85 * rpmFrac * (0.3 + 0.7 * s.load)) : 0.f, f(0.7 + 0.6 * rpmFrac), at);

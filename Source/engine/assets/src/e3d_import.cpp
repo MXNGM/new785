@@ -877,6 +877,7 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
                 {"turbo", "turbo"}, {"tractionmotor", "motor"}, {"runningnoise", "running"}, {"oilpump", "oilpump"},
                 {"fuelpump", "fuelpump"}, {"compressor", "compressor"}, {"sand", "sand"}, {"releaser", "releaser"},
                 {"unbrake", "unbrake"}, {"airsound", "air"}, {"airsound2", "air_fill"}, {"airsound3", "air_emergency"},
+                {"ignition", "ignition"}, {"buzzer", "buzzer"},
                 {"couplerattach", "coupler_attach"}, {"couplerdetach", "coupler_detach"},
                 {"brakehoseattach", "hose_attach"}, {"brakehosedetach", "hose_detach"}};
             const auto it = kSingle.find(name);

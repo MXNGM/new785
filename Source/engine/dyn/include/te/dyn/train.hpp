@@ -40,6 +40,10 @@ struct TrainVehicle {
     double handbrake = 0.0;   // its current effect 0..1 (winding takes a few seconds)
     double tractiveForce = 0.0; // last tick [N] (telemetry)
     bool slipping = false;  // driven wheels spin: only sliding adhesion is transmitted
+    bool antislip = false;  // anti-slip device on: the force is held at the grip instead of breaking away
+    double forceLimit = 1.0; // share of the tractive force the current limiter allows (device "maxcurrent")
+    double brakeScale = 1.0; // brake force factor of the selected brake profile (device "brakeprofile")
+    double auxPower = 0.0;   // power taken from the engine by devices (train heating) [W]
     bool skidding = false;  // braked wheels locked (sliding): only sliding adhesion brakes
     // For render interpolation between ticks.
     rail::TrackPosition previous;
