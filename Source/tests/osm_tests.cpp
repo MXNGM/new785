@@ -1,4 +1,5 @@
 #include "te/osm/osm_data.hpp"
+#include "te/osm/pbf.hpp"
 #include "te/osm/station_generator.hpp"
 #include "te/osm/station_merge.hpp"
 #include "te/rail/curve_builders.hpp"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 
 using namespace te;
 
@@ -170,4 +172,109 @@ TEST_CASE("generator: building classes file changes default heights") {
     REQUIRE(st);
     CHECK(tall.text != plain.text);
     CHECK(tall.text.find("bld.tall 40 ") != std::string::npos);
+}
+
+namespace {
+std::string pbVarint(std::uint64_t v) {
+    std::string s;
+    while (v >= 0x80) {
+        s += static_cast<char>((v & 0x7f) | 0x80);
+        v >>= 7;
+    }
+    s += static_cast<char>(v);
+    return s;
+}
+std::uint64_t pbZig(std::int64_t v) { return (static_cast<std::uint64_t>(v) << 1) ^ static_cast<std::uint64_t>(v >> 63); }
+std::string pbLen(unsigned field, const std::string& body) { return pbVarint(field << 3 | 2) + pbVarint(body.size()) + body; }
+std::string pbInt(unsigned field, std::uint64_t v) { return pbVarint(field << 3) + pbVarint(v); }
+std::string pbPackedZig(const std::vector<std::int64_t>& v, bool delta) {
+    std::string s;
+    std::int64_t prev = 0;
+    for (const auto x : v) {
+        s += pbVarint(pbZig(delta ? x - prev : x));
+        prev = x;
+    }
+    return s;
+}
+std::string pbPackedU(const std::vector<std::uint64_t>& v) {
+    std::string s;
+    for (const auto x : v) s += pbVarint(x);
+    return s;
+}
+std::string zlibStored(const std::string& raw) {
+    std::string s = "\x78\x01";
+    s += '\x01';
+    s += static_cast<char>(raw.size() & 0xff);
+    s += static_cast<char>(raw.size() >> 8);
+    s += static_cast<char>(~raw.size() & 0xff);
+    s += static_cast<char>((~raw.size() >> 8) & 0xff);
+    s += raw;
+    s += std::string(4, '\0');
+    return s;
+}
+std::string pbfBlob(const std::string& block) {
+    const std::string blob = pbInt(2, block.size()) + pbLen(3, zlibStored(block));
+    const std::string head = pbLen(1, "OSMData") + pbInt(3, blob.size());
+    std::string out;
+    for (int i = 3; i >= 0; --i) out += static_cast<char>((head.size() >> (8 * i)) & 0xff);
+    return out + head + blob;
+}
+std::int64_t pbRaw(double deg) { return static_cast<std::int64_t>(std::llround(deg * 1e9 / 100.0)); }
+} // namespace
+
+TEST_CASE("pbf: dense nodes, ways, relations, missing nodes and the area filter") {
+    std::string st;
+    for (const char* s : {"", "railway", "rail", "switch", "platform", "building", "yes", "stop"}) st += pbLen(1, s);
+    const std::vector<std::pair<double, double>> lonLat{{18.999, 49.999}, {19.001, 49.999}, {19.001, 50.001}, {18.999, 50.001}};
+    const std::vector<std::pair<std::int64_t, std::pair<double, double>>> pts{
+        {1, {19.0, 50.0}}, {2, {19.0005, 50.0}}, {3, {19.1, 50.0}}, {4, {19.5, 50.5}}, {5, {19.5, 50.501}}};
+    std::vector<std::int64_t> ids, lats, lons;
+    for (const auto& [id, p] : pts) {
+        ids.push_back(id);
+        lons.push_back(pbRaw(p.first));
+        lats.push_back(pbRaw(p.second));
+    }
+    const std::string dense = pbLen(1, pbPackedZig(ids, true)) + pbLen(8, pbPackedZig(lats, true)) + pbLen(9, pbPackedZig(lons, true)) +
+                              pbLen(10, pbPackedZig({0, 1, 3, 0, 0, 0, 0}, false));
+    const std::string wayA = pbInt(1, 10) + pbLen(2, pbPackedU({1})) + pbLen(3, pbPackedU({2})) + pbLen(8, pbPackedZig({1, 2, 3}, true));
+    const std::string wayB = pbInt(1, 11) + pbLen(2, pbPackedU({5})) + pbLen(3, pbPackedU({6})) + pbLen(8, pbPackedZig({4, 5}, true));
+    const std::string rel = pbInt(1, 20) + pbLen(2, pbPackedU({1})) + pbLen(3, pbPackedU({4})) + pbLen(8, pbPackedZig({7}, false)) +
+                            pbLen(9, pbPackedZig({10}, true)) + pbLen(10, pbPackedU({1}));
+    const std::string block1 = pbLen(1, st) + pbLen(2, pbLen(2, dense));
+    const std::string block2 = pbLen(1, st) + pbLen(2, pbLen(3, wayA) + pbLen(3, wayB) + pbLen(4, rel));
+    const auto path = std::filesystem::temp_directory_path() / "te_test.osm.pbf";
+    {
+        std::ofstream out(path, std::ios::binary);
+        const std::string bytes = pbfBlob(block1) + pbfBlob(block2);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    }
+    auto r = osm::readPbf(path, osm::osmBoxes(lonLat));
+    std::filesystem::remove(path);
+    REQUIRE(r.ok());
+    const auto& el = r.value().elements;
+    const auto find = [&](osm::ElementType t, std::int64_t id) -> const osm::Element* {
+        for (const auto& e : el) {
+            if (e.type == t && e.id == id) return &e;
+        }
+        return nullptr;
+    };
+    const auto* n2 = find(osm::ElementType::Node, 2);
+    REQUIRE(n2);
+    CHECK(n2->tag("railway") == "switch");
+    CHECK(n2->lon == doctest::Approx(19.0005).epsilon(1e-7));
+    CHECK(find(osm::ElementType::Node, 1));
+    const auto* n3 = find(osm::ElementType::Node, 3);
+    REQUIRE(n3);
+    CHECK(n3->lon == doctest::Approx(19.1).epsilon(1e-7));
+    const auto* w = find(osm::ElementType::Way, 10);
+    REQUIRE(w);
+    CHECK(w->nodes == std::vector<std::int64_t>{1, 2, 3});
+    CHECK(w->tag("railway") == "rail");
+    CHECK_FALSE(find(osm::ElementType::Way, 11));
+    CHECK_FALSE(find(osm::ElementType::Node, 4));
+    const auto* rl = find(osm::ElementType::Relation, 20);
+    REQUIRE(rl);
+    REQUIRE(rl->members.size() == 1);
+    CHECK(rl->members[0].ref == 10);
+    CHECK(rl->members[0].role == "stop");
 }

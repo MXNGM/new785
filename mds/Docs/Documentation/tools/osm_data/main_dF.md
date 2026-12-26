@@ -1,0 +1,16 @@
+# Dane OSM: skąd wziąć i jak użyć
+
+Generator stacji (`785editor`, panel Generator) czyta dane OpenStreetMap z dwóch źródeł. Przełącznik "Dane OSM" w panelu zapamiętuje wybór i ścieżkę pliku w `assets/osm/source.txt`.
+
+## Plik OSM (zalecane)
+1. Pobierz ekstrakt regionu `.osm.pbf` z Geofabrik (download.geofabrik.de, Polska: `europe/poland`, województwa: np. `silesia-latest.osm.pbf`). Pobieranie ręczne, raz na region, rozmiar kilkadziesiąt do kilkuset MB.
+2. W generatorze wybierz "Plik OSM", "Wybierz plik .osm.pbf…" i wskaż plik. Plik zostaje tam, gdzie leży (nic nie kopiujemy do repo).
+3. Narysuj obszar stacji i kliknij Generuj. Gra czyta plik (3 przebiegi, pasek postępu), zapisuje wycinek do `assets/osm/<nazwa>.json` i generuje stację. Offline, bez limitów.
+- Czytnik: `engine/osm/src/pbf.cpp` (bez nowych bibliotek, zlib przez stb). Brany jest wycinek obszaru z marginesem ok. 300 m (ramka ~500 m dla dróg przecinających obszar), stacje `railway=station|halt` w promieniu 15 km, brakujące węzły dróg i członkowie relacji.
+- Katalog `Source/assets/osm/pbf/` jest w `.gitignore`.
+
+## Internet (Overpass)
+Opcja zapasowa. Kolejność serwerów: `overpass.private.coffee`, `maps.mail.ru`, `overpass-api.de`; przed żądaniem sprawdzany jest `/api/status`, błędy 5xx i timeouty ponawiane z przerwą 3 s i 9 s, kody 403/406/429 bez ponawiania. Publiczne serwery bywają przeciążone (502/500/504): wtedy użyj pliku. Jedno żądanie na stację, wynik w `assets/osm/<nazwa>.json`.
+
+## Licencja i podpisy
+Dane OSM: © współtwórcy OpenStreetMap, ODbL 1.0 (openstreetmap.org/copyright). Napis jest w menu Narzędzia i w panelu generatora; nagłówek `# Data (c) OpenStreetMap contributors, ODbL 1.0` jest w każdym `.stn`. Pliki stacji wygenerowane z OSM są bazą pochodną: publikowane osobno mają być na ODbL. Kafelki tła z `tile.openstreetmap.org` (lekkie użycie, cache, podpis "© OpenStreetMap"). Zdjęcia satelitarne Esri usunięte (regulamin).

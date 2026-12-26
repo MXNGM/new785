@@ -54,3 +54,15 @@ Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem
 - Zrzuty Zawiercie: bloki z balkonami, domy z czerwonym dachem, hala przemysłowa z pasmami okien.
 - Testy Debug: 95/96. Jedyna porażka to `generated stations`: brak `Source/assets/mods/stations/wroclaw_glowny.stn` (plik usunięty z dysku przez kogoś, nie z mojej zmiany; test.cpp wymienia go na liście).
 - Pliki `test1-4` (osm, stn, maps) zniknęły z dysku; testy generatora robiłem na `zawiercie`.
+
+## S1.3 dane OSM: E0-E3 (2026-12-26)
+- E0 (`generator_panel.cpp`, `startFetch`): serwery `overpass.private.coffee`, `maps.mail.ru`, `overpass-api.de` (bez zdublowanego kumi), przed żądaniem `/api/status` (serwery bez wolnych miejsc na koniec), 3 próby z przerwą 3 s i 9 s tylko przy 5xx/timeoucie, 403/406/429 i inne 4xx bez ponawiania, komunikat z kodem każdego serwera i radą "użyj pliku". Cache: istniejący plik `assets/osm/<nazwa>.json` (`dataCovers`), jedno żądanie na stację.
+- E1: `engine/osm/src/pbf.cpp` + `te/osm/pbf.hpp`: czytnik `.osm.pbf` bez nowych bibliotek (blob zlib przez `inflateZlib` w `gzip.cpp`, DenseNodes/Way/Relation). 3 przebiegi (wycinek + członkowie relacji spoza ramki + brakujące węzły), ramka ten sam `osmBoxes` co `overpassQuery`, wynik zapisywany jako JSON Overpass (`formatOverpassJson`) do `assets/osm/<nazwa>.json`. Test `pbf: dense nodes, ways, relations...` na syntetycznym pliku PBF (Debug, przechodzi).
+- E2: panel generatora: sekcja "Dane OSM" (Plik OSM / Internet), dialog wyboru pliku, ścieżka i wybór w `assets/osm/source.txt`, pasek postępu czytania.
+- E3: napis "© współtwórcy OpenStreetMap, ODbL" w Narzędziach (menu) i w generatorze; instrukcja `Docs/Documentation/tools/osm_data/main_dF.md` (Geofabrik); `assets/osm/README.md`.
+- Usunięte zdjęcia Esri: `TileSource::Satellite`, przełącznik "Satelita", URL arcgisonline, cache `assets/osm/tiles/satellite`.
+- Test `generated stations`: zamiast nieistniejącego `wroclaw_glowny.stn` sprawdza `zawiercie.stn`.
+- Nie sprawdzone: czytnik na prawdziwym ekstrakcie Geofabrik (brak pliku, nic nie pobierałem), ani porównanie PBF z JSON na bedzin/dabrowa/zawiercie. GUI generatora nie oglądane w grze.
+
+RAPORT DLA PLAN:
+Punkt 0 (S1.3) zrobiony poza walidacją na prawdziwych danych: Overpass ma teraz sensowną kolejkę serwerów z backoffem, a generator potrafi czytać lokalny `.osm.pbf` (własny czytnik bez nowych bibliotek, testowany na syntetycznym pliku). Satelita Esri usunięta, podpis ODbL widoczny w menu Narzędzia i w generatorze, instrukcja w `Docs/Documentation/tools/osm_data`. Czytnik nie był sprawdzony na prawdziwym ekstrakcie Geofabrik, bo nic nie pobierałem; potrzebny plik od właściciela, żeby porównać wynik z istniejącym JSON. Dalej S3.6 (punkt 0b).

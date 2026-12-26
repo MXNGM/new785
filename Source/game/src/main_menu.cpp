@@ -397,6 +397,10 @@ void MainMenu::drawTools(float left, MenuAction& action) {
             }
         }
         ImGui::PopStyleVar();
+        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 92.f);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+        ImGui::TextWrapped("Dane map: © współtwórcy OpenStreetMap, licencja ODbL (openstreetmap.org/copyright)");
+        ImGui::PopStyleColor();
         ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 64.f);
         ImGui::Separator();
         ImGui::Dummy({0.f, 2.f});

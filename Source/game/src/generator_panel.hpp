@@ -64,6 +64,9 @@ private:
     [[nodiscard]] bool dataCovers() const;
     [[nodiscard]] std::string stationName() const;
     void startFetch();
+    void startPbfRead();
+    void saveSource() const;
+    void loadSource();
     void pollFetch(std::optional<std::filesystem::path>& result);
     void pollPreview();
     void runGenerate(std::optional<std::filesystem::path>& result);
@@ -128,8 +131,11 @@ private:
     std::mutex m_fetchMutex;
     std::string m_fetchError;
     std::filesystem::path m_fetchPath;
+    int m_source = 1; // 0 PBF file, 1 Overpass
+    std::string m_pbfPath;
+    std::atomic<float> m_fetchProgress{0.f};
     bool m_generateAfterFetch = false;
-    int m_background = 1; // 0 none, 1 map, 2 satellite
+    int m_background = 1; // 0 none, 1 map
     bool m_showLines = true;
     glm::dvec2 m_viewLo{0.0}, m_viewHi{0.0};
 };

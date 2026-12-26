@@ -46,3 +46,5 @@ Pobrane 2026-12-09 ~15:19 UTC z overpass-api.de i maps.mail.ru.
 | `bedzin_barriers.json.gz` | 50.305, 19.095, 50.338, 19.170 | 21 432 | 4 288 |
 | `dabrowa_gornicza_barriers.json.gz` | 50.318, 19.160, 50.343, 19.215 | 19 515 | 4 018 |
 | `wroclaw_glowny_barriers.json.gz` | 51.084, 17.015, 51.108, 17.072 | 14 781 | 2 318 |
+
+Dane: © współtwórcy OpenStreetMap, ODbL 1.0 (openstreetmap.org/copyright). Skąd wziąć nowe: `mds/Docs/Documentation/tools/osm_data/main_dF.md`.

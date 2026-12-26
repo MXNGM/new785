@@ -16,7 +16,7 @@
 
 namespace game {
 
-enum class TileSource : std::uint8_t { Map, Satellite };
+enum class TileSource : std::uint8_t { Map };
 
 class MapTiles {
 public:
@@ -31,7 +31,7 @@ public:
     [[nodiscard]] unsigned texture(TileSource source, int z, int x, int y);
     // Same, but never queues a download (for blurred stand-ins from lower zooms).
     [[nodiscard]] unsigned cached(TileSource source, int z, int x, int y) const;
-    [[nodiscard]] static int maxZoom(TileSource source) { return source == TileSource::Map ? 19 : 18; }
+    [[nodiscard]] static int maxZoom(TileSource) { return 19; }
     [[nodiscard]] static const char* attribution(TileSource source);
     [[nodiscard]] bool busy() const;
     [[nodiscard]] std::string lastError() const;

@@ -123,6 +123,7 @@ te_add_module(osm
     SOURCES
         osm/src/gzip.cpp
         osm/src/osm_json.cpp
+        osm/src/pbf.cpp
         osm/src/station_generator.cpp
         osm/src/station_merge.cpp
     DEPS te::world)

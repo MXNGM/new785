@@ -61,6 +61,17 @@ Result<std::string> gunzip(std::string_view bytes) {
     return out;
 }
 
+Result<std::string> inflateZlib(std::string_view bytes, usize rawSize) {
+    if (bytes.size() < 3 || bytes.size() > 0x7fffffffu || rawSize > 0x7ffffff0u) return Error{"bad zlib blob"};
+    std::string out;
+    out.resize(rawSize + 1);
+    const int got = stbi_zlib_decode_noheader_buffer(out.data(), static_cast<int>(out.size()), bytes.data() + 2,
+                                                     static_cast<int>(bytes.size() - 2));
+    if (got < 0) return Error{"bad zlib stream"};
+    out.resize(static_cast<usize>(got));
+    return out;
+}
+
 Result<std::string> readMaybeGzip(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return Error{"cannot open " + path.string()};

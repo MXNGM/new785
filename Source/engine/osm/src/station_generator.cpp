@@ -1,4 +1,5 @@
 #include "te/osm/station_generator.hpp"
+#include "te/osm/pbf.hpp"
 
 #include <glm/glm.hpp>
 
@@ -2295,7 +2296,7 @@ std::pair<double, double> polygonOrigin(const std::vector<std::pair<double, doub
     return {c.y, c.x / k};
 }
 
-std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonLat) {
+OsmBoxes osmBoxes(const std::vector<std::pair<double, double>>& ringLonLat) {
     double s = 90.0, w = 180.0, n = -90.0, e = -180.0;
     for (const auto& [lon, lat] : ringLonLat) {
         s = std::min(s, lat);
@@ -2307,8 +2308,14 @@ std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonL
     const double lat0 = (s + n) / 2;
     const double dlat = margin / 110540.0, dlon = margin / (111320.0 * std::cos(lat0 * kPi / 180.0));
     const double k = kStationSearch / margin;
-    const std::string b = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", s - dlat, w - dlon, n + dlat, e + dlon);
-    const std::string wide = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", s - dlat * k, w - dlon * k, n + dlat * k, e + dlon * k);
+    return {{s - dlat, w - dlon, n + dlat, e + dlon}, {s - dlat * k, w - dlon * k, n + dlat * k, e + dlon * k}};
+}
+
+std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonLat) {
+    const OsmBoxes bx = osmBoxes(ringLonLat);
+    const double s = bx.area.south, w = bx.area.west, n = bx.area.north, e = bx.area.east;
+    const std::string b = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", s, w, n, e);
+    const std::string wide = std::format("({:.6f},{:.6f},{:.6f},{:.6f})", bx.stations.south, bx.stations.west, bx.stations.north, bx.stations.east);
     return "[out:json][timeout:180];(" + std::format("way[\"railway\"=\"rail\"]{0};node[\"railway\"~\"^(switch|buffer_stop|signal|"
            "level_crossing|crossing|railway_crossing|derail|milestone)$\"]{0};"
            "way[\"railway\"=\"platform\"]{0};way[\"public_transport\"=\"platform\"][\"train\"=\"yes\"]{0};rel[\"railway\"=\"platform\"]{0};"

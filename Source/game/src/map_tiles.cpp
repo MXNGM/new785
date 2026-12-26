@@ -32,7 +32,6 @@ std::uint64_t makeKey(TileSource s, int z, int x, int y) {
     return (static_cast<std::uint64_t>(s) << 63) | (static_cast<std::uint64_t>(z & 31) << 58) |
            (static_cast<std::uint64_t>(x & 0x1FFFFFFF) << 29) | static_cast<std::uint64_t>(y & 0x1FFFFFFF);
 }
-TileSource keySource(std::uint64_t k) { return static_cast<TileSource>(k >> 63); }
 int keyZ(std::uint64_t k) { return static_cast<int>((k >> 58) & 31); }
 int keyX(std::uint64_t k) { return static_cast<int>((k >> 29) & 0x1FFFFFFF); }
 int keyY(std::uint64_t k) { return static_cast<int>(k & 0x1FFFFFFF); }
@@ -63,20 +62,17 @@ MapTiles::~MapTiles() {
     curl_global_cleanup();
 }
 
-const char* MapTiles::attribution(TileSource source) {
-    return source == TileSource::Map ? "© OpenStreetMap" : "Esri, Maxar, Earthstar Geographics";
+const char* MapTiles::attribution(TileSource) {
+    return "© OpenStreetMap";
 }
 
 std::string MapTiles::url(std::uint64_t key) {
     const int z = keyZ(key), x = keyX(key), y = keyY(key);
-    if (keySource(key) == TileSource::Map) return std::format("https://tile.openstreetmap.org/{}/{}/{}.png", z, x, y);
-    return std::format("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{}/{}/{}", z, y, x);
+    return std::format("https://tile.openstreetmap.org/{}/{}/{}.png", z, x, y);
 }
 
 std::filesystem::path MapTiles::cachePath(std::uint64_t key) const {
-    const bool map = keySource(key) == TileSource::Map;
-    return m_dir / (map ? "osm" : "satellite") / std::to_string(keyZ(key)) / std::to_string(keyX(key)) /
-           (std::to_string(keyY(key)) + (map ? ".png" : ".jpg"));
+    return m_dir / "osm" / std::to_string(keyZ(key)) / std::to_string(keyX(key)) / (std::to_string(keyY(key)) + ".png");
 }
 
 bool MapTiles::busy() const {

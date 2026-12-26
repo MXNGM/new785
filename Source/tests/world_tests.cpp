@@ -277,7 +277,7 @@ TEST_CASE("polygon triangulation") {
 
 TEST_CASE("generated stations: load, track valid, connectors valid") {
     const std::filesystem::path dir = std::filesystem::path(TE_SOURCE_DIR) / "assets" / "mods" / "stations";
-    for (const char* name : {"bedzin.stn", "dabrowa_gornicza.stn", "wroclaw_glowny.stn"}) {
+    for (const char* name : {"bedzin.stn", "dabrowa_gornicza.stn", "zawiercie.stn"}) {
         CAPTURE(name);
         const auto st = te::world::loadStationFile(dir / name);
         REQUIRE(st.ok());

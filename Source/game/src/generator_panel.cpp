@@ -7,6 +7,7 @@
 #include <curl/curl.h>
 
 #include "te/core/log.hpp"
+#include "te/osm/pbf.hpp"
 #include "te/osm/station_generator.hpp"
 #include "te/osm/station_merge.hpp"
 #include "te/world/station_file.hpp"
@@ -14,13 +15,27 @@
 
 #include <imgui.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <commdlg.h>
+#pragma comment(lib, "comdlg32.lib")
+#endif
+
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 
@@ -64,11 +79,70 @@ unsigned colorOf(const te::osm::Element& w, float& width, bool& closed) {
     return 0;
 }
 
+std::string pickPbf() {
+#ifdef _WIN32
+    wchar_t buffer[MAX_PATH] = {};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetForegroundWindow();
+    ofn.lpstrFilter = L"Dane OSM (*.osm.pbf)\0*.pbf\0";
+    ofn.lpstrFile = buffer;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (GetOpenFileNameW(&ofn)) return std::filesystem::path(buffer).string();
+#endif
+    return {};
+}
+
 } // namespace
 
 void GeneratorPanel::setAssetsDir(std::filesystem::path assets) {
     m_assets = std::move(assets);
+    loadSource();
     scanData();
+}
+
+void GeneratorPanel::loadSource() {
+    const auto text = readFile(m_assets / "osm" / "source.txt");
+    if (!text) return;
+    const auto nl = text->find('\n');
+    m_pbfPath = nl == std::string::npos ? std::string() : text->substr(nl + 1);
+    while (!m_pbfPath.empty() && (m_pbfPath.back() == '\n' || m_pbfPath.back() == '\r')) m_pbfPath.pop_back();
+    m_source = (!m_pbfPath.empty() && text->front() == 'f') ? 0 : 1;
+}
+
+void GeneratorPanel::saveSource() const {
+    writeFile(m_assets / "osm" / "source.txt", std::string(m_source == 0 ? "file\n" : "internet\n") + m_pbfPath);
+}
+
+void GeneratorPanel::startPbfRead() {
+    if (m_fetchState == 1) return;
+    if (m_fetch.joinable()) m_fetch.join();
+    const auto boxes = te::osm::osmBoxes(ringLonLat());
+    m_fetchPath = m_assets / "osm" / (te::osm::slugName(stationName()) + ".json");
+    m_fetchBytes = 0;
+    m_fetchProgress = 0.f;
+    m_fetchState = 1;
+    m_fetch = std::thread([this, boxes, pbf = std::filesystem::path(m_pbfPath), path = m_fetchPath] {
+        auto r = te::osm::readPbf(pbf, boxes, [this](float v) { m_fetchProgress = v; });
+        std::string error;
+        bool ok = false;
+        if (!r) {
+            error = r.error().message;
+        } else if (r.value().elements.empty()) {
+            error = "w pliku nie ma danych dla tego obszaru";
+        } else {
+            std::error_code ec;
+            std::filesystem::create_directories(path.parent_path(), ec);
+            ok = writeFile(path, te::osm::formatOverpassJson(r.value()));
+            if (!ok) error = "nie da się zapisać " + path.string();
+        }
+        {
+            std::lock_guard lock(m_fetchMutex);
+            m_fetchError = error;
+        }
+        m_fetchState = ok ? 2 : 3;
+    });
 }
 
 void GeneratorPanel::scanData() {
@@ -340,6 +414,10 @@ std::string GeneratorPanel::stationName() const {
 
 void GeneratorPanel::startFetch() {
     if (m_fetchState == 1) return;
+    if (m_source == 0 && std::filesystem::exists(m_pbfPath)) {
+        startPbfRead();
+        return;
+    }
     if (m_fetch.joinable()) m_fetch.join();
     static const bool curlReady = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
     (void)curlReady;
@@ -348,61 +426,91 @@ void GeneratorPanel::startFetch() {
     m_fetchBytes = 0;
     m_fetchState = 1;
     m_fetch = std::thread([this, query, path = m_fetchPath] {
-        static const char* kServers[] = {"https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-                                         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-                                         "https://overpass.private.coffee/api/interpreter"};
+        struct Server {
+            const char* host;
+            const char* api;
+        };
+        static const Server kServers[] = {{"overpass.private.coffee", "https://overpass.private.coffee/api/"},
+                                          {"maps.mail.ru", "https://maps.mail.ru/osm/tools/overpass/api/"},
+                                          {"overpass-api.de", "https://overpass-api.de/api/"}};
+        struct Sink {
+            std::string* body;
+            std::atomic<long long>* bytes;
+        };
         CURL* curl = curl_easy_init();
-        std::string error = "brak połączenia";
-        std::string all;
+        std::string report;
         bool ok = false;
-        for (const char* server : kServers) {
-            if (!curl) break;
-            std::string body;
-            char* escaped = curl_easy_escape(curl, query.c_str(), static_cast<int>(query.size()));
-            const std::string post = std::string("data=") + (escaped ? escaped : "");
-            curl_free(escaped);
+        bool saveFailed = false;
+        const auto setup = [&](const std::string& url, std::string& body, Sink& sink, long timeout) {
             curl_easy_reset(curl);
-            curl_easy_setopt(curl, CURLOPT_URL, server);
+            curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
             curl_easy_setopt(curl, CURLOPT_USERAGENT, "785editor/0.1 (railway simulator station editor)");
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post.c_str());
             curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
-            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 240L);
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout);
             curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
-            struct Sink {
-                std::string* body;
-                std::atomic<long long>* bytes;
-            } sink{&body, &m_fetchBytes};
+            sink = {&body, &m_fetchBytes};
             curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, +[](char* data, size_t size, size_t count, void* user) -> size_t {
-                auto* s = static_cast<Sink*>(user);
-                s->body->append(data, size * count);
-                *s->bytes = static_cast<long long>(s->body->size());
+                auto* sk = static_cast<Sink*>(user);
+                sk->body->append(data, size * count);
+                *sk->bytes = static_cast<long long>(sk->body->size());
                 return size * count;
             });
             curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+        };
+        std::vector<const Server*> order;
+        std::vector<const Server*> down;
+        for (const Server& server : kServers) {
+            if (!curl) break;
+            std::string body;
+            Sink sink{};
+            setup(std::string(server.api) + "status", body, sink, 12L);
             const CURLcode rc = curl_easy_perform(curl);
             long status = 0;
             curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-            if (rc != CURLE_OK) {
-                error = curl_easy_strerror(rc);
-                all += std::string(server).substr(8, std::string(server).find('/', 8) - 8) + ": " + error + "; ";
-                continue;
+            m_fetchBytes = 0;
+            const bool noSlots = body.find(" 0 slots available now") != std::string::npos;
+            if (rc == CURLE_OK && status == 200 && !noSlots) {
+                order.push_back(&server);
+            } else {
+                down.push_back(&server);
+                report += std::format("{}: {}; ", server.host, rc != CURLE_OK ? curl_easy_strerror(rc) : noSlots ? "brak wolnych miejsc" : std::format("status {}", status));
             }
-            if (status != 200 || body.find("\"elements\"") == std::string::npos) {
-                error = std::format("serwer odpowiedział {}", status) + (status == 403 || status == 429 ? " (prawdopodobnie ban IP)" : "");
-                all += std::string(server).substr(8, std::string(server).find('/', 8) - 8) + ": " + error + "; ";
-                continue;
+        }
+        if (order.empty()) order = down;
+        for (const Server* server : order) {
+            if (ok || !curl) break;
+            for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
+                if (attempt > 0) std::this_thread::sleep_for(std::chrono::seconds(attempt == 1 ? 3 : 9));
+                std::string body;
+                Sink sink{};
+                char* escaped = curl_easy_escape(curl, query.c_str(), static_cast<int>(query.size()));
+                const std::string post = std::string("data=") + (escaped ? escaped : "");
+                curl_free(escaped);
+                setup(std::string(server->api) + "interpreter", body, sink, 150L);
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post.c_str());
+                const CURLcode rc = curl_easy_perform(curl);
+                long status = 0;
+                curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+                if (rc == CURLE_OK && status == 200 && body.find("\"elements\"") != std::string::npos) {
+                    std::error_code ec;
+                    std::filesystem::create_directories(path.parent_path(), ec);
+                    if (writeFile(path, body)) ok = true;
+                    else saveFailed = true;
+                    break;
+                }
+                const bool transient = rc != CURLE_OK || status == 500 || status == 502 || status == 503 || status == 504;
+                report += std::format("{}: {}; ", server->host, rc != CURLE_OK ? curl_easy_strerror(rc) : std::format("odpowiedź {}", status));
+                if (status == 429 || status == 403 || status == 406) report += "(limit lub blokada, bez ponawiania); ";
+                if (!transient) break;
             }
-            std::error_code ec;
-            std::filesystem::create_directories(path.parent_path(), ec);
-            ok = writeFile(path, body);
-            if (!ok) error = "nie da się zapisać " + path.string();
-            break;
         }
         if (curl) curl_easy_cleanup(curl);
         {
             std::lock_guard lock(m_fetchMutex);
-            m_fetchError = ok || all.empty() ? error : all;
+            if (saveFailed) m_fetchError = "nie da się zapisać " + path.string();
+            else if (ok) m_fetchError.clear();
+            else m_fetchError = report + "Serwery Overpass są przeciążone lub odmawiają. Spróbuj później albo użyj pliku OSM w assets/osm/.";
         }
         m_fetchState = ok ? 2 : 3;
     });
@@ -533,7 +641,7 @@ void GeneratorPanel::drawTiles(ImDrawList* dl, glm::dvec2 vlo, glm::dvec2 vhi, c
     if (m_background == 0 || m_lat0 == 0.0) return;
     if (!m_tiles) m_tiles = std::make_unique<MapTiles>(m_assets / "osm" / "tiles");
     m_tiles->update();
-    const TileSource src = m_background == 1 ? TileSource::Map : TileSource::Satellite;
+    const TileSource src = TileSource::Map;
     auto tileX = [](double lon, int n) { return (lon + 180.0) / 360.0 * n; };
     auto tileY = [&](double lat, int n) {
         const double r = lat * kPi / 180.0;
@@ -687,7 +795,7 @@ void GeneratorPanel::drawMap() {
     dl->AddLine(b0, {b0.x + barPx, b0.y}, IM_COL32(0, 0, 0, 255), 2.f);
     dl->AddText({b0.x, b0.y - 16}, IM_COL32(0, 0, 0, 255), std::format("{:.0f} m", barM).c_str());
     if (m_background != 0) {
-        const char* credit = MapTiles::attribution(m_background == 1 ? TileSource::Map : TileSource::Satellite);
+        const char* credit = MapTiles::attribution(TileSource::Map);
         const ImVec2 ts = ImGui::CalcTextSize(credit);
         const ImVec2 c0{o.x + canvas.x - ts.x - 10.f, o.y + canvas.y - ts.y - 6.f};
         dl->AddRectFilled({c0.x - 4.f, c0.y - 2.f}, {o.x + canvas.x, o.y + canvas.y}, IM_COL32(255, 255, 255, 200));
@@ -758,13 +866,45 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         field("Nazwa", m_name.data(), m_name.size(), "");
         field("Tor startowy", m_startTrack.data(), m_startTrack.size(), "1");
 
+        ui::heading("Dane OSM");
+        {
+            const float half2 = (cw - 8.f) / 2.f;
+            if (ui::tile("Plik OSM", half2, 40.f, m_source == 0)) {
+                m_source = 0;
+                saveSource();
+            }
+            ImGui::SameLine(0.f, 8.f);
+            if (ui::tile("Internet", half2, 40.f, m_source == 1)) {
+                m_source = 1;
+                saveSource();
+            }
+            ImGui::Dummy({0.f, 4.f});
+            if (m_source == 0) {
+                if (ui::tile("Wybierz plik .osm.pbf…", cw, 40.f, false)) {
+                    if (const std::string f = pickPbf(); !f.empty()) {
+                        m_pbfPath = f;
+                        saveSource();
+                    }
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+                if (m_pbfPath.empty()) ImGui::TextWrapped("Brak pliku. Pobierz ekstrakt regionu z Geofabrik (patrz docs/tools).");
+                else ImGui::TextWrapped("%s", m_pbfPath.c_str());
+                ImGui::PopStyleColor();
+            } else {
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+                ImGui::TextWrapped("Overpass: serwery publiczne bywają przeciążone. Lepiej użyć pliku.");
+                ImGui::PopStyleColor();
+            }
+            ImGui::Dummy({0.f, 4.f});
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::kConcrete);
+        ImGui::TextWrapped("© współtwórcy OpenStreetMap, ODbL");
+        ImGui::PopStyleColor();
         ui::heading("Mapa");
-        const float third = (cw - 16.f) / 3.f;
-        if (ui::tile("Brak", third, 40.f, m_background == 0)) m_background = 0;
+        const float half = (cw - 8.f) / 2.f;
+        if (ui::tile("Brak", half, 40.f, m_background == 0)) m_background = 0;
         ImGui::SameLine(0.f, 8.f);
-        if (ui::tile("Mapa", third, 40.f, m_background == 1)) m_background = 1;
-        ImGui::SameLine(0.f, 8.f);
-        if (ui::tile("Satelita", third, 40.f, m_background == 2)) m_background = 2;
+        if (ui::tile("Mapa", half, 40.f, m_background == 1)) m_background = 1;
         ImGui::Dummy({0.f, 6.f});
         if (ui::tile("Linie z pliku OSM", cw, 40.f, m_showLines)) m_showLines = !m_showLines;
         if (m_tiles) {
@@ -827,9 +967,11 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         if (busy) {
             ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f - 26.f);
             ImGui::PushStyleColor(ImGuiCol_Text, ui::kPoster);
-            ImGui::Text("Pobieranie danych OSM… %.1f MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0);
+            if (m_source == 0) ImGui::Text("Czytanie pliku OSM… %d%%", static_cast<int>(m_fetchProgress.load() * 100.f));
+            else ImGui::Text("Pobieranie danych OSM… %.1f MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0);
             ImGui::PopStyleColor();
-            ui::busyOverlay(std::format("Pobieranie danych OSM… {:.1f} MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0).c_str());
+            ui::busyOverlay(m_source == 0 ? std::format("Czytanie pliku OSM… {}%", static_cast<int>(m_fetchProgress.load() * 100.f)).c_str()
+                                          : std::format("Pobieranie danych OSM… {:.1f} MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0).c_str());
         }
         ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
         if (ui::bigButton(busy ? "Pobieranie…" : "Generuj", {inner, 62.f}, m_polygon.size() >= 3 && !busy)) {
