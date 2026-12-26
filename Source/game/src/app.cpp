@@ -1590,6 +1590,9 @@ void App::handleCabMouse(te::TickIndex next) {
     auto release = [&] {
         if (m_cabHold == kCtlStarter && cab) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Starter, false});
         if (m_cabHold == kCtlStop && cab) m_commands.push(next, 0, LocoSwitchCommand{cab->id, LocoSwitch::Stop, false});
+        if (m_cabHold >= kCtlGeneric && m_cabHold < kCtlCount && cab) {
+            m_commands.push(next, 0, CabControlCommand{cab->id, static_cast<te::u8>(m_cabHold - kCtlGeneric), 0.f});
+        }
         m_cabHold = 0;
     };
     if (m_cabHold != 0 && !in.isDown(te::platform::MouseButton::Left)) release();
@@ -1606,6 +1609,11 @@ void App::handleCabMouse(te::TickIndex next) {
         const te::render::VehicleModel::Part& p = m_cabModel->parts[i];
         if (p.group != 2 || p.control == 0 || p.motion == kMotionVisible || p.control == kCtlWheel) continue;
         if (p.control >= kCtlSpeed && p.control <= kCtlOilPressure) continue;
+        if (p.control >= kCtlGeneric) {
+            const std::size_t gi = static_cast<std::size_t>(p.control - kCtlGeneric);
+            const std::uint8_t kind = gi < m_cabModel->cabKinds.size() ? m_cabModel->cabKinds[gi] : kCabSwitch;
+            if (kind == kCabGauge || kind == kCabLamp) continue;
+        }
         double t0 = 0.0, t1 = 1e9;
         bool hit = true;
         for (int a = 0; a < 3 && hit; ++a) {
@@ -1646,6 +1654,15 @@ void App::handleCabMouse(te::TickIndex next) {
     } else if (ctl == kCtlReverser && (wheel != 0 || click)) {
         const int r = wheel != 0 ? std::clamp(c.reverser + wheel, -1, 1) : (c.reverser >= 1 ? -1 : c.reverser + 1);
         m_commands.push(next, 0, SetReverserCommand{static_cast<te::i8>(r)});
+    } else if (ctl >= kCtlGeneric && ctl < kCtlCount) {
+        const std::size_t gi = static_cast<std::size_t>(ctl - kCtlGeneric);
+        const std::uint8_t kind = gi < m_cabModel->cabKinds.size() ? m_cabModel->cabKinds[gi] : kCabSwitch;
+        if (click && (kind == kCabSwitch || kind == kCabLever)) {
+            m_commands.push(next, 0, CabControlCommand{cab->id, static_cast<te::u8>(gi), cab->cabExtra[gi] > 0.5f ? 0.f : 1.f});
+        } else if (click && kind == kCabButton) {
+            m_commands.push(next, 0, CabControlCommand{cab->id, static_cast<te::u8>(gi), 1.f});
+            m_cabHold = ctl;
+        }
     } else if (click) {
         if (ctl >= kCtlLamp && ctl < kCtlLamp + 12) {
             m_commands.push(next, 0, SetLightsCommand{static_cast<te::u16>(m_sim.lightMask() ^ (1u << (ctl - kCtlLamp)))});
@@ -1723,6 +1740,7 @@ void App::cabControlValues(const te::dyn::TrainVehicle& veh, std::array<float, t
     out[kCtlVigilanceReset] = m_cabHold == kCtlVigilanceReset ? 1.f : 0.f;
     if (m_cabHold == kCtlHorn) out[kCtlHorn] = 1.f;
     if (m_cabHornHigh) out[kCtlHorn] = -1.f;
+    for (std::size_t g = 0; g < veh.cabExtra.size(); ++g) out[static_cast<std::size_t>(kCtlGeneric) + g] = veh.cabExtra[g];
     for (int b = 0; b < 12; ++b) out[static_cast<std::size_t>(kCtlLamp + b)] = (m_sim.lightMask() >> b & 1u) != 0 ? 1.f : 0.f;
 }
 

@@ -10,7 +10,7 @@ namespace te::assets {
 
 namespace {
 constexpr u32 kMagic = 0x4d353837; // "785M"
-constexpr u32 kVersion = 6;
+constexpr u32 kVersion = 7;
 } // namespace
 
 std::vector<u8> encodeModel785(const Model785& model) {
@@ -59,6 +59,11 @@ std::vector<u8> encodeModel785(const Model785& model) {
         }
         w.write(static_cast<u32>(p.mesh.indices.size()));
         for (u32 i : p.mesh.indices) w.write(i);
+    }
+    w.write(static_cast<u32>(model.cabControls.size()));
+    for (const Model785CabControl& cc : model.cabControls) {
+        w.writeString(cc.name);
+        w.write(cc.kind);
     }
     return w.take();
 }
@@ -137,6 +142,20 @@ Result<Model785> decodeModel785(std::span<const u8> bytes) {
         }
         if (p.material >= m.materials.size()) return Error{"785M: bad material index"};
         m.parts.push_back(std::move(p));
+    }
+    if (version >= 7) {
+        const u32 n = r.read<u32>();
+        if (n > kCtlGenericCount) return Error{"785M: bad cab control count"};
+        for (u32 i = 0; i < n && r.ok(); ++i) {
+            Model785CabControl cc;
+            cc.name = r.readString();
+            cc.kind = r.read<u8>();
+            m.cabControls.push_back(std::move(cc));
+        }
+    }
+    for (const Model785Part& p : m.parts) {
+        if (p.control >= kCtlGeneric && p.control - kCtlGeneric >= m.cabControls.size()) return Error{"785M: bad generic control"};
+        if (p.control > kCtlLamp + 11 && p.control < kCtlGeneric) return Error{"785M: bad control"};
     }
     if (!r.ok()) return Error{"785M: truncated file"};
     return m;

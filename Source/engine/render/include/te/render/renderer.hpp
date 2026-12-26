@@ -75,6 +75,8 @@ struct VehicleModel {
     bool hasDriverEye = false;
     glm::vec3 driverEye{0.f};
     std::vector<glm::vec3> smoke; // exhaust points, model space
+    std::vector<u8> cabKinds;     // assets::CabControlKind of the generic controls (control - kCtlGeneric)
+    std::vector<std::string> cabNames;
     glm::vec3 cabMin{0.f}; // bounds of the cab parts (group 2), empty when none
     glm::vec3 cabMax{0.f};
 };

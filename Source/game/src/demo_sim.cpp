@@ -354,6 +354,9 @@ void DemoSim::tick(double dt, CommandQueue& commands) {
                         case LocoSwitch::Vigilance: d.vigilanceOn = cmd.on; break;
                         }
                     }
+                } else if constexpr (std::is_same_v<T, CabControlCommand>) {
+                    te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
+                    if (v && cmd.index < v->cabExtra.size()) v->cabExtra[cmd.index] = cmd.value;
                 } else if constexpr (std::is_same_v<T, VigilanceCommand>) {
                     te::dyn::TrainVehicle* v = m_trains.findVehicleMut(cmd.vehicle);
                     if (v && v->def.diesel.present) te::dyn::pressVigilance(v->diesel, v->v);

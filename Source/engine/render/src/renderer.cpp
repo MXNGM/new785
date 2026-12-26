@@ -537,6 +537,10 @@ Result<VehicleModel> Renderer::loadVehicleModel(const fs::path& path, usize skin
     out.hasDriverEye = data.value().hasDriverEye;
     out.driverEye = data.value().driverEye;
     out.smoke = data.value().smoke;
+    for (const assets::Model785CabControl& cc : data.value().cabControls) {
+        out.cabKinds.push_back(cc.kind);
+        out.cabNames.push_back(cc.name);
+    }
     bool cabEmpty = true;
     for (const assets::Model785Part& p : data.value().parts) {
         glm::vec3 lo(0.f), hi(0.f);

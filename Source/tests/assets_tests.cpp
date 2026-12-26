@@ -89,3 +89,54 @@ TEST_CASE("model785: encode/decode round trip and bad data") {
     CHECK_FALSE(decodeModel785(std::span<const te::u8>(bytes.data(), bytes.size() / 2)).ok());
     CHECK_FALSE(convertE3d(std::span<const te::u8>(bytes), nullptr).ok());
 }
+
+TEST_CASE("785m v7: generic cab controls round trip") {
+    using namespace te::assets;
+    Model785 m;
+    m.materials.push_back({});
+    Model785Part p;
+    p.name = "blower_sw";
+    p.control = kCtlGeneric + 1;
+    p.mesh.vertices.resize(3);
+    p.mesh.indices = {0, 1, 2};
+    m.parts.push_back(p);
+    m.cabControls = {{"a_bt", kCabButton}, {"motorblowersfront_sw", kCabSwitch}};
+    const auto bytes = encodeModel785(m);
+    const auto back = decodeModel785(bytes);
+    REQUIRE(back.ok());
+    REQUIRE(back.value().cabControls.size() == 2);
+    CHECK(back.value().cabControls[1].name == "motorblowersfront_sw");
+    CHECK(back.value().parts[0].control == kCtlGeneric + 1);
+    m.parts[0].control = kCtlGeneric + 5;
+    CHECK_FALSE(decodeModel785(encodeModel785(m)).ok());
+}
+
+TEST_CASE("e3d import: SU46 cab gets its own controls (needs I:/MaSZyna)") {
+    namespace fs = std::filesystem;
+    const fs::path mmd = "I:/MaSZyna/dynamic/pkp/su46_v2/303d.mmd";
+    if (!fs::exists(mmd)) return;
+    const auto groups = te::assets::scanVehicleFolder(mmd.parent_path());
+    REQUIRE_FALSE(groups.empty());
+    const fs::path out = fs::temp_directory_path() / "te_su46_import";
+    fs::remove_all(out);
+    te::assets::VehicleVariant v;
+    for (const auto& g : groups) {
+        for (const auto& var : g.variants) {
+            if (var.mmd.filename() == "303d.mmd") v = var;
+        }
+    }
+    REQUIRE_FALSE(v.mmd.empty());
+    v.skins.clear();
+    const auto r = te::assets::importVehicleFolder({v}, out, false);
+    REQUIRE(r.ok());
+    const auto model = te::assets::loadModel785(out / "model.785m");
+    REQUIRE(model.ok());
+    bool blower = false, heating = false;
+    for (const auto& c : model.value().cabControls) {
+        blower = blower || c.name == "motorblowersfront_sw";
+        heating = heating || c.name == "trainheating_sw";
+    }
+    CHECK(blower);
+    CHECK(heating);
+    fs::remove_all(out);
+}

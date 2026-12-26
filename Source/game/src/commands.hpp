@@ -82,6 +82,12 @@ struct LocoSwitchCommand {
     LocoSwitch which = LocoSwitch::Battery;
     bool on = false;
 };
+// A generic cab control of `vehicle` (Model785::cabControls index): switch position, held button, lever.
+struct CabControlCommand {
+    te::u32 vehicle = 0;
+    te::u8 index = 0;
+    float value = 0.f;
+};
 // Engine running at idle at once (skips the start-up sequence).
 struct AutostartCommand {
     te::u32 vehicle = 0;
@@ -255,7 +261,7 @@ struct DeleteFenceCommand {
 struct EditUndoCommand {};
 struct EditRedoCommand {};
 
-using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetHornCommand, SetCabLightsCommand, SetSandCommand, SetLightsCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
+using Command = std::variant<SetThrottleCommand, SetBrakeValveCommand, SetIndependentBrakeCommand, SetReleaserCommand, SetHornCommand, SetCabLightsCommand, SetSandCommand, SetLightsCommand, SetRailConditionCommand, SetNarrowLocoCommand, CouplingCommand, HoseCommand, CockCommand, HandbrakeCommand, TakeCabCommand, LocoSwitchCommand, CabControlCommand, AutostartCommand, VigilanceCommand, SetReverserCommand, SetPausedCommand, SetSwitchCommand, LayTrackCommand,
                              AddSwitchCommand, DeleteSegmentCommand, SetProfileCommand, ParallelTrackCommand, PasteTrackCommand, AddPlatformCommand, MovePlatformCommand, DeletePlatformCommand, AddPropCommand, DeletePropCommand, AddVegetationZoneCommand, DeleteVegetationZoneCommand, SetZoneDensityCommand, AddFenceCommand, DeleteFenceCommand, MoveObjectCommand, DeleteObjectCommand, PaintStrokeCommand, EditUndoCommand, EditRedoCommand,
                              CrossoverCommand, LadderCommand, SetTrackNumberCommand, SetSwitchNumberCommand, BufferStopCommand, MoveEndCommand, ReshapeSegmentCommand>;
 using CommandQueue = te::sim::CommandQueue<Command>;

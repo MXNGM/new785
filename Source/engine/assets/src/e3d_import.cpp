@@ -889,7 +889,16 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
 }
 
 // Moving cab parts named in the .mmd (key: { submodel rot|mov scale offset ... } or key: submodel rot ...).
-E3dControls cabControls(const fs::path& mmd) {
+u8 cabKindOf(const std::string& key) {
+    if (key.starts_with("i-")) return kCabLamp;
+    if (key.ends_with("_bt")) return kCabButton;
+    if (key.ends_with("_sw")) return kCabSwitch;
+    if (key.find("ctrl") != std::string::npos || key.find("brake") != std::string::npos) return kCabLever;
+    return kCabGauge;
+}
+
+// Keys without a built-in meaning become generic controls (kCtlGeneric + index in `generic`), none is dropped silently.
+E3dControls cabControls(const fs::path& mmd, std::vector<Model785CabControl>& generic, std::set<std::string>& missing) {
     const auto& kKeys = cabControlKeys();
     std::vector<std::string> t;
     mmdTokens(mmd, t, 0);
@@ -897,22 +906,35 @@ E3dControls cabControls(const fs::path& mmd) {
     for (usize i = 0; i + 4 < t.size(); ++i) {
         const std::string key = lower(t[i]);
         if (key.empty() || key.back() != ':') continue;
-        const auto k = kKeys.find(key.substr(0, key.size() - 1));
-        if (k == kKeys.end()) continue;
+        const std::string name = key.substr(0, key.size() - 1);
+        const bool lamp = name.starts_with("i-");
         usize j = i + 1;
         if (t[j] == "{") ++j;
-        if (key.starts_with("i-")) {
-            E3dControl c;
-            c.control = k->second;
+        if (j + 3 >= t.size()) continue;
+        const std::string motion = lower(t[j + 1]);
+        if (!lamp && motion != "rot" && motion != "mov") continue;
+        u8 ctl = kCtlNone;
+        if (const auto k = kKeys.find(name); k != kKeys.end()) {
+            ctl = k->second;
+        } else {
+            usize at = 0;
+            while (at < generic.size() && generic[at].name != name) ++at;
+            if (at == generic.size()) {
+                if (generic.size() >= kCtlGenericCount) {
+                    missing.insert("cab control " + name + " (limit " + std::to_string(kCtlGenericCount) + ")");
+                    continue;
+                }
+                generic.push_back({name, cabKindOf(name)});
+            }
+            ctl = static_cast<u8>(kCtlGeneric + at);
+        }
+        E3dControl c;
+        c.control = ctl;
+        if (lamp) {
             c.motion = kMotionVisible;
             out.emplace(lower(t[j]), c);
             continue;
         }
-        if (j + 3 >= t.size()) continue;
-        const std::string motion = lower(t[j + 1]);
-        if (motion != "rot" && motion != "mov") continue;
-        E3dControl c;
-        c.control = k->second;
         c.motion = motion == "mov" ? kMotionMove : kMotionRotate;
         c.scale = static_cast<float>(std::atof(t[j + 2].c_str()));
         c.offset = static_cast<float>(std::atof(t[j + 3].c_str()));
@@ -946,6 +968,7 @@ fs::path defaultMmd(const E3dImportOptions& o) {
 void appendModel(Model785& model, Model785&& extra) {
     const u32 base = static_cast<u32>(model.materials.size());
     for (Model785Material& m : extra.materials) model.materials.push_back(std::move(m));
+    if (!extra.cabControls.empty()) model.cabControls = std::move(extra.cabControls);
     for (Model785Part& p : extra.parts) {
         p.material += base;
         model.parts.push_back(std::move(p));
@@ -1134,8 +1157,10 @@ Result<std::string> importE3d(const E3dImportOptions& o) {
             continue;
         }
         const std::vector<u8> eb((std::istreambuf_iterator<char>(ein)), std::istreambuf_iterator<char>());
-        const E3dControls controls = group == kCab ? cabControls(mmd) : E3dControls{};
+        std::vector<Model785CabControl> generic;
+        const E3dControls controls = group == kCab ? cabControls(mmd, generic, missing) : E3dControls{};
         auto extra = convertE3d(eb, resolver, group, &controls);
+        if (extra) extra.value().cabControls = std::move(generic);
         if (!extra) {
             missing.insert(key + ": " + extra.error().message);
             continue;

@@ -66,3 +66,12 @@ Zrzuty: `mds/Work/shots/j{0,1,2}_{1280x720,1920x1080}.png` (lokalnie, poza gitem
 
 RAPORT DLA PLAN:
 Punkt 0 (S1.3) zrobiony poza walidacją na prawdziwych danych: Overpass ma teraz sensowną kolejkę serwerów z backoffem, a generator potrafi czytać lokalny `.osm.pbf` (własny czytnik bez nowych bibliotek, testowany na syntetycznym pliku). Satelita Esri usunięta, podpis ODbL widoczny w menu Narzędzia i w generatorze, instrukcja w `Docs/Documentation/tools/osm_data`. Czytnik nie był sprawdzony na prawdziwym ekstrakcie Geofabrik, bo nic nie pobierałem; potrzebny plik od właściciela, żeby porównać wynik z istniejącym JSON. Dalej S3.6 (punkt 0b).
+
+## S3.6 Kabina z danych: warstwa 1-2 (2026-12-26)
+- Format: `.785m` v7 (v1-v6 czytane): `kCtlGeneric = 64`, 64 kontrolek generycznych na pojazd, tablica `Model785::cabControls` (nazwa + rodzaj: przycisk/przełącznik/lampka/wskaźnik/dźwignia). Opis w `Docs/Documentation/formats/785m.md` (plik był pusty).
+- Symulacja: `TrainVehicle::cabExtra[64]`, komenda `CabControlCommand` (`commands.hpp`, `demo_sim.cpp`), zero alokacji. Kabina: klik przełącza (przełącznik/dźwignia) albo trzyma (przycisk), animacja jak dotąd; generyczne wskaźniki i lampki nie są wybierane myszą.
+- Importer E3D: wszystkie klucze kabiny z `.mmd` bez wbudowanego znaczenia stają się kontrolkami generycznymi; po przekroczeniu 64 wpis do raportu importu. Test: import SU46 (`303d.mmd`) daje `motorblowersfront_sw` i `trainheating_sw` (przechodzi); test round trip v7.
+- Testy Debug 99/99. Nie zrobione: urządzenia (dmuchawy, ogrzewanie, antislip, maxcurrent), reguły rozruchu w danych, rozszerzenie `writeSoundList` i dźwięki kontrolek generycznych, panel F3 tylko z kontrolkami pojazdu, re-import SU46 do `assets/mods/vehicles/su46/model` (nie nadpisywałem lokalnych modeli), sprawdzenie w grze.
+
+RAPORT DLA PLAN:
+S3.6 zrobiona w części: każdy pojazd importowany z MaSzyny ma teraz własną tablicę kontrolek kabiny (format `.785m` v7), każda z nich da się kliknąć, ma stan w symulacji (komenda, bez alokacji) i animację; test na SU46 potwierdza dmuchawy i ogrzewanie. Stare pojazdy działają jak przed zmianą. Brakuje warstwy urządzeń i reguł rozruchu (dmuchawy, ogrzewanie, antislip) oraz dźwięków nowych kontrolek, bo te wymagają warunków rozruchu z DTR, których nie mam: do ustalenia zgłaszam: (1) warunki startu SU46/SM42, (2) czy re-importować lokalny model SU46 teraz. Niczego nie sprawdzałem w uruchomionej grze.

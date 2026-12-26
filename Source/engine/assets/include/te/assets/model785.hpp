@@ -33,7 +33,14 @@ enum CabControl : u8 {
     kCtlCoupler1, kCtlCoupler2, // 1 = coupled at that end (e3d coupler<N>_on shown, coupler<N>_off hidden)
     kCtlBattery, kCtlSand,
     kCtlLamp = 32,
-    kCtlCount = 48
+    kCtlGeneric = 64,        // kCtlGeneric + i: control i of Model785::cabControls (per vehicle table)
+    kCtlGenericCount = 64,
+    kCtlCount = 128
+};
+enum CabControlKind : u8 { kCabButton = 0, kCabSwitch = 1, kCabLamp = 2, kCabGauge = 3, kCabLever = 4 };
+struct Model785CabControl {
+    std::string name; // key of the .mmd cab block, lower case
+    u8 kind = kCabSwitch;
 };
 constexpr u8 kMotionRotate = 0, kMotionMove = 1, kMotionVisible = 2, kMotionHidden = 3; // visible: shown while value > 0.5, hidden: while <= 0.5
 
@@ -61,6 +68,7 @@ struct Model785 {
     glm::vec3 boundsMax{0.f};
     bool hasDriverEye = false;
     glm::vec3 driverEye{0.f}; // seated driver eye in cab 1, model space
+    std::vector<Model785CabControl> cabControls; // generic controls (kCtlGeneric + index), at most kCtlGenericCount
     std::vector<glm::vec3> smoke; // exhaust points (e3d smokesource*), model space
 };
 
