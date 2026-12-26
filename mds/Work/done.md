@@ -97,3 +97,12 @@ S3.6 dokończone w zakresie możliwym bez DTR: SU46 ma własne przełączniki dm
 
 RAPORT DLA PLAN:
 Dopisane brakujące klocki S3.6: antislip, ogranicznik prądu, profil hamulca, pobór mocy ogrzewania (wartości ASSUMPTION), dźwięki zapłonu i czuwaka oraz wiersz kontrolek pojazdu w panelu F3. Przekaźniki i `airsound4-5` czekają na zdarzenia w symulacji. Prawdziwe warunki rozruchu SU46/SM42 nadal wymagają DTR.
+
+## S3.6 dźwięki pojazdu: przekaźniki, radiostop, airsound4-5 (2026-12-27)
+- Dopasowane do zdarzeń (znaczenie wg własnych założeń, `ASSUMPTION`, bo brak dokumentacji MaSzyny w sieci i na dysku): `relay` raz przy zmianie nastawnika, `pneumaticrelay` raz przy ruchu rączki kranu, `radiostop` raz po naciśnięciu `radiostop_sw` w kabinie, `airsound4` (`air_apply`) pętla przy napełnianiu cylindrów, `airsound5` (`air_release`) pętla przy opróżnianiu.
+- Kod: `e3d_import.cpp` (mapa nazw), `loco_sound.cpp/.hpp` (nowe rodzaje i zdarzenia), `app.cpp` (stan `notch`, `valveNotch`, `radioStop`). Lokalny `sounds.txt` SU46 ma nowe linie.
+- Radiostop tylko gra dźwięk; nie hamuje pociągu (brak takiej funkcji w symulacji).
+- Debug 101/101, build RelWithDebInfo OK. W grze nie słuchałem.
+
+RAPORT DLA PLAN:
+Dźwięki `relay`, `pneumaticrelay`, `radiostop`, `airsound4-5` podpięte do zmiany nastawnika, ruchu kranu, przycisku radiostopu i napełniania/opróżniania cylindrów. Znaczenia to założenia (ASSUMPTION). Radiostop nie uruchamia hamowania.

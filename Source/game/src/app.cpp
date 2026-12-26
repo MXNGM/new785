@@ -1813,6 +1813,13 @@ void App::updateSound() {
     s.inCab = m_cabCamera && m_followTrain;
     s.speedKmh = m_haslerSpeed;
     s.haslerTick = m_haslerTick;
+    s.notch = m_sim.train().controls.notch;
+    s.valveNotch = static_cast<int>(ctl.air.valve) * 1000 + static_cast<int>(std::lround(ctl.air.service * 100.0));
+    if (m_cabModel) {
+        for (std::size_t gi = 0; gi < m_cabModel->cabNames.size() && gi < cab->cabExtra.size(); ++gi) {
+            if (m_cabModel->cabNames[gi] == "radiostop_sw" && cab->cabExtra[gi] > 0.5f) s.radioStop = true;
+        }
+    }
     s.vigilanceWarn = cab->diesel.vigilanceOn && (cab->diesel.vigilanceWarn || cab->diesel.vigilanceTripped);
     m_haslerTick = false;
     if (m_cabEye) s.cabOffset = glm::vec3(*m_cabEye - m_camera.position);

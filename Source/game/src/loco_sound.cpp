@@ -63,6 +63,16 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             m_emEnd = get(c, false);
         } else if (kind == "tick") {
             m_tick = get(a, false);
+        } else if (kind == "relay") {
+            m_relay = get(a, false);
+        } else if (kind == "pneumaticrelay") {
+            m_pneumaticRelay = get(a, false);
+        } else if (kind == "radiostop") {
+            m_radioStop = get(a, false);
+        } else if (kind == "air_apply") {
+            m_airApply = get(a, true);
+        } else if (kind == "air_release") {
+            m_airRelease = get(a, true);
         } else if (kind == "ignition") {
             m_ignition = get(a, false);
         } else if (kind == "buzzer") {
@@ -112,7 +122,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
     std::sort(m_brake.begin(), m_brake.end());
     std::sort(m_tacho.begin(), m_tacho.end());
     for (const Id id : m_all) audio.setMuffled(id, true);
-    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick}) audio.setMuffled(id, false);
+    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick, m_relay, m_pneumaticRelay, m_radioStop, m_airApply, m_airRelease}) audio.setMuffled(id, false);
     for (const auto& [v, id] : m_tacho) audio.setMuffled(id, false);
     for (const Control& c : m_ctl) {
         audio.setMuffled(c.inc, false);
@@ -246,6 +256,17 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     loop(audio, m_airFill, std::clamp(m_pipeRate / 0.5f, 0.f, 1.f) * 0.2f, 1.f, valveAt);
     loop(audio, m_airEmergency, s.emergency && s.pipe > 0.2 ? std::clamp(-m_pipeRate / 0.5f, 0.3f, 1.f) * 0.45f : 0.f, 1.f, valveAt);
     loop(audio, m_unbrake, std::clamp(-m_cylRate / 0.3f, 0.f, 1.f) * 0.3f * out, 1.f, at);
+    loop(audio, m_airApply, std::clamp(m_cylRate / 0.3f, 0.f, 1.f) * 0.25f, 1.f, valveAt);
+    loop(audio, m_airRelease, std::clamp(-m_cylRate / 0.3f, 0.f, 1.f) * 0.25f, 1.f, valveAt);
+    if (m_seeded) {
+        if (s.notch != m_prevNotch) once(audio, m_relay, 0.4f * out, at);
+        if (s.valveNotch != m_prevValve) once(audio, m_pneumaticRelay, 0.4f, valveAt);
+        if (s.radioStop && !m_prevRadio) once(audio, m_radioStop, 0.6f, valveAt);
+    }
+    m_prevNotch = s.notch;
+    m_prevValve = s.valveNotch;
+    m_prevRadio = s.radioStop;
+    m_seeded = true;
 
     const bool emergency = s.emergency && s.pipe > 0.3;
     if (emergency && !m_emOn) once(audio, m_emBegin, 0.5f * out, at);
