@@ -19,6 +19,7 @@
 //   air_wave <file>              driver's valve release wave (airsound4), decays after moving to fill
 //   air_time <file>              driver's valve time chamber bleeding (airsound5), long and quiet after fill
 //   local_apply | local_release <file>   auxiliary (independent) brake applying / releasing hiss
+//   radiocall3 <file>            radio call 3 (ZEW 3) tone, once per press
 //   ignition <file>              played once when the engine starts running
 //   buzzer <file>                loop while the vigilance warning sounds
 //   tick <file>                  speed recorder (Hasler) tick, each needle refresh
@@ -67,6 +68,7 @@ struct LocoSoundState {
     int valve = 0;              // brake valve position (te::dyn::ValvePosition)
     double independent = 0.0;   // auxiliary brake 0..1
     bool radioStop = false;     // radio-stop active with the radio on
+    bool radioCall3 = false;    // call 3 button held with the radio on and the channel not 10
     glm::vec3 cabOffset{0.f, 0.f, 1000.f}; // driver's seat minus listener [m]
 };
 
@@ -111,10 +113,10 @@ private:
     std::array<int, te::assets::kCtlCount> m_ctlStep{};
     bool m_ctlSeen = false;
     Id m_tick = kNone;
-    Id m_ignition = kNone, m_buzzer = kNone, m_relay = kNone, m_radioStop = kNone;
+    Id m_ignition = kNone, m_buzzer = kNone, m_relay = kNone, m_radioStop = kNone, m_radioCall3 = kNone;
     Id m_airWave = kNone, m_airTime = kNone, m_localApply = kNone, m_localRelease = kNone;
     int m_prevNotch = 0, m_prevValve = 0;
-    bool m_seeded = false, m_prevRunning = false;
+    bool m_seeded = false, m_prevRunning = false, m_prevCall3 = false;
     float m_wave = 0.f, m_timeChamber = 0.f, m_indRate = 0.f;
     double m_lastIndependent = -1.0;
     std::vector<Id> m_all;

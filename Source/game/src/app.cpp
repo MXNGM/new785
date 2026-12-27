@@ -1824,6 +1824,15 @@ void App::updateSound() {
     s.valve = static_cast<int>(ctl.air.valve);
     s.independent = ctl.air.independent;
     s.radioStop = cab->radioOn && cab->radioStop;
+    if (m_cabModel && cab->radioOn) {
+        float channel = 1.f;
+        bool call = false;
+        for (std::size_t gi = 0; gi < m_cabModel->cabNames.size() && gi < cab->cabExtra.size(); ++gi) {
+            if (m_cabModel->cabNames[gi] == "radiochannel_sw") channel = cab->cabExtra[gi];
+            else if (m_cabModel->cabNames[gi] == "radiocall3_sw") call = cab->cabExtra[gi] > 0.5f;
+        }
+        s.radioCall3 = call && std::lround(channel) != 10;
+    }
     s.vigilanceWarn = cab->diesel.vigilanceOn && (cab->diesel.vigilanceWarn || cab->diesel.vigilanceTripped);
     m_haslerTick = false;
     if (m_cabEye) s.cabOffset = glm::vec3(*m_cabEye - m_camera.position);

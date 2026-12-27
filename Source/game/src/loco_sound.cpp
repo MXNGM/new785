@@ -67,6 +67,8 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             m_relay = get(a, false);
         } else if (kind == "radiostop") {
             m_radioStop = get(a, true);
+        } else if (kind == "radiocall3") {
+            m_radioCall3 = get(a, false);
         } else if (kind == "air_wave") {
             m_airWave = get(a, true);
         } else if (kind == "air_time") {
@@ -124,7 +126,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
     std::sort(m_brake.begin(), m_brake.end());
     std::sort(m_tacho.begin(), m_tacho.end());
     for (const Id id : m_all) audio.setMuffled(id, true);
-    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick, m_relay, m_radioStop, m_airWave, m_airTime, m_localApply, m_localRelease}) audio.setMuffled(id, false);
+    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick, m_relay, m_radioStop, m_radioCall3, m_airWave, m_airTime, m_localApply, m_localRelease}) audio.setMuffled(id, false);
     for (const auto& [v, id] : m_tacho) audio.setMuffled(id, false);
     for (const Control& c : m_ctl) {
         audio.setMuffled(c.inc, false);
@@ -274,6 +276,8 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     loop(audio, m_localRelease, std::clamp(-m_indRate / 0.3f, 0.f, 1.f) * 0.3f * out, 1.f, at);
     loop(audio, m_radioStop, s.radioStop ? 0.6f : 0.f, 1.f, at, false);
     if (m_seeded && (s.notch != m_prevNotch || (s.running && !m_prevRunning))) once(audio, m_relay, 0.4f * out, at);
+    if (s.radioCall3 && !m_prevCall3) once(audio, m_radioCall3, 0.7f, at);
+    m_prevCall3 = s.radioCall3;
     m_prevNotch = s.notch;
     m_prevValve = s.valve;
     m_prevRunning = s.running;

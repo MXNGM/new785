@@ -116,3 +116,6 @@ Dźwięki `relay`, `pneumaticrelay`, `radiostop`, `airsound4-5` podpięte do zmi
 
 RAPORT DLA PLAN:
 Dźwięki i radio dopasowane do tego, co robi kod MaSzyny; hamulec pomocniczy SU46 obraca się o pełne 180 stopni. Radiostop działa jak w MaSzynie (hamowanie nagłe do zatrzymania). Kanał i głośność radia są ustawiane, ale nic jeszcze z nich nie korzysta. Nie sprawdzone w uruchomionej kabinie.
+
+## S3.6 ZEW 3 (2026-12-27)
+- `radiocall3_sw` (ZEW 3) gra dźwięk `24150_koliber_zew3` raz na naciśnięcie, gdy radio jest włączone i kanał to nie 10 (jak `OnCommand_radiocall3send` w MaSzynie). Plik nie jest w `.mmd`, importer dokłada go sam, gdy kabina ma `radiocall3_sw`; odbiorców wiadomości w symulacji nadal nie ma. Debug 101/101.

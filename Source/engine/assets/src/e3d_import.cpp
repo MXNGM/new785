@@ -598,6 +598,7 @@ int copySounds(const fs::path& mmd, const fs::path& root, const fs::path& outDir
     for (const fs::path& t : texts) {
         std::ifstream in(t, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (lower(text).find("radiocall3_sw") != std::string::npos) names.insert("24150_koliber_zew3.wav"); // the radio call 3 tone (the simulation data names it, not the .mmd)
         std::string cur, prev;
         bool set = false;
         auto flush = [&] {
@@ -889,6 +890,9 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
             emit(it->second + " " + f);
         }
         if (used) done.insert(name);
+    }
+    if (ctlKeys.contains("radiocall3_sw")) {
+        if (const std::string f = file("24150_koliber_zew3"); !f.empty()) emit("radiocall3 " + f);
     }
     if (hornLines.contains("horn1")) emit(hornLines["horn1"]);
     if (hornLines.contains("horn2")) emit((hornLines.contains("horn1") ? "horn_high" : "horn") + hornLines["horn2"].substr(4));

@@ -159,6 +159,7 @@ TEST_CASE("e3d import: SU46 cab gets its own controls (needs I:/MaSZyna)") {
         if (sp != std::string::npos && std::atoi(soundText.c_str() + sp + 1) >= te::assets::kCtlGeneric) genericSound = true;
     }
     CHECK(genericSound);
+    CHECK(soundText.find("radiocall3 ") != std::string::npos);
     snd.close();
     fs::remove_all(out, rmEc);
 }
