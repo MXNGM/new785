@@ -2,6 +2,9 @@
 
 Generator stacji (`785editor`, panel Generator) czyta dane OpenStreetMap z dwóch źródeł. Przełącznik "Dane OSM" w panelu zapamiętuje wybór i ścieżkę pliku w `assets/osm/source.txt`.
 
+## Co to jest PBF
+`.osm.pbf` to skompresowany plik binarny z danymi OpenStreetMap: wszystkie drogi, tory, budynki i inne obiekty regionu w jednym pliku (Protocolbuffer Binary Format, bloki skompresowane zlib). Jest o kilka razy mniejszy od XML i czyta się go lokalnie, więc generator nie musi pytać serwera Overpass o każdą stację. Geofabrik codziennie wystawia gotowe ekstrakty państw i województw.
+
 ## Plik OSM (zalecane)
 1. Pobierz ekstrakt regionu `.osm.pbf` z Geofabrik (download.geofabrik.de, Polska: `europe/poland`, województwa: np. `silesia-latest.osm.pbf`). Pobieranie ręczne, raz na region, rozmiar kilkadziesiąt do kilkuset MB.
 2. W generatorze wybierz "Plik OSM", "Wybierz plik .osm.pbf…" i wskaż plik. Plik zostaje tam, gdzie leży (nic nie kopiujemy do repo).
