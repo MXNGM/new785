@@ -152,3 +152,11 @@ S1.2 posunięte o budynki z relacji multipolygon (bez dziedzińców). Reszta pun
 
 RAPORT DLA PLAN:
 Teren ma więcej materiałów (pole, beton, ziemia), a generator maluje nimi tereny przemysłowe, handlowe, pola i place. Kolory tekstur dobrane na oko (proceduralne), do oceny wzrokiem. Reszta S1.2 jak w poprzednim wpisie.
+
+## S1.2 kolor ścian z building:colour (2026-12-27)
+- Decyzja DEV (bez koloru wierzchołków): 10 odcieni (`te/core/building_tints.hpp`), generator zamienia `building:colour` (nazwa albo `#rgb`/`#rrggbb`) na najbliższy odcień i dopisuje `@rrggbb` do klasy (`bld.<klasa>@<hex>`, bez zmiany parsera `.stn`). Gra tworzy materiał elewacji na klasę i odcień (mnożnik koloru tekstury, `scenery_visuals.cpp`); chunk kind klas przeniesiony z 20 na 100 (klasy x 11 materiałów).
+- Test "building:colour picks a wall tint ..." (dane Będzina z dopisanymi kolorami), Debug 105/105. Opis w `formats/stn.md`. Dąbrowa Górnicza ma 1254 budynki z kolorem.
+- Nie zrobione z S1.2: `roof:colour`, otwory w budynkach, elementy dachów, `barrier=hedge`, zrzuty przed/po. Semaforów nie robię (decyzja właściciela).
+
+RAPORT DLA PLAN:
+Budynki z `building:colour` dostają odcień ścian (10 odcieni), niezależnie od klasy elewacji. `roof:colour` czeka. Wygląd do oceny wzrokiem.

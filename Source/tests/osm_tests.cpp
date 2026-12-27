@@ -194,6 +194,35 @@ TEST_CASE("generator: land use paints concrete (industrial) and the new material
     CHECK(world::kPaintMaterials == 7);
 }
 
+TEST_CASE("generator: building:colour picks a wall tint written after @ in the class") {
+    const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "bedzin.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    in.buildingClasses = "tall 20 flat building=yes,house,residential,apartments,industrial,retail\n";
+    osm::OsmData tinted = data.value();
+    std::size_t n = 0;
+    for (osm::Element& e : tinted.elements) {
+        if (e.type == osm::ElementType::Way && !e.tag("building").empty()) {
+            e.tags.emplace_back("building:colour", n % 2 ? "red" : "#e8c860");
+            ++n;
+        }
+    }
+    const auto gen = osm::generateStation(tinted, in);
+    CHECK(gen.text.find("@b84a3a") != std::string::npos);
+    CHECK(gen.text.find("@e8c860") != std::string::npos);
+    auto st = world::parseStationFile(gen.text);
+    REQUIRE(st);
+    bool tintedClass = false;
+    for (const auto& b : st.value().scenery.buildings) tintedClass = tintedClass || b.cls.find('@') != std::string::npos;
+    CHECK(tintedClass);
+}
+
 TEST_CASE("generator: a building mapped as a multipolygon relation is built, one with a big courtyard is skipped") {
     const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
     auto data = osm::loadOsmFiles(files);

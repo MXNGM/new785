@@ -5,6 +5,7 @@
 #include "tree_models.hpp"
 
 #include "te/assets/texture_data.hpp"
+#include "te/core/building_tints.hpp"
 #include "te/core/log.hpp"
 
 #include <glm/gtc/quaternion.hpp>
@@ -648,17 +649,17 @@ BuildingTables g_tables;
 struct BuildingSinks {
     ChunkedMeshes walls, roofs;
     std::vector<ChunkedMeshes> classWalls, roofKinds;
-    BuildingSinks() : classWalls(g_tables.classes.size()), roofKinds(g_tables.roofIndex.size()) {}
+    BuildingSinks() : classWalls(g_tables.classes.size() * (te::kBuildingTints.size() + 1)), roofKinds(g_tables.roofIndex.size()) {}
 };
 
 constexpr double kClassRoofUvPerMeter = 0.25;
 
-void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls) {
+void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, int tint) {
     if (b.points.size() < 3) return;
     std::vector<Point2> pts = b.points;
     if (te::world::polygonArea(pts) < 0.0) std::reverse(pts.begin(), pts.end());
     const FacadeClass& fc = g_tables.classes[static_cast<std::size_t>(cls)];
-    MeshData& wallMesh = s.classWalls[static_cast<std::size_t>(cls)].at(pts[0].x, pts[0].z);
+    MeshData& wallMesh = s.classWalls[static_cast<std::size_t>(cls) * (te::kBuildingTints.size() + 1) + static_cast<std::size_t>(tint)].at(pts[0].x, pts[0].z);
     const u32 h0 = hashPoint(pts[0].x, pts[0].z);
     static constexpr std::array<const char*, 3> kGableRoofs{"tiles_red", "tiles_brown", "slate"};
     static constexpr std::array<const char*, 3> kFlatRoofs{"flat_tar", "flat_gravel", "metal_grey"};
@@ -726,9 +727,17 @@ void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls) {
 }
 
 void addBuilding(BuildingSinks& s, const te::world::Building& b) {
-    const auto ci = b.cls.empty() ? g_tables.classIndex.end() : g_tables.classIndex.find(b.cls);
+    const std::size_t at = b.cls.find('@');
+    const std::string name = b.cls.substr(0, at);
+    int tint = 0;
+    if (at != std::string::npos) {
+        for (std::size_t k = 0; k < te::kBuildingTints.size(); ++k) {
+            if (te::kBuildingTints[k] == std::string_view(b.cls).substr(at + 1)) tint = static_cast<int>(k) + 1;
+        }
+    }
+    const auto ci = name.empty() ? g_tables.classIndex.end() : g_tables.classIndex.find(name);
     if (ci == g_tables.classIndex.end()) addLegacyBuilding(s.walls, s.roofs, b);
-    else addClassBuilding(s, b, ci->second);
+    else addClassBuilding(s, b, ci->second, tint);
 }
 
 // Box from y0 to y1 around the segment a-c (half thickness `half`), sides and top only.
@@ -870,8 +879,8 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
                 std::istringstream ls(line);
                 std::string name, file;
                 if (!(ls >> name >> file)) continue;
-                const te::render::MaterialHandle mat =
-                    renderer.createMaterial({.albedo = loadSceneryTexture(renderer, assetsDir, "tiling_texture", file + ".dds", 200, 190, 175)});
+                const auto texture = loadSceneryTexture(renderer, assetsDir, "tiling_texture", file + ".dds", 200, 190, 175);
+                const te::render::MaterialHandle mat = renderer.createMaterial({.albedo = texture});
                 if (std::string_view(list) == "facades.txt") {
                     FacadeClass fc;
                     ls >> fc.cols >> fc.rows >> fc.cellW >> fc.cellH;
@@ -879,6 +888,13 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
                     g_tables.classIndex[name] = static_cast<int>(g_tables.classes.size());
                     g_tables.classes.push_back(fc);
                     m_classMats.push_back(mat);
+                    for (const std::string_view hex : te::kBuildingTints) {
+                        const auto channel = [&](std::size_t k) {
+                            const float v = static_cast<float>(std::stoi(std::string(hex.substr(k * 2, 2)), nullptr, 16)) / 255.f;
+                            return std::pow(0.3f + 0.7f * v, 2.2f);
+                        };
+                        m_classMats.push_back(renderer.createMaterial({.albedo = texture, .baseColor = {channel(0), channel(1), channel(2), 1.f}}));
+                    }
                 } else {
                     if (g_tables.roofIndex.contains(name)) continue;
                     g_tables.roofIndex[name] = static_cast<int>(m_roofKindMats.size());
@@ -1299,13 +1315,13 @@ void SceneryVisuals::rebuildZoneTrees(te::render::Renderer& renderer, std::span<
 }
 
 te::render::MaterialHandle SceneryVisuals::chunkMaterial(int index) const {
+    if (index >= 100) {
+        const auto k = static_cast<std::size_t>(index - 100);
+        return k < m_classMats.size() ? m_classMats[k] : m_facades;
+    }
     if (index >= 40) {
         const auto k = static_cast<std::size_t>(index - 40);
         return k < m_roofKindMats.size() ? m_roofKindMats[k] : m_roofs;
-    }
-    if (index >= 20) {
-        const auto k = static_cast<std::size_t>(index - 20);
-        return k < m_classMats.size() ? m_classMats[k] : m_facades;
     }
     switch (index) {
     case 0: return m_grass;
@@ -1397,7 +1413,7 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     take(farBuildings, 1, "buildings_far", kBuildingLodDistance, 0.0);
     take(walls, 3, "walls", 0.0, kBuildingLodDistance);
     take(roofs, 4, "roofs", 0.0, kBuildingLodDistance);
-    for (std::size_t k = 0; k < sinks.classWalls.size(); ++k) take(sinks.classWalls[k], 20 + static_cast<int>(k), "walls_class", 0.0, kBuildingLodDistance);
+    for (std::size_t k = 0; k < sinks.classWalls.size(); ++k) take(sinks.classWalls[k], 100 + static_cast<int>(k), "walls_class", 0.0, kBuildingLodDistance);
     for (std::size_t k = 0; k < sinks.roofKinds.size(); ++k) take(sinks.roofKinds[k], 40 + static_cast<int>(k), "roofs_kind", 0.0, kBuildingLodDistance);
 
     std::vector<te::world::Tree> trees;

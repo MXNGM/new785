@@ -7,3 +7,6 @@
 
 ## Malowanie podłoża (`gp <materiał> <z> <x> <liczba>`)
 Komórki 1 m (przebieg `liczba` komórek w osi x od `x`, wiersz `z`). Materiały: 1 piasek, 2 trawa, 3 żwir (kamień), 4 asfalt, 5 pole orne, 6 beton (utwardzenie), 7 goła ziemia; 0 = gumka (tylko w edytorze). Wszystko poza trawą wyklucza trawę i drzewa. Starsze pliki (materiały 1..4) ładują się bez zmian. Generator maluje: `landuse=farmland` 5; `industrial`/`retail`/`commercial` 6; `farmyard` 7 (szeroki teren, niżej), potem `amenity=parking` 4, `natural=sand|beach` i `leisure=playground` 1, `construction|brownfield|quarry|bare_rock|scree` 3, `amenity=marketplace` i `place=square` 6 (wyżej, wygrywają z szerokim terenem).
+
+## Kolor ścian budynku (`bld.<klasa>@<hex>`)
+Budynek z tagiem `building:colour` (nazwa albo `#rgb`/`#rrggbb`) dostaje po klasie przyrostek `@rrggbb`, np. `bld.tenement@b84a3a 12.00 x z ...`. Hex to najbliższy z 10 odcieni z `Source/engine/core/include/te/core/building_tints.hpp` (biały, kremowy, żółty, pomarańczowy, czerwony, brązowy, szary, zielony, niebieski, różowy). Gra tworzy po jednym materiale elewacji na klasę i odcień (mnożnik koloru tekstury, 70% odcienia). Nieznany odcień albo klasa bez tekstury: ściany jak bez koloru. Stare pliki bez `@` bez zmian. `roof:colour` jeszcze nie jest obsługiwane.

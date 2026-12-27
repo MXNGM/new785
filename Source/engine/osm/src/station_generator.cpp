@@ -1,5 +1,6 @@
 #include "te/osm/station_generator.hpp"
 #include "te/osm/pbf.hpp"
+#include "te/core/building_tints.hpp"
 
 #include <glm/glm.hpp>
 
@@ -1586,6 +1587,43 @@ private:
         return nullptr;
     }
 
+    // "@hex" of the nearest wall tint for building:colour (named or #rgb / #rrggbb), "" when the tag is absent or unreadable.
+    static std::string tintSuffix(const Element& w) {
+        std::string c(w.tag("building:colour"));
+        if (c.empty()) c = std::string(w.tag("building:color"));
+        for (char& ch : c) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        static const std::map<std::string, std::string> kNames{
+            {"white", "f0f0f0"}, {"cream", "e8dcb0"}, {"beige", "e8dcb0"}, {"yellow", "e8c860"}, {"orange", "d89050"}, {"red", "b84a3a"},
+            {"brown", "8a6040"}, {"grey", "a0a0a0"}, {"gray", "a0a0a0"}, {"silver", "a0a0a0"}, {"green", "7a9a70"}, {"blue", "7090b8"},
+            {"pink", "d8a0a0"}, {"tan", "e8dcb0"}, {"maroon", "8a6040"}, {"lightgrey", "a0a0a0"}, {"lightgray", "a0a0a0"}};
+        std::string hex;
+        if (const auto it = kNames.find(c); it != kNames.end()) {
+            hex = it->second;
+        } else if (!c.empty() && c[0] == '#' && (c.size() == 7 || c.size() == 4)) {
+            for (usize i = 1; i < c.size(); ++i) {
+                if (!std::isxdigit(static_cast<unsigned char>(c[i]))) return {};
+                hex += c[i];
+                if (c.size() == 4) hex += c[i];
+            }
+        } else {
+            return {};
+        }
+        const auto channel = [&](usize k) { return std::stoi(hex.substr(k * 2, 2), nullptr, 16); };
+        const int r = channel(0), g = channel(1), b = channel(2);
+        std::string_view best = kBuildingTints[0];
+        int bestD = 1 << 30;
+        for (const std::string_view t : kBuildingTints) {
+            const int tr = std::stoi(std::string(t.substr(0, 2)), nullptr, 16), tg = std::stoi(std::string(t.substr(2, 2)), nullptr, 16),
+                      tb = std::stoi(std::string(t.substr(4, 2)), nullptr, 16);
+            const int d = (r - tr) * (r - tr) + (g - tg) * (g - tg) + (b - tb) * (b - tb);
+            if (d < bestD) {
+                bestD = d;
+                best = t;
+            }
+        }
+        return "@" + std::string(best);
+    }
+
     static double explicitHeight(const Element& w) {
         if (const auto h = num(w.tag("height")); h && *h > 0) return *h;
         if (const auto lv = num(w.tag("building:levels")); lv && *lv > 0) return *lv * 3.0 + 1.0;
@@ -1662,7 +1700,7 @@ private:
             double h = explicitHeight(*w);
             if (h <= 0.0) h = cls ? cls->height : buildingHeight(*w);
             const double roof = cls && cls->flat ? 0.0 : houseRoof(*w, h, ring);
-            m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name : std::string()});
+            m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(*w) : std::string()});
         }
         // Buildings mapped as multipolygon relations (tags on the relation): every outer ring is a building. Courtyards are not
         // modelled, so a relation whose inner rings take more than 12% of its outer ring is skipped instead of being filled in.
@@ -1685,7 +1723,7 @@ private:
                 double h = explicitHeight(el);
                 if (h <= 0.0) h = cls ? cls->height : buildingHeight(el);
                 const double roof = cls && cls->flat ? 0.0 : houseRoof(el, h, ring);
-                m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name : std::string()});
+                m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(el) : std::string()});
             }
         }
         for (usize bi = 0; bi < m_buildings.size(); ++bi) {
