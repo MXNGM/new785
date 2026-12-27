@@ -13,7 +13,10 @@ Budynek z tagiem `building:colour` (nazwa albo `#rgb`/`#rrggbb`) dostaje po klas
 
 ## Rodzaj dachu i rekwizyty na dachach
 - Klasa budynku może mieć przyrostek `^<rodzaj dachu>` (po ewentualnym `@<hex>`): `bld.house@e8c860^slate`. Rodzaje to tekstury dachów paczki (`roofs.txt`: `tiles_red`, `tiles_brown`, `slate`, `metal_grey`, `metal_rust`, `flat_tar`, `flat_gravel`, `copper`). Generator wybiera go z `roof:material` (np. `roof_tiles`, `slate`, `metal`) i `roof:colour` (czerwony, brązowy, szary, zielony, biały); bez tagów gra losuje jak dotąd.
-- `prop <model> x z yaw [wysokość średnica [podniesienie]]`: czwarte pole opcjonalne to wysokość nad ziemią w metrach (rekwizyt stojący na dachu). Generator stawia na dachach `c_roof_chimney` (dachy dwuspadowe), `c_roof_vent`, `c_roof_ac`, `c_roof_antenna` (dachy płaskie, wysokie budynki), do 700 sztuk na stację.
+- `prop <model> x z yaw [wysokość średnica [podniesienie]]`: czwarte pole opcjonalne to wysokość nad ziemią w metrach (rekwizyt stojący na dachu). Generator stawia na dachach `c_roof_chimney` (dachy dwuspadowe), `c_roof_vent`, `c_roof_ac`, `c_roof_antenna` (dachy płaskie, wysokie budynki), do 1200 sztuk na stację.
 
 ## Dziedzińce (otwory w budynkach)
 Format nie ma otworów: generator łączy każdy otwór z obrysem zerowej szerokości mostkiem (`bridgeHoles`), więc budynek z dziedzińcem to jeden pierścień, w którym punkty mostka występują dwa razy (przed i po obejściu otworu). Ściany otworu wychodzą na zewnątrz dziedzińca, a dach ma dziurę (triangulacja pomija powtórzone punkty). Gdy żaden mostek nie jest widoczny, budynek jest pomijany.
+
+## Płoty: rodzaje
+`fence <rodzaj> x z x z ...`: 0 siatka metalowa, 1 płyty betonowe, 2 mur ceglany, 3 drewno, 4 żywopłot (`barrier=hedge` albo `fence_type=hedge`; model `fences/fence/hedge`, linia `4 hedge 0 2` w `fences.txt`, powstaje z `Tools/make_hedge.py`). Na dachach dwuspadowych generator stawia też lukarny (`c_roof_dormer`, na połaci, frontem na zewnątrz), na płaskich świetliki (`c_roof_skylight`).

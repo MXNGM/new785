@@ -323,7 +323,7 @@ bool wayWanted(const Tags& t) {
     if (t.get("public_transport") == "platform" && t.get("train") == "yes") return true;
     if (t.has("building") || t.has("highway") || t.has("landuse") || t.has("leisure") || t.has("man_made") || t.has("power")) return true;
     if (oneOf(t.get("natural"), {"wood", "water", "wetland", "beach"})) return true;
-    if (oneOf(t.get("barrier"), {"fence", "wall"})) return true;
+    if (oneOf(t.get("barrier"), {"fence", "wall", "hedge"})) return true;
     return false;
 }
 

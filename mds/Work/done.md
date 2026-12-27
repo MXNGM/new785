@@ -180,3 +180,12 @@ Budynki z `building:colour` dostają odcień ścian (10 odcieni), niezależnie o
 
 RAPORT DLA PLAN:
 S1.2 prawie zamknięte: kolory ścian i dachów, rodzaje dachów, elementy na dachach, materiały terenu, relacje multipolygon z dziedzińcami, odstęp budynków od dróg. Zostały żywopłoty, lukarny i budynki Kenneya wg obrysu (opcjonalnie) oraz semafory, których właściciel nie chce.
+
+## S1.2 żywopłoty, lukarny, świetliki (2026-12-27)
+- Żywopłoty: rodzaj płotu 4 (`kFenceKinds = 5`), `barrier=hedge` w generatorze, zapytaniu Overpass i filtrze PBF; model `hedge` z `Tools/make_hedge.py` (2 m, fazowany prostopadłościan z teksturą liści), linia w `fences.txt`, pozycja "hedge" w edytorze. Obecne pliki OSM w repo nie mają żywopłotów (starsze zapytanie), więc trzeba je pobrać ponownie, żeby się pojawiły. Na zrzucie z podmienionymi płotami żywopłot się ładuje.
+- Lukarny (`c_roof_dormer`) na połaciach dachów dwuspadowych i świetliki (`c_roof_skylight`) na płaskich; limit rekwizytów dachowych 1200 na stację.
+- Nie zrobione: hale Kenneya wg obrysu (wymagają dopasowania modelu do dowolnego obrysu; zostają jako rekwizyty w planie), zrzuty przed/po jako osobne zestawy (są zrzuty z devloga i z tej sesji).
+- Poprawki po zgłoszeniu: szczyt dachu próbkował szarą płytkę atlasu, teraz gładki fragment ściany (kolor i odcień ściany); loader glTF (`gltf.cpp`) szuka tekstury po nazwie obrazu, gdy `.glb` ma obraz wbudowany bez `uri` (modele `c_roof_*` i inne z `ps2_buildings` były bez tekstur). Test `fence 4` w `world_tests.cpp` zmieniony na `fence 5`. Testy wąskie 24/24, pełne 106/106 przed tymi trzema poprawkami.
+
+RAPORT DLA PLAN:
+S1.2: żywopłoty, lukarny i świetliki gotowe; naprawione szczyty dachów i brakujące tekstury kominów, lukarn i innych modeli `ps2_buildings`. Zostają hale Kenneya wg obrysu (opcjonalnie), ponowne pobranie danych OSM (żywopłoty) i test PBF na prawdziwym pliku.

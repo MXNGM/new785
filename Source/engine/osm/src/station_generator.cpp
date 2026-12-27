@@ -1848,7 +1848,7 @@ private:
 
     // Chimneys and antennas on gable roofs, vents, air conditioners and antennas on flat roofs (pack ps2_buildings models c_roof_*).
     void buildRoofProps() {
-        constexpr usize kMaxRoofProps = 700;
+        constexpr usize kMaxRoofProps = 1200;
         Rng rnd(static_cast<u64>(m_in.seed) * 0x2545F4914F6CDD1Dull + 0x726f6f66ull);
         usize count = 0;
         for (const BuildingOut& b : m_buildings) {
@@ -1882,7 +1882,22 @@ private:
                 m_props.push_back({model, p, rnd.uniform(0.0, 360.0), 0.0, 0.0, lift});
                 ++count;
             };
+            const double yawAlong = std::atan2(dir.x, dir.y) * 180.0 / kPi;
+            auto putFacing = [&](const char* model, V p, V facing, double lift) {
+                if (!pointInRing(p, b.ring) || count >= kMaxRoofProps) return;
+                m_props.push_back({model, p, std::atan2(facing.x, facing.y) * 180.0 / kPi, 0.0, 0.0, lift});
+                ++count;
+            };
+            (void)yawAlong;
             if (b.roof > 0.0) {
+                if (area > 60.0 && pHi - pLo > 6.0 && rnd.random() < 0.35) {
+                    const int n = (pHi - pLo > 9.0 && aHi - aLo > 12.0) ? 2 : 1;
+                    for (int k = 0; k < n; ++k) {
+                        const double side = rnd.random() < 0.5 ? -1.0 : 1.0;
+                        const double slopeAt = (side < 0 ? pLo : pHi) * 0.5;
+                        putFacing("c_roof_dormer", c + dir * rnd.uniform(aLo * 0.5, aHi * 0.5) + perp * slopeAt, perp * side, b.h + b.roof * 0.5);
+                    }
+                }
                 if (rnd.random() < 0.6) put("c_roof_chimney", c + dir * ((rnd.random() < 0.5 ? aLo : aHi) * 0.55), b.h + b.roof * 0.85);
                 if (area > 60.0 && rnd.random() < 0.12) put("c_roof_antenna", c + dir * (aHi * 0.2), b.h + b.roof);
             } else {
@@ -1892,6 +1907,7 @@ private:
                     put(rnd.random() < 0.5 ? "c_roof_vent" : "c_roof_ac", p, b.h);
                 }
                 if (b.h > 12.0 && rnd.random() < 0.4) put("c_roof_antenna", c, b.h);
+                if (area > 80.0 && rnd.random() < 0.35) putFacing("c_roof_skylight", c + perp * rnd.uniform(pLo * 0.4, pHi * 0.4), dir, b.h);
             }
         }
     }
@@ -1925,8 +1941,9 @@ private:
 
     int fenceKind(const Element& w, const std::vector<V>& pts) const {
         const auto ft = w.tag("fence_type"), mat = w.tag("material");
+        if (w.tag("barrier") == "hedge" || ft == "hedge") return 4;
         if (mat == "brick" || ft == "brick") return 2;
-        if (mat == "wood" || oneOf(ft, {"wood", "board", "picket", "split_rail", "palisade", "hedge"})) return 3;
+        if (mat == "wood" || oneOf(ft, {"wood", "board", "picket", "split_rail", "palisade"})) return 3;
         if (oneOf(ft, {"concrete", "wall", "panel"}) || mat == "concrete") return 1;
         if (w.tag("barrier") == "wall") {
             double m = kInf;
@@ -1940,7 +1957,7 @@ private:
     void buildFences() {
         for (const Element* w : m_ways) {
             const auto barrier = w->tag("barrier");
-            if (barrier != "fence" && barrier != "wall") continue;
+            if (barrier != "fence" && barrier != "wall" && barrier != "hedge") continue;
             const auto pts = wayPts(*w);
             if (pts.size() < 2) continue;
             const int kind = fenceKind(*w, pts);
@@ -2557,7 +2574,7 @@ std::string overpassQuery(const std::vector<std::pair<double, double>>& ringLonL
            "level_crossing|crossing|railway_crossing|derail|milestone)$\"]{0};"
            "way[\"railway\"=\"platform\"]{0};way[\"public_transport\"=\"platform\"][\"train\"=\"yes\"]{0};rel[\"railway\"=\"platform\"]{0};"
            "way[\"building\"]{0};way[\"highway\"]{0};nwr[\"landuse\"]{0};nwr[\"natural\"~\"^(wood|water|wetland|beach)$\"]{0};"
-           "nwr[\"leisure\"]{0};node[\"natural\"=\"tree\"]{0};way[\"barrier\"~\"^(fence|wall)$\"]{0};"
+           "nwr[\"leisure\"]{0};node[\"natural\"=\"tree\"]{0};way[\"barrier\"~\"^(fence|wall|hedge)$\"]{0};"
            ");out body;>;out skel qt;node[\"railway\"~\"^(station|halt)$\"]{1};out body;",
            b, wide);
 }

@@ -6,3 +6,4 @@
 1 plackard_closed -3.0 0.0
 2 brick_wall 0.0 4.0
 3 wooden_fence_closed -2.0 0.0
+4 hedge 0.0 2.0

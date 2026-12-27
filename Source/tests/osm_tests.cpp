@@ -209,6 +209,11 @@ TEST_CASE("generator: building:colour picks a wall tint written after @ in the c
     osm::OsmData tinted = data.value();
     std::size_t n = 0;
     for (osm::Element& e : tinted.elements) {
+        if (e.type == osm::ElementType::Way && e.tag("barrier") == "fence") {
+            for (auto& kv : e.tags) {
+                if (kv.first == "barrier") kv.second = "hedge";
+            }
+        }
         if (e.type == osm::ElementType::Way && !e.tag("building").empty()) {
             e.tags.emplace_back("building:colour", n % 2 ? "red" : "#e8c860");
             e.tags.emplace_back(n % 3 == 0 ? "roof:material" : "roof:colour", n % 3 == 0 ? "slate" : "#c05030");
@@ -221,6 +226,9 @@ TEST_CASE("generator: building:colour picks a wall tint written after @ in the c
     CHECK(gen.text.find("^slate") != std::string::npos);
     CHECK(gen.text.find("^tiles_red") != std::string::npos);
     CHECK(gen.text.find("prop c_roof_") != std::string::npos);
+    const bool dormerOrSkylight = gen.text.find("prop c_roof_dormer") != std::string::npos || gen.text.find("prop c_roof_skylight") != std::string::npos;
+    CHECK(dormerOrSkylight);
+    CHECK(gen.text.find("fence 4 ") != std::string::npos);
     auto st = world::parseStationFile(gen.text);
     REQUIRE(st);
     int liftedProps = 0;

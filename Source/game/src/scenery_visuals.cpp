@@ -708,7 +708,7 @@ void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, i
             }
         }
     }
-    const glm::vec2 blank((static_cast<float>(fc.cols) - 0.5f) / cols, (static_cast<float>(fc.rows) - 0.5f) / rows);
+    const glm::vec2 blank((static_cast<float>(fc.cols) - 0.5f) / cols, 1.5f / rows);
     if (b.roof > 0.0) {
         addGableRoof(wallMesh, roofMesh, pts, b, origin, blank, kClassRoofUvPerMeter);
         return;

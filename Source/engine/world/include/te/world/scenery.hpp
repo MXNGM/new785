@@ -47,8 +47,8 @@ struct Building {
     std::string cls;   // building class (pack tiling_texture/facades.txt), empty = legacy facade atlas
 };
 
-// Fence along a polyline: 0 metal mesh, 1 concrete slabs, 2 brick, 3 wood (models: pack/<pack>/fence/fences.txt).
-inline constexpr int kFenceKinds = 4;
+// Fence along a polyline: 0 metal mesh, 1 concrete slabs, 2 brick, 3 wood, 4 hedge (models: pack/<pack>/fence/fences.txt).
+inline constexpr int kFenceKinds = 5;
 struct Fence {
     int kind = 0;
     std::vector<Point2> points;

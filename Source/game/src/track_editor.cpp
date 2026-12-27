@@ -324,7 +324,7 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
         ImGui::RadioButton("draw##fence", &m_fenceMode, 0);
         ImGui::SameLine();
         ImGui::RadioButton("delete##fence", &m_fenceMode, 1);
-        static constexpr const char* kKinds[] = {"metal mesh", "concrete slabs", "brick", "wood"};
+        static constexpr const char* kKinds[] = {"metal mesh", "concrete slabs", "brick", "wood", "hedge"};
         static_assert(std::size(kKinds) == te::world::kFenceKinds);
         ImGui::SetNextItemWidth(160);
         ImGui::Combo("kind##fence", &m_fenceKind, kKinds, te::world::kFenceKinds);

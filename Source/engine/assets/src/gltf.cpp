@@ -30,10 +30,14 @@ const cgltf_accessor* findAttribute(const cgltf_primitive& p, cgltf_attribute_ty
 }
 
 fs::path resolveTexture(const fs::path& modelDir, const cgltf_texture_view& view) {
-    if (!view.texture || !view.texture->image || !view.texture->image->uri) {
+    if (!view.texture || !view.texture->image) {
         return {};
     }
-    fs::path uri = view.texture->image->uri;
+    const cgltf_image* image = view.texture->image;
+    if (!image->uri && !image->name) {
+        return {};
+    }
+    fs::path uri = image->uri ? image->uri : image->name;
     fs::path dds = modelDir / uri;
     dds.replace_extension(".dds");
     std::error_code ec;
