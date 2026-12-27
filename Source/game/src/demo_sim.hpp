@@ -3,6 +3,7 @@
 // Game simulation: the track network (edited through commands, with undo/redo) and the
 // player's train (te::dyn: loco + wagons with couplers, brakes and resistances).
 
+#include "te/assets/model785.hpp"
 #include "commands.hpp"
 #include "demo_track.hpp"
 
@@ -71,7 +72,7 @@ public:
     [[nodiscard]] const te::dyn::TrainSystem& trains() const noexcept { return m_trains; }
     [[nodiscard]] te::u32 cabVehicle() const noexcept { return m_driver.vehicle; }
     // Binds the devices of `vehicle` to the generic controls of its cab model (by name).
-    void bindCabControls(te::u32 vehicle, const std::vector<std::string>& names) {
+    void bindCabControls(te::u32 vehicle, const std::vector<std::string>& names, const std::vector<te::u8>& kinds) {
         te::dyn::TrainVehicle* v = m_trains.findVehicleMut(vehicle);
         if (!v) return;
         const auto find = [&](const std::string& n) {
@@ -83,6 +84,10 @@ public:
         for (te::dyn::DeviceDef& d : v->def.devices) {
             d.controlIndex = find(d.control);
             d.lampIndex = d.lamp.empty() ? -1 : find(d.lamp);
+        }
+        for (std::size_t i = 0; i < kinds.size() && i < v->cabExtra.size(); ++i) {
+            if (kinds[i] == te::assets::kCabSelector) v->cabExtra[i] = 1.f;
+            else if (kinds[i] == te::assets::kCabKnob) v->cabExtra[i] = 0.5f;
         }
         v->devicesBound = true;
     }

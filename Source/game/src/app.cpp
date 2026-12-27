@@ -1662,6 +1662,13 @@ void App::handleCabMouse(te::TickIndex next) {
         } else if (click && kind == kCabButton) {
             m_commands.push(next, 0, CabControlCommand{cab->id, static_cast<te::u8>(gi), 1.f});
             m_cabHold = ctl;
+        } else if (kind == kCabSelector || kind == kCabKnob) {
+            const int dir = wheel != 0 ? wheel : click ? 1 : in.wasPressed(te::platform::MouseButton::Right) ? -1 : 0;
+            if (dir != 0) {
+                const bool stepped = kind == kCabSelector;
+                const float v = std::clamp(cab->cabExtra[gi] + static_cast<float>(dir) * (stepped ? 1.f : 0.1f), stepped ? 1.f : 0.f, stepped ? 10.f : 1.f);
+                m_commands.push(next, 0, CabControlCommand{cab->id, static_cast<te::u8>(gi), v});
+            }
         }
     } else if (click) {
         if (ctl >= kCtlLamp && ctl < kCtlLamp + 12) {
@@ -1814,12 +1821,9 @@ void App::updateSound() {
     s.speedKmh = m_haslerSpeed;
     s.haslerTick = m_haslerTick;
     s.notch = m_sim.train().controls.notch;
-    s.valveNotch = static_cast<int>(ctl.air.valve) * 1000 + static_cast<int>(std::lround(ctl.air.service * 100.0));
-    if (m_cabModel) {
-        for (std::size_t gi = 0; gi < m_cabModel->cabNames.size() && gi < cab->cabExtra.size(); ++gi) {
-            if (m_cabModel->cabNames[gi] == "radiostop_sw" && cab->cabExtra[gi] > 0.5f) s.radioStop = true;
-        }
-    }
+    s.valve = static_cast<int>(ctl.air.valve);
+    s.independent = ctl.air.independent;
+    s.radioStop = cab->radioOn && cab->radioStop;
     s.vigilanceWarn = cab->diesel.vigilanceOn && (cab->diesel.vigilanceWarn || cab->diesel.vigilanceTripped);
     m_haslerTick = false;
     if (m_cabEye) s.cabOffset = glm::vec3(*m_cabEye - m_camera.position);
@@ -2042,7 +2046,7 @@ void App::submitScene(double alpha) {
             const glm::dvec3 local = glm::inverse(glm::dquat(mi.rotation)) * (m_camera.position - center);
             const bool inside = local.x > model->boundsMin.x && local.x < model->boundsMax.x && local.y > model->boundsMin.y &&
                                 local.y < model->boundsMax.y && local.z > model->boundsMin.z && local.z < model->boundsMax.z;
-            if (!veh.devicesBound && !veh.def.devices.empty()) m_sim.bindCabControls(veh.id, model->cabNames);
+            if (!veh.devicesBound) m_sim.bindCabControls(veh.id, model->cabNames, model->cabKinds);
             std::array<float, te::assets::kCtlCount> controls{};
             if (veh.id == m_sim.cabVehicle()) {
                 cabControlValues(veh, controls);
@@ -2498,14 +2502,31 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
         int shown = 0;
         for (std::size_t gi = 0; gi < m_cabModel->cabNames.size() && gi < cab->cabExtra.size(); ++gi) {
             const std::uint8_t kind = gi < m_cabModel->cabKinds.size() ? m_cabModel->cabKinds[gi] : kCabSwitch;
-            if (kind != kCabSwitch && kind != kCabButton) continue;
+            if (kind != kCabSwitch && kind != kCabButton && kind != kCabSelector && kind != kCabKnob) continue;
             std::string name = m_cabModel->cabNames[gi];
             for (const char* suffix : {"_sw", "_bt"}) {
                 if (name.ends_with(suffix)) name.resize(name.size() - 3);
             }
             const bool on = cab->cabExtra[gi] > 0.5f;
             const te::u8 index = static_cast<te::u8>(gi);
-            if (kind == kCabSwitch) {
+            if (kind == kCabSelector || kind == kCabKnob) {
+                const bool stepped = kind == kCabSelector;
+                const float step = stepped ? 1.f : 0.1f;
+                float v = cab->cabExtra[gi];
+                ImGui::PushID(static_cast<int>(gi));
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%s", name.c_str());
+                ImGui::SameLine();
+                bool changed = false;
+                if (keyButton("-", false)) v -= step, changed = true;
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::Text(stepped ? "%2.0f" : "%.1f", v);
+                ImGui::SameLine();
+                if (keyButton("+", false)) v += step, changed = true;
+                ImGui::PopID();
+                if (changed) m_commands.push(next, 0, CabControlCommand{cab->id, index, std::clamp(v, stepped ? 1.f : 0.f, stepped ? 10.f : 1.f)});
+            } else if (kind == kCabSwitch) {
                 if (keyButton(name.c_str(), on, 0.f)) m_commands.push(next, 0, CabControlCommand{cab->id, index, on ? 0.f : 1.f});
             } else {
                 keyButton(name.c_str(), on, 0.f);

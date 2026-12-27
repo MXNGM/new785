@@ -14,10 +14,11 @@
 //   coupler_attach | coupler_detach | hose_attach | hose_detach <file>
 //   ctl <control> <inc|-> <dec|->     cab control moved up/down (te::assets kCtl*)
 //   ctlpos <control> <position> <file> cab control moved to a position
-//   relay <file>                 controller position changed (traction relays)
-//   pneumaticrelay <file>        brake valve handle moved
-//   radiostop <file>             radio-stop button pressed in the cab
-//   air_apply | air_release <file>   brake cylinders filling (airsound4) / emptying (airsound5)
+//   relay <file>                 traction relay: controller position changed, engine started
+//   radiostop <file>             loop while the radio-stop is active
+//   air_wave <file>              driver's valve release wave (airsound4), decays after moving to fill
+//   air_time <file>              driver's valve time chamber bleeding (airsound5), long and quiet after fill
+//   local_apply | local_release <file>   auxiliary (independent) brake applying / releasing hiss
 //   ignition <file>              played once when the engine starts running
 //   buzzer <file>                loop while the vigilance warning sounds
 //   tick <file>                  speed recorder (Hasler) tick, each needle refresh
@@ -63,8 +64,9 @@ struct LocoSoundState {
     bool haslerTick = false;
     bool vigilanceWarn = false; // vigilance warning (buzzer) active
     int notch = 0;              // controller position
-    int valveNotch = 0;         // brake valve handle position (any distinct value per position)
-    bool radioStop = false;     // radio-stop button held
+    int valve = 0;              // brake valve position (te::dyn::ValvePosition)
+    double independent = 0.0;   // auxiliary brake 0..1
+    bool radioStop = false;     // radio-stop active with the radio on
     glm::vec3 cabOffset{0.f, 0.f, 1000.f}; // driver's seat minus listener [m]
 };
 
@@ -109,10 +111,12 @@ private:
     std::array<int, te::assets::kCtlCount> m_ctlStep{};
     bool m_ctlSeen = false;
     Id m_tick = kNone;
-    Id m_ignition = kNone, m_buzzer = kNone, m_relay = kNone, m_pneumaticRelay = kNone, m_radioStop = kNone;
-    Id m_airApply = kNone, m_airRelease = kNone;
+    Id m_ignition = kNone, m_buzzer = kNone, m_relay = kNone, m_radioStop = kNone;
+    Id m_airWave = kNone, m_airTime = kNone, m_localApply = kNone, m_localRelease = kNone;
     int m_prevNotch = 0, m_prevValve = 0;
-    bool m_prevRadio = false, m_seeded = false;
+    bool m_seeded = false, m_prevRunning = false;
+    float m_wave = 0.f, m_timeChamber = 0.f, m_indRate = 0.f;
+    double m_lastIndependent = -1.0;
     std::vector<Id> m_all;
     Id m_engineStop = kNone, m_turbo = kNone, m_motor = kNone, m_running = kNone, m_oilPump = kNone, m_fuelPump = kNone;
     Id m_air = kNone, m_airFill = kNone, m_airEmergency = kNone, m_unbrake = kNone, m_sand = kNone, m_releaser = kNone,

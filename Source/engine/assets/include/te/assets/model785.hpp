@@ -37,7 +37,9 @@ enum CabControl : u8 {
     kCtlGenericCount = 64,
     kCtlCount = 128
 };
-enum CabControlKind : u8 { kCabButton = 0, kCabSwitch = 1, kCabLamp = 2, kCabGauge = 3, kCabLever = 4 };
+enum CabControlKind : u8 { kCabButton = 0, kCabSwitch = 1, kCabLamp = 2, kCabGauge = 3, kCabLever = 4,
+                           kCabSelector = 5, // stepped knob, whole values 1..10 (radio channel)
+                           kCabKnob = 6 };   // continuous knob 0..1 (radio volume)
 struct Model785CabControl {
     std::string name; // key of the .mmd cab block, lower case
     u8 kind = kCabSwitch;

@@ -139,6 +139,18 @@ TEST_CASE("e3d import: SU46 cab gets its own controls (needs I:/MaSZyna)") {
     }
     CHECK(blower);
     CHECK(heating);
+    bool channel = false, volume = false;
+    for (const auto& c : model.value().cabControls) {
+        channel = channel || (c.name == "radiochannel_sw" && c.kind == te::assets::kCabSelector);
+        volume = volume || (c.name == "radiovolume_sw" && c.kind == te::assets::kCabKnob);
+    }
+    CHECK(channel);
+    CHECK(volume);
+    bool independentSpan = false;
+    for (const auto& p : model.value().parts) {
+        if (p.control == te::assets::kCtlIndependent && std::abs(p.scale) > 0.4f && std::abs(p.scale) < 0.6f) independentSpan = true;
+    }
+    CHECK(independentSpan);
     std::ifstream snd(out / "sounds.txt");
     const std::string soundText((std::istreambuf_iterator<char>(snd)), std::istreambuf_iterator<char>());
     bool genericSound = false;

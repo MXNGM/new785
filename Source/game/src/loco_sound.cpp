@@ -65,14 +65,16 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
             m_tick = get(a, false);
         } else if (kind == "relay") {
             m_relay = get(a, false);
-        } else if (kind == "pneumaticrelay") {
-            m_pneumaticRelay = get(a, false);
         } else if (kind == "radiostop") {
-            m_radioStop = get(a, false);
-        } else if (kind == "air_apply") {
-            m_airApply = get(a, true);
-        } else if (kind == "air_release") {
-            m_airRelease = get(a, true);
+            m_radioStop = get(a, true);
+        } else if (kind == "air_wave") {
+            m_airWave = get(a, true);
+        } else if (kind == "air_time") {
+            m_airTime = get(a, true);
+        } else if (kind == "local_apply") {
+            m_localApply = get(a, true);
+        } else if (kind == "local_release") {
+            m_localRelease = get(a, true);
         } else if (kind == "ignition") {
             m_ignition = get(a, false);
         } else if (kind == "buzzer") {
@@ -122,7 +124,7 @@ void LocoSound::load(te::audio::AudioEngine& audio, const std::filesystem::path&
     std::sort(m_brake.begin(), m_brake.end());
     std::sort(m_tacho.begin(), m_tacho.end());
     for (const Id id : m_all) audio.setMuffled(id, true);
-    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick, m_relay, m_pneumaticRelay, m_radioStop, m_airApply, m_airRelease}) audio.setMuffled(id, false);
+    for (const Id id : {m_air, m_airFill, m_airEmergency, m_tick, m_relay, m_radioStop, m_airWave, m_airTime, m_localApply, m_localRelease}) audio.setMuffled(id, false);
     for (const auto& [v, id] : m_tacho) audio.setMuffled(id, false);
     for (const Control& c : m_ctl) {
         audio.setMuffled(c.inc, false);
@@ -256,16 +258,25 @@ void LocoSound::update(te::audio::AudioEngine& audio, const LocoSoundState& s, c
     loop(audio, m_airFill, std::clamp(m_pipeRate / 0.5f, 0.f, 1.f) * 0.2f, 1.f, valveAt);
     loop(audio, m_airEmergency, s.emergency && s.pipe > 0.2 ? std::clamp(-m_pipeRate / 0.5f, 0.3f, 1.f) * 0.45f : 0.f, 1.f, valveAt);
     loop(audio, m_unbrake, std::clamp(-m_cylRate / 0.3f, 0.f, 1.f) * 0.3f * out, 1.f, at);
-    loop(audio, m_airApply, std::clamp(m_cylRate / 0.3f, 0.f, 1.f) * 0.25f, 1.f, valveAt);
-    loop(audio, m_airRelease, std::clamp(-m_cylRate / 0.3f, 0.f, 1.f) * 0.25f, 1.f, valveAt);
-    if (m_seeded) {
-        if (s.notch != m_prevNotch) once(audio, m_relay, 0.4f * out, at);
-        if (s.valveNotch != m_prevValve) once(audio, m_pneumaticRelay, 0.4f, valveAt);
-        if (s.radioStop && !m_prevRadio) once(audio, m_radioStop, 0.6f, valveAt);
+    // FV4a: release wave (X chamber) after moving to fill, time chamber (T) bleeding for about a minute after it. ASSUMPTION: envelopes
+    if (s.valve == 0) {
+        if (m_seeded && m_prevValve != 0) m_wave = 1.f;
+        m_timeChamber = 1.f;
+    } else {
+        m_timeChamber = std::max(0.f, m_timeChamber - f(s.dt) / 55.f);
     }
+    m_wave = std::max(0.f, m_wave - f(s.dt) / 2.f);
+    loop(audio, m_airWave, 0.3f * m_wave, 1.f, valveAt);
+    loop(audio, m_airTime, 0.12f * m_timeChamber, 1.f, valveAt);
+    if (m_lastIndependent >= 0.0) m_indRate += (f((s.independent - m_lastIndependent) / std::max(1e-3, s.dt)) - m_indRate) * 0.1f;
+    m_lastIndependent = s.independent;
+    loop(audio, m_localApply, std::clamp(m_indRate / 0.3f, 0.f, 1.f) * 0.3f * out, 1.f, at);
+    loop(audio, m_localRelease, std::clamp(-m_indRate / 0.3f, 0.f, 1.f) * 0.3f * out, 1.f, at);
+    loop(audio, m_radioStop, s.radioStop ? 0.6f : 0.f, 1.f, at, false);
+    if (m_seeded && (s.notch != m_prevNotch || (s.running && !m_prevRunning))) once(audio, m_relay, 0.4f * out, at);
     m_prevNotch = s.notch;
-    m_prevValve = s.valveNotch;
-    m_prevRadio = s.radioStop;
+    m_prevValve = s.valve;
+    m_prevRunning = s.running;
     m_seeded = true;
 
     const bool emergency = s.emergency && s.pipe > 0.3;

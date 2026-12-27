@@ -43,6 +43,8 @@ struct TrainVehicle {
     bool antislip = false;  // anti-slip device on: the force is held at the grip instead of breaking away
     double forceLimit = 1.0; // share of the tractive force the current limiter allows (device "maxcurrent")
     double brakeScale = 1.0; // brake force factor of the selected brake profile (device "brakeprofile")
+    bool radioOn = false;    // radio switched on (device "radio")
+    bool radioStop = false;  // radio-stop tripped: emergency brake until the train stands
     double auxPower = 0.0;   // power taken from the engine by devices (train heating) [W]
     bool skidding = false;  // braked wheels locked (sliding): only sliding adhesion brakes
     // For render interpolation between ticks.

@@ -495,7 +495,7 @@ TEST_CASE("devices: antislip holds the grip, current limit, brake profile and he
         return d;
     };
     sm.devices = {device("antislip", 0, 1.0, 0.0), device("maxcurrent", 1, 0.5, 0.0), device("brakeprofile", 2, 0.8, 0.0),
-                  device("heating", 3, 1.0, 100.0)};
+                  device("heating", 3, 1.0, 100.0), device("radio", 4, 1.0, 0.0), device("radiostop", 5, 1.0, 0.0)};
     const double grip = 0.6 * sm.adhesion * sm.adhesionMass * kGravity;
     TrainScratch scratch;
     const auto make = [&](std::size_t vehicles) {
@@ -528,6 +528,21 @@ TEST_CASE("devices: antislip holds the grip, current limit, brake profile and he
     two.vehicles[0].cabExtra[3] = 1.f;
     stepTrain(two, net, kDt, scratch, nullptr, 1.0);
     CHECK(two.vehicles[0].auxPower == doctest::Approx(100000.0));
+    Train radio = make(1);
+    radio.vehicles[0].v = 5.0;
+    radio.vehicles[0].cabExtra[5] = 1.f;
+    stepTrain(radio, net, kDt, scratch, nullptr, 1.0);
+    CHECK_FALSE(radio.vehicles[0].radioStop);
+    radio.vehicles[0].cabExtra[4] = 1.f;
+    stepTrain(radio, net, kDt, scratch, nullptr, 1.0);
+    CHECK(radio.vehicles[0].radioOn);
+    CHECK(radio.vehicles[0].radioStop);
+    radio.vehicles[0].cabExtra[5] = 0.f;
+    stepTrain(radio, net, kDt, scratch, nullptr, 1.0);
+    CHECK(radio.vehicles[0].radioStop);
+    radio.vehicles[0].v = 0.0;
+    stepTrain(radio, net, kDt, scratch, nullptr, 1.0);
+    CHECK_FALSE(radio.vehicles[0].radioStop);
     Train alone = make(1);
     alone.vehicles[0].cabExtra[3] = 1.f;
     stepTrain(alone, net, kDt, scratch, nullptr, 1.0);

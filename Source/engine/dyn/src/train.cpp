@@ -15,6 +15,8 @@ void stepDevices(TrainVehicle& veh, bool hasTrain) {
     veh.forceLimit = 1.0;
     veh.brakeScale = 1.0;
     veh.auxPower = 0.0;
+    veh.radioOn = false;
+    bool stopPressed = false;
     for (const DeviceDef& dev : veh.def.devices) {
         const bool powered = (!dev.needsBattery || veh.diesel.batteryOn) && (!dev.needsRunning || veh.diesel.running) &&
                              veh.diesel.rpm >= dev.minRpm;
@@ -30,11 +32,17 @@ void stepDevices(TrainVehicle& veh, bool hasTrain) {
             veh.forceLimit = std::min(veh.forceLimit, dev.scale);
         } else if (on && dev.type == "brakeprofile") {
             veh.brakeScale = dev.scale;
+        } else if (on && dev.type == "radio") {
+            veh.radioOn = true;
+        } else if (on && dev.type == "radiostop") {
+            stopPressed = true;
         } else if (on && dev.type == "heating" && hasTrain) {
             veh.auxPower += dev.powerKw * 1000.0; // ASSUMPTION: the full rated power while any vehicle is coupled
         }
     }
     veh.diesel.motorBlowers = !anyBlower || anyOn;
+    if (stopPressed && veh.radioOn) veh.radioStop = true;
+    else if (!stopPressed && std::abs(veh.v) < 0.3) veh.radioStop = false;
 }
 } // namespace
 namespace {
@@ -157,7 +165,7 @@ void stepTrain(Train& train, rail::TrackNetwork& track, double dt, TrainScratch&
     }
     AirControls airControls = train.controls.air;
     for (const TrainVehicle& veh : train.vehicles) {
-        if (veh.id == train.cab && veh.diesel.vigilanceTripped) airControls.valve = ValvePosition::Emergency;
+        if ((veh.id == train.cab && veh.diesel.vigilanceTripped) || veh.radioStop) airControls.valve = ValvePosition::Emergency;
     }
     stepAirBrakes(scratch.air, airControls, dt, scratch.airSolver);
 

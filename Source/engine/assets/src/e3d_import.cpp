@@ -877,8 +877,8 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
                 {"turbo", "turbo"}, {"tractionmotor", "motor"}, {"runningnoise", "running"}, {"oilpump", "oilpump"},
                 {"fuelpump", "fuelpump"}, {"compressor", "compressor"}, {"sand", "sand"}, {"releaser", "releaser"},
                 {"unbrake", "unbrake"}, {"airsound", "air"}, {"airsound2", "air_fill"}, {"airsound3", "air_emergency"},
-                {"ignition", "ignition"}, {"buzzer", "buzzer"}, {"relay", "relay"}, {"pneumaticrelay", "pneumaticrelay"},
-                {"radiostop", "radiostop"}, {"airsound4", "air_apply"}, {"airsound5", "air_release"},
+                {"ignition", "ignition"}, {"buzzer", "buzzer"}, {"relay", "relay"}, {"radiostop", "radiostop"},
+                {"airsound4", "air_wave"}, {"airsound5", "air_time"}, {"localbrakesound", "local_release"}, {"localbrakesound2", "local_apply"},
                 {"couplerattach", "coupler_attach"}, {"couplerdetach", "coupler_detach"},
                 {"brakehoseattach", "hose_attach"}, {"brakehosedetach", "hose_detach"}};
             const auto it = kSingle.find(name);
@@ -901,6 +901,9 @@ int writeSoundList(const fs::path& mmd, const fs::path& outDir) {
 // Moving cab parts named in the .mmd (key: { submodel rot|mov scale offset ... } or key: submodel rot ...).
 u8 cabKindOf(const std::string& key) {
     if (key.starts_with("i-")) return kCabLamp;
+    if (key.starts_with("radiostop") || key.starts_with("radiocall")) return kCabButton;
+    if (key.find("channel") != std::string::npos && key.ends_with("_sw")) return kCabSelector;
+    if (key.find("volume") != std::string::npos && key.ends_with("_sw")) return kCabKnob;
     if (key.ends_with("_bt")) return kCabButton;
     if (key.ends_with("_sw")) return kCabSwitch;
     if (key.find("ctrl") != std::string::npos || key.find("brake") != std::string::npos) return kCabLever;
@@ -947,6 +950,7 @@ E3dControls cabControls(const fs::path& mmd, std::vector<Model785CabControl>& ge
         }
         c.motion = motion == "mov" ? kMotionMove : kMotionRotate;
         c.scale = static_cast<float>(std::atof(t[j + 2].c_str()));
+        if (ctl == kCtlIndependent) c.scale *= 10.f; // MaSzyna drives the gauge with the local brake position 0..LocalBrakePosNo (10)
         c.offset = static_cast<float>(std::atof(t[j + 3].c_str()));
         out.emplace(lower(t[j]), c);
     }

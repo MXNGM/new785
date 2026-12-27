@@ -6,5 +6,6 @@ Powtarzalna linia: `device = <typ> <kontrolka> [lamp=<lampka>] [needs=battery,ru
 - `antislip`: gdy włączone, siła trakcyjna jest trzymana na granicy przyczepności i koła nie wpadają w poślizg (`TrainVehicle::antislip`). SU46: przycisk `antislip_bt` jest w `.mmd` zakomentowany, więc urządzenia nie ma.
 - `maxcurrent`: ogranicznik prądu; gdy włączony, siła trakcyjna mnożona przez `scale` (`forceLimit`, `ASSUMPTION`: brak danych `ImaxHi`).
 - `brakeprofile`: profil hamulca (G/R); gdy włączony, siła hamowania mnożona przez `scale` (`brakeScale`). SU46: G 0,85, R 1,15 (`ASSUMPTION`).
-- Inne typy (np. `radio`, `compressor`) dają na razie tylko stan i lampkę.
+- `radio`: radio włączone (`TrainVehicle::radioOn`). `radiostop`: naciśnięty przy włączonym radiu zatrzaskuje hamowanie nagłe całego składu do zatrzymania (`radioStop`, jak czuwak) i uruchamia pętlę dźwięku `radiostop`.
+- Inne typy (np. `compressor`, `compressor`) dają na razie tylko stan i lampkę.
 Przykład SU46 (wg `.fiz`: `MotorBlowersStart=Manual`, `HGeneratorMinRPM=696`; warunki start ASSUMPTION do czasu DTR): `device = blower motorblowersfront_sw lamp=i-motorblowers needs=battery,running`, `device = heating trainheating_sw lamp=i-trainheating needs=battery,running minrpm=696`.

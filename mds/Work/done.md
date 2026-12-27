@@ -106,3 +106,13 @@ Dopisane brakujące klocki S3.6: antislip, ogranicznik prądu, profil hamulca, p
 
 RAPORT DLA PLAN:
 Dźwięki `relay`, `pneumaticrelay`, `radiostop`, `airsound4-5` podpięte do zmiany nastawnika, ruchu kranu, przycisku radiostopu i napełniania/opróżniania cylindrów. Znaczenia to założenia (ASSUMPTION). Radiostop nie uruchamia hamowania.
+
+## S3.6 poprawki wg kodu MaSzyny (2026-12-27)
+- Źródło: `MaSzyna-EU07/maszyna` (`vehicle/Train.cpp`, `DynObj.cpp`, `McZapkie/hamulce.cpp`, `Gauge.cpp`). Znaczenia: `airsound4`/`airsound5` to szumy kranu FV4a: fala po luzowaniu (komora X) i odpowietrzanie komory czasowej (T), a nie hamowanie; `airsound`/`2`/`3` jak dotąd; `localbrakesound`/`2` to syk hamulca pomocniczego (luzowanie/hamowanie); `relay` to przekaźniki trakcji (zmiana nastawnika, automatyka, start silnika), `pneumaticrelay` to zawory EP (SU46 ich nie ma, więc go nie gram); `radiostop` to pętla, gdy radio włączone i radiostop zadziałał.
+- Kod: `loco_sound` (`air_wave`, `air_time`, `local_apply`, `local_release`, `relay`, `radiostop`; obwiednie to ASSUMPTION), `train.cpp` (`radio`, `radiostop`: zatrzask hamowania nagłego do zatrzymania), `DeviceDef` typy `radio`/`radiostop`.
+- Radio: nowe rodzaje kontrolek `kCabSelector` (kanał 1..10) i `kCabKnob` (głośność 0..1, domyślnie 0,5), klik/kółko/prawy klik i panel F3; `radiocall3_sw` (ZEW) to przycisk bez funkcji (brak odbiorców).
+- Hamulec pomocniczy: importer mnoży skalę przez 10 (MaSzyna: pozycja 0..10, kąt = skala x pozycja x 360), SU46 ma 180 stopni. Lokalny model SU46 zaimportowany ponownie, `sounds.txt` odnowiony (126 linii).
+- Debug 101/101. Build gry i edytora OK; sam SU46 nie da się uruchomić z linii poleceń, więc kabiny w grze nie oglądałem.
+
+RAPORT DLA PLAN:
+Dźwięki i radio dopasowane do tego, co robi kod MaSzyny; hamulec pomocniczy SU46 obraca się o pełne 180 stopni. Radiostop działa jak w MaSzynie (hamowanie nagłe do zatrzymania). Kanał i głośność radia są ustawiane, ale nic jeszcze z nich nie korzysta. Nie sprawdzone w uruchomionej kabinie.
