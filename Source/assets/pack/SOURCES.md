@@ -11,6 +11,8 @@ Gra szuka assetu po typie i nazwie we wszystkich paczkach (kolejność nazw, pie
 | `ps2_industry` | własne (`Tools/ps2_industry.py`, Blender) | `model`: hala pilasta, magazyn, kontener 20' (3 kolory); styl PS2 (San Andreas), tekstury 256-512 px, filtr liniowy | własna |
 | `ps2_buildings` | własne (`Tools/ps2_buildings.py`, Blender) | `model`: komin, silo, zbiornik w częściach `base`/`shaft`/`top` (+ `points.txt`), elementy dachów; `tiling_texture`: elewacje 11 klas (`facades.txt`), dachy 8 rodzajów (`roofs.txt`); styl PS2 | własna |
 | `ps2_rail` | własne (`Tools/ps2_rail.py`, Blender) | `model`: semafor świetlny stacyjny, tarcza manewrowa niska (styl PS2, lampy jako osobne węzły) | własna |
+| `kenney_industrial` | Kenney "City Kit Industrial" 2.0 (https://opengameart.org/content/city-kit-industrial, kenney_city-kit-industrial_2.0.zip, 5,0 MB, pobrano 2026-12-27) przez `Tools/kenney_pack.py` | `prop`: kontenery a/b/c (`shipping_container_*`), zbiorniki `detail_tank`, `detail_tank_large`; skala x2, tekstura colormap do DDS 128 px | CC0 |
+| `kenney_retro_urban` | Kenney "Retro Urban Kit" 2.0 (https://opengameart.org/content/retro-urban-kit, kenney_retro-urban-kit.zip, 2,2 MB, pobrano 2026-12-27) przez `Tools/kenney_pack.py` | `prop`: `pallet`, `pallet_small` (x1,2), `detail_dumpster_closed` (x3) | CC0 |
 | `tree_pack` | `tree_pack_1.1.zip` (`tools/tree_pack.py`) | drzewa, krzaki | do sprawdzenia |
 | `buildings` | `buildings.zip` | fasady | brak pliku licencji |
 | `metro_psx` | `Metro_PSX.rar` | dachy, perony, podkłady, szyny, podsypka | brak pliku licencji |

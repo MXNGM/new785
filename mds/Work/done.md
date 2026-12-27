@@ -160,3 +160,9 @@ Teren ma więcej materiałów (pole, beton, ziemia), a generator maluje nimi ter
 
 RAPORT DLA PLAN:
 Budynki z `building:colour` dostają odcień ścian (10 odcieni), niezależnie od klasy elewacji. `roof:colour` czeka. Wygląd do oceny wzrokiem.
+
+## Domy na ulicach, paczki Kenney CC0 (2026-12-27)
+- **Budynki na jezdni:** `buildingOk` odrzuca budynek, którego ściana (próbkowana co 1,5 m) wchodzi w pas drogi lub jest bliżej niż 0,4 m od jej krawędzi (`kBuildingRoadClear`, `m_roadIndex`). Dąbrowa Górnicza: 3120 → 2749 budynków (371 odpadło). Test "building walls stay off the road surface" sprawdza Będzin (żaden wierzchołek budynku w jezdni).
+- **Assety CC0 (pobrane za zgodą właściciela z prośby "pobierz jakie trzeba", pliki poniżej 10 MB):** Kenney City Kit Industrial 2.0 (5,0 MB) i Retro Urban Kit 2.0 (2,2 MB) z OpenGameArt, licencja CC0 (License.txt w paczkach). Rozpakowane do osobnych folderów poza repo, nic nie uruchamiane. Konwersja `Tools/kenney_pack.py` (osadza teksturę, skala, DDS 128 px przez texcook): `pack/kenney_industrial/prop` (kontenery a/b/c, zbiorniki), `pack/kenney_retro_urban/prop` (palety, śmietnik). Wpis w `SOURCES.md` (tylko moje dwa wiersze, resztę zmian MODEL zostawiłem).
+- Generator: rekwizyty na `landuse=industrial` losują też kontenery Kenneya, zbiorniki, palety i śmietnik (`kYard`, 13 modeli).
+- Nie zaimportowane: PS1/PSX Industrial Pack #1 i Elegant Crow (itch.io, wymagają kliknięcia w stronie, nie dają się pobrać poleceniem); budynki Kenneya (hale a-t) czekają na stawianie wg obrysu.

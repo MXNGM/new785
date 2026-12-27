@@ -8,6 +8,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -221,6 +222,37 @@ TEST_CASE("generator: building:colour picks a wall tint written after @ in the c
     bool tintedClass = false;
     for (const auto& b : st.value().scenery.buildings) tintedClass = tintedClass || b.cls.find('@') != std::string::npos;
     CHECK(tintedClass);
+}
+
+TEST_CASE("generator: building walls stay off the road surface") {
+    const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "bedzin.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    auto st = world::parseStationFile(osm::generateStation(data.value(), in).text);
+    REQUIRE(st);
+    const auto segDist = [](world::Point2 p, world::Point2 a, world::Point2 b) {
+        const double dx = b.x - a.x, dz = b.z - a.z;
+        const double len2 = dx * dx + dz * dz;
+        const double t = len2 > 0.0 ? std::clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / len2, 0.0, 1.0) : 0.0;
+        return std::hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz));
+    };
+    int inside = 0;
+    for (const auto& b : st.value().scenery.buildings) {
+        for (const auto& p : b.points) {
+            for (const auto& r : st.value().scenery.roads) {
+                for (std::size_t i = 1; i < r.points.size(); ++i) {
+                    if (segDist(p, r.points[i - 1], r.points[i]) < r.width / 2 - 0.05) ++inside;
+                }
+            }
+        }
+    }
+    CHECK(inside == 0);
 }
 
 TEST_CASE("generator: a building mapped as a multipolygon relation is built, one with a big courtyard is skipped") {

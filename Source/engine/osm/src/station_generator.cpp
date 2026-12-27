@@ -40,6 +40,7 @@ constexpr double kTransitionWarnRadius = 300.0;
 constexpr double kTreeTrackClear = 6.0;
 constexpr double kTreeRoadClear = 2.0;
 constexpr double kBuildingTrackClear = 3.0;
+constexpr double kBuildingRoadClear = 0.4; // walls keep this far from the road edge [m]
 constexpr usize kTreesPerLine = 16;
 constexpr double kPlatformJoinGap = 6.0;
 constexpr double kPlatformSnapReach = 30.0;
@@ -1649,6 +1650,13 @@ private:
             if (!inside(p) || inStrip(p)) return false;
         }
         for (usize i = 0; i < ring.size(); ++i) {
+            const V a = ring[i], b = ring[(i + 1) % ring.size()];
+            const int steps = std::max(1, static_cast<int>(std::ceil(dist(a, b) / 1.5)));
+            for (int s = 0; s < steps; ++s) {
+                if (m_roadIndex.clearance(a + (b - a) * (static_cast<double>(s) / steps), kBuildingRoadClear) < kBuildingRoadClear) return false;
+            }
+        }
+        for (usize i = 0; i < ring.size(); ++i) {
             if (!ringCrossings(ring[i], ring[(i + 1) % ring.size()], m_ring).empty()) return false;
         }
         V lo{kInf, kInf}, hi{-kInf, -kInf};
@@ -1921,8 +1929,10 @@ private:
             m_props.push_back(std::move(out));
             placed.push_back(c);
         }
-        static constexpr std::array<std::string_view, 6> kYard{"c_container20", "c_container20_blue", "c_container20_grey",
-                                                              "c_tank", "c_container20", "c_silo"};
+        static constexpr std::array<std::string_view, 13> kYard{"c_container20", "c_container20_blue", "c_container20_grey",
+                                                               "c_tank", "c_container20", "c_silo", "shipping_container_a",
+                                                               "shipping_container_b", "shipping_container_c", "detail_tank", "pallet",
+                                                               "pallet_small", "detail_dumpster_closed"};
         constexpr usize kMaxYardProps = 80;
         usize yard = 0;
         for (const Element& el : m_data.elements) {
