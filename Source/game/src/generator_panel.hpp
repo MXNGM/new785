@@ -135,6 +135,7 @@ private:
     std::string m_pbfPath;
     std::atomic<float> m_fetchProgress{0.f};
     bool m_generateAfterFetch = false;
+    bool m_pbfDialog = false; // internet sources failed: ask for an .osm.pbf file
     int m_background = 1; // 0 none, 1 map
     bool m_showLines = true;
     glm::dvec2 m_viewLo{0.0}, m_viewHi{0.0};

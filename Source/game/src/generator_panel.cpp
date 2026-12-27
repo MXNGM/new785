@@ -24,13 +24,17 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 #pragma comment(lib, "comdlg32.lib")
+#pragma comment(lib, "shell32.lib")
 #endif
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <functional>
+#include <set>
 #include <cstring>
 #include <format>
 #include <fstream>
@@ -92,6 +96,45 @@ std::string pickPbf() {
     if (GetOpenFileNameW(&ofn)) return std::filesystem::path(buffer).string();
 #endif
     return {};
+}
+
+// Element objects of an OSM API / Overpass JSON body appended to `out`, once per type+id.
+void appendElements(const std::string& body, std::vector<std::string>& out, std::set<std::string>& seen) {
+    const std::size_t key = body.find("\"elements\"");
+    if (key == std::string::npos) return;
+    std::size_t i = body.find('[', key);
+    if (i == std::string::npos) return;
+    for (++i; i < body.size(); ++i) {
+        if (body[i] == ']') break;
+        if (body[i] != '{') continue;
+        int depth = 0;
+        bool inString = false;
+        std::size_t j = i;
+        for (; j < body.size(); ++j) {
+            const char c = body[j];
+            if (inString) {
+                if (c == '\\') ++j;
+                else if (c == '"') inString = false;
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{') {
+                ++depth;
+            } else if (c == '}' && --depth == 0) {
+                break;
+            }
+        }
+        if (j >= body.size()) break;
+        std::string obj = body.substr(i, j - i + 1);
+        const std::size_t t = obj.find("\"type\":\"");
+        const std::size_t d = obj.find("\"id\":");
+        if (t != std::string::npos && d != std::string::npos) {
+            const std::size_t e = obj.find('"', t + 8);
+            const std::size_t end = obj.find_first_of(",}", d + 5);
+            const std::string id = obj.substr(t + 8, e - t - 8) + obj.substr(d + 5, end - d - 5);
+            if (seen.insert(id).second) out.push_back(std::move(obj));
+        }
+        i = j;
+    }
 }
 
 } // namespace
@@ -422,10 +465,11 @@ void GeneratorPanel::startFetch() {
     static const bool curlReady = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
     (void)curlReady;
     const std::string query = te::osm::overpassQuery(ringLonLat());
+    const te::osm::GeoBox areaBox = te::osm::osmBoxes(ringLonLat()).area;
     m_fetchPath = m_assets / "osm" / (te::osm::slugName(stationName()) + ".json");
     m_fetchBytes = 0;
     m_fetchState = 1;
-    m_fetch = std::thread([this, query, path = m_fetchPath] {
+    m_fetch = std::thread([this, query, areaBox, path = m_fetchPath] {
         struct Server {
             const char* host;
             const char* api;
@@ -505,12 +549,52 @@ void GeneratorPanel::startFetch() {
                 if (!transient) break;
             }
         }
+        if (!ok && !saveFailed && curl) {
+            // Fallback: the official OSM API (map call, box only, no neighbouring stations); too dense a box is split into quarters.
+            std::vector<std::string> pieces;
+            std::set<std::string> seen;
+            std::function<bool(const te::osm::GeoBox&, int)> tile = [&](const te::osm::GeoBox& b, int depth) -> bool {
+                std::string body;
+                Sink sink{};
+                const std::string url = std::format("https://api.openstreetmap.org/api/0.6/map.json?bbox={:.6f},{:.6f},{:.6f},{:.6f}", b.west, b.south, b.east, b.north);
+                setup(url, body, sink, 90L);
+                const CURLcode rc = curl_easy_perform(curl);
+                long status = 0;
+                curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+                if (rc == CURLE_OK && status == 200) {
+                    appendElements(body, pieces, seen);
+                    return true;
+                }
+                if (rc == CURLE_OK && status == 400 && depth < 3) {
+                    const double mlat = 0.5 * (b.south + b.north), mlon = 0.5 * (b.west + b.east);
+                    bool all = true;
+                    for (const te::osm::GeoBox& q : {te::osm::GeoBox{b.south, b.west, mlat, mlon}, te::osm::GeoBox{b.south, mlon, mlat, b.east},
+                                                     te::osm::GeoBox{mlat, b.west, b.north, mlon}, te::osm::GeoBox{mlat, mlon, b.north, b.east}}) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+                        all = tile(q, depth + 1) && all;
+                    }
+                    return all;
+                }
+                report += std::format("api.openstreetmap.org: {}; ", rc != CURLE_OK ? curl_easy_strerror(rc) : std::format("odpowiedź {}", status));
+                return false;
+            };
+            if (tile(areaBox, 0) && !pieces.empty()) {
+                std::string json = "{\"version\":0.6,\"generator\":\"osm-api\",\"elements\":[";
+                for (std::size_t k = 0; k < pieces.size(); ++k) json += (k ? "," : "") + pieces[k];
+                json += "]}";
+                std::error_code ec;
+                std::filesystem::create_directories(path.parent_path(), ec);
+                if (writeFile(path, json)) ok = true;
+                else saveFailed = true;
+                TE_LOG_INFO("generator", "OSM API: {} elements (area only, no neighbouring stations)", pieces.size());
+            }
+        }
         if (curl) curl_easy_cleanup(curl);
         {
             std::lock_guard lock(m_fetchMutex);
             if (saveFailed) m_fetchError = "nie da się zapisać " + path.string();
             else if (ok) m_fetchError.clear();
-            else m_fetchError = report + "Serwery Overpass są przeciążone lub odmawiają. Spróbuj później albo użyj pliku OSM w assets/osm/.";
+            else m_fetchError = report + "Overpass i API OSM nie odpowiadają.";
         }
         m_fetchState = ok ? 2 : 3;
     });
@@ -526,6 +610,7 @@ void GeneratorPanel::pollFetch(std::optional<std::filesystem::path>&) {
         m_message = "Nie udało się pobrać danych OSM: " + m_fetchError;
         TE_LOG_WARN("generator", "{}", m_message);
         m_generateAfterFetch = false;
+        m_pbfDialog = true;
         return;
     }
     const auto ring = ringLonLat();
@@ -985,6 +1070,35 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
         }
         ImGui::Dummy({0.f, 8.f});
         if (ui::textLink("Zamknij")) m_open = false;
+    }
+    if (m_pbfDialog) {
+        ImGui::OpenPopup("Brak danych OSM");
+        m_pbfDialog = false;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    if (ImGui::BeginPopupModal("Brak danych OSM", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::PushTextWrapPos(460.f);
+        ImGui::TextUnformatted("Nie udało się pobrać danych OSM z Internetu: ani z Overpass, ani z API OpenStreetMap nie przyszła odpowiedź.");
+        ImGui::Dummy({0.f, 4.f});
+        ImGui::TextUnformatted("Pobierz plik .osm.pbf regionu z download.geofabrik.de (np. kraj lub województwo, w którym leży stacja), a potem wybierz go poniżej. Plik pobierasz raz na region.");
+        ImGui::PopTextWrapPos();
+        ImGui::Dummy({0.f, 6.f});
+#ifdef _WIN32
+        if (ImGui::Button("Otwórz stronę Geofabrik")) ShellExecuteW(nullptr, L"open", L"https://download.geofabrik.de/", nullptr, nullptr, SW_SHOWNORMAL);
+        ImGui::SameLine();
+#endif
+        if (ImGui::Button("Wybierz plik .osm.pbf…")) {
+            if (const std::string f = pickPbf(); !f.empty()) {
+                m_pbfPath = f;
+                m_source = 0;
+                saveSource();
+                m_message = "Wybrano plik OSM. Kliknij Generuj.";
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Zamknij")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
     }
     ImGui::End();
     ImGui::PopStyleVar();

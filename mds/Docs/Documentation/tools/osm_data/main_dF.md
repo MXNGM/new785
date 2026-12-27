@@ -12,8 +12,12 @@ Generator stacji (`785editor`, panel Generator) czyta dane OpenStreetMap z dwóc
 - Czytnik: `engine/osm/src/pbf.cpp` (bez nowych bibliotek, zlib przez stb). Brany jest wycinek obszaru z marginesem ok. 300 m (ramka ~500 m dla dróg przecinających obszar), stacje `railway=station|halt` w promieniu 15 km, brakujące węzły dróg i członkowie relacji.
 - Katalog `Source/assets/osm/pbf/` jest w `.gitignore`.
 
-## Internet (Overpass)
-Opcja zapasowa. Kolejność serwerów: `overpass.private.coffee`, `maps.mail.ru`, `overpass-api.de`; przed żądaniem sprawdzany jest `/api/status`, błędy 5xx i timeouty ponawiane z przerwą 3 s i 9 s, kody 403/406/429 bez ponawiania. Publiczne serwery bywają przeciążone (502/500/504): wtedy użyj pliku. Jedno żądanie na stację, wynik w `assets/osm/<nazwa>.json`.
+## Internet (Overpass, potem API OSM)
+Działa dla dowolnego miejsca na świecie, bez pliku. Kolejność:
+1. **Overpass** (pełne dane z sąsiednimi stacjami): serwery `overpass.private.coffee`, `maps.mail.ru`, `overpass-api.de`; przed żądaniem sprawdzany jest `/api/status`, błędy 5xx i timeouty ponawiane z przerwą 3 s i 9 s, kody 403/406/429 bez ponawiania. Jedno żądanie na stację.
+2. **Oficjalne API OSM** (`api.openstreetmap.org/api/0.6/map.json?bbox=…`), gdy Overpass zawiedzie: tylko obszar stacji (bez sąsiednich stacji w promieniu 15 km). Limit 50 000 węzłów: przy kodzie 400 obszar dzielony jest na ćwiartki (do 3 poziomów, przerwa 0,6 s między żądaniami). Elementy z kafelków są scalane bez duplikatów.
+3. Gdy oba źródła zawiodą, wyskakuje okno "Brak danych OSM": prosi o plik `.osm.pbf` regionu z Geofabrik (przycisk otwiera stronę, drugi wybiera plik i przełącza na "Plik OSM").
+Wynik trafia do `assets/osm/<nazwa>.json`.
 
 ## Licencja i podpisy
 Dane OSM: © współtwórcy OpenStreetMap, ODbL 1.0 (openstreetmap.org/copyright). Napis jest w menu Narzędzia i w panelu generatora; nagłówek `# Data (c) OpenStreetMap contributors, ODbL 1.0` jest w każdym `.stn`. Pliki stacji wygenerowane z OSM są bazą pochodną: publikowane osobno mają być na ODbL. Kafelki tła z `tile.openstreetmap.org` (lekkie użycie, cache, podpis "© OpenStreetMap"). Zdjęcia satelitarne Esri usunięte (regulamin).

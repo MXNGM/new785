@@ -127,3 +127,11 @@ Dźwięki i radio dopasowane do tego, co robi kod MaSzyny; hamulec pomocniczy SU
 
 RAPORT DLA PLAN:
 Przyciski kabiny mają czytelne polskie nazwy, a funkcje podstawowych przełączników (dmuchawy, ogrzewanie, radio, radiostop, antislip, profile hamulca, wysoki ton syreny) włączają się same dla każdego pojazdu importowanego z MaSzyny. Pozostałe klucze (drzwi, pantografy, falowniki itd.) mają nazwę, ale jeszcze nie działają, bo symulacja nie ma tych układów.
+
+## S1.3 zapasowe źródło OSM i okno PBF (2026-12-27)
+- `generator_panel.cpp`: po Overpass kolejne źródło to API OSM `map.json` (kafelki z podziałem na ćwiartki przy kodzie 400, scalanie bez duplikatów, `appendElements`); gdy oba zawiodą, okno modalne "Brak danych OSM" (przycisk Geofabrik, wybór pliku `.osm.pbf`). Format odpowiedzi API sprawdzony na prawdziwym żądaniu (mały obszar, 233 KB); logikę scalania sprawdziłem osobnym skryptem na tej odpowiedzi. Nie uruchamiałem generatora w grze.
+- API nie ma sąsiednich stacji (15 km), więc przy tym źródle tylko obszar stacji.
+- Docs: `tools/osm_data/main_dF.md`.
+
+RAPORT DLA PLAN:
+Generator ma teraz trzy stopnie: Overpass, oficjalne API OSM (sam obszar), a przy braku obu okno z prośbą o plik PBF. Dowolne miejsce na świecie działa bez ręcznego pobierania, dopóki któryś serwer odpowiada. Nie sprawdzone w uruchomionym generatorze.
