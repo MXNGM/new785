@@ -119,3 +119,11 @@ Dźwięki i radio dopasowane do tego, co robi kod MaSzyny; hamulec pomocniczy SU
 
 ## S3.6 ZEW 3 (2026-12-27)
 - `radiocall3_sw` (ZEW 3) gra dźwięk `24150_koliber_zew3` raz na naciśnięcie, gdy radio jest włączone i kanał to nie 10 (jak `OnCommand_radiocall3send` w MaSzynie). Plik nie jest w `.mmd`, importer dokłada go sam, gdy kabina ma `radiocall3_sw`; odbiorców wiadomości w symulacji nadal nie ma. Debug 101/101.
+
+## S3.6 nazwy i urządzenia dla każdego pojazdu (2026-12-27)
+- Panel F3 pokazywał surowe klucze (`fuse_bt`). Teraz `te::dyn::cabLabel` (`engine/dyn/src/cab_keys.cpp`) daje polskie nazwy ze wszystkich kluczy z `Train.cpp` MaSzyny (ok. 130 ręcznych, reszta wzorce i nazwa zastępcza).
+- `autoDevices`: urządzenia z samych nazw kontrolek (dmuchawy, wyłączenie dmuchaw, ogrzewanie, antislip, profile hamulca, ograniczenie prądu, radio, radiostop, wysoki ton syreny), dodawane przy wiązaniu kabiny (`DemoSim::bindCabControls`), więc każdy zaimportowany pojazd je dostaje; `.veh` ma pierwszeństwo. Limit urządzeń 16.
+- Bez funkcji w symulacji: `fuse_bt`, `waterheater_sw`, `universal*`, drzwi, pantografy, falowniki, tempomat, `radiocall1/3` poza dźwiękiem. Test "cab keys" i Debug 102/102.
+
+RAPORT DLA PLAN:
+Przyciski kabiny mają czytelne polskie nazwy, a funkcje podstawowych przełączników (dmuchawy, ogrzewanie, radio, radiostop, antislip, profile hamulca, wysoki ton syreny) włączają się same dla każdego pojazdu importowanego z MaSzyny. Pozostałe klucze (drzwi, pantografy, falowniki itd.) mają nazwę, ale jeszcze nie działają, bo symulacja nie ma tych układów.

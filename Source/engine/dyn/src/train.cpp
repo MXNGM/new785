@@ -16,7 +16,7 @@ void stepDevices(TrainVehicle& veh, bool hasTrain) {
     veh.brakeScale = 1.0;
     veh.auxPower = 0.0;
     veh.radioOn = false;
-    bool stopPressed = false;
+    bool stopPressed = false, blowersOff = false;
     for (const DeviceDef& dev : veh.def.devices) {
         const bool powered = (!dev.needsBattery || veh.diesel.batteryOn) && (!dev.needsRunning || veh.diesel.running) &&
                              veh.diesel.rpm >= dev.minRpm;
@@ -32,6 +32,8 @@ void stepDevices(TrainVehicle& veh, bool hasTrain) {
             veh.forceLimit = std::min(veh.forceLimit, dev.scale);
         } else if (on && dev.type == "brakeprofile") {
             veh.brakeScale = dev.scale;
+        } else if (on && dev.type == "blowersoff") {
+            blowersOff = true;
         } else if (on && dev.type == "radio") {
             veh.radioOn = true;
         } else if (on && dev.type == "radiostop") {
@@ -39,6 +41,12 @@ void stepDevices(TrainVehicle& veh, bool hasTrain) {
         } else if (on && dev.type == "heating" && hasTrain) {
             veh.auxPower += dev.powerKw * 1000.0; // ASSUMPTION: the full rated power while any vehicle is coupled
         }
+    }
+    if (blowersOff) {
+        for (const DeviceDef& dev : veh.def.devices) {
+            if (dev.type == "blower" && dev.controlIndex >= 0) veh.cabExtra[static_cast<std::size_t>(dev.controlIndex)] = 0.f;
+        }
+        anyOn = false;
     }
     veh.diesel.motorBlowers = !anyBlower || anyOn;
     if (stopPressed && veh.radioOn) veh.radioStop = true;

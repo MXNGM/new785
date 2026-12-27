@@ -12,6 +12,7 @@
 #include <random>
 #include <vector>
 
+#include "te/dyn/cab_keys.hpp"
 #include "te/dyn/vehicle_io.hpp"
 #include "te/rail/supported_gauges.hpp"
 
@@ -1083,7 +1084,13 @@ void App::handleInput() {
         const te::TickIndex next = m_sim.currentTick() + 1;
         const te::dyn::TrainControls& c = m_sim.train().controls;
         const bool low = (keys && m_actions.isDown(Action::Horn, in)) || m_panelHorn || m_cabHold == te::assets::kCtlHorn;
-        const bool high = (keys && m_actions.isDown(Action::HornHigh, in)) || m_panelHornHigh || m_cabHornHigh;
+        bool deviceHigh = false;
+        if (const te::dyn::TrainVehicle* hv = m_sim.cabVehicleState()) {
+            for (const te::dyn::DeviceDef& dev : hv->def.devices) {
+                if (dev.type == "hornhigh" && dev.controlIndex >= 0 && hv->cabExtra[static_cast<std::size_t>(dev.controlIndex)] > 0.5f) deviceHigh = true;
+            }
+        }
+        const bool high = (keys && m_actions.isDown(Action::HornHigh, in)) || m_panelHornHigh || m_cabHornHigh || deviceHigh;
         const auto tones = static_cast<te::u8>((low ? 1 : 0) | (high ? 2 : 0));
         if (tones != m_sim.hornTones()) m_commands.push(next, 0, SetHornCommand{tones});
         if (const bool held = (keys && m_actions.isDown(Action::Releaser, in)) || m_panelReleaser || m_cabHold == te::assets::kCtlReleaser;
@@ -2512,10 +2519,7 @@ void App::drawDieselPanel(const te::dyn::Train& train) {
         for (std::size_t gi = 0; gi < m_cabModel->cabNames.size() && gi < cab->cabExtra.size(); ++gi) {
             const std::uint8_t kind = gi < m_cabModel->cabKinds.size() ? m_cabModel->cabKinds[gi] : kCabSwitch;
             if (kind != kCabSwitch && kind != kCabButton && kind != kCabSelector && kind != kCabKnob) continue;
-            std::string name = m_cabModel->cabNames[gi];
-            for (const char* suffix : {"_sw", "_bt"}) {
-                if (name.ends_with(suffix)) name.resize(name.size() - 3);
-            }
+            const std::string name = te::dyn::cabLabel(m_cabModel->cabNames[gi]);
             const bool on = cab->cabExtra[gi] > 0.5f;
             const te::u8 index = static_cast<te::u8>(gi);
             if (kind == kCabSelector || kind == kCabKnob) {

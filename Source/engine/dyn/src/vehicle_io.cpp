@@ -173,7 +173,7 @@ Result<VehicleDef> parseVehicleDef(std::string_view text) {
                     dev.needsRunning = opt.find("running") != std::string::npos;
                 } else return Error{std::format("line {}: unknown device option '{}'", lineNo, opt)};
             }
-            if (d.devices.size() >= 8) return Error{std::format("line {}: at most 8 devices", lineNo)};
+            if (d.devices.size() >= 16) return Error{std::format("line {}: at most 16 devices", lineNo)};
             d.devices.push_back(std::move(dev));
             continue;
         }

@@ -1,3 +1,4 @@
+#include "te/dyn/cab_keys.hpp"
 #include "te/dyn/fiz_import.hpp"
 #include "te/dyn/train.hpp"
 #include "te/rail/curve_builders.hpp"
@@ -547,6 +548,41 @@ TEST_CASE("devices: antislip holds the grip, current limit, brake profile and he
     alone.vehicles[0].cabExtra[3] = 1.f;
     stepTrain(alone, net, kDt, scratch, nullptr, 1.0);
     CHECK(alone.vehicles[0].auxPower == doctest::Approx(0.0));
+}
+
+TEST_CASE("cab keys: Polish labels and devices derived from control names") {
+    using namespace te::dyn;
+    CHECK(cabLabel("fuse_bt") == "Bezpiecznik nadmiarowy (reset)");
+    CHECK(cabLabel("RadioStop_sw") == "RADIOSTOP");
+    CHECK(cabLabel("universal7") == "Uniwersalny 7");
+    CHECK(cabLabel("i-radio") == "Kontrolka: Radio");
+    CHECK(cabLabel("some_odd_sw") == "Some odd");
+    const std::vector<std::string> names{"motorblowersfront_sw", "i-motorblowers", "motorblowersrear_sw", "motorblowersalloff_sw", "whistle_bt",
+                                         "antislip_bt", "brakeprofileg_sw", "radio_sw", "i-radio", "fuse_bt"};
+    DeviceDef explicitBlower;
+    explicitBlower.type = "blower";
+    explicitBlower.control = "motorblowersrear_sw";
+    const auto devices = autoDevices(names, {explicitBlower});
+    const auto type = [&](const char* control) -> const DeviceDef* {
+        for (const DeviceDef& d : devices) {
+            if (d.control == control) return &d;
+        }
+        return nullptr;
+    };
+    REQUIRE(type("motorblowersfront_sw"));
+    CHECK(type("motorblowersfront_sw")->lamp == "i-motorblowers");
+    CHECK(type("motorblowersfront_sw")->needsRunning);
+    CHECK(type("motorblowersrear_sw") == nullptr);
+    REQUIRE(type("motorblowersalloff_sw"));
+    CHECK(type("motorblowersalloff_sw")->type == "blowersoff");
+    REQUIRE(type("whistle_bt"));
+    CHECK(type("whistle_bt")->type == "hornhigh");
+    REQUIRE(type("antislip_bt"));
+    REQUIRE(type("brakeprofileg_sw"));
+    CHECK(type("brakeprofileg_sw")->scale == doctest::Approx(0.85));
+    REQUIRE(type("radio_sw"));
+    CHECK(type("radio_sw")->lamp == "i-radio");
+    CHECK(type("fuse_bt") == nullptr);
 }
 
 TEST_CASE("skid: a hand-braked empty wagon slides on leaves and stops later than on dry rail") {

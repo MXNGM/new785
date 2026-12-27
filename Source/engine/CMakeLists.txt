@@ -57,6 +57,7 @@ te_add_module(rail
 te_add_module(dyn
     SOURCES
         dyn/src/air_brake.cpp
+        dyn/src/cab_keys.cpp
         dyn/src/diesel_electric.cpp
         dyn/src/vehicle_def.cpp
         dyn/src/chain.cpp

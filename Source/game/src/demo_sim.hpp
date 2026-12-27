@@ -7,6 +7,7 @@
 #include "commands.hpp"
 #include "demo_track.hpp"
 
+#include "te/dyn/cab_keys.hpp"
 #include "te/dyn/train_system.hpp"
 #include "te/rail/track_network.hpp"
 #include "te/world/platform.hpp"
@@ -81,6 +82,9 @@ public:
             }
             return -1;
         };
+        if (!v->def.devices.empty() || !names.empty()) {
+            for (te::dyn::DeviceDef& d : te::dyn::autoDevices(names, v->def.devices)) v->def.devices.push_back(std::move(d));
+        }
         for (te::dyn::DeviceDef& d : v->def.devices) {
             d.controlIndex = find(d.control);
             d.lampIndex = d.lamp.empty() ? -1 : find(d.lamp);
