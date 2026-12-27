@@ -154,3 +154,10 @@ trójkąty. Cel: ≤ 32 draw calle na pojazd (GTX 960).
 5. Hierarchia: koła, wózki, `_on` / `_off`, LOD (macierze w buforze pojazdu, zero alokacji w klatce).
 6. M+: normalmapy w shaderze, światła, dym, kabina + `cab.txt`, dźwięk (`sounds.txt`, miniaudio),
    `.fiz → .veh`.
+
+## 6. Kabina generyczna i dźwięki pojazdu (S3.6)
+
+- **Kontrolki kabiny:** wszystkie klucze `.mmd` z `rot`/`mov` albo `i-*` bez wbudowanego znaczenia lądują w `Model785::cabControls` (`.785m` v7, max 64). Rodzaj z nazwy klucza (przycisk, przełącznik, lampka, wskaźnik, dźwignia, selektor 1..10, pokrętło 0..1), szczegóły: `Documentation/formats/785m.md`, `Program/modules/assets-import/how_dF.md`.
+- **Kąt obrotu** w MaSzynie: `(offset + skala x wartość) x 360` stopni (`vehicle/Gauge.cpp`), a wartość to natywna pozycja (nastawnik: pozycja, hamulec pomocniczy: 0..10, kanał radia: 1..10, głośność: 0..1). Dlatego importer mnoży skalę `localbrake` przez 10.
+- **Dźwięki spoza `.mmd` sound-kluczy:** `radiocall3` (`24150_koliber_zew3`) dokłada importer, gdy jest `radiocall3_sw`. `localbrakesound` zapisane jako `soundset` nie jest czytane (dopisać do `sounds.txt` ręcznie).
+- **Źródło prawdy o znaczeniu dźwięków i kontrolek:** repozytorium `MaSzyna-EU07/maszyna` (`vehicle/Train.cpp`, `vehicle/DynObj.cpp`, `McZapkie/hamulce.cpp`, `vehicle/Gauge.cpp`); czytać tam, zamiast zgadywać.
