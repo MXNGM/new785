@@ -1664,6 +1664,30 @@ private:
             const double roof = cls && cls->flat ? 0.0 : houseRoof(*w, h, ring);
             m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name : std::string()});
         }
+        // Buildings mapped as multipolygon relations (tags on the relation): every outer ring is a building. Courtyards are not
+        // modelled, so a relation whose inner rings take more than 12% of its outer ring is skipped instead of being filled in.
+        for (const Element& el : m_data.elements) {
+            const auto b = el.tag("building");
+            if (el.type != ElementType::Relation || el.tag("type") != "multipolygon" || b.empty() || b == "no" || !objectModel(el).empty()) continue;
+            double holeArea = 0.0;
+            for (const auto& h : assembleRings(memberWays(el, false))) holeArea += std::abs(polygonArea(h));
+            for (auto& ring : assembleRings(memberWays(el, true))) {
+                if (ring.size() < 3) continue;
+                if (holeArea > 0.12 * std::abs(polygonArea(ring))) {
+                    ++m_buildingsSkipped;
+                    continue;
+                }
+                if (!buildingOk(ring)) {
+                    ++m_buildingsSkipped;
+                    continue;
+                }
+                const BuildingClass* cls = classify(el);
+                double h = explicitHeight(el);
+                if (h <= 0.0) h = cls ? cls->height : buildingHeight(el);
+                const double roof = cls && cls->flat ? 0.0 : houseRoof(el, h, ring);
+                m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name : std::string()});
+            }
+        }
         for (usize bi = 0; bi < m_buildings.size(); ++bi) {
             const auto& ring = m_buildings[bi].ring;
             V lo{kInf, kInf}, hi{-kInf, -kInf};

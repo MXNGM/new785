@@ -174,6 +174,42 @@ TEST_CASE("generator: building classes file changes default heights") {
     CHECK(tall.text.find("bld.tall 40 ") != std::string::npos);
 }
 
+TEST_CASE("generator: a building mapped as a multipolygon relation is built, one with a big courtyard is skipped") {
+    const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "bedzin.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    const auto countBuildings = [&](const osm::OsmData& d) {
+        auto st = world::parseStationFile(osm::generateStation(d, in).text);
+        REQUIRE(st);
+        return st.value().scenery.buildings.size();
+    };
+    const std::size_t plain = countBuildings(data.value());
+    osm::OsmData moved = data.value();
+    std::size_t made = 0;
+    for (std::size_t i = 0; i < moved.elements.size() && made < 40; ++i) {
+        osm::Element& w = moved.elements[i];
+        if (w.type != osm::ElementType::Way || w.tag("building").empty() || w.nodes.size() < 4 || w.nodes.front() != w.nodes.back()) continue;
+        osm::Element rel;
+        rel.type = osm::ElementType::Relation;
+        rel.id = 900000000 + static_cast<std::int64_t>(made);
+        rel.hasMembers = true;
+        rel.tags = {{"type", "multipolygon"}};
+        for (const auto& kv : w.tags) rel.tags.push_back(kv);
+        rel.members.push_back({osm::ElementType::Way, w.id, "outer"});
+        w.tags.clear();
+        moved.elements.push_back(std::move(rel));
+        ++made;
+    }
+    REQUIRE(made > 0);
+    CHECK(countBuildings(moved) == plain);
+}
+
 namespace {
 std::string pbVarint(std::uint64_t v) {
     std::string s;

@@ -135,3 +135,11 @@ Przyciski kabiny mają czytelne polskie nazwy, a funkcje podstawowych przełącz
 
 RAPORT DLA PLAN:
 Generator ma teraz trzy stopnie: Overpass, oficjalne API OSM (sam obszar), a przy braku obu okno z prośbą o plik PBF. Dowolne miejsce na świecie działa bez ręcznego pobierania, dopóki któryś serwer odpowiada. Nie sprawdzone w uruchomionym generatorze.
+
+## S1.2 budynki z relacji multipolygon (2026-12-27)
+- `station_generator.cpp::buildBuildings`: budynek zapisany jako relacja `type=multipolygon` z tagiem `building` (tagi na relacji) daje budynek z każdego pierścienia `outer`; wysokość, klasa i dach jak dla linii. Relacje z dziedzińcem większym niż 12% pola obrysu są pomijane (format `.stn` nie ma otworów), liczone w `skipped`. Dane lokalne: bedzin 5 takich relacji (4 z otworami), dabrowa 8 (6), zawiercie 7 (3), więc większość nadal odpada.
+- Test "generator: a building mapped as a multipolygon relation ..." (przekształca 40 budynków z linii w relacje, liczba budynków bez zmian). Debug 103/103.
+- Nie zrobione z S1.2: otwory w budynkach (format `.stn` i renderer), `building:colour` / `roof:colour` (wymaga koloru wierzchołków albo materiałów, decyzja właściciela), elementy dachów `c_roof_*`, nowe materiały terenu (paint ma 4 sloty: piasek, trawa, żwir, asfalt; więcej wymaga rozszerzenia `kPaintMaterials`, palety edytora i formatu), `barrier=hedge`, semafory `ps2_rail`, zrzuty przed/po.
+
+RAPORT DLA PLAN:
+S1.2 posunięte o budynki z relacji multipolygon (bez dziedzińców). Reszta punktu 1 (kolory budynków, dachy, więcej materiałów terenu, żywopłoty, semafory, otwory w budynkach) czeka; część wymaga decyzji właściciela (kolor wierzchołków, rozszerzenie formatu).
