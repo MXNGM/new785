@@ -541,6 +541,7 @@ struct PropOut {
     V p;
     double yaw;
     double height = 0.0, diameter = 0.0;
+    double elevation = 0.0; // standing on a roof [m above the ground]
 };
 
 std::string pts2(const std::vector<V>& pts) {
@@ -583,6 +584,7 @@ public:
         buildTrees();
         buildFences();
         buildProps();
+        buildRoofProps();
         buildObjects();
         buildLineside();
         GeneratorResult r;
@@ -1625,6 +1627,50 @@ private:
         return "@" + std::string(best);
     }
 
+    // "^kind" (a roof texture of the pack: tiles_red, tiles_brown, slate, metal_grey, metal_rust, flat_tar, flat_gravel, copper)
+    // from roof:material and roof:colour, "" when neither says anything usable.
+    static std::string roofSuffix(const Element& w) {
+        std::string m(w.tag("roof:material"));
+        std::string c(w.tag("roof:colour"));
+        if (c.empty()) c = std::string(w.tag("roof:color"));
+        for (char& ch : m) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        for (char& ch : c) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        // colour class: 0 unknown, 1 red / orange, 2 brown, 3 grey / black, 4 green, 5 white / light
+        int tone = 0;
+        static const std::map<std::string, int> kNames{{"red", 1}, {"orange", 1}, {"brown", 2}, {"maroon", 2}, {"grey", 3}, {"gray", 3},
+                                                       {"black", 3}, {"darkgrey", 3}, {"darkgray", 3}, {"silver", 5}, {"white", 5}, {"green", 4}};
+        if (const auto it = kNames.find(c); it != kNames.end()) {
+            tone = it->second;
+        } else if (!c.empty() && c[0] == '#' && (c.size() == 7 || c.size() == 4)) {
+            std::string hex;
+            for (usize i = 1; i < c.size(); ++i) {
+                if (!std::isxdigit(static_cast<unsigned char>(c[i]))) return {};
+                hex += c[i];
+                if (c.size() == 4) hex += c[i];
+            }
+            const int r = std::stoi(hex.substr(0, 2), nullptr, 16), g = std::stoi(hex.substr(2, 2), nullptr, 16), b = std::stoi(hex.substr(4, 2), nullptr, 16);
+            const int mx = std::max({r, g, b}), mn = std::min({r, g, b});
+            if (mx - mn < 28) tone = mx < 110 ? 3 : 5;
+            else if (g > r && g >= b) tone = 4;
+            else if (r > g + 20 && r > b + 20) tone = r > 150 ? 1 : 2;
+        }
+        std::string kind;
+        if (oneOf(m, {"roof_tiles", "tiles", "tile", "clay_tiles"})) kind = tone == 2 ? "tiles_brown" : "tiles_red";
+        else if (oneOf(m, {"slate", "stone", "stone_slate"})) kind = "slate";
+        else if (oneOf(m, {"metal", "metal_sheet", "steel", "zinc", "tin", "aluminium", "eternit", "asbestos", "concrete"})) kind = tone == 2 || tone == 1 ? "metal_rust" : "metal_grey";
+        else if (oneOf(m, {"tar_paper", "bitumen", "asphalt", "roofing_felt", "felt"})) kind = "flat_tar";
+        else if (oneOf(m, {"gravel", "stone_gravel"})) kind = "flat_gravel";
+        else if (m == "copper") kind = "copper";
+        else if (m.empty()) {
+            if (tone == 1) kind = "tiles_red";
+            else if (tone == 2) kind = "tiles_brown";
+            else if (tone == 3) kind = "slate";
+            else if (tone == 4) kind = "copper";
+            else if (tone == 5) kind = "metal_grey";
+        }
+        return kind.empty() ? std::string() : "^" + kind;
+    }
+
     static double explicitHeight(const Element& w) {
         if (const auto h = num(w.tag("height")); h && *h > 0) return *h;
         if (const auto lv = num(w.tag("building:levels")); lv && *lv > 0) return *lv * 3.0 + 1.0;
@@ -1708,7 +1754,7 @@ private:
             double h = explicitHeight(*w);
             if (h <= 0.0) h = cls ? cls->height : buildingHeight(*w);
             const double roof = cls && cls->flat ? 0.0 : houseRoof(*w, h, ring);
-            m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(*w) : std::string()});
+            m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(*w) + roofSuffix(*w) : std::string()});
         }
         // Buildings mapped as multipolygon relations (tags on the relation): every outer ring is a building. Courtyards are not
         // modelled, so a relation whose inner rings take more than 12% of its outer ring is skipped instead of being filled in.
@@ -1731,7 +1777,7 @@ private:
                 double h = explicitHeight(el);
                 if (h <= 0.0) h = cls ? cls->height : buildingHeight(el);
                 const double roof = cls && cls->flat ? 0.0 : houseRoof(el, h, ring);
-                m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(el) : std::string()});
+                m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(el) + roofSuffix(el) : std::string()});
             }
         }
         for (usize bi = 0; bi < m_buildings.size(); ++bi) {
@@ -1745,6 +1791,56 @@ private:
                 for (i64 iz = static_cast<i64>(floorDiv(lo.y, 25)); iz <= static_cast<i64>(floorDiv(hi.y, 25)); ++iz) {
                     m_bldCells[cellKey(ix, iz)].push_back(bi);
                 }
+            }
+        }
+    }
+
+    // Chimneys and antennas on gable roofs, vents, air conditioners and antennas on flat roofs (pack ps2_buildings models c_roof_*).
+    void buildRoofProps() {
+        constexpr usize kMaxRoofProps = 700;
+        Rng rnd(static_cast<u64>(m_in.seed) * 0x2545F4914F6CDD1Dull + 0x726f6f66ull);
+        usize count = 0;
+        for (const BuildingOut& b : m_buildings) {
+            if (count >= kMaxRoofProps) break;
+            if (b.cls.empty() || b.ring.size() < 3) continue;
+            const double area = std::abs(polygonArea(b.ring));
+            if (area < 30.0) continue;
+            V c{0.0};
+            for (const V& q : b.ring) c += q;
+            c /= static_cast<double>(b.ring.size());
+            V dir{1.0, 0.0};
+            double longest = 0.0;
+            for (usize i = 0; i < b.ring.size(); ++i) {
+                const V e = b.ring[(i + 1) % b.ring.size()] - b.ring[i];
+                if (const double l = std::hypot(e.x, e.y); l > longest) {
+                    longest = l;
+                    dir = e / l;
+                }
+            }
+            const V perp{-dir.y, dir.x};
+            double aLo = 0.0, aHi = 0.0, pLo = 0.0, pHi = 0.0;
+            for (const V& q : b.ring) {
+                const V r = q - c;
+                aLo = std::min(aLo, r.x * dir.x + r.y * dir.y);
+                aHi = std::max(aHi, r.x * dir.x + r.y * dir.y);
+                pLo = std::min(pLo, r.x * perp.x + r.y * perp.y);
+                pHi = std::max(pHi, r.x * perp.x + r.y * perp.y);
+            }
+            auto put = [&](const char* model, V p, double lift) {
+                if (!pointInRing(p, b.ring) || count >= kMaxRoofProps) return;
+                m_props.push_back({model, p, rnd.uniform(0.0, 360.0), 0.0, 0.0, lift});
+                ++count;
+            };
+            if (b.roof > 0.0) {
+                if (rnd.random() < 0.6) put("c_roof_chimney", c + dir * ((rnd.random() < 0.5 ? aLo : aHi) * 0.55), b.h + b.roof * 0.85);
+                if (area > 60.0 && rnd.random() < 0.12) put("c_roof_antenna", c + dir * (aHi * 0.2), b.h + b.roof);
+            } else {
+                const int n = area > 400.0 ? 3 : area > 120.0 ? 2 : 1;
+                for (int k = 0; k < n; ++k) {
+                    const V p = c + dir * rnd.uniform(aLo * 0.6, aHi * 0.6) + perp * rnd.uniform(pLo * 0.6, pHi * 0.6);
+                    put(rnd.random() < 0.5 ? "c_roof_vent" : "c_roof_ac", p, b.h);
+                }
+                if (b.h > 12.0 && rnd.random() < 0.4) put("c_roof_antenna", c, b.h);
             }
         }
     }
@@ -2246,7 +2342,8 @@ private:
         for (const auto& [kind, run] : m_fences) line(std::format("fence {} ", kind) + pts2(run));
         for (const auto& p : m_props) {
             std::string l = std::format("prop {} {:.2f} {:.2f} {:.1f}", p.model, p.p.x, p.p.y, p.yaw);
-            if (p.height > 0.0 || p.diameter > 0.0) l += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
+            if (p.height > 0.0 || p.diameter > 0.0 || p.elevation > 0.0) l += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
+            if (p.elevation > 0.0) l += std::format(" {:.1f}", p.elevation);
             line(l);
         }
         return out;

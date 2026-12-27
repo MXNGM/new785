@@ -184,6 +184,7 @@ Result<StationFile> parseStationFile(std::string_view text) {
             ok = ss.word(p.model) && ss.num(p.x) && ss.num(p.z) && ss.num(yawDeg) && !p.model.empty();
             p.yaw = yawDeg * 0.017453292519943295;
             if (ok && !ss.atEnd()) ok = ss.num(p.height) && ss.num(p.diameter) && p.height >= 0.0 && p.diameter >= 0.0;
+            if (ok && !ss.atEnd()) ok = ss.num(p.elevation) && p.elevation >= 0.0;
             if (ok) out.scenery.props.push_back(std::move(p));
         } else if (kind == "gp") {
             int material = 0, z = 0, x = 0, count = 0;
@@ -323,7 +324,8 @@ std::string formatStationFile(const StationFile& st) {
     }
     for (const Prop& p : st.scenery.props) {
         out += std::format("prop {} {:.2f} {:.2f} {:.1f}", p.model, p.x, p.z, p.yaw * 57.29577951308232);
-        if (p.height > 0.0 || p.diameter > 0.0) out += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
+        if (p.height > 0.0 || p.diameter > 0.0 || p.elevation > 0.0) out += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
+        if (p.elevation > 0.0) out += std::format(" {:.1f}", p.elevation);
         out += '\n';
     }
     for (const Connector& c : st.connectors) {

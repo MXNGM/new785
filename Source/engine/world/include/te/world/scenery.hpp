@@ -60,6 +60,7 @@ struct Prop {
     double x = 0, z = 0;
     double yaw = 0; // radians, about +y
     double height = 0, diameter = 0; // metres, 0 = model size (scaled models: pack points.txt)
+    double elevation = 0;            // metres above the ground (a prop standing on a roof)
 };
 
 struct Tree {

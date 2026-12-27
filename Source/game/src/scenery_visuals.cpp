@@ -654,7 +654,7 @@ struct BuildingSinks {
 
 constexpr double kClassRoofUvPerMeter = 0.25;
 
-void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, int tint) {
+void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, int tint, const std::string& roofOverride) {
     if (b.points.size() < 3) return;
     std::vector<Point2> pts = b.points;
     if (te::world::polygonArea(pts) < 0.0) std::reverse(pts.begin(), pts.end());
@@ -663,7 +663,8 @@ void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, i
     const u32 h0 = hashPoint(pts[0].x, pts[0].z);
     static constexpr std::array<const char*, 3> kGableRoofs{"tiles_red", "tiles_brown", "slate"};
     static constexpr std::array<const char*, 3> kFlatRoofs{"flat_tar", "flat_gravel", "metal_grey"};
-    const char* roofName = b.roof > 0.0 ? kGableRoofs[(h0 >> 4) % 3] : kFlatRoofs[(h0 >> 4) % 3];
+    std::string roofName = b.roof > 0.0 ? kGableRoofs[(h0 >> 4) % 3] : kFlatRoofs[(h0 >> 4) % 3];
+    if (!roofOverride.empty() && g_tables.roofIndex.contains(roofOverride)) roofName = roofOverride;
     const auto ri = g_tables.roofIndex.find(roofName);
     MeshData& roofMesh = (ri != g_tables.roofIndex.end() ? s.roofKinds[static_cast<std::size_t>(ri->second)] : s.roofs).at(pts[0].x, pts[0].z);
     const glm::dvec3 origin = ChunkedMeshes::origin(pts[0].x, pts[0].z);
@@ -727,17 +728,21 @@ void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, i
 }
 
 void addBuilding(BuildingSinks& s, const te::world::Building& b) {
+    // Class text: <class>[@<wall tint hex>][^<roof kind>]
     const std::size_t at = b.cls.find('@');
-    const std::string name = b.cls.substr(0, at);
+    const std::size_t hat = b.cls.find('^');
+    const std::string name = b.cls.substr(0, std::min(at, hat));
+    const std::string roofKind = hat == std::string::npos ? std::string() : b.cls.substr(hat + 1);
     int tint = 0;
     if (at != std::string::npos) {
+        const std::string_view hex = std::string_view(b.cls).substr(at + 1, (hat != std::string::npos && hat > at ? hat : b.cls.size()) - at - 1);
         for (std::size_t k = 0; k < te::kBuildingTints.size(); ++k) {
-            if (te::kBuildingTints[k] == std::string_view(b.cls).substr(at + 1)) tint = static_cast<int>(k) + 1;
+            if (te::kBuildingTints[k] == hex) tint = static_cast<int>(k) + 1;
         }
     }
     const auto ci = name.empty() ? g_tables.classIndex.end() : g_tables.classIndex.find(name);
     if (ci == g_tables.classIndex.end()) addLegacyBuilding(s.walls, s.roofs, b);
-    else addClassBuilding(s, b, ci->second, tint);
+    else addClassBuilding(s, b, ci->second, tint, roofKind);
 }
 
 // Box from y0 to y1 around the segment a-c (half thickness `half`), sides and top only.

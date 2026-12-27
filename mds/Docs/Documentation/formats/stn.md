@@ -10,3 +10,7 @@ Komórki 1 m (przebieg `liczba` komórek w osi x od `x`, wiersz `z`). Materiały
 
 ## Kolor ścian budynku (`bld.<klasa>@<hex>`)
 Budynek z tagiem `building:colour` (nazwa albo `#rgb`/`#rrggbb`) dostaje po klasie przyrostek `@rrggbb`, np. `bld.tenement@b84a3a 12.00 x z ...`. Hex to najbliższy z 10 odcieni z `Source/engine/core/include/te/core/building_tints.hpp` (biały, kremowy, żółty, pomarańczowy, czerwony, brązowy, szary, zielony, niebieski, różowy). Gra tworzy po jednym materiale elewacji na klasę i odcień (mnożnik koloru tekstury, 70% odcienia). Nieznany odcień albo klasa bez tekstury: ściany jak bez koloru. Stare pliki bez `@` bez zmian. `roof:colour` jeszcze nie jest obsługiwane.
+
+## Rodzaj dachu i rekwizyty na dachach
+- Klasa budynku może mieć przyrostek `^<rodzaj dachu>` (po ewentualnym `@<hex>`): `bld.house@e8c860^slate`. Rodzaje to tekstury dachów paczki (`roofs.txt`: `tiles_red`, `tiles_brown`, `slate`, `metal_grey`, `metal_rust`, `flat_tar`, `flat_gravel`, `copper`). Generator wybiera go z `roof:material` (np. `roof_tiles`, `slate`, `metal`) i `roof:colour` (czerwony, brązowy, szary, zielony, biały); bez tagów gra losuje jak dotąd.
+- `prop <model> x z yaw [wysokość średnica [podniesienie]]`: czwarte pole opcjonalne to wysokość nad ziemią w metrach (rekwizyt stojący na dachu). Generator stawia na dachach `c_roof_chimney` (dachy dwuspadowe), `c_roof_vent`, `c_roof_ac`, `c_roof_antenna` (dachy płaskie, wysokie budynki), do 700 sztuk na stację.

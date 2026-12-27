@@ -211,14 +211,21 @@ TEST_CASE("generator: building:colour picks a wall tint written after @ in the c
     for (osm::Element& e : tinted.elements) {
         if (e.type == osm::ElementType::Way && !e.tag("building").empty()) {
             e.tags.emplace_back("building:colour", n % 2 ? "red" : "#e8c860");
+            e.tags.emplace_back(n % 3 == 0 ? "roof:material" : "roof:colour", n % 3 == 0 ? "slate" : "#c05030");
             ++n;
         }
     }
     const auto gen = osm::generateStation(tinted, in);
     CHECK(gen.text.find("@b84a3a") != std::string::npos);
     CHECK(gen.text.find("@e8c860") != std::string::npos);
+    CHECK(gen.text.find("^slate") != std::string::npos);
+    CHECK(gen.text.find("^tiles_red") != std::string::npos);
+    CHECK(gen.text.find("prop c_roof_") != std::string::npos);
     auto st = world::parseStationFile(gen.text);
     REQUIRE(st);
+    int liftedProps = 0;
+    for (const auto& p : st.value().scenery.props) liftedProps += p.elevation > 0.0 ? 1 : 0;
+    CHECK(liftedProps > 0);
     bool tintedClass = false;
     for (const auto& b : st.value().scenery.buildings) tintedClass = tintedClass || b.cls.find('@') != std::string::npos;
     CHECK(tintedClass);
