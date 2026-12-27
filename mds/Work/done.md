@@ -172,3 +172,11 @@ Budynki z `building:colour` dostają odcień ścian (10 odcieni), niezależnie o
 - Rekwizyty na dachach: pole `elevation` w `Prop` / `.stn` (`prop ... wys. śr. podniesienie`), generator (`buildRoofProps`) stawia komin na dachach dwuspadowych oraz wentylator, klimatyzator i antenę na płaskich (do 700 na stację, deterministycznie z seedu). Zrzut Dąbrowy: kominy stoją na kalenicy.
 - Testy: rozszerzony test koloru ścian (dachy i podniesione rekwizyty), 10 filtrowanych testów OK.
 - Nie zrobione z S1.2: otwory w budynkach, `barrier=hedge`, lukarny i świetliki, budynki Kenneya wg obrysu.
+
+## S1.2 dziedzińce w budynkach (2026-12-27)
+- Relacje multipolygon z otworami: `bridgeHoles` w `station_generator.cpp` łączy otwór z obrysem mostkiem zerowej szerokości (jeden pierścień z podwojonymi punktami), bez zmian formatu i renderera. Zamiast pomijania relacji z dużym dziedzińcem budynek jest budowany. Zrzut: dach z dziurą nad dziedzińcem OK.
+- W danych Dąbrowy tylko 1 budynek z dziedzińcem leży w obszarze stacji. Test "courtyard buildings become one ring ..." (Dąbrowa) i 2 pozostałe testy relacji OK.
+- Nie zrobione z S1.2: `barrier=hedge`, lukarny i świetliki, budynki Kenneya wg obrysu, zrzuty przed/po. Semaforów nie robię.
+
+RAPORT DLA PLAN:
+S1.2 prawie zamknięte: kolory ścian i dachów, rodzaje dachów, elementy na dachach, materiały terenu, relacje multipolygon z dziedzińcami, odstęp budynków od dróg. Zostały żywopłoty, lukarny i budynki Kenneya wg obrysu (opcjonalnie) oraz semafory, których właściciel nie chce.

@@ -214,6 +214,51 @@ double polygonArea(const std::vector<V>& ring) {
     return 0.5 * s;
 }
 
+// A polygon with holes as one weakly simple ring: each hole is joined to the outline by a zero-width bridge (the bridge
+// vertices appear twice), so walls and the roof of a courtyard building need no hole support. Empty when a hole cannot be joined.
+std::vector<V> bridgeHoles(std::vector<V> outer, std::vector<std::vector<V>> holes) {
+    if (polygonArea(outer) < 0.0) std::reverse(outer.begin(), outer.end());
+    for (auto& h : holes) {
+        if (polygonArea(h) > 0.0) std::reverse(h.begin(), h.end());
+    }
+    const auto same = [](V a, V b) { return std::hypot(a.x - b.x, a.y - b.y) < 1e-6; };
+    const auto crosses = [&](V p, V q, const std::vector<V>& ring) {
+        for (usize i = 0; i < ring.size(); ++i) {
+            const V u = ring[i], v = ring[(i + 1) % ring.size()];
+            if (same(u, p) || same(u, q) || same(v, p) || same(v, q)) continue;
+            if (segSegT(p, q, u, v)) return true;
+        }
+        return false;
+    };
+    for (usize hi = 0; hi < holes.size(); ++hi) {
+        const std::vector<V>& hole = holes[hi];
+        if (hole.size() < 3) return {};
+        std::vector<std::tuple<double, usize, usize>> pairs;
+        for (usize a = 0; a < outer.size(); ++a) {
+            for (usize b = 0; b < hole.size(); ++b) pairs.emplace_back(std::hypot(outer[a].x - hole[b].x, outer[a].y - hole[b].y), a, b);
+        }
+        std::sort(pairs.begin(), pairs.end());
+        bool joined = false;
+        for (const auto& [d, a, b] : pairs) {
+            (void)d;
+            const V p = outer[a], q = hole[b];
+            const V mid = (p + q) * 0.5;
+            if (!pointInRing(mid, outer) || pointInRing(mid, hole) || crosses(p, q, outer) || crosses(p, q, hole)) continue;
+            bool clear = true;
+            for (usize o = hi + 1; o < holes.size() && clear; ++o) clear = !crosses(p, q, holes[o]);
+            if (!clear) continue;
+            std::vector<V> merged(outer.begin(), outer.begin() + static_cast<std::ptrdiff_t>(a) + 1);
+            for (usize k = 0; k <= hole.size(); ++k) merged.push_back(hole[(b + k) % hole.size()]);
+            merged.insert(merged.end(), outer.begin() + static_cast<std::ptrdiff_t>(a), outer.end());
+            outer = std::move(merged);
+            joined = true;
+            break;
+        }
+        if (!joined) return {};
+    }
+    return outer;
+}
+
 std::pair<double, double> obbWidth(const std::vector<V>& ring, double area) {
     bool have = false;
     double bestArea = 0.0, bestWidth = 0.0;
@@ -1756,18 +1801,24 @@ private:
             const double roof = cls && cls->flat ? 0.0 : houseRoof(*w, h, ring);
             m_buildings.push_back({h, std::move(ring), roof, cls ? cls->name + tintSuffix(*w) + roofSuffix(*w) : std::string()});
         }
-        // Buildings mapped as multipolygon relations (tags on the relation): every outer ring is a building. Courtyards are not
-        // modelled, so a relation whose inner rings take more than 12% of its outer ring is skipped instead of being filled in.
+        // Buildings mapped as multipolygon relations (tags on the relation): every outer ring is a building; inner rings
+        // (courtyards) are joined to the outline by zero-width bridges (bridgeHoles).
         for (const Element& el : m_data.elements) {
             const auto b = el.tag("building");
             if (el.type != ElementType::Relation || el.tag("type") != "multipolygon" || b.empty() || b == "no" || !objectModel(el).empty()) continue;
-            double holeArea = 0.0;
-            for (const auto& h : assembleRings(memberWays(el, false))) holeArea += std::abs(polygonArea(h));
+            const auto holes = assembleRings(memberWays(el, false));
             for (auto& ring : assembleRings(memberWays(el, true))) {
                 if (ring.size() < 3) continue;
-                if (holeArea > 0.12 * std::abs(polygonArea(ring))) {
-                    ++m_buildingsSkipped;
-                    continue;
+                std::vector<std::vector<V>> mine;
+                for (const auto& h : holes) {
+                    if (h.size() >= 3 && pointInRing(h[0], ring)) mine.push_back(h);
+                }
+                if (!mine.empty()) {
+                    ring = bridgeHoles(std::move(ring), std::move(mine));
+                    if (ring.size() < 3) {
+                        ++m_buildingsSkipped;
+                        continue;
+                    }
                 }
                 if (!buildingOk(ring)) {
                     ++m_buildingsSkipped;

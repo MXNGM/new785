@@ -262,6 +262,32 @@ TEST_CASE("generator: building walls stay off the road surface") {
     CHECK(inside == 0);
 }
 
+TEST_CASE("generator: courtyard buildings become one ring with a bridge to the hole") {
+    const std::vector<std::filesystem::path> files{kOsm / "dabrowa_gornicza.json.gz", kOsm / "dabrowa_gornicza_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "dabrowa_gornicza.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    in.buildingClasses = "tall 20 flat building=yes,house,residential,apartments,industrial,retail,commercial,public,school,church\n";
+    auto st = world::parseStationFile(osm::generateStation(data.value(), in).text);
+    REQUIRE(st);
+    int bridged = 0;
+    for (const auto& b : st.value().scenery.buildings) {
+        bool repeated = false;
+        for (std::size_t i = 0; i < b.points.size() && !repeated; ++i) {
+            for (std::size_t j = i + 2; j < b.points.size(); ++j) {
+                if (std::hypot(b.points[i].x - b.points[j].x, b.points[i].z - b.points[j].z) < 0.02) repeated = true;
+            }
+        }
+        bridged += repeated ? 1 : 0;
+    }
+    CHECK(bridged > 0);
+}
+
 TEST_CASE("generator: a building mapped as a multipolygon relation is built, one with a big courtyard is skipped") {
     const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
     auto data = osm::loadOsmFiles(files);
