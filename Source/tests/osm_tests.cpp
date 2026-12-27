@@ -174,6 +174,26 @@ TEST_CASE("generator: building classes file changes default heights") {
     CHECK(tall.text.find("bld.tall 40 ") != std::string::npos);
 }
 
+TEST_CASE("generator: land use paints concrete (industrial) and the new materials load") {
+    const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "bedzin.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    const auto gen = osm::generateStation(data.value(), in);
+    CHECK(gen.text.find("gp 6 ") != std::string::npos);
+    auto st = world::parseStationFile(gen.text);
+    REQUIRE(st);
+    bool concrete = false;
+    for (const auto& c : st.value().scenery.paint) concrete = concrete || c.material == 6;
+    CHECK(concrete);
+    CHECK(world::kPaintMaterials == 7);
+}
+
 TEST_CASE("generator: a building mapped as a multipolygon relation is built, one with a big courtyard is skipped") {
     const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
     auto data = osm::loadOsmFiles(files);

@@ -143,3 +143,12 @@ Generator ma teraz trzy stopnie: Overpass, oficjalne API OSM (sam obszar), a prz
 
 RAPORT DLA PLAN:
 S1.2 posunięte o budynki z relacji multipolygon (bez dziedzińców). Reszta punktu 1 (kolory budynków, dachy, więcej materiałów terenu, żywopłoty, semafory, otwory w budynkach) czeka; część wymaga decyzji właściciela (kolor wierzchołków, rozszerzenie formatu).
+
+## S1.2 więcej materiałów terenu (2026-12-27)
+- Malowanie podłoża ma 7 materiałów (było 4): dodane 5 pole orne, 6 beton, 7 goła ziemia (`kPaintMaterials`, tekstury proceduralne w `scenery_visuals.cpp`, paleta i kolor kursora w `track_editor.cpp`; sloty meshy 6..12 wolne). Format `.stn` bez zmian (starsze pliki ładują się jak dotąd), opis w `formats/stn.md`.
+- Generator (`paintLines`): najpierw szeroki teren (`farmland` 5, `industrial`/`retail`/`commercial` 6, `farmyard` 7), potem szczegóły (parking 4, piasek/plaża/plac zabaw 1, budowa/nieużytki/kamieniołom/skała 3, targ i `place=square` 6). Pozostałe `landuse` (trawa, łąka, park, cmentarz) zostają trawą.
+- Test: Będzin daje `gp 6`, 7 materiałów ładuje się. Debug 104/104, build gry i edytora OK. Wyglądu w grze nie oglądałem ani nie robiłem zrzutów.
+- Nie zrobione z S1.2: otwory w budynkach, `building:colour`/`roof:colour`, elementy dachów, `barrier=hedge`, semafory, zrzuty przed/po.
+
+RAPORT DLA PLAN:
+Teren ma więcej materiałów (pole, beton, ziemia), a generator maluje nimi tereny przemysłowe, handlowe, pola i place. Kolory tekstur dobrane na oko (proceduralne), do oceny wzrokiem. Reszta S1.2 jak w poprzednim wpisie.

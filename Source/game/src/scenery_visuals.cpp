@@ -891,6 +891,9 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_paintMaterials[1] = m_grass;
     m_paintMaterials[2] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(128, 124, 118, 18, 3, 30, 23u), "paint_stone"), .macro = 1.f});
     m_paintMaterials[3] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(70, 70, 72, 6, 11, 10, 37u), "paint_asphalt"), .macro = 0.5f});
+    m_paintMaterials[4] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(104, 78, 52, 14, 4, 26, 51u), "paint_farmland"), .macro = 1.f});
+    m_paintMaterials[5] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(150, 148, 142, 7, 13, 14, 61u), "paint_concrete"), .macro = 0.5f});
+    m_paintMaterials[6] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(112, 92, 66, 12, 5, 22, 71u), "paint_earth"), .macro = 1.f});
     loadFenceModels(renderer, assetsDir);
     std::map<std::filesystem::path, te::render::MaterialHandle> atlases;
     struct Decoded {

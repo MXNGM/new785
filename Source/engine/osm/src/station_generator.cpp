@@ -1973,16 +1973,33 @@ private:
         return out;
     }
 
-    // Starting ground paint (1 m cells, te::world::PaintCell runs): parking asphalt, sand and beaches,
-    // construction / brownfield / quarry as stone. Inside the station ring only; later areas win.
+    // Starting ground paint (1 m cells, te::world::PaintCell runs). Wide land use first, specific areas over it (later wins):
+    // farmland 5, industrial / retail / commercial concrete 6, farmyard earth 7; then parking asphalt 4, sand and beaches 1,
+    // playgrounds sand, construction / brownfield / quarry / bare rock stone 3, squares and markets concrete 6.
+    // Inside the station ring only.
     std::string paintLines() const {
         std::map<std::pair<i64, i64>, int> cells;
+        for (int pass = 0; pass < 2; ++pass)
         for (const Element& el : m_data.elements) {
             int material = 0;
+            int prio = 1;
+            const auto lu = el.tag("landuse");
             if (el.tag("amenity") == "parking") material = 4;
             else if (oneOf(el.tag("natural"), {"sand", "beach"})) material = 1;
-            else if (oneOf(el.tag("landuse"), {"construction", "brownfield", "quarry"})) material = 3;
-            if (material == 0) continue;
+            else if (el.tag("leisure") == "playground") material = 1;
+            else if (oneOf(lu, {"construction", "brownfield", "quarry"}) || oneOf(el.tag("natural"), {"bare_rock", "scree"})) material = 3;
+            else if (el.tag("amenity") == "marketplace" || el.tag("place") == "square") material = 6;
+            else if (lu == "farmland") {
+                material = 5;
+                prio = 0;
+            } else if (oneOf(lu, {"industrial", "retail", "commercial"})) {
+                material = 6;
+                prio = 0;
+            } else if (lu == "farmyard") {
+                material = 7;
+                prio = 0;
+            }
+            if (material == 0 || prio != pass) continue;
             std::vector<std::vector<V>> rings;
             if (closedWay(el)) rings = assembleRings({el.id});
             else if (el.type == ElementType::Relation && el.tag("type") == "multipolygon") rings = assembleRings(memberWays(el, true));

@@ -23,8 +23,9 @@ struct GroundPolygon {
 };
 
 // Ground paint: 1 m cells over the grass, cell (x, z) covers [x, x+1) x [z, z+1) metres.
-// Materials: 1 sand, 2 grass, 3 stone (gravel), 4 asphalt. Kept sorted by (z, x), one entry per painted cell.
-inline constexpr int kPaintMaterials = 4;
+// Materials: 1 sand, 2 grass, 3 stone (gravel), 4 asphalt, 5 farmland (ploughed), 6 concrete (paving), 7 bare earth.
+// Kept sorted by (z, x), one entry per painted cell.
+inline constexpr int kPaintMaterials = 7;
 inline constexpr double kPaintMaxRadius = 25.0;
 struct PaintCell {
     i16 x = 0, z = 0;

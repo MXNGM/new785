@@ -4,3 +4,6 @@
 
 ## Klasy budynków (generator)
 `assets/mods/buildings/classes.txt`: `klasa wysokość_domyślna auto|flat tag=wartość,wartość ...` (pierwsza pasująca linia wygrywa; `height`/`building:levels` z OSM mają pierwszeństwo, `flat` wyłącza dach dwuspadowy). Do `.stn` trafia tylko wynik (`bld`/`house`), format budynku bez zmian.
+
+## Malowanie podłoża (`gp <materiał> <z> <x> <liczba>`)
+Komórki 1 m (przebieg `liczba` komórek w osi x od `x`, wiersz `z`). Materiały: 1 piasek, 2 trawa, 3 żwir (kamień), 4 asfalt, 5 pole orne, 6 beton (utwardzenie), 7 goła ziemia; 0 = gumka (tylko w edytorze). Wszystko poza trawą wyklucza trawę i drzewa. Starsze pliki (materiały 1..4) ładują się bez zmian. Generator maluje: `landuse=farmland` 5; `industrial`/`retail`/`commercial` 6; `farmyard` 7 (szeroki teren, niżej), potem `amenity=parking` 4, `natural=sand|beach` i `leisure=playground` 1, `construction|brownfield|quarry|bare_rock|scree` 3, `amenity=marketplace` i `place=square` 6 (wyżej, wygrywają z szerokim terenem).

@@ -268,15 +268,15 @@ std::optional<Command> TrackEditor::drawPanel(const te::rail::TrackNetwork& trac
         return out;
     }
     if (m_tool == EditorTool::Paint) {
-        static constexpr const char* kMaterials[] = {"erase", "sand", "grass", "stone", "asphalt"};
-        for (int i = 0; i < 5; ++i) {
+        static constexpr const char* kMaterials[] = {"erase", "sand", "grass", "stone", "asphalt", "farmland", "concrete", "earth"};
+        for (int i = 0; i <= te::world::kPaintMaterials; ++i) {
             if (i > 0) ImGui::SameLine();
             ImGui::RadioButton(kMaterials[i], &m_paintMaterial, i);
         }
         ImGui::SetNextItemWidth(200);
         ImGui::SliderFloat("radius m##paint", &m_paintRadius, 0.5f, static_cast<float>(te::world::kPaintMaxRadius), "%.1f",
                            ImGuiSliderFlags_Logarithmic);
-        ImGui::TextDisabled("1 m cells; sand, stone and asphalt keep grass and trees away");
+        ImGui::TextDisabled("1 m cells; everything except grass keeps grass and trees away");
         return out;
     }
     if (m_tool == EditorTool::Connectors) {
@@ -1190,8 +1190,9 @@ void TrackEditor::drawOverlay(te::render::Renderer& r, const te::rail::TrackNetw
         if (m_selPasting) drawCross(r, m_selTarget, 1.2, rgba(255, 230, 40));
     }
     if (m_tool == EditorTool::Paint && m_zoneCursorShown) {
-        static constexpr te::u32 kColors[] = {rgba(255, 90, 70), rgba(230, 200, 120), rgba(90, 200, 70), rgba(170, 170, 170), rgba(60, 60, 70)};
-        const te::u32 color = kColors[std::clamp(m_paintMaterial, 0, 4)];
+        static constexpr te::u32 kColors[] = {rgba(255, 90, 70), rgba(230, 200, 120), rgba(90, 200, 70), rgba(170, 170, 170), rgba(60, 60, 70),
+                                              rgba(120, 85, 50), rgba(190, 188, 182), rgba(130, 100, 70)};
+        const te::u32 color = kColors[std::clamp(m_paintMaterial, 0, te::world::kPaintMaterials)];
         constexpr int kSides = 24;
         for (int k = 0; k < kSides; ++k) {
             const double a0 = 6.283185307179586 * k / kSides, a1 = 6.283185307179586 * (k + 1) / kSides;
