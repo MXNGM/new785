@@ -245,6 +245,8 @@ public:
         if (m_spots.size() < 4) m_spots.push_back(s);
     }
     void setShowGrid(bool show) { m_showGrid = show; }
+    // The void grid sits 1 m + `drop` below y = 0 (under terrain that goes below the station origin).
+    void setGridDrop(float drop) { m_gridDrop = drop; }
     [[nodiscard]] const RenderStats& stats() const noexcept { return m_stats; }
 
 private:
@@ -263,6 +265,7 @@ private:
     glm::vec3 m_skyHorizon{0.62f, 0.66f, 0.66f};
     glm::vec3 m_skyZenith{0.20f, 0.38f, 0.66f};
     bool m_showGrid = true;
+    float m_gridDrop = 0.f;
     RenderStats m_stats;
 };
 

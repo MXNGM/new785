@@ -33,7 +33,7 @@ inline void setTerrain(const te::world::Terrain& t) {
 
 [[nodiscard]] inline double terrainY(double x, double z) {
     const te::world::Terrain* t = terrain_detail::slot().load();
-    return t ? t->at(x, z) : 0.0;
+    return t ? t->atFar(x, z, 0.04) : 0.0;
 }
 
 } // namespace game

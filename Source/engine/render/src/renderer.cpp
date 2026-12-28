@@ -750,7 +750,7 @@ void Renderer::render(const Camera& camera, u32 width, u32 height) {
         fc.viewProj = viewProj;
         fc.view = view;
         fc.proj = proj;
-        fc.gridOrigin = {wrap(camera.position.x), static_cast<float>(camera.position.y), wrap(camera.position.z), 0.f};
+        fc.gridOrigin = {wrap(camera.position.x), static_cast<float>(camera.position.y), wrap(camera.position.z), m_gridDrop};
         fc.sunDirection = glm::vec4(m_sunDirection, 0.f);
         fc.sunColor = glm::vec4(kSunColor * m_look.sun, 0.f);
         fc.ambientColor = glm::vec4(kSkyAmbient * m_look.ambient, 0.f);

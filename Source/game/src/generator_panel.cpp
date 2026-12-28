@@ -65,7 +65,7 @@ bool writeFile(const std::filesystem::path& p, std::string_view text) {
 
 // Terrain heights of the station area from GUGiK's NMT (WCS, only the requested box, cached next to the OSM data).
 te::world::Terrain loadTerrain(const std::filesystem::path& osmDir, const std::string& stem, const std::vector<std::pair<double, double>>& ring,
-                               double lat0, double lon0, bool allowDownload, std::string& note) {
+                               double lat0, double lon0, bool allowDownload, std::atomic<float>& progress, std::string& note) {
     te::osm::GeoBox box{1e9, 1e9, -1e9, -1e9};
     for (const auto& [lon, lat] : ring) {
         box.south = std::min(box.south, lat);
@@ -108,6 +108,17 @@ te::world::Terrain loadTerrain(const std::filesystem::path& osmDir, const std::s
             return size * count;
         });
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+        struct Prog {
+            std::atomic<float>* out;
+            double expected;
+        } prog{&progress, std::max(1.0, static_cast<double>(req.width) * req.height * 4.0)};
+        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &prog);
+        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, +[](void* user, curl_off_t, curl_off_t now, curl_off_t, curl_off_t) -> int {
+            auto* pr = static_cast<Prog*>(user);
+            pr->out->store(0.04f + 0.30f * static_cast<float>(std::min(1.0, static_cast<double>(now) / pr->expected)));
+            return 0;
+        });
         const CURLcode rc = curl_easy_perform(curl);
         long status = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
@@ -463,10 +474,16 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
         in.buildingClasses.assign(std::istreambuf_iterator<char>(cf), std::istreambuf_iterator<char>());
     }
     std::string terrainNote;
-    in.terrain = loadTerrain(m_assets / "osm", te::osm::slugName(in.name), in.ringLonLat, in.lat0, in.lon0, m_downloadTerrain, terrainNote);
+    m_genStage = 0;
+    m_genTarget = 0.03f;
+    in.terrain = loadTerrain(m_assets / "osm", te::osm::slugName(in.name), in.ringLonLat, in.lat0, in.lon0, m_downloadTerrain, m_genTarget, terrainNote);
+    m_genStage = 1;
+    m_genTarget = 0.36f;
     TE_LOG_INFO("generator", "heights: {} ({})", in.terrain.empty() ? "none" : "ready", terrainNote);
     const auto gen = te::osm::generateStation(data, in);
     TE_LOG_INFO("generator", "generateStation done, {} bytes", gen.text.size());
+    m_genStage = 2;
+    m_genTarget = 0.78f;
     for (const auto& w : gen.warnings) TE_LOG_WARN("generator", "{}", w);
     if (gen.text.empty()) {
         out.message = gen.warnings.empty() ? std::string("nothing generated") : gen.warnings.front();
@@ -505,6 +522,8 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
         writeFile(bak, *current);
         how = "replaced (no .gen base: old file kept as " + bak.filename().string() + ")";
     }
+    m_genStage = 3;
+    m_genTarget = 0.92f;
     if (!writeFile(out.stn, text) || !writeFile(genPath, fresh.value())) {
         out.message = "cannot write " + out.stn.string();
         return out;
@@ -1211,7 +1230,13 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
     ImGui::PopStyleColor();
     if (m_runPending > 0 || m_genJob.valid()) {
         const double secs = m_genJob.valid() ? std::chrono::duration<double>(std::chrono::steady_clock::now() - m_genStart).count() : 0.0;
-        ui::busyOverlay(m_genJob.valid() ? std::format("Generowanie stacji… {:.0f} s", secs).c_str() : "Generowanie stacji…");
+        static constexpr const char* kStages[] = {"Wysokości terenu (NMT GUGiK)", "Tory, perony i budynki z OSM", "Scalanie z poprzednią wersją", "Zapis plików stacji"};
+        if (!m_genJob.valid()) m_genShown = 0.f;
+        const float target = m_genJob.valid() ? m_genTarget.load() : 0.01f;
+        m_genShown += (target - m_genShown) * std::min(1.f, ImGui::GetIO().DeltaTime * 3.f);
+        const int stage = std::clamp(m_genStage.load(), 0, 3);
+        const std::string detail = std::format("Etap {} z 4: {}  ·  {:.0f} s", stage + 1, kStages[stage], secs);
+        ui::busyOverlay(std::format("Generowanie stacji {}", stationName()).c_str(), m_genShown, detail.c_str());
         if (m_runPending > 0 && --m_runPending == 0) runGenerate(result);
         if (m_genJob.valid() && m_genJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             const Outcome r = m_genJob.get();

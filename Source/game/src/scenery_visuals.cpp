@@ -384,6 +384,32 @@ void addTerrainGround(ChunkedMeshes& chunks, const te::world::Terrain& t, double
     }
 }
 
+// Grass around the station when there is terrain: a regular grid of 64 m cells (heights at the corners), so it has no cracks;
+// cells wholly under the terrain grid are left out.
+void addSurroundGrid(ChunkedMeshes& chunks, double x0, double z0, double x1, double z1, double y, const CellLimit& limit = {}) {
+    const te::world::Terrain* t = terrainOrNull();
+    for (double z = z0; z < z1 - 1e-6; z += kUvCell) {
+        for (double x = x0; x < x1 - 1e-6; x += kUvCell) {
+            const auto ix = static_cast<i64>(std::floor((x + kUvCell * 0.5) / kUvCell)), iz = static_cast<i64>(std::floor((z + kUvCell * 0.5) / kUvCell));
+            if (ix < limit.x0 || ix > limit.x1 || iz < limit.z0 || iz > limit.z1) continue;
+            if (t && x >= t->x0 && x + kUvCell <= t->x0 + (t->nx - 1) * t->cell && z >= t->z0 && z + kUvCell <= t->z0 + (t->nz - 1) * t->cell) continue;
+            const double cx = static_cast<double>(ix) * kUvCell, cz = static_cast<double>(iz) * kUvCell;
+            MeshData& mesh = chunks.at(cx + kUvCell * 0.5, cz + kUvCell * 0.5);
+            const glm::dvec3 origin = ChunkedMeshes::origin(cx + kUvCell * 0.5, cz + kUvCell * 0.5);
+            const auto uv = [&](const Point2& p) { return glm::vec2(static_cast<float>((p.x - cx) * kUvPerMeter), static_cast<float>((p.z - cz) * kUvPerMeter)); };
+            const Point2 p00{x, z}, p10{x + kUvCell, z}, p11{x + kUvCell, z + kUvCell}, p01{x, z + kUvCell};
+            const glm::vec3 a = relative(p00, y, origin), b = relative(p10, y, origin), c = relative(p11, y, origin), e = relative(p01, y, origin);
+            const auto face = [](const glm::vec3& u, const glm::vec3& v, const glm::vec3& w) {
+                glm::vec3 n = glm::cross(v - u, w - u);
+                n = glm::dot(n, n) > 1e-12f ? glm::normalize(n) : glm::vec3(0.f, 1.f, 0.f);
+                return n.y < 0.f ? -n : n;
+            };
+            addTriangle(mesh, a, b, c, face(a, b, c), uv(p00), uv(p10), uv(p11));
+            addTriangle(mesh, a, c, e, face(a, c, e), uv(p00), uv(p11), uv(p01));
+        }
+    }
+}
+
 // roads.dds, four 64-row bands with the lanes along u: two-lane road, four-lane road, plain asphalt,
 // paving of footpaths.
 constexpr double kFourLaneWidth = 8.0; // OSM primary and wider
@@ -465,7 +491,7 @@ void addLevelCrossings(ChunkedMeshes& chunks, std::span<const te::world::Road> r
                 const glm::dvec3 origin = ChunkedMeshes::origin(mid.x, mid.y);
                 auto at = [&](double along, double side, double y) {
                     const glm::dvec2 w = ra + rdir * along + rn * side;
-                    return std::pair{relative({w.x, w.y}, y, origin), glm::vec2(static_cast<float>(w.x * kUvPerMeter), static_cast<float>(w.y * kUvPerMeter))};
+                    return std::pair{relative({w.x, w.y}, y - terrainY(w.x, w.y), origin), glm::vec2(static_cast<float>(w.x * kUvPerMeter), static_cast<float>(w.y * kUvPerMeter))};
                 };
                 auto quad = [&](double a0, double y0, double a1, double y1) {
                     const auto [p00, u00] = at(a0, -half, y0);
@@ -889,7 +915,7 @@ void addFenceInstances(std::vector<te::render::Instance>& out, const te::world::
         inst.scale = glm::vec3(static_cast<float>(sx), 1.f, 1.f);
         for (int k = 0; k < n; ++k) {
             const glm::dvec2 p = a + d * (step * k - x0 * sx);
-            inst.position = {p.x, 0.0, p.y};
+            inst.position = {p.x, terrainY(p.x, p.y), p.y};
             out.push_back(inst);
         }
     }
@@ -1132,8 +1158,12 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         }
         lo = {std::floor((lo.x - kSurroundMargin) / kUvCell) * kUvCell, std::floor((lo.z - kSurroundMargin) / kUvCell) * kUvCell};
         hi = {std::ceil((hi.x + kSurroundMargin) / kUvCell) * kUvCell, std::ceil((hi.z + kSurroundMargin) / kUvCell) * kUvCell};
-        addGroundTriangle(ground, lo, {hi.x, lo.z}, hi, kSurroundY, {}, true);
-        addGroundTriangle(ground, lo, hi, {lo.x, hi.z}, kSurroundY, {}, true);
+        if (hasTerrain) {
+            addSurroundGrid(ground, lo.x, lo.z, hi.x, hi.z, kSurroundY);
+        } else {
+            addGroundTriangle(ground, lo, {hi.x, lo.z}, hi, kSurroundY);
+            addGroundTriangle(ground, lo, hi, {lo.x, hi.z}, kSurroundY);
+        }
     }
     ground.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_grass, "ground"); });
 
@@ -1429,8 +1459,12 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     if (terrainOrNull()) addTerrainGround(ground, *terrainOrNull(), kGroundY - kTerrainSink, limit);
     else for (const auto& t : src.ground) addGroundTriangle(ground, t[0], t[1], t[2], kGroundY, limit);
     const Point2 a{x0, z0}, b{x0 + kStreamChunk, z0}, c{x0 + kStreamChunk, z0 + kStreamChunk}, d{x0, z0 + kStreamChunk};
-    addGroundTriangle(ground, a, b, c, kSurroundY, limit, true);
-    addGroundTriangle(ground, a, c, d, kSurroundY, limit, true);
+    if (terrainOrNull()) {
+        addSurroundGrid(ground, x0, z0, x0 + kStreamChunk, z0 + kStreamChunk, kSurroundY, limit);
+    } else {
+        addGroundTriangle(ground, a, b, c, kSurroundY, limit);
+        addGroundTriangle(ground, a, c, d, kSurroundY, limit);
+    }
     take(ground, 0, "ground");
 
     std::array<ChunkedMeshes, te::world::kPaintMaterials> paint;

@@ -277,7 +277,7 @@ TEST_CASE("polygon triangulation") {
 
 TEST_CASE("generated stations: load, track valid, connectors valid") {
     const std::filesystem::path dir = std::filesystem::path(TE_SOURCE_DIR) / "assets" / "mods" / "stations";
-    for (const char* name : {"bedzin.stn", "dabrowa_gornicza.stn", "zawiercie.stn"}) {
+    for (const char* name : {"bedzin.stn", "dabrowa_gornicza.stn", "lazy_lc.stn"}) {
         CAPTURE(name);
         const auto st = te::world::loadStationFile(dir / name);
         REQUIRE(st.ok());
@@ -433,8 +433,8 @@ TEST_CASE("world: Będzin and Dąbrowa Górnicza joined at their shared connecto
         }
         return s.connectors.size();
     };
-    const std::size_t ca = findExit(a.value(), "Dąbrowa");
-    const std::size_t cb = findExit(b.value(), "Będzin");
+    const std::size_t ca = std::min(findExit(a.value(), "Dąbrowa"), findExit(a.value(), "Dabrowa"));
+    const std::size_t cb = std::min(findExit(b.value(), "Będzin"), findExit(b.value(), "Bedzin"));
     REQUIRE(ca < a.value().connectors.size());
     REQUIRE(cb < b.value().connectors.size());
     const auto place = snapPlacement(a.value(), ca, b.value(), cb);

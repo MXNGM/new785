@@ -758,6 +758,7 @@ bool App::applyLoadedMap(LoadedMap& map) {
     m_sim.resetZones({});
     m_sim.resetFences({});
     setScenery({}, map.connectors);
+    if (!map.world && map.full) applyTerrain(map.full->terrain);
     if (m_grassJob.valid()) m_grassJob.get();
     m_grassField.use(map.vegetation);
     m_grassDirty = true;
@@ -940,13 +941,20 @@ void App::saveStation() {
     TE_LOG_INFO("app", "{}", m_mapMessage);
 }
 
+void App::applyTerrain(const te::world::Terrain& terrain) {
+    setTerrain(terrain);
+    float lowest = 0.f;
+    for (const float v : terrain.h) lowest = std::min(lowest, v);
+    m_renderer->setGridDrop(-lowest + 2.f);
+}
+
 void App::setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors) {
     m_scenery = std::move(scenery);
     m_connectors = std::move(connectors);
     m_sim.resetObjects(m_scenery.roads, m_scenery.buildings, m_scenery.trees);
     m_sim.resetPaint(m_scenery.paint);
     m_objectVersionSeen = m_sim.objectVersion();
-    setTerrain(m_scenery.terrain);
+    applyTerrain(m_scenery.terrain);
     m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
 }
 
@@ -3085,6 +3093,15 @@ void App::drawWorldLabels() {
         text(at, size, buf, diverging ? IM_COL32(255, 220, 60, 255) : IM_COL32(255, 255, 255, 255),
              IM_COL32(20, 20, 30, 170));
     }
+    // Signal box name plates above the roofs.
+    for (const te::world::SignalBox& b : m_scenery.signalBoxes) {
+        if (!m_showSignalBoxes) break;
+        ImVec2 at;
+        double dist;
+        if (!project({b.x, terrainY(b.x, b.z) + b.top + 1.4, b.z}, at, dist) || dist > 700.0) continue;
+        const float size = static_cast<float>(std::clamp(1.6 * perMeter(dist), 11.0, 34.0));
+        text(at, size, b.name.c_str(), IM_COL32(255, 255, 255, 255), IM_COL32(18, 48, 90, 235));
+    }
     // Connector directions at their outer track ends (editor).
     for (const te::world::Connector& c : m_connectors) {
         if (!m_editorActive || c.ends[0].segment >= track.segments().size()) continue;
@@ -3356,6 +3373,7 @@ void App::drawDebugPanel() {
     }
     ImGui::SameLine();
     ImGui::Checkbox("Track / switch numbers (N)", &m_showTrackLabels);
+    ImGui::Checkbox("Signal box labels", &m_showSignalBoxes);
     ImGui::SameLine();
     ImGui::Checkbox("Show debug objects", &m_showDebugObjects);
     if (ImGui::SliderInt("Limit FPS (0 = brak)", &m_fpsLimit, 0, 500)) m_settingsSaveAt = te::nowSeconds() + 1.0;

@@ -195,3 +195,13 @@ Na prośbę właściciela ("pobierz dane nie tylko z OSM, ucięte, z wysokości�
 
 RAPORT DLA PLAN:
 Teren z wysokościami (NMT GUGiK, tylko obszar stacji, ok. 2 MB) działa od pobrania po render w grze; tory zostają płaskie, teren przy nich spłaszczony. Zostały: ciągła siatka poza obszarem (szpary), profil pionowy torów z NMT, światy wielostacyjne, panel (pasek pobierania) i BDOT10k (potrzebna zgoda na pobranie paczki powiatu).
+
+## Tory z wysokościami, nastawnie, pełne stacje, pasek ładowania (2026-12-28)
+- **Tory z NMT:** generator (`trackProfile`) liczy wysokości torów z terenu (węzły sieci, wygładzenie po sieci, limit 25 ‰ na segment), zapisuje `s` z wysokościami, teren przy torach schodzi z poziomu toru (6 m) do pełnego terenu (60 m). Perony, przejazdy i słupki płotów na wysokości terenu. Wysokości torów: Będzin -35..-25 m (max 18 ‰), Dąbrowa -1..9 m, Łazy ŁC -18..4 m.
+- **Pełne stacje:** wielokąty `bedzin`, `dabrowa_gornicza` i `lazy_lc` (dawniej `zawiercie`, nazwa "Łazy ŁC") rozszerzone o otoczkę wypukłą punktów stacji (przystanki Będzin Miasto i Ksawera, nastawnie, stacja Dąbrowa Górnicza, Łazy ŁC); Będzin Miasto leżał poza dawnym wielokątem. Dla Łazów dociągnięto z API OSM tylko brakujący prostokąt (2,8 MB). Wszystkie stare stacje usunięte i wygenerowane od nowa (`zaglebie.wld` wskazuje `lazy_lc`). Pobrane łącznie w tej sesji ok. 19 MB (limit właściciela 100 MB).
+- **Nastawnie:** rekord `sb` (nazwa nad dachem), domek z obrysu OSM, napis w grze, pole "Signal box labels" w menu deweloperskim (domyślnie włączone).
+- **Teren:** ziemia poza siatką jako regularna siatka 64 m opadająca z odległością (koniec "sufitu" widocznego z doliny), siatka pomocnicza renderera pod najniższym punktem terenu (to ona robiła "kratę" w niebie).
+- **Pasek ładowania generatora:** nowy wygląd (`ui::busyOverlay`: karta, żółty pasek z postępem i procentami, etap z 4, czas), pobranie NMT z postępem, generowanie w tle.
+
+RAPORT DLA PLAN:
+Tory mają profil pionowy z NMT, teren przy nich wynika z toru, perony i drogi idą za terenem; trzy stacje (Będzin, Dąbrowa Górnicza, Łazy ŁC) wygenerowane od nowa z pełnymi obszarami i nastawniami z napisami. Do zrobienia: poziomy odniesienia stacji w świecie `.wld`, normy spadków, test pobierania przez panel i pasek w grze.

@@ -510,6 +510,16 @@ TEST_CASE("generator writes terrain records and the station file keeps them") {
     for (int k = 0; k < t.nz; ++k) {
         for (int i = 0; i < t.nx; ++i) CHECK(std::abs(t.node(i, k)) <= std::abs(in.terrain.node(i, k)) + 1e-6);
     }
+    REQUIRE_FALSE(st.value().scenery.signalBoxes.empty());
+    CHECK(st.value().scenery.signalBoxes[0].name == "B");
+    double steepest = 0.0;
+    for (const auto& seg : st.value().net.segments()) {
+        const auto c = seg.curve.controlPoints();
+        double len = 0.0;
+        for (usize k = 0; k < 3; ++k) len += std::hypot(c[k + 1].x - c[k].x, c[k + 1].z - c[k].z);
+        if (len > 1.0) steepest = std::max(steepest, std::abs(c[3].y - c[0].y) / len);
+    }
+    CHECK(steepest <= 0.0251);
     const auto again = world::parseStationFile(world::formatStationFile(st.value()));
     REQUIRE(again);
     CHECK(again.value().scenery.terrain.h == t.h);

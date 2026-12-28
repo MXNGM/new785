@@ -22,6 +22,14 @@ struct Terrain {
         return h[static_cast<usize>(std::clamp(k, 0, nz - 1)) * static_cast<usize>(nx) + static_cast<usize>(std::clamp(i, 0, nx - 1))];
     }
 
+    // Like at(), but outside the grid the ground falls away (`fall` m per metre of distance): a far horizon that never rises above
+    // a viewer standing lower than the grid edge.
+    [[nodiscard]] double atFar(double x, double z, double fall) const noexcept {
+        if (empty()) return 0.0;
+        const double dx = std::max({x0 - x, x - (x0 + (nx - 1) * cell), 0.0}), dz = std::max({z0 - z, z - (z0 + (nz - 1) * cell), 0.0});
+        return at(x, z) - fall * std::max(dx, dz);
+    }
+
     // Height at (x, z), clamped to the grid edge; 0 without a grid. Cells are split along the (i, k)-(i + 1, k + 1) diagonal,
     // the same triangles the ground mesh uses.
     [[nodiscard]] double at(double x, double z) const noexcept {

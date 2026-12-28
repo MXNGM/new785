@@ -123,6 +123,9 @@ private:
     int m_selectedExit = -1;
     std::array<char, 64> m_exitName{};
     std::future<std::vector<ExitPoint>> m_previewJob;
+    mutable std::atomic<int> m_genStage{0};
+    mutable std::atomic<float> m_genTarget{0.f};
+    float m_genShown = 0.f;
     std::future<Outcome> m_genJob; // generation (heights download, generator, merge) off the UI thread
     te::osm::PolygonFile m_genPolygon;
     std::chrono::steady_clock::time_point m_genStart;

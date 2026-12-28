@@ -193,6 +193,11 @@ Result<StationFile> parseStationFile(std::string_view text) {
             for (int i = 0; ok && i < count; ++i) {
                 out.scenery.paint.push_back({static_cast<i16>(x + i), static_cast<i16>(z), static_cast<u8>(material)});
             }
+        } else if (kind == "sb") {
+            SignalBox b;
+            ok = ss.num(b.x) && ss.num(b.z) && ss.num(b.top) && ss.word(b.name) && !b.name.empty() && b.top > 0.0 && b.top < 60.0;
+            for (char& ch : b.name) ch = ch == '_' ? ' ' : ch;
+            if (ok) out.scenery.signalBoxes.push_back(std::move(b));
         } else if (kind == "hm") {
             Terrain& t = out.scenery.terrain;
             ok = ss.num(t.x0) && ss.num(t.z0) && ss.num(t.cell) && ss.num(t.nx) && ss.num(t.nz) && t.cell > 0.0 && t.nx >= 2 && t.nz >= 2 &&
@@ -341,6 +346,11 @@ std::string formatStationFile(const StationFile& st) {
         if (p.height > 0.0 || p.diameter > 0.0 || p.elevation > 0.0) out += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
         if (p.elevation > 0.0) out += std::format(" {:.1f}", p.elevation);
         out += '\n';
+    }
+    for (const SignalBox& b : st.scenery.signalBoxes) {
+        std::string label = b.name;
+        for (char& ch : label) ch = ch == ' ' ? '_' : ch;
+        out += std::format("sb {:.2f} {:.2f} {:.1f} {}\n", b.x, b.z, b.top, label);
     }
     if (const Terrain& t = st.scenery.terrain; !t.empty()) {
         out += std::format("hm {:.1f} {:.1f} {:.2f} {} {}\n", t.x0, t.z0, t.cell, t.nx, t.nz);

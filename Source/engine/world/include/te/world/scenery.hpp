@@ -78,6 +78,12 @@ struct VegetationZone {
     std::vector<Point2> points;
 };
 
+// Label of a signal box ("ŁC") hanging `top` metres above the ground at (x, z).
+struct SignalBox {
+    double x = 0.0, z = 0.0, top = 4.0;
+    std::string name;
+};
+
 struct Scenery {
     std::vector<GroundPolygon> ground;
     std::vector<Road> roads;
@@ -88,6 +94,7 @@ struct Scenery {
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
     std::vector<PaintCell> paint; // moved into the simulation on load (editable by commands)
     Terrain terrain;              // empty = flat ground (y = 0)
+    std::vector<SignalBox> signalBoxes; // label above a signal box building
     [[nodiscard]] bool empty() const noexcept {
         return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty() &&
                paint.empty();

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
+#include <cmath>
+#include <cstdio>
 #include <initializer_list>
 #include <system_error>
 #include <utility>
@@ -322,23 +325,46 @@ void display(const char* text, float size, ImU32 color) {
     ImGui::PopFont();
 }
 
-void busyOverlay(const char* text, float fraction) {
+void busyOverlay(const char* text, float fraction, const char* detail) {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
-    dl->AddRectFilled({0.f, 0.f}, screen, IM_COL32(0, 0, 0, 150));
-    const float w = std::min(520.f, screen.x * 0.5f);
+    const float time = static_cast<float>(ImGui::GetTime());
+    dl->AddRectFilled({0.f, 0.f}, screen, IM_COL32(4, 10, 22, 190));
+    const float w = std::min(620.f, screen.x * 0.6f), h = detail ? 148.f : 128.f;
     const ImVec2 c{screen.x * 0.5f, screen.y * 0.5f};
-    const ImVec2 ts = ui::textFont()->CalcTextSizeA(24.f, FLT_MAX, 0.f, text);
-    dl->AddText(ui::textFont(), 24.f, {c.x - ts.x * 0.5f, c.y - 36.f}, kSignWhite, text);
-    const ImVec2 p0{c.x - w * 0.5f, c.y}, p1{c.x + w * 0.5f, c.y + 12.f};
-    dl->AddRectFilled(p0, p1, kNavy);
+    const ImVec2 p0{c.x - w * 0.5f, c.y - h * 0.5f}, p1{c.x + w * 0.5f, c.y + h * 0.5f};
+    dl->AddRectFilled({p0.x + 4.f, p0.y + 6.f}, {p1.x + 4.f, p1.y + 6.f}, IM_COL32(0, 0, 0, 110), 8.f);
+    dl->AddRectFilled(p0, p1, kNavyDeep, 8.f);
+    dl->AddRect(p0, p1, IM_COL32(154, 160, 166, 120), 8.f, 0.f);
+    dl->AddRectFilled({p0.x, p0.y + 10.f}, {p0.x + 5.f, p1.y - 10.f}, kPoster, 2.f);
+    const float pad = 30.f;
+    ImFont* titleFont = ui::displayFont();
+    dl->AddText(titleFont, 26.f, {p0.x + pad, p0.y + 18.f}, kSignWhite, text);
+    if (detail) dl->AddText(ui::textFont(), 17.f, {p0.x + pad, p0.y + 52.f}, IM_COL32(170, 180, 195, 255), detail);
+    const float barY = p1.y - 44.f, barH = 14.f;
+    const ImVec2 b0{p0.x + pad, barY}, b1{p1.x - pad - (fraction >= 0.f ? 56.f : 0.f), barY + barH};
+    const float bw = b1.x - b0.x;
+    dl->AddRectFilled(b0, b1, IM_COL32(8, 20, 40, 255), barH * 0.5f);
+    dl->AddRect(b0, b1, IM_COL32(60, 80, 112, 255), barH * 0.5f, 0.f);
+    dl->PushClipRect({b0.x + 1.f, b0.y}, {b1.x - 1.f, b1.y}, true);
     if (fraction >= 0.f) {
-        dl->AddRectFilled(p0, {p0.x + w * std::clamp(fraction, 0.f, 1.f), p1.y}, kPoster);
+        const float f = std::clamp(fraction, 0.f, 1.f);
+        const ImVec2 f1{b0.x + std::max(barH, bw * f), b1.y};
+        dl->AddRectFilled(b0, f1, kPoster, barH * 0.5f);
+        for (float x = b0.x - 24.f + std::fmod(time * 28.f, 24.f); x < f1.x; x += 24.f) {
+            dl->AddQuadFilled({x, b1.y}, {x + 10.f, b1.y}, {x + 22.f, b0.y}, {x + 12.f, b0.y}, IM_COL32(255, 228, 120, 130));
+        }
+        char pct[16];
+        std::snprintf(pct, sizeof(pct), "%d%%", static_cast<int>(f * 100.f + 0.5f));
+        dl->PopClipRect();
+        const ImVec2 ts = ui::textFont()->CalcTextSizeA(20.f, FLT_MAX, 0.f, pct);
+        dl->AddText(ui::textFont(), 20.f, {p1.x - pad - ts.x, barY + barH * 0.5f - ts.y * 0.5f}, kSignWhite, pct);
     } else {
-        const float seg = w * 0.3f;
-        const float t = std::fmod(static_cast<float>(ImGui::GetTime()) * 0.8f, 1.f);
-        const float x0 = p0.x + (w - seg) * t;
-        dl->AddRectFilled({x0, p0.y}, {x0 + seg, p1.y}, kPoster);
+        const float seg = bw * 0.28f;
+        const float t = 0.5f - 0.5f * std::cos(std::fmod(time * 0.9f, 2.f) * 3.14159265f);
+        const float x0 = b0.x + (bw - seg) * t;
+        dl->AddRectFilled({x0, b0.y}, {x0 + seg, b1.y}, kPoster, barH * 0.5f);
+        dl->PopClipRect();
     }
 }
 

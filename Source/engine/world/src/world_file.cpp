@@ -272,7 +272,9 @@ Result<AssembledWorld> assembleWorld(const World& world, std::vector<StationFile
         placeStation(st, places[t]);
         const usize offset = out.net.segments().size();
         for (const rail::TrackSegment& seg : st.net.segments()) {
-            const rail::SegmentId id = out.net.addSegment(seg.curve, seg.gauge);
+            auto c = seg.curve.controlPoints();
+            for (auto& p : c) p.y = kRailHeadHeight;
+            const rail::SegmentId id = out.net.addSegment(rail::CubicCurve(c[0], c[1], c[2], c[3]), seg.gauge);
             out.net.setSegmentCant(id, seg.cantStart, seg.cantEnd);
             out.net.setSegmentNumber(id, seg.number);
         }

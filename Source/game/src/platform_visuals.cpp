@@ -1,3 +1,4 @@
+#include "terrain_height.hpp"
 #include "platform_visuals.hpp"
 
 #include "demo_track.hpp"
@@ -93,7 +94,7 @@ void PlatformVisuals::rebuild(te::render::Renderer& renderer, std::span<const te
     }
     const glm::dvec3 origin{platforms[0].x0, 0.0, platforms[0].z0};
     auto rel = [&](const glm::dvec2& p, double y) {
-        return glm::vec3(static_cast<float>(p.x - origin.x), static_cast<float>(y), static_cast<float>(p.y - origin.z));
+        return glm::vec3(static_cast<float>(p.x - origin.x), static_cast<float>(y + terrainY(p.x, p.y)), static_cast<float>(p.y - origin.z));
     };
     MeshData top, edge, side;
     const glm::vec3 up(0.f, 1.f, 0.f);

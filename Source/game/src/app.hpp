@@ -117,6 +117,7 @@ private:
     [[nodiscard]] std::vector<std::pair<std::filesystem::path, std::string>> listSaves() const;
     void refreshWorldScenery(const glm::dvec3& at, bool force);
     void saveStation();
+    void applyTerrain(const te::world::Terrain& terrain);
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     bool applyLoadedMap(LoadedMap& map);
     void finishScenario(const te::world::Scenario& scenario);
@@ -375,6 +376,7 @@ private:
     glm::dvec2 m_mapCenter{0.0};
     glm::dvec2 m_minimapPan{0.0}; // map drag offsets [m]
     glm::dvec2 m_fullMapPan{0.0};
+    bool m_showSignalBoxes = true;  // name plates above signal boxes (dev menu)
     bool m_showTrackLabels = false; // track and switch numbers outside the editor (N)
     bool m_showDebugObjects = false; // origin axes, set switch routes, buffer stop boxes
     double m_minimapRange = 400.0; // half width shown [m]
