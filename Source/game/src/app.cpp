@@ -36,6 +36,7 @@
 
 #include <glm/gtc/quaternion.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #pragma warning(push, 0)
@@ -219,6 +220,7 @@ bool App::init() {
     }
     m_ui = std::make_unique<te::debugui::DebugUi>(*m_window);
     ui::setup(m_assetsDir);
+    showLoadingScreen("785");
 
     m_actions.bind(Action::ThrottleUp, Key::Up);
     m_actions.bind(Action::ThrottleDown, Key::Down);
@@ -292,7 +294,10 @@ bool App::init() {
             TE_LOG_ERROR("app", "{}", sc.error().message);
         }
     }
-    if (m_launcherActive) initLauncher();
+    if (m_launcherActive) {
+        showLoadingScreen("785");
+        initLauncher();
+    }
     if (m_options.autostart) m_commands.push(1, 0, AutostartCommand{m_sim.cabVehicle()});
     if (!m_options.loco.empty() && m_options.loco != "sm42") {
         TE_LOG_WARN("app", "--loco {}: only SM42 (1435 mm) is supported now", m_options.loco);
@@ -654,6 +659,10 @@ void App::scanWorlds() {
 }
 
 bool App::buildWorld(const std::string& stem) {
+    if (insideUiFrame()) {
+        m_deferredLoad = [this, stem] { buildWorld(stem); };
+        return true;
+    }
     showLoadingScreen(worldTitle(stem));
     stopStreaming();
     const auto file = m_worldFiles.find(stem);
@@ -861,8 +870,13 @@ void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
 }
 
 // A station from assets/mods/stations: `name` = file stem, or its start ("czestochowa").
+bool App::insideUiFrame() const {
+    const ImGuiContext* g = ImGui::GetCurrentContext();
+    return g && g->WithinFrameScope;
+}
+
 void App::showLoadingScreen(const std::string& title) {
-    if (!m_ui || !m_window) return;
+    if (!m_ui || !m_window || insideUiFrame()) return;
     for (int i = 0; i < 2; ++i) {
         m_window->pollEvents();
         m_ui->beginFrame();
@@ -873,6 +887,10 @@ void App::showLoadingScreen(const std::string& title) {
 }
 
 void App::buildStation(const std::string& name) {
+    if (insideUiFrame()) {
+        m_deferredLoad = [this, name] { buildStation(name); };
+        return;
+    }
     showLoadingScreen(stationTitle(name));
     leaveWorld();
     const StationEntry* found = nullptr;
@@ -1502,6 +1520,10 @@ std::filesystem::path App::resolveMapPath(const std::string& path) const {
 }
 
 bool App::loadMap(const std::filesystem::path& path) {
+    if (insideUiFrame()) {
+        m_deferredLoad = [this, path] { loadMap(path); };
+        return true;
+    }
     showLoadingScreen(path.stem().string());
     auto tile = te::world::loadTile(path);
     if (!tile) {
@@ -3325,17 +3347,7 @@ void App::drawEditorFiles() {
         setScenery({}, {});
     }
     ImGui::SeparatorText("Stations");
-    {
-        const float wrapX = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-        for (const StationEntry& s : m_stations) {
-            ImGui::PushID(s.first.c_str());
-            if (ImGui::Button(s.second.c_str())) buildStation(s.first);
-            const float nextX = ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + 120.f;
-            ImGui::PopID();
-            if (nextX < wrapX) ImGui::SameLine();
-        }
-        ImGui::NewLine();
-    }
+    if (ImGui::Button("Wybierz stację…", {-1.f, 34.f})) m_stationPickerOpen = true;
     if (m_options.editorApp) {
         if (ImGui::Button("New station from OSM...")) m_generator.open();
         ImGui::SameLine();
@@ -3351,6 +3363,75 @@ void App::drawEditorFiles() {
     } else {
         for (const std::string& e : m_trackErrors) ImGui::TextColored({1, 0.6f, 0.2f, 1}, "%s", e.c_str());
     }
+    drawStationPicker();
+}
+
+void App::drawStationPicker() {
+    if (!m_stationPickerOpen) return;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    fg->AddRectFilled({0.f, 0.f}, screen, IM_COL32(4, 10, 22, 205));
+    const float w = std::min(1040.f, screen.x * 0.8f), h = std::min(680.f, screen.y * 0.8f);
+    ImGui::SetNextWindowPos({screen.x * 0.5f, screen.y * 0.5f}, ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({w, h});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::kNavyDeep);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {28.f, 22.f});
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse;
+    bool close = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    if (ImGui::Begin("##station_picker", nullptr, kFlags)) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        dl->AddText(ui::displayFont(), 38.f, origin, ui::kSignWhite, "Wybierz stację");
+        dl->AddText(ui::textFont(), 18.f, {origin.x, origin.y + 48.f}, ui::kConcrete, "Kliknij kafelek, żeby wczytać stację do edytora. Esc zamyka.");
+        dl->AddRectFilled({origin.x, origin.y + 78.f}, {origin.x + w - 56.f, origin.y + 81.f}, ui::kPoster);
+        ImGui::SetCursorScreenPos({origin.x, origin.y + 98.f});
+        ImGui::BeginChild("##picker_list", {0.f, 0.f}, false);
+        const float cardW = 300.f, cardH = 112.f, gap = 18.f;
+        const float areaW = ImGui::GetContentRegionAvail().x;
+        const int perRow = std::max(1, static_cast<int>((areaW + gap) / (cardW + gap)));
+        auto cards = [&](const char* heading, const std::vector<std::pair<std::string, std::string>>& items, bool world) {
+            if (items.empty()) return;
+            ImGui::TextColored({0.95f, 0.76f, 0.0f, 1.f}, "%s", heading);
+            ImGui::Dummy({0.f, 6.f});
+            int n = 0;
+            for (const auto& [stem, title] : items) {
+                if (n % perRow != 0) ImGui::SameLine(0.f, gap);
+                ImGui::PushID(stem.c_str());
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                ImGui::InvisibleButton("##card", {cardW, cardH});
+                const bool hot = ImGui::IsItemHovered();
+                if (ImGui::IsItemClicked()) {
+                    if (world) buildWorld(stem);
+                    else buildStation(stem);
+                    close = true;
+                }
+                ImDrawList* cd = ImGui::GetWindowDrawList();
+                const ImVec2 q{p.x + cardW, p.y + cardH};
+                cd->AddRectFilled({p.x + 3.f, p.y + 5.f}, {q.x + 3.f, q.y + 5.f}, IM_COL32(0, 0, 0, 110), 4.f);
+                cd->AddRectFilled(p, q, hot ? IM_COL32(28, 72, 130, 255) : ui::kNavy, 4.f);
+                cd->AddRect({p.x + 7.f, p.y + 7.f}, {q.x - 7.f, q.y - 7.f}, hot ? ui::kPoster : ui::kSignWhite, 0.f, 2.f);
+                const float fs = title.size() > 16 ? 24.f : 30.f;
+                const ImVec2 ts = ui::displayFont()->CalcTextSizeA(fs, FLT_MAX, 0.f, title.c_str());
+                cd->AddText(ui::displayFont(), fs, {p.x + (cardW - ts.x) * 0.5f, p.y + cardH * 0.5f - ts.y * 0.62f}, ui::kSignWhite, title.c_str());
+                const char* sub = world ? "świat (kilka stacji)" : "stacja";
+                const ImVec2 ss = ui::textFont()->CalcTextSizeA(15.f, FLT_MAX, 0.f, sub);
+                cd->AddText(ui::textFont(), 15.f, {p.x + (cardW - ss.x) * 0.5f, q.y - 34.f}, hot ? ui::kPoster : ui::kConcrete, sub);
+                ImGui::PopID();
+                ++n;
+            }
+            ImGui::Dummy({0.f, 18.f});
+        };
+        std::vector<std::pair<std::string, std::string>> stations, worlds;
+        for (const StationEntry& s : m_stations) stations.emplace_back(s.first, s.second);
+        for (const auto& [stem, path] : m_worldFiles) worlds.emplace_back(stem, worldTitle(stem));
+        cards("STACJE", stations, false);
+        cards("ŚWIATY", worlds, true);
+        ImGui::EndChild();
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    if (close) m_stationPickerOpen = false;
 }
 
 void App::updateStats(double frameSeconds, double tickMs, te::u32 ticks) {
@@ -3700,7 +3781,16 @@ int App::run() {
             m_settingsSaveAt = 0.0;
             saveSettings();
         }
+        if (m_deferredLoad) {
+            auto load = std::move(m_deferredLoad);
+            m_deferredLoad = nullptr;
+            load();
+        }
         m_ui->beginFrame();
+        {
+            static int switchFrame = 0;
+            if (!m_options.switchStation.empty() && ++switchFrame == 40) buildStation(m_options.switchStation);
+        }
         if (m_pendingScenario || m_pendingDepot || m_loadJob.valid() || m_waitChunks) {
             if (m_pendingScenario || m_pendingDepot) {
                 m_loadTitle = m_pendingDepot ? std::string("Lokomotywownia")

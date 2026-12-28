@@ -96,7 +96,7 @@ te::assets::TextureData fenceMeshTexture() {
 }
 
 // Ground paint textures, 32 x 32 (8 texels per metre at kUvPerMeter): base colour, per-texel noise, darker grains.
-te::assets::TextureData paintTexture(u8 r, u8 g, u8 b, int noise, int grainEvery, int grainDark, u32 seed) {
+te::assets::TextureData paintTexture(u8 r, u8 g, u8 b, int noise, int grainEvery, int grainDark, u32 seed, int rowEvery = 0, int rowDark = 0) {
     constexpr u32 n = 32;
     te::assets::TextureData tex;
     tex.format = te::rhi::Format::RGBA8_SRGB;
@@ -111,6 +111,7 @@ te::assets::TextureData paintTexture(u8 r, u8 g, u8 b, int noise, int grainEvery
             h ^= h >> 15;
             int d = static_cast<int>(h % static_cast<u32>(2 * noise + 1)) - noise;
             if (grainEvery > 0 && (h >> 8) % static_cast<u32>(grainEvery) == 0) d -= grainDark;
+            if (rowEvery > 0 && x % static_cast<u32>(rowEvery) == 0) d -= rowDark;
             u8* p = &px[(y * n + x) * 4];
             p[0] = static_cast<u8>(std::clamp(r + d, 0, 255));
             p[1] = static_cast<u8>(std::clamp(g + d, 0, 255));
@@ -571,6 +572,7 @@ void addRoad(ChunkedMeshes& chunks, const te::world::Road& road, std::size_t ind
     const double metersPerU = band == 1 ? road.width : 2.0 * road.width;
     const double y = kRoadY + layer * kRoadLayer + static_cast<double>(index % 3) * kRoadJitter;
     auto at = [&](const glm::dvec2& p) { return relative({p.x, p.y}, y, origin); };
+    auto at2 = [&](const glm::dvec2& p, double yy) { return relative({p.x, p.y}, yy, origin); };
     double along = 0.0;
     for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
         const glm::vec3 l0 = at(pts[i] + offsets[i]);
@@ -582,6 +584,33 @@ void addRoad(ChunkedMeshes& chunks, const te::world::Road& road, std::size_t ind
         const auto u1 = static_cast<float>(along / metersPerU);
         addTriangle(mesh, l0, r0, r1, up, {u0, vLeft}, {u0, vRight}, {u1, vRight});
         addTriangle(mesh, l0, r1, l1, up, {u0, vLeft}, {u1, vRight}, {u1, vLeft});
+    }
+    if (road.width < kTwoLaneWidth) return;
+    const double curbY = y + 0.1;
+    const double walk = 1.5;
+    const float pv0 = 3.f * 0.25f + inset, pv1 = 4.f * 0.25f - inset;
+    for (const double side : {1.0, -1.0}) {
+        double run = 0.0;
+        for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
+            const glm::dvec2 e0 = glm::length(offsets[i]) > 1e-9 ? glm::normalize(offsets[i]) : glm::dvec2(0.0);
+            const glm::dvec2 e1 = glm::length(offsets[i + 1]) > 1e-9 ? glm::normalize(offsets[i + 1]) : glm::dvec2(0.0);
+            const glm::dvec2 in0 = pts[i] + e0 * (glm::length(offsets[i]) * side);
+            const glm::dvec2 out0 = pts[i] + e0 * ((glm::length(offsets[i]) + walk) * side);
+            const glm::dvec2 in1 = pts[i + 1] + e1 * (glm::length(offsets[i + 1]) * side);
+            const glm::dvec2 out1 = pts[i + 1] + e1 * ((glm::length(offsets[i + 1]) + walk) * side);
+            const double len = glm::length(pts[i + 1] - pts[i]);
+            const auto u0 = static_cast<float>(run / 3.0);
+            const auto u1 = static_cast<float>((run + len) / 3.0);
+            run += len;
+            const glm::vec3 a0 = at2(in0, curbY), b0 = at2(out0, curbY), a1 = at2(in1, curbY), b1 = at2(out1, curbY);
+            if (side > 0.0) {
+                addTriangle(mesh, b0, a0, a1, up, {u0, pv1}, {u0, pv0}, {u1, pv0});
+                addTriangle(mesh, b0, a1, b1, up, {u0, pv1}, {u1, pv0}, {u1, pv1});
+            } else {
+                addTriangle(mesh, a0, b0, b1, up, {u0, pv0}, {u0, pv1}, {u1, pv1});
+                addTriangle(mesh, a0, b1, a1, up, {u0, pv0}, {u1, pv1}, {u1, pv0});
+            }
+        }
     }
 }
 
@@ -1032,7 +1061,7 @@ void SceneryVisuals::createShared(te::render::Renderer& renderer, const std::fil
     m_paintMaterials[1] = m_grass;
     m_paintMaterials[2] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(128, 124, 118, 18, 3, 30, 23u), "paint_stone"), .macro = 1.f});
     m_paintMaterials[3] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(70, 70, 72, 6, 11, 10, 37u), "paint_asphalt"), .macro = 0.5f});
-    m_paintMaterials[4] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(104, 78, 52, 14, 4, 26, 51u), "paint_farmland"), .macro = 1.f});
+    m_paintMaterials[4] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(176, 150, 70, 12, 5, 22, 51u, 4, 34), "paint_farmland"), .macro = 1.f});
     m_paintMaterials[5] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(150, 148, 142, 7, 13, 14, 61u), "paint_concrete"), .macro = 0.5f});
     m_paintMaterials[6] = renderer.createMaterial({.albedo = renderer.createTexture(paintTexture(112, 92, 66, 12, 5, 22, 71u), "paint_earth"), .macro = 1.f});
     loadFenceModels(renderer, assetsDir);

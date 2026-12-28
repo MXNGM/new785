@@ -39,6 +39,8 @@ game::LaunchOptions game::parseLaunchOptions(int argc, char** argv) {
             options.mapPath = argv[++i];
         } else if (arg == "--station" && hasValue) {
             options.station = argv[++i];
+        } else if (arg == "--switch-station" && hasValue) {
+            options.switchStation = argv[++i];
         } else if (arg == "--world" && hasValue) {
             options.world = argv[++i];
         } else if (arg == "--loco" && hasValue) {

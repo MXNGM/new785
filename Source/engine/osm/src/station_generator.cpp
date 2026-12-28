@@ -1575,7 +1575,7 @@ private:
                 m_roads.emplace_back(width, std::move(run));
             }
         }
-        for (const auto& [width, run] : m_roads) m_roadIndex.addPolyline(run, width / 2);
+        for (const auto& [width, run] : m_roads) m_roadIndex.addPolyline(run, width / 2 + (width >= 5.0 ? 1.7 : 0.0));
     }
 
     static std::optional<double> num(std::string_view v) {
@@ -2203,6 +2203,11 @@ private:
     // Inside the station ring only.
     std::string paintLines() const {
         std::map<std::pair<i64, i64>, int> cells;
+        V ringLo{kInf, kInf}, ringHi{-kInf, -kInf};
+        for (const V& q : m_ring) {
+            ringLo = glm::min(ringLo, q);
+            ringHi = glm::max(ringHi, q);
+        }
         for (int pass = 0; pass < 2; ++pass)
         for (const Element& el : m_data.elements) {
             int material = 0;
@@ -2234,7 +2239,9 @@ private:
                     lo = glm::min(lo, q);
                     hi = glm::max(hi, q);
                 }
-                if ((hi.x - lo.x) * (hi.y - lo.y) > 4.0e6) continue;
+                lo = glm::max(lo, ringLo);
+                hi = glm::min(hi, ringHi);
+                if (lo.x > hi.x || lo.y > hi.y) continue;
                 for (auto z = static_cast<i64>(std::floor(lo.y)); z <= static_cast<i64>(std::floor(hi.y)); ++z) {
                     for (auto x = static_cast<i64>(std::floor(lo.x)); x <= static_cast<i64>(std::floor(hi.x)); ++x) {
                         const V c{static_cast<double>(x) + 0.5, static_cast<double>(z) + 0.5};

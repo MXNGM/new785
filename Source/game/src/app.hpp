@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <future>
 #include <map>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -67,6 +68,7 @@ struct LaunchOptions {
     bool hideUi = false; // start with the debug panel hidden (screenshots)
     bool ps1 = false;    // hard PS1 effects on (480 lines, vertex snap, unfiltered textures)
     std::string station; // load mods/stations/<name>.stn (or the first stem starting with it)
+    std::string switchStation; // test: load this station from inside the first UI frames (as a click in the editor would)
     std::string world;   // load mods/worlds/<name>.wld
     bool launcher = false; // force the old launcher (debug: lists of stations, consists, configs)
     bool menu = false;     // force the main menu (default when no --station/--map/--editor/--screenshot)
@@ -119,6 +121,10 @@ private:
     void saveStation();
     void applyTerrain(const te::world::Terrain& terrain);
     void showLoadingScreen(const std::string& title);
+    void drawStationPicker();
+    bool m_stationPickerOpen = false;
+    [[nodiscard]] bool insideUiFrame() const;
+    std::function<void()> m_deferredLoad;
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     bool applyLoadedMap(LoadedMap& map);
     void finishScenario(const te::world::Scenario& scenario);

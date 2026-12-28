@@ -208,3 +208,10 @@ Tory mają profil pionowy z NMT, teren przy nich wynika z toru, perony i drogi i
 
 ## Poprawki po testach właściciela (2026-12-28, wieczór)
 Budynki stoją równo (jeden poziom podstawy z średniej narożników, ściany sięgają do najniższego narożnika; dachowe rekwizyty liczone od tej podstawy), przejazdy kolejowe bez opadających do y = 0 najazdów, wykop/nasyp przy torach łagodniejszy (nachylenie najwyżej 1:2, wygładzenie, strefa płaska 8 m), tory wierniej za NMT (mniej wygładzania, spadek do 30 ‰), siatka terenu 6 m zamiast 8 m. Usunięte losowe kontenery, zbiorniki, palety i śmietniki na terenach przemysłowych; na nastawniach nie ma rekwizytów dachowych. Ekran ładowania przy wczytywaniu stacji, świata i mapy (też w edytorze), w edytorze nie pojawia się już pociąg gracza.
+
+## 2026-12-28 Ekrany ładowania, wybór stacji, chodniki, pola
+- Ekran ładowania przy starcie i przy wczytaniu stacji/mapy; ładowanie z edytora odroczone poza klatkę UI (poprawka crasha po kliknięciu stacji); test `--switch-station` OK (bedzin -> lazy_lc bez crasha).
+- Menu "Wybierz stację…" (karty) w edytorze.
+- Chodniki (1,5 m) przy ulicach >= 5 m, budynki i drzewa odsunięte; pola (farmland) malowane w całości (przycięte do pierścienia stacji), tekstura zboża w rzędach; stacje wygenerowane od nowa.
+- Nie uruchomiono ponownie testów te_tests po tych zmianach (tylko build i zrzuty).
+RAPORT DLA PLAN: ładowanie/wybór stacji/chodniki/pola gotowe; testy do przebiegu.
