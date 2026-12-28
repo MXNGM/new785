@@ -7,6 +7,7 @@
 #include <curl/curl.h>
 
 #include "te/core/log.hpp"
+#include "te/osm/nmt.hpp"
 #include "te/osm/pbf.hpp"
 #include "te/osm/station_generator.hpp"
 #include "te/osm/station_merge.hpp"
@@ -60,6 +61,86 @@ bool writeFile(const std::filesystem::path& p, std::string_view text) {
     std::ofstream out(p, std::ios::binary);
     out << text;
     return static_cast<bool>(out);
+}
+
+// Terrain heights of the station area from GUGiK's NMT (WCS, only the requested box, cached next to the OSM data).
+te::world::Terrain loadTerrain(const std::filesystem::path& osmDir, const std::string& stem, const std::vector<std::pair<double, double>>& ring,
+                               double lat0, double lon0, bool allowDownload, std::string& note) {
+    te::osm::GeoBox box{1e9, 1e9, -1e9, -1e9};
+    for (const auto& [lon, lat] : ring) {
+        box.south = std::min(box.south, lat);
+        box.north = std::max(box.north, lat);
+        box.west = std::min(box.west, lon);
+        box.east = std::max(box.east, lon);
+    }
+    const te::osm::NmtRequest req = te::osm::nmtRequest(box);
+    const auto tif = osmDir / (stem + ".nmt.tif");
+    const auto key = osmDir / (stem + ".nmt.txt");
+    std::string bytes;
+    const auto cachedKey = readFile(key);
+    if (cachedKey && *cachedKey == req.url) {
+        if (auto c = readFile(tif)) bytes = std::move(*c);
+    }
+    if (bytes.empty() && !allowDownload) {
+        note = "bez wysokości terenu (pobieranie NMT wyłączone, zaznacz pole przy Generuj)";
+        return {};
+    }
+    if (bytes.empty()) {
+        static const bool curlReady = curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+        (void)curlReady;
+        constexpr std::size_t kMaxBytes = 8u << 20;
+        CURL* curl = curl_easy_init();
+        if (!curl) return {};
+        curl_easy_setopt(curl, CURLOPT_URL, req.url.c_str());
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "785editor/0.1 (railway simulator station editor)");
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 40L);
+        curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
+        struct Sink {
+            std::string* out;
+            std::size_t max;
+        } sink{&bytes, kMaxBytes};
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, +[](char* data, size_t size, size_t count, void* user) -> size_t {
+            auto* s = static_cast<Sink*>(user);
+            if (s->out->size() + size * count > s->max) return 0;
+            s->out->append(data, size * count);
+            return size * count;
+        });
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+        const CURLcode rc = curl_easy_perform(curl);
+        long status = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        curl_easy_cleanup(curl);
+        if (rc != CURLE_OK || status != 200) {
+            note = std::format("wysokości NMT: brak odpowiedzi ({})", rc != CURLE_OK ? curl_easy_strerror(rc) : std::format("status {}", status));
+            return {};
+        }
+    }
+    const auto raster = te::osm::parseNmtTiff({reinterpret_cast<const te::u8*>(bytes.data()), bytes.size()}, req);
+    if (!raster) {
+        note = "wysokości NMT: " + raster.error().message;
+        return {};
+    }
+    if (!cachedKey || *cachedKey != req.url) {
+        writeFile(tif, bytes);
+        writeFile(key, req.url);
+    }
+    const double kx = 111320.0 * std::cos(lat0 * kPi / 180.0), kz = 110540.0;
+    double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18;
+    for (const auto& [lon, lat] : ring) {
+        const double x = (lon - lon0) * kx, z = -(lat - lat0) * kz;
+        x0 = std::min(x0, x);
+        x1 = std::max(x1, x);
+        z0 = std::min(z0, z);
+        z1 = std::max(z1, z);
+    }
+    auto terrain = te::osm::buildTerrain(raster.value(), lat0, lon0, x0 - 150.0, z0 - 150.0, x1 + 150.0, z1 + 150.0);
+    if (!terrain) {
+        note = "wysokości NMT: " + terrain.error().message;
+        return {};
+    }
+    return std::move(terrain.value());
 }
 
 unsigned colorOf(const te::osm::Element& w, float& width, bool& closed) {
@@ -381,6 +462,9 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
     if (std::ifstream cf(stationsDir.parent_path() / "buildings" / "classes.txt", std::ios::binary); cf) {
         in.buildingClasses.assign(std::istreambuf_iterator<char>(cf), std::istreambuf_iterator<char>());
     }
+    std::string terrainNote;
+    in.terrain = loadTerrain(m_assets / "osm", te::osm::slugName(in.name), in.ringLonLat, in.lat0, in.lon0, m_downloadTerrain, terrainNote);
+    if (!terrainNote.empty()) TE_LOG_WARN("generator", "{}", terrainNote);
     const auto gen = te::osm::generateStation(data, in);
     for (const auto& w : gen.warnings) TE_LOG_WARN("generator", "{}", w);
     if (gen.text.empty()) {
@@ -426,6 +510,8 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
     }
     out.ok = true;
     out.message = std::format("{} -> {} ({})\n{}", in.name, out.stn.filename().string(), how, gen.summary);
+    out.message += in.terrain.empty() ? (terrainNote.empty() ? std::string("\nbez wysokości terenu") : "\n" + terrainNote)
+                                      : std::format("\nteren: siatka {}x{} co {:.0f} m, wysokości z NMT GUGiK", in.terrain.nx, in.terrain.nz, in.terrain.cell);
     if (!gen.warnings.empty()) out.message += std::format("\n{} warning(s), first: {}", gen.warnings.size(), gen.warnings.front());
     return out;
 }
@@ -1058,6 +1144,8 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
             ui::busyOverlay(m_source == 0 ? std::format("Czytanie pliku OSM… {}%", static_cast<int>(m_fetchProgress.load() * 100.f)).c_str()
                                           : std::format("Pobieranie danych OSM… {:.1f} MB", static_cast<double>(m_fetchBytes.load()) / 1048576.0).c_str());
         }
+        ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f - 26.f);
+        ImGui::Checkbox("Pobierz wysokości terenu (NMT GUGiK, ok. 2 MB)", &m_downloadTerrain);
         ImGui::SetCursorPosY(screen.y - 24.f - 62.f - 34.f);
         if (ui::bigButton(busy ? "Pobieranie…" : "Generuj", {inner, 62.f}, m_polygon.size() >= 3 && !busy)) {
             if (dataCovers()) {

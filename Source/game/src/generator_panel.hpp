@@ -135,6 +135,7 @@ private:
     std::string m_pbfPath;
     std::atomic<float> m_fetchProgress{0.f};
     bool m_generateAfterFetch = false;
+    bool m_downloadTerrain = false; // fetch heights (NMT, ~2 MB) when not cached; off by default: the owner saves internet
     bool m_pbfDialog = false; // internet sources failed: ask for an .osm.pbf file
     int m_background = 1; // 0 none, 1 map
     bool m_showLines = true;

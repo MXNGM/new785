@@ -189,3 +189,9 @@ S1.2 prawie zamknięte: kolory ścian i dachów, rodzaje dachów, elementy na da
 
 RAPORT DLA PLAN:
 S1.2: żywopłoty, lukarny i świetliki gotowe; naprawione szczyty dachów i brakujące tekstury kominów, lukarn i innych modeli `ps2_buildings`. Zostają hale Kenneya wg obrysu (opcjonalnie), ponowne pobranie danych OSM (żywopłoty) i test PBF na prawdziwym pliku.
+
+## Teren z NMT GUGiK (2026-12-28)
+Na prośbę właściciela ("pobierz dane nie tylko z OSM, ucięte, z wysokością"): `te/osm/nmt.*` (rzut PL-1992 sprawdzony na Śnieżce: 1602 m z usługi, plik testowy `tests/data/nmt_60.tif` to prawdziwa odpowiedź GUGiK), parser GeoTIFF, siatka 8 m (`te::world::Terrain`, `hm`/`hr` w `.stn`), pobranie w `GeneratorPanel::generate` z cache obok danych OSM, spłaszczanie terenu przy torach, ziemia jako jedna siatka (`addTerrainGround`), drogi/budynki/drzewa/rekwizyty na wysokości terenu. Będzin: 454 x 333 węzłów, -39 do +11 m, pobranie 2,3 MB. Testy: 2 nowe (projekcja, TIFF, siatka, zapis `.stn`), filtr 21+ przeszedł. BDOT10k: usługa WFS daje tylko spis paczek powiatów (nie obiekty po obszarze), wymaga zgody na pobranie ZIP-a. Do poprawy (w `work.md` pkt 0c): cienkie linie na dalekim polu, tory płaskie, światy `.wld`.
+
+RAPORT DLA PLAN:
+Teren z wysokościami (NMT GUGiK, tylko obszar stacji, ok. 2 MB) działa od pobrania po render w grze; tory zostają płaskie, teren przy nich spłaszczony. Zostały: ciągła siatka poza obszarem (szpary), profil pionowy torów z NMT, światy wielostacyjne, panel (pasek pobierania) i BDOT10k (potrzebna zgoda na pobranie paczki powiatu).

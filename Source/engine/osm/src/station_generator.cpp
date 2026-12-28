@@ -2316,6 +2316,37 @@ private:
 
     // ---- output
 
+    // Tracks stay at y = 0, so the ground is levelled around them: full heights from kTerrainFree m, none within kTerrainFlat m.
+    world::Terrain levelledTerrain() const {
+        constexpr double kTerrainFlat = 25.0, kTerrainFree = 100.0, kBucket = 100.0;
+        world::Terrain t = m_in.terrain;
+        if (t.empty() || m_segs.empty()) return t;
+        std::map<std::pair<int, int>, std::vector<V>> buckets;
+        for (const Seg& s : m_segs) {
+            for (int k = 0; k <= 24; ++k) {
+                const V p = bezier(s.c, k / 24.0);
+                buckets[{static_cast<int>(std::floor(p.x / kBucket)), static_cast<int>(std::floor(p.y / kBucket))}].push_back(p);
+            }
+        }
+        for (int k = 0; k < t.nz; ++k) {
+            for (int i = 0; i < t.nx; ++i) {
+                const double x = t.x0 + i * t.cell, z = t.z0 + k * t.cell;
+                const int bx = static_cast<int>(std::floor(x / kBucket)), bz = static_cast<int>(std::floor(z / kBucket));
+                double best = kTerrainFree;
+                for (int dx = -1; dx <= 1; ++dx) {
+                    for (int dz = -1; dz <= 1; ++dz) {
+                        const auto it = buckets.find({bx + dx, bz + dz});
+                        if (it == buckets.end()) continue;
+                        for (const V& p : it->second) best = std::min(best, std::hypot(p.x - x, p.y - z));
+                    }
+                }
+                const double u = std::clamp((best - kTerrainFlat) / (kTerrainFree - kTerrainFlat), 0.0, 1.0);
+                t.h[static_cast<usize>(k) * static_cast<usize>(t.nx) + static_cast<usize>(i)] *= static_cast<float>(u * u * (3.0 - 2.0 * u));
+            }
+        }
+        return t;
+    }
+
     std::string format() {
         std::string out;
         auto line = [&](const std::string& s) {
@@ -2413,6 +2444,14 @@ private:
             if (p.height > 0.0 || p.diameter > 0.0 || p.elevation > 0.0) l += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
             if (p.elevation > 0.0) l += std::format(" {:.1f}", p.elevation);
             line(l);
+        }
+        if (const world::Terrain t = levelledTerrain(); !t.empty()) {
+            line(std::format("hm {:.1f} {:.1f} {:.2f} {} {}", t.x0, t.z0, t.cell, t.nx, t.nz));
+            for (int k = 0; k < t.nz; ++k) {
+                std::string row = std::format("hr {}", k);
+                for (int i = 0; i < t.nx; ++i) row += std::format(" {}", static_cast<int>(std::lround(t.node(i, k) * 100.0)));
+                line(row);
+            }
         }
         return out;
     }

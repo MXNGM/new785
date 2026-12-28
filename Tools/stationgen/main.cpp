@@ -4,11 +4,15 @@
 //              --out assets/mods/stations/bedzin.stn [--name N] [--origin lat lon] [--start-track 1] [--seed 785]
 //              [--exit-name N=Name ...]
 //   stationgen --polygon x.geojson --query     print the Overpass query for the area (with OpenRailwayMap tags)
+//   stationgen --polygon x.geojson --nmt-url   print the GUGiK NMT request (GeoTIFF of the area); pass the file with --nmt f.tif
 
+#include "te/osm/nmt.hpp"
 #include "te/osm/osm_data.hpp"
 #include "te/osm/station_generator.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -21,13 +25,16 @@ int main(int argc, char** argv) {
     te::osm::GeneratorInput in;
     std::string name;
     bool haveOrigin = false;
-    bool query = false;
+    bool query = false, nmtUrl = false;
+    std::filesystem::path nmtPath;
     for (int i = 1; i < argc; ++i) {
         const std::string_view a = argv[i];
         auto more = [&] { return i + 1 < argc && argv[i + 1][0] != '-'; };
         if (a == "--polygon" && more()) polygonPath = argv[++i];
         else if (a == "--out" && more()) outPath = argv[++i];
         else if (a == "--query") query = true;
+        else if (a == "--nmt-url") nmtUrl = true;
+        else if (a == "--nmt" && more()) nmtPath = argv[++i];
         else if (a == "--name" && i + 1 < argc) name = argv[++i];
         else if (a == "--start-track" && i + 1 < argc) in.startTrack = argv[++i];
         else if (a == "--classes" && i + 1 < argc) {
@@ -63,6 +70,22 @@ int main(int argc, char** argv) {
         std::printf("%s\n", te::osm::overpassQuery(p.value().lonLat).c_str());
         return 0;
     }
+    if (nmtUrl && !polygonPath.empty()) {
+        auto p = te::osm::loadPolygonGeoJson(polygonPath);
+        if (!p) {
+            std::fprintf(stderr, "%s\n", p.error().message.c_str());
+            return 1;
+        }
+        te::osm::GeoBox box{1e9, 1e9, -1e9, -1e9};
+        for (const auto& [lon, lat] : p.value().lonLat) {
+            box.south = std::min(box.south, lat);
+            box.north = std::max(box.north, lat);
+            box.west = std::min(box.west, lon);
+            box.east = std::max(box.east, lon);
+        }
+        std::printf("%s\n", te::osm::nmtRequest(box).url.c_str());
+        return 0;
+    }
     if (polygonPath.empty() || outPath.empty() || json.empty()) {
         std::fprintf(stderr, "usage: stationgen --polygon x.geojson --json a.json.gz [b.json.gz] --out x.stn\n");
         return 2;
@@ -80,6 +103,37 @@ int main(int argc, char** argv) {
         if (!given) in.exitNames.push_back(e);
     }
     if (!haveOrigin) std::tie(in.lat0, in.lon0) = te::osm::polygonOrigin(in.ringLonLat);
+    if (!nmtPath.empty()) {
+        te::osm::GeoBox box{1e9, 1e9, -1e9, -1e9};
+        for (const auto& [lon, lat] : in.ringLonLat) {
+            box.south = std::min(box.south, lat);
+            box.north = std::max(box.north, lat);
+            box.west = std::min(box.west, lon);
+            box.east = std::max(box.east, lon);
+        }
+        const te::osm::NmtRequest req = te::osm::nmtRequest(box);
+        std::ifstream tf(nmtPath, std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(tf)), std::istreambuf_iterator<char>());
+        auto raster = te::osm::parseNmtTiff({reinterpret_cast<const te::u8*>(bytes.data()), bytes.size()}, req);
+        if (!raster) {
+            std::fprintf(stderr, "nmt: %s\n", raster.error().message.c_str());
+            return 1;
+        }
+        double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18;
+        const double kx = 111320.0 * std::cos(in.lat0 * 3.14159265358979323846 / 180.0);
+        for (const auto& [lon, lat] : in.ringLonLat) {
+            x0 = std::min(x0, (lon - in.lon0) * kx);
+            x1 = std::max(x1, (lon - in.lon0) * kx);
+            z0 = std::min(z0, -(lat - in.lat0) * 110540.0);
+            z1 = std::max(z1, -(lat - in.lat0) * 110540.0);
+        }
+        auto t = te::osm::buildTerrain(raster.value(), in.lat0, in.lon0, x0 - 150.0, z0 - 150.0, x1 + 150.0, z1 + 150.0);
+        if (!t) {
+            std::fprintf(stderr, "nmt: %s\n", t.error().message.c_str());
+            return 1;
+        }
+        in.terrain = std::move(t.value());
+    }
     auto data = te::osm::loadOsmFiles(json);
     if (!data) {
         std::fprintf(stderr, "%s\n", data.error().message.c_str());

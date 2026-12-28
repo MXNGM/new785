@@ -1,6 +1,7 @@
 #include "prop_visuals.hpp"
 
 #include "asset_packs.hpp"
+#include "terrain_height.hpp"
 
 #include "te/core/log.hpp"
 
@@ -75,7 +76,7 @@ void PropVisuals::rebuild(te::render::Renderer& renderer, std::span<const te::wo
     bool pointsLoaded = false;
     for (const te::world::Prop& p : props) {
         te::render::Instance inst;
-        inst.position = {p.x, p.elevation, p.z};
+        inst.position = {p.x, p.elevation + terrainY(p.x, p.z), p.z};
         inst.rotation = glm::angleAxis(static_cast<float>(p.yaw), glm::vec3(0.f, 1.f, 0.f));
         std::string key = p.model;
         te::render::ModelScale sc;

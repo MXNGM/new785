@@ -4,6 +4,7 @@
 // Data only; game/src turns it into meshes and instance sets.
 
 #include "te/core/types.hpp"
+#include "te/world/terrain.hpp"
 
 #include <span>
 #include <string>
@@ -86,6 +87,7 @@ struct Scenery {
     std::vector<VegetationZone> zones; // moved into the simulation on load (editable by commands)
     std::vector<Prop> props; // moved into the simulation on load (editable by commands)
     std::vector<PaintCell> paint; // moved into the simulation on load (editable by commands)
+    Terrain terrain;              // empty = flat ground (y = 0)
     [[nodiscard]] bool empty() const noexcept {
         return ground.empty() && roads.empty() && buildings.empty() && trees.empty() && fences.empty() && zones.empty() &&
                paint.empty();

@@ -1,6 +1,7 @@
 #include "scenery_visuals.hpp"
 
 #include "scenery_textures.hpp"
+#include "terrain_height.hpp"
 #include "tree_impostor.hpp"
 #include "tree_models.hpp"
 
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <limits>
 #include <map>
@@ -33,6 +35,7 @@ using te::world::Point2;
 constexpr double kGroundY = -0.02;
 constexpr double kStripY = 0.015; // 3.5 cm over the grass: 1 cm z-fought far away
 constexpr double kRoadY = 0.03; // + layer: wider roads lie over narrower ones, so crossings never z-fight
+constexpr double kTerrainSink = 0.08; // terrain grass under paint and roads: slopes bend their quads off the grid triangles
 constexpr double kPaintY = -0.005; // painted ground: over the grass, under connector strips and roads
 constexpr double kSurroundY = -0.3;         // grass around the station tile
 constexpr double kSurroundMargin = 600.0;   // [m]
@@ -259,7 +262,7 @@ private:
 };
 
 glm::vec3 relative(const Point2& p, double y, const glm::dvec3& origin) {
-    return {static_cast<float>(p.x - origin.x), static_cast<float>(y - origin.y), static_cast<float>(p.z - origin.z)};
+    return {static_cast<float>(p.x - origin.x), static_cast<float>(y + terrainY(p.x, p.z) - origin.y), static_cast<float>(p.z - origin.z)};
 }
 
 // Sutherland-Hodgman against one axis-aligned half plane: keep coord(axis) * sign >= limit * sign.
@@ -285,7 +288,9 @@ struct CellLimit {
     i64 z0 = std::numeric_limits<i64>::min(), z1 = std::numeric_limits<i64>::max();
 };
 
-void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, const Point2& c, double y = kGroundY, const CellLimit& limit = {}) {
+// skipTerrain: leave out what lies over the terrain grid (addTerrainGround draws the grass there).
+void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, const Point2& c, double y = kGroundY, const CellLimit& limit = {},
+                       bool skipTerrain = false) {
     const auto x0 = std::max(limit.x0, static_cast<i64>(std::floor(std::min({a.x, b.x, c.x}) / kUvCell)));
     const auto x1 = std::min(limit.x1, static_cast<i64>(std::floor(std::max({a.x, b.x, c.x}) / kUvCell)));
     const auto z0 = std::max(limit.z0, static_cast<i64>(std::floor(std::min({a.z, b.z, c.z}) / kUvCell)));
@@ -310,10 +315,71 @@ void addGroundTriangle(ChunkedMeshes& chunks, const Point2& a, const Point2& b, 
             auto uv = [&](const Point2& p) {
                 return glm::vec2(static_cast<float>((p.x - cx) * kUvPerMeter), static_cast<float>((p.z - cz) * kUvPerMeter));
             };
-            for (std::size_t i = 1; i + 1 < poly.size(); ++i) {
-                addTriangle(mesh, relative(poly[0], y, origin), relative(poly[i], y, origin), relative(poly[i + 1], y, origin), up,
-                            uv(poly[0]), uv(poly[i]), uv(poly[i + 1]));
+            auto emitPoly = [&](std::vector<Point2> pl) {
+                std::size_t first = 0;
+                for (std::size_t k = 1; k < pl.size(); ++k) {
+                    if (pl[k].x < pl[first].x - 1e-9 || (std::abs(pl[k].x - pl[first].x) <= 1e-9 && pl[k].z < pl[first].z)) first = k;
+                }
+                std::rotate(pl.begin(), pl.begin() + static_cast<std::ptrdiff_t>(first), pl.end());
+                for (std::size_t i = 1; i + 1 < pl.size(); ++i) {
+                    const glm::vec3 pa = relative(pl[0], y, origin), pb = relative(pl[i], y, origin), pc = relative(pl[i + 1], y, origin);
+                    const double mx3 = (pl[0].x + pl[i].x + pl[i + 1].x) / 3.0, mz3 = (pl[0].z + pl[i].z + pl[i + 1].z) / 3.0;
+                    const glm::vec3 n = glm::normalize(glm::vec3(static_cast<float>(terrainY(mx3 - 2.0, mz3) - terrainY(mx3 + 2.0, mz3)), 4.f,
+                                                                  static_cast<float>(terrainY(mx3, mz3 - 2.0) - terrainY(mx3, mz3 + 2.0))));
+                    addTriangle(mesh, pa, pb, pc, n, uv(pl[0]), uv(pl[i]), uv(pl[i + 1]));
+                }
+            };
+            const te::world::Terrain* terr = terrainOrNull();
+            double lox = 1e18, hix = -1e18, loz = 1e18, hiz = -1e18;
+            for (const Point2& p : poly) {
+                lox = std::min(lox, p.x);
+                hix = std::max(hix, p.x);
+                loz = std::min(loz, p.z);
+                hiz = std::max(hiz, p.z);
             }
+            if (!terr || hix < terr->x0 || lox > terr->x0 + terr->nx * terr->cell || hiz < terr->z0 || loz > terr->z0 + terr->nz * terr->cell) {
+                emitPoly(poly);
+            } else {
+                const double step = terr->cell;
+                std::vector<Point2> sub, scr;
+                for (auto gx = static_cast<i64>(std::floor(lox / step)); gx <= static_cast<i64>(std::floor(hix / step)); ++gx) {
+                    for (auto gz = static_cast<i64>(std::floor(loz / step)); gz <= static_cast<i64>(std::floor(hiz / step)); ++gz) {
+                        sub = poly;
+                        clipAxis(sub, scr, true, static_cast<double>(gx) * step, 1.0);
+                        clipAxis(sub, scr, true, static_cast<double>(gx + 1) * step, -1.0);
+                        clipAxis(sub, scr, false, static_cast<double>(gz) * step, 1.0);
+                        clipAxis(sub, scr, false, static_cast<double>(gz + 1) * step, -1.0);
+                        if (skipTerrain && static_cast<double>(gx) * step >= terr->x0 - 1e-6 && static_cast<double>(gx + 1) * step <= terr->x0 + (terr->nx - 1) * step + 1e-6 &&
+                            static_cast<double>(gz) * step >= terr->z0 - 1e-6 && static_cast<double>(gz + 1) * step <= terr->z0 + (terr->nz - 1) * step + 1e-6)
+                            continue;
+                        if (sub.size() >= 3) emitPoly(sub);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Grass over the whole terrain grid: one regular mesh (two triangles per cell, fixed diagonal as in Terrain::at), so it has no cracks.
+void addTerrainGround(ChunkedMeshes& chunks, const te::world::Terrain& t, double y, const CellLimit& limit = {}) {
+    for (int k = 0; k + 1 < t.nz; ++k) {
+        for (int i = 0; i + 1 < t.nx; ++i) {
+            const double x0 = t.x0 + i * t.cell, z0 = t.z0 + k * t.cell, x1 = x0 + t.cell, z1 = z0 + t.cell;
+            const auto ix = static_cast<i64>(std::floor((x0 + t.cell * 0.5) / kUvCell)), iz = static_cast<i64>(std::floor((z0 + t.cell * 0.5) / kUvCell));
+            if (ix < limit.x0 || ix > limit.x1 || iz < limit.z0 || iz > limit.z1) continue;
+            const double cx = static_cast<double>(ix) * kUvCell, cz = static_cast<double>(iz) * kUvCell;
+            MeshData& mesh = chunks.at(cx + kUvCell * 0.5, cz + kUvCell * 0.5);
+            const glm::dvec3 origin = ChunkedMeshes::origin(cx + kUvCell * 0.5, cz + kUvCell * 0.5);
+            const auto uv = [&](const Point2& p) { return glm::vec2(static_cast<float>((p.x - cx) * kUvPerMeter), static_cast<float>((p.z - cz) * kUvPerMeter)); };
+            const Point2 p00{x0, z0}, p10{x1, z0}, p11{x1, z1}, p01{x0, z1};
+            const glm::vec3 a = relative(p00, y, origin), b = relative(p10, y, origin), c = relative(p11, y, origin), e = relative(p01, y, origin);
+            const auto face = [](const glm::vec3& u, const glm::vec3& v, const glm::vec3& w) {
+                glm::vec3 n = glm::cross(v - u, w - u);
+                n = glm::dot(n, n) > 1e-12f ? glm::normalize(n) : glm::vec3(0.f, 1.f, 0.f);
+                return n.y < 0.f ? -n : n;
+            };
+            addTriangle(mesh, a, b, c, face(a, b, c), uv(p00), uv(p10), uv(p11));
+            addTriangle(mesh, a, c, e, face(a, c, e), uv(p00), uv(p11), uv(p01));
         }
     }
 }
@@ -1045,7 +1111,10 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
     };
 
     ChunkedMeshes ground;
+    const bool hasTerrain = terrainOrNull() != nullptr;
+    if (hasTerrain) addTerrainGround(ground, *terrainOrNull(), kGroundY - kTerrainSink);
     for (const te::world::GroundPolygon& g : scenery.ground) {
+        if (hasTerrain) break;
         const std::vector<u32> tris = te::world::triangulatePolygon(g.points);
         for (std::size_t i = 0; i + 2 < tris.size(); i += 3) {
             addGroundTriangle(ground, g.points[tris[i]], g.points[tris[i + 1]], g.points[tris[i + 2]]);
@@ -1063,8 +1132,8 @@ void SceneryVisuals::rebuild(te::render::Renderer& renderer, const te::world::Sc
         }
         lo = {std::floor((lo.x - kSurroundMargin) / kUvCell) * kUvCell, std::floor((lo.z - kSurroundMargin) / kUvCell) * kUvCell};
         hi = {std::ceil((hi.x + kSurroundMargin) / kUvCell) * kUvCell, std::ceil((hi.z + kSurroundMargin) / kUvCell) * kUvCell};
-        addGroundTriangle(ground, lo, {hi.x, lo.z}, hi, kSurroundY);
-        addGroundTriangle(ground, lo, hi, {lo.x, hi.z}, kSurroundY);
+        addGroundTriangle(ground, lo, {hi.x, lo.z}, hi, kSurroundY, {}, true);
+        addGroundTriangle(ground, lo, hi, {lo.x, hi.z}, kSurroundY, {}, true);
     }
     ground.forEach([&](const glm::dvec3& origin, const MeshData& mesh) { upload(mesh, origin, m_grass, "ground"); });
 
@@ -1137,7 +1206,7 @@ static void addForestCarpet(ChunkedMeshes& blocks, std::span<const te::world::Tr
         const double x0 = static_cast<double>(key.first) * kCarpetCell, z0 = static_cast<double>(key.second) * kCarpetCell;
         const float top = 7.f + std::min(6.f, static_cast<float>(n) * 0.4f); // ASSUMPTION: denser cells read taller
         MeshData& m = blocks.at(x0 + 1.0, z0 + 1.0);
-        const glm::vec3 a = ChunkedMeshes::local(x0, kGroundY, z0);
+        const glm::vec3 a = ChunkedMeshes::local(x0, kGroundY + terrainY(x0 + kCarpetCell * 0.5, z0 + kCarpetCell * 0.5), z0);
         const glm::vec3 b = a + glm::vec3(static_cast<float>(kCarpetCell), 0.f, static_cast<float>(kCarpetCell));
         const glm::vec2 uv = paletteUv(kCrown1);
         auto quad = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 n) {
@@ -1168,7 +1237,7 @@ void SceneryVisuals::treeInstances(std::span<const te::world::Tree> list, std::v
         const auto& kind = m_treesByKind[std::min<std::size_t>(t.variant, m_treesByKind.size() - 1)];
         if (kind.empty()) continue;
         te::render::Instance inst;
-        inst.position = {t.x, kGroundY, t.z};
+        inst.position = {t.x, kGroundY + terrainY(t.x, t.z), t.z};
         inst.rotation = glm::angleAxis(unit(h) * static_cast<float>(kTwoPi), glm::vec3(0.f, 1.f, 0.f));
         const float size = 0.75f + 0.5f * unit(h >> 16);
         const float stretch = 0.9f + 0.2f * unit(h2 >> 16);
@@ -1357,10 +1426,11 @@ SceneryChunkBuild SceneryVisuals::buildChunk(const SceneryChunkSource& src, cons
     const CellLimit limit{cx * cells, cx * cells + cells - 1, cz * cells, cz * cells + cells - 1};
 
     ChunkedMeshes ground;
-    for (const auto& t : src.ground) addGroundTriangle(ground, t[0], t[1], t[2], kGroundY, limit);
+    if (terrainOrNull()) addTerrainGround(ground, *terrainOrNull(), kGroundY - kTerrainSink, limit);
+    else for (const auto& t : src.ground) addGroundTriangle(ground, t[0], t[1], t[2], kGroundY, limit);
     const Point2 a{x0, z0}, b{x0 + kStreamChunk, z0}, c{x0 + kStreamChunk, z0 + kStreamChunk}, d{x0, z0 + kStreamChunk};
-    addGroundTriangle(ground, a, b, c, kSurroundY, limit);
-    addGroundTriangle(ground, a, c, d, kSurroundY, limit);
+    addGroundTriangle(ground, a, b, c, kSurroundY, limit, true);
+    addGroundTriangle(ground, a, c, d, kSurroundY, limit, true);
     take(ground, 0, "ground");
 
     std::array<ChunkedMeshes, te::world::kPaintMaterials> paint;

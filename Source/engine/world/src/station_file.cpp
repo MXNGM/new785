@@ -193,6 +193,20 @@ Result<StationFile> parseStationFile(std::string_view text) {
             for (int i = 0; ok && i < count; ++i) {
                 out.scenery.paint.push_back({static_cast<i16>(x + i), static_cast<i16>(z), static_cast<u8>(material)});
             }
+        } else if (kind == "hm") {
+            Terrain& t = out.scenery.terrain;
+            ok = ss.num(t.x0) && ss.num(t.z0) && ss.num(t.cell) && ss.num(t.nx) && ss.num(t.nz) && t.cell > 0.0 && t.nx >= 2 && t.nz >= 2 &&
+                 t.nx <= 2048 && t.nz <= 2048 && ss.atEnd();
+            if (ok) t.h.assign(static_cast<usize>(t.nx) * static_cast<usize>(t.nz), 0.f);
+        } else if (kind == "hr") {
+            Terrain& t = out.scenery.terrain;
+            int row = -1;
+            ok = !t.h.empty() && ss.num(row) && row >= 0 && row < t.nz;
+            for (int i = 0; ok && i < t.nx; ++i) {
+                int cm = 0;
+                ok = ss.num(cm);
+                if (ok) t.h[static_cast<usize>(row) * static_cast<usize>(t.nx) + static_cast<usize>(i)] = static_cast<float>(cm) * 0.01f;
+            }
         } else if (kind == "tree") {
             int variant = -1;
             std::vector<Point2> points;
@@ -327,6 +341,14 @@ std::string formatStationFile(const StationFile& st) {
         if (p.height > 0.0 || p.diameter > 0.0 || p.elevation > 0.0) out += std::format(" {:.1f} {:.1f}", p.height, p.diameter);
         if (p.elevation > 0.0) out += std::format(" {:.1f}", p.elevation);
         out += '\n';
+    }
+    if (const Terrain& t = st.scenery.terrain; !t.empty()) {
+        out += std::format("hm {:.1f} {:.1f} {:.2f} {} {}\n", t.x0, t.z0, t.cell, t.nx, t.nz);
+        for (int k = 0; k < t.nz; ++k) {
+            out += std::format("hr {}", k);
+            for (int i = 0; i < t.nx; ++i) out += std::format(" {}", static_cast<int>(std::lround(t.node(i, k) * 100.0)));
+            out += '\n';
+        }
     }
     for (const Connector& c : st.connectors) {
         std::string cname = c.name.empty() ? std::string("-") : c.name;

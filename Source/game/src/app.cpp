@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "terrain_height.hpp"
 #include "ui_theme.hpp"
 
 #include "te/assets/model785.hpp"
@@ -945,6 +946,7 @@ void App::setScenery(te::world::Scenery scenery, std::vector<te::world::Connecto
     m_sim.resetObjects(m_scenery.roads, m_scenery.buildings, m_scenery.trees);
     m_sim.resetPaint(m_scenery.paint);
     m_objectVersionSeen = m_sim.objectVersion();
+    setTerrain(m_scenery.terrain);
     m_sceneryVisuals.rebuild(*m_renderer, m_scenery, m_sim.track(), m_connectors, m_assetsDir);
 }
 

@@ -1,3 +1,4 @@
+#include "te/osm/nmt.hpp"
 #include "te/osm/osm_data.hpp"
 #include "te/osm/pbf.hpp"
 #include "te/osm/station_generator.hpp"
@@ -435,4 +436,81 @@ TEST_CASE("pbf: dense nodes, ways, relations, missing nodes and the area filter"
     REQUIRE(rl->members.size() == 1);
     CHECK(rl->members[0].ref == 10);
     CHECK(rl->members[0].role == "stop");
+}
+
+TEST_CASE("NMT: PL-1992 projection, GeoTIFF from GUGiK, terrain grid") {
+    const auto [e0, n0] = osm::lonLatToPl1992(19.0, 52.0);
+    CHECK(e0 == doctest::Approx(500000.0).epsilon(1e-9));
+    CHECK(n0 == doctest::Approx(459309.21).epsilon(1e-7));
+    const auto [es, ns] = osm::lonLatToPl1992(15.73986, 50.73612);
+    CHECK(es == doctest::Approx(270035.79).epsilon(1e-6));
+    CHECK(ns == doctest::Approx(323862.22).epsilon(1e-6));
+
+    osm::NmtRequest req;
+    req.e0 = 637000.0;
+    req.n0 = 487000.0;
+    req.e1 = 637300.0;
+    req.n1 = 487300.0;
+    std::ifstream in(std::filesystem::path(TE_SOURCE_DIR) / "tests" / "data" / "nmt_60.tif", std::ios::binary);
+    REQUIRE(in);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto raster = osm::parseNmtTiff({reinterpret_cast<const u8*>(bytes.data()), bytes.size()}, req);
+    REQUIRE(raster);
+    CHECK(raster.value().w == 60);
+    CHECK(raster.value().h == 60);
+    float lo = 1e9f, hi = -1e9f;
+    for (const float v : raster.value().v) {
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    CHECK(lo == doctest::Approx(109.18f).epsilon(0.001));
+    CHECK(hi == doctest::Approx(116.44f).epsilon(0.001));
+    CHECK(std::isnan(raster.value().at(636000.0, 487100.0)));
+    CHECK_FALSE(osm::parseNmtTiff({reinterpret_cast<const u8*>("<html>"), 6}, req));
+
+    const auto terrain = osm::buildTerrain(raster.value(), 52.23328822, 21.00896065, -100.0, -100.0, 100.0, 100.0);
+    REQUIRE(terrain);
+    const world::Terrain& t = terrain.value();
+    CHECK_FALSE(t.empty());
+    CHECK(t.at(0.0, 0.0) == doctest::Approx(0.0).epsilon(0.05));
+    for (const float v : t.h) CHECK(std::abs(v) < 12.f);
+    CHECK_FALSE(osm::buildTerrain(raster.value(), 50.0, 15.0, -100.0, -100.0, 100.0, 100.0));
+
+    osm::GeoBox box{52.2320, 21.0075, 52.2346, 21.0105};
+    const osm::NmtRequest r = osm::nmtRequest(box);
+    CHECK(r.url.find("GetCoverage") != std::string::npos);
+    CHECK(r.width >= 2);
+    CHECK(r.width <= 1200);
+    CHECK(r.e1 - r.e0 == doctest::Approx(r.width * ((r.e1 - r.e0) / r.width)));
+}
+
+TEST_CASE("generator writes terrain records and the station file keeps them") {
+    const std::vector<std::filesystem::path> files{kOsm / "bedzin.json.gz", kOsm / "bedzin_barriers.json.gz"};
+    auto data = osm::loadOsmFiles(files);
+    REQUIRE(data);
+    auto poly = osm::loadPolygonGeoJson(kOsm / "bedzin.geojson");
+    REQUIRE(poly);
+    osm::GeneratorInput in;
+    in.ringLonLat = poly.value().lonLat;
+    in.name = poly.value().name;
+    in.exitNames = poly.value().exits;
+    std::tie(in.lat0, in.lon0) = osm::polygonOrigin(in.ringLonLat);
+    in.terrain.x0 = -16.0;
+    in.terrain.z0 = -8.0;
+    in.terrain.cell = 8.0;
+    in.terrain.nx = 5;
+    in.terrain.nz = 3;
+    in.terrain.h = {0.f, 0.5f, 1.f, 1.5f, 2.f, 0.f, 0.5f, 1.f, 1.5f, 2.f, -1.f, 0.f, 1.f, 2.f, 3.f};
+    const auto gen = osm::generateStation(data.value(), in);
+    CHECK(gen.text.find("hm -16.0 -8.0 8.00 5 3") != std::string::npos);
+    const auto st = world::parseStationFile(gen.text);
+    REQUIRE(st);
+    const world::Terrain& t = st.value().scenery.terrain;
+    REQUIRE_FALSE(t.empty());
+    for (int k = 0; k < t.nz; ++k) {
+        for (int i = 0; i < t.nx; ++i) CHECK(std::abs(t.node(i, k)) <= std::abs(in.terrain.node(i, k)) + 1e-6);
+    }
+    const auto again = world::parseStationFile(world::formatStationFile(st.value()));
+    REQUIRE(again);
+    CHECK(again.value().scenery.terrain.h == t.h);
 }

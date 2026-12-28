@@ -20,3 +20,6 @@ Format nie ma otworów: generator łączy każdy otwór z obrysem zerowej szerok
 
 ## Płoty: rodzaje
 `fence <rodzaj> x z x z ...`: 0 siatka metalowa, 1 płyty betonowe, 2 mur ceglany, 3 drewno, 4 żywopłot (`barrier=hedge` albo `fence_type=hedge`; model `fences/fence/hedge`, linia `4 hedge 0 2` w `fences.txt`, powstaje z `Tools/make_hedge.py`). Na dachach dwuspadowych generator stawia też lukarny (`c_roof_dormer`, na połaci, frontem na zewnątrz), na płaskich świetliki (`c_roof_skylight`).
+
+## Teren (`hm`, `hr`)
+`hm x0 z0 komórka nx nz` opisuje siatkę wysokości (węzeł (0,0) w x0, z0, odstęp `komórka` m, 8 m z generatora), potem `nz` wierszy `hr k h h h ...` po `nx` liczb (centymetry nad poziomem początku stacji, y = 0). Bez tych rekordów ziemia jest płaska. Wysokość w punkcie to interpolacja po trójkątach komórki (przekątna (i,k)-(i+1,k+1)), tak samo jak siatka ziemi w grze (`te/world/terrain.hpp`). Gra kładzie na tej wysokości ziemię, drogi, budynki, drzewa, rekwizyty i płoty; tory zostają płaskie (y = 0), więc generator spłaszcza teren przy torach (pełne wysokości dopiero 100 m od toru, zero w 25 m). Przy ponownym generowaniu z `.gen` teren zawsze bierze się z nowego pliku, bez scalania ręcznych zmian.

@@ -16,6 +16,7 @@ struct Split {
     std::string station;
     std::vector<std::string> track;
     std::vector<std::string> items;
+    std::vector<std::string> terrain; // hm / hr: always taken from the generated file
 };
 
 bool isTrackRecord(std::string_view kind) {
@@ -34,6 +35,7 @@ Split split(std::string_view text) {
         if (line.empty() || line[0] == '#') continue;
         const std::string_view kind = line.substr(0, line.find(' '));
         if (kind == "station") out.station = std::string(line);
+        else if (kind == "hm" || kind == "hr") out.terrain.emplace_back(line);
         else if (isTrackRecord(kind)) out.track.emplace_back(line);
         else out.items.emplace_back(line);
     }
@@ -264,6 +266,7 @@ Result<MergeResult> mergeRegenerated(std::string_view baseText, std::string_view
         out += l + '\n';
         ++r.added;
     }
+    for (const auto& l : fresh.terrain) out += l + '\n';
     // Order in the file: the parser takes records in any order, but the track block must stay first for `c`.
     auto check = world::parseStationFile(out);
     if (!check) return Error{"merged: " + check.error().message};

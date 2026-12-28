@@ -7,6 +7,7 @@
 // Axes: x = east, z = south, metres from the origin. Data (c) OpenStreetMap contributors, ODbL.
 
 #include "te/osm/osm_data.hpp"
+#include "te/world/terrain.hpp"
 
 #include <string>
 #include <utility>
@@ -24,6 +25,8 @@ struct GeneratorInput {
     std::string buildingClasses;
     // Connector names by exit direction: "N".."NW" or "N:<line ref>" -> name (GeoJSON properties.exits).
     std::vector<std::pair<std::string, std::string>> exitNames;
+    // Heights (te::osm::buildTerrain), written as hm / hr records; empty = flat ground.
+    world::Terrain terrain;
 };
 
 struct GeneratorResult {
