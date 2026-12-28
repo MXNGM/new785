@@ -118,6 +118,7 @@ private:
     void refreshWorldScenery(const glm::dvec3& at, bool force);
     void saveStation();
     void applyTerrain(const te::world::Terrain& terrain);
+    void showLoadingScreen(const std::string& title);
     void setScenery(te::world::Scenery scenery, std::vector<te::world::Connector> connectors);
     bool applyLoadedMap(LoadedMap& map);
     void finishScenario(const te::world::Scenario& scenario);

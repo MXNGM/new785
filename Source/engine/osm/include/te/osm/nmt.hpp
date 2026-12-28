@@ -40,6 +40,6 @@ struct Raster {
 // Grid over the local box [x0, x1] x [z0, z1] (metres from lat0/lon0, x east, z south), heights above the origin point.
 // Gaps are filled from neighbours. Error when the raster has no data around the origin.
 [[nodiscard]] Result<world::Terrain> buildTerrain(const Raster& raster, double lat0, double lon0, double x0, double z0, double x1, double z1,
-                                                  double cell = 8.0);
+                                                  double cell = 6.0);
 
 } // namespace te::osm

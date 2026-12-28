@@ -205,3 +205,6 @@ Teren z wysokościami (NMT GUGiK, tylko obszar stacji, ok. 2 MB) działa od pobr
 
 RAPORT DLA PLAN:
 Tory mają profil pionowy z NMT, teren przy nich wynika z toru, perony i drogi idą za terenem; trzy stacje (Będzin, Dąbrowa Górnicza, Łazy ŁC) wygenerowane od nowa z pełnymi obszarami i nastawniami z napisami. Do zrobienia: poziomy odniesienia stacji w świecie `.wld`, normy spadków, test pobierania przez panel i pasek w grze.
+
+## Poprawki po testach właściciela (2026-12-28, wieczór)
+Budynki stoją równo (jeden poziom podstawy z średniej narożników, ściany sięgają do najniższego narożnika; dachowe rekwizyty liczone od tej podstawy), przejazdy kolejowe bez opadających do y = 0 najazdów, wykop/nasyp przy torach łagodniejszy (nachylenie najwyżej 1:2, wygładzenie, strefa płaska 8 m), tory wierniej za NMT (mniej wygładzania, spadek do 30 ‰), siatka terenu 6 m zamiast 8 m. Usunięte losowe kontenery, zbiorniki, palety i śmietniki na terenach przemysłowych; na nastawniach nie ma rekwizytów dachowych. Ekran ładowania przy wczytywaniu stacji, świata i mapy (też w edytorze), w edytorze nie pojawia się już pociąg gracza.

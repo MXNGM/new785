@@ -654,6 +654,7 @@ void App::scanWorlds() {
 }
 
 bool App::buildWorld(const std::string& stem) {
+    showLoadingScreen(worldTitle(stem));
     stopStreaming();
     const auto file = m_worldFiles.find(stem);
     if (file == m_worldFiles.end()) {
@@ -860,7 +861,19 @@ void App::refreshWorldScenery(const glm::dvec3& at, bool force) {
 }
 
 // A station from assets/mods/stations: `name` = file stem, or its start ("czestochowa").
+void App::showLoadingScreen(const std::string& title) {
+    if (!m_ui || !m_window) return;
+    for (int i = 0; i < 2; ++i) {
+        m_window->pollEvents();
+        m_ui->beginFrame();
+        MainMenu::drawLoading(title, -1.f);
+        m_ui->endFrame();
+        m_window->swapBuffers();
+    }
+}
+
 void App::buildStation(const std::string& name) {
+    showLoadingScreen(stationTitle(name));
     leaveWorld();
     const StationEntry* found = nullptr;
     for (const StationEntry& s : m_stations) {
@@ -895,7 +908,7 @@ void App::buildStation(const std::string& name) {
                 st.value().net.segments().size(), st.value().net.nodes().size(), errors.size(),
                 st.value().platforms.size());
     for (std::size_t i = 0; i < errors.size() && i < 10; ++i) TE_LOG_WARN("app", "{}", errors[i]);
-    const bool hasStart = st.value().start.segment != te::rail::kInvalidId;
+    const bool hasStart = st.value().start.segment != te::rail::kInvalidId && !m_options.editor && !m_options.editorApp && !m_editorActive;
     if (hasStart) {
         m_sim.resetTrack(std::move(st.value().net), st.value().start, std::move(st.value().platforms));
     } else {
@@ -1489,6 +1502,7 @@ std::filesystem::path App::resolveMapPath(const std::string& path) const {
 }
 
 bool App::loadMap(const std::filesystem::path& path) {
+    showLoadingScreen(path.stem().string());
     auto tile = te::world::loadTile(path);
     if (!tile) {
         m_mapMessage = tile.error().message;

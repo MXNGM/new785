@@ -261,8 +261,33 @@ private:
     std::map<std::pair<i64, i64>, MeshData> m_chunks;
 };
 
+thread_local bool g_levelBuilding = false;
+thread_local double g_levelBase = 0.0;
+
+// Buildings stand level: one base height for the whole footprint (the mean of its corners), walls reach down to the lowest corner.
+struct BuildingLevel {
+    double base = 0.0, lowest = 0.0;
+    explicit BuildingLevel(const std::vector<Point2>& pts) {
+        double sum = 0.0;
+        lowest = 1e18;
+        for (const Point2& p : pts) {
+            const double t = terrainY(p.x, p.z);
+            sum += t;
+            lowest = std::min(lowest, t);
+        }
+        base = pts.empty() ? 0.0 : sum / static_cast<double>(pts.size());
+        g_levelBuilding = true;
+        g_levelBase = base;
+    }
+    ~BuildingLevel() { g_levelBuilding = false; }
+    BuildingLevel(const BuildingLevel&) = delete;
+    BuildingLevel& operator=(const BuildingLevel&) = delete;
+    [[nodiscard]] double bottom() const { return std::min(kGroundY - 0.1, lowest - base - 0.25); }
+};
+
 glm::vec3 relative(const Point2& p, double y, const glm::dvec3& origin) {
-    return {static_cast<float>(p.x - origin.x), static_cast<float>(y + terrainY(p.x, p.z) - origin.y), static_cast<float>(p.z - origin.z)};
+    const double ground = g_levelBuilding ? g_levelBase : terrainY(p.x, p.z);
+    return {static_cast<float>(p.x - origin.x), static_cast<float>(y + ground - origin.y), static_cast<float>(p.z - origin.z)};
 }
 
 // Sutherland-Hodgman against one axis-aligned half plane: keep coord(axis) * sign >= limit * sign.
@@ -489,23 +514,24 @@ void addLevelCrossings(ChunkedMeshes& chunks, std::span<const te::world::Road> r
                 const glm::dvec2 mid = ra + rdir * ((s0 + s1) * 0.5);
                 MeshData& mesh = chunks.at(mid.x, mid.y);
                 const glm::dvec3 origin = ChunkedMeshes::origin(mid.x, mid.y);
-                auto at = [&](double along, double side, double y) {
+                auto at = [&](double along, double side, double y, bool absolute) {
                     const glm::dvec2 w = ra + rdir * along + rn * side;
-                    return std::pair{relative({w.x, w.y}, y - terrainY(w.x, w.y), origin), glm::vec2(static_cast<float>(w.x * kUvPerMeter), static_cast<float>(w.y * kUvPerMeter))};
+                    return std::pair{relative({w.x, w.y}, absolute ? y - terrainY(w.x, w.y) : y, origin),
+                                     glm::vec2(static_cast<float>(w.x * kUvPerMeter), static_cast<float>(w.y * kUvPerMeter))};
                 };
-                auto quad = [&](double a0, double y0, double a1, double y1) {
-                    const auto [p00, u00] = at(a0, -half, y0);
-                    const auto [p10, u10] = at(a0, half, y0);
-                    const auto [p11, u11] = at(a1, half, y1);
-                    const auto [p01, u01] = at(a1, -half, y1);
+                auto quad = [&](double a0, double y0, bool abs0, double a1, double y1, bool abs1) {
+                    const auto [p00, u00] = at(a0, -half, y0, abs0);
+                    const auto [p10, u10] = at(a0, half, y0, abs0);
+                    const auto [p11, u11] = at(a1, half, y1, abs1);
+                    const auto [p01, u01] = at(a1, -half, y1, abs1);
                     const glm::vec3 nrm = glm::normalize(glm::cross(p11 - p00, p10 - p00));
                     const glm::vec3 up = nrm.y < 0.f ? -nrm : nrm;
                     addTriangle(mesh, p00, p10, p11, up, u00, u10, u11);
                     addTriangle(mesh, p00, p11, p01, up, u00, u11, u01);
                 };
-                quad(s0, top, s1, top);
-                quad(s0 - kCrossingRamp, low, s0, top);
-                quad(s1, top, s1 + kCrossingRamp, low);
+                quad(s0, top, true, s1, top, true);
+                quad(s0 - kCrossingRamp, low, false, s0, top, true);
+                quad(s1, top, true, s1 + kCrossingRamp, low, false);
             }
         }
     }
@@ -684,7 +710,8 @@ void addLegacyBuilding(ChunkedMeshes& walls, ChunkedMeshes& roofs, const te::wor
     const float inset = 0.5f / kFacadeTexels;
     const int floors = std::max(1, static_cast<int>(std::lround(b.height / kFloorHeight)));
     const double floorHeight = b.height / floors;
-    const double bottom = kGroundY - 0.1;
+    const BuildingLevel level(pts);
+    const double bottom = level.bottom();
     for (std::size_t i = 0; i < pts.size(); ++i) {
         const Point2& a = pts[i];
         const Point2& c = pts[(i + 1) % pts.size()];
@@ -764,7 +791,8 @@ void addClassBuilding(BuildingSinks& s, const te::world::Building& b, int cls, i
     const auto cols = static_cast<float>(fc.cols), rows = static_cast<float>(fc.rows);
     const int floors = std::max(1, static_cast<int>(std::lround(b.height / fc.cellH)));
     const double floorHeight = b.height / floors;
-    const double bottom = kGroundY - 0.1;
+    const BuildingLevel level(pts);
+    const double bottom = level.bottom();
     for (std::size_t i = 0; i < pts.size(); ++i) {
         const Point2& a = pts[i];
         const Point2& c = pts[(i + 1) % pts.size()];

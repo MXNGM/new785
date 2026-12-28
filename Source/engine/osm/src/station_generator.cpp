@@ -581,6 +581,7 @@ struct BuildingOut {
     std::vector<V> ring;
     double roof;
     std::string cls;
+    bool signalBox = false;
 };
 struct Zone {
     double density;
@@ -1808,7 +1809,7 @@ private:
             std::string name(w->tag("railway:ref"));
             if (name.empty()) name = std::string(w->tag("name"));
             if (name.empty()) continue;
-            m_buildings.push_back({h, std::move(ring), roof, "house" + tintSuffix(*w)});
+            m_buildings.push_back({h, std::move(ring), roof, "house" + tintSuffix(*w), true});
             m_signalBoxes.push_back({c, h + roof, name});
         }
     }
@@ -1880,11 +1881,12 @@ private:
     // Chimneys and antennas on gable roofs, vents, air conditioners and antennas on flat roofs (pack ps2_buildings models c_roof_*).
     void buildRoofProps() {
         constexpr usize kMaxRoofProps = 1200;
+        const world::Terrain& ground = finalTerrain();
         Rng rnd(static_cast<u64>(m_in.seed) * 0x2545F4914F6CDD1Dull + 0x726f6f66ull);
         usize count = 0;
         for (const BuildingOut& b : m_buildings) {
             if (count >= kMaxRoofProps) break;
-            if (b.cls.empty() || b.ring.size() < 3) continue;
+            if (b.cls.empty() || b.ring.size() < 3 || b.signalBox) continue;
             const double area = std::abs(polygonArea(b.ring));
             if (area < 30.0) continue;
             V c{0.0};
@@ -1908,14 +1910,21 @@ private:
                 pLo = std::min(pLo, r.x * perp.x + r.y * perp.y);
                 pHi = std::max(pHi, r.x * perp.x + r.y * perp.y);
             }
+            double levelBase = 0.0;
+            if (!ground.empty()) {
+                for (const V& q : b.ring) levelBase += ground.at(q.x, q.y);
+                levelBase /= static_cast<double>(b.ring.size());
+            }
             auto put = [&](const char* model, V p, double lift) {
                 if (!pointInRing(p, b.ring) || count >= kMaxRoofProps) return;
+                if (!ground.empty()) lift += levelBase - ground.at(p.x, p.y);
                 m_props.push_back({model, p, rnd.uniform(0.0, 360.0), 0.0, 0.0, lift});
                 ++count;
             };
             const double yawAlong = std::atan2(dir.x, dir.y) * 180.0 / kPi;
             auto putFacing = [&](const char* model, V p, V facing, double lift) {
                 if (!pointInRing(p, b.ring) || count >= kMaxRoofProps) return;
+                if (!ground.empty()) lift += levelBase - ground.at(p.x, p.y);
                 m_props.push_back({model, p, std::atan2(facing.x, facing.y) * 180.0 / kPi, 0.0, 0.0, lift});
                 ++count;
             };
@@ -2124,34 +2133,6 @@ private:
             m_props.push_back(std::move(out));
             placed.push_back(c);
         }
-        static constexpr std::array<std::string_view, 13> kYard{"c_container20", "c_container20_blue", "c_container20_grey",
-                                                               "c_tank", "c_container20", "c_silo", "shipping_container_a",
-                                                               "shipping_container_b", "shipping_container_c", "detail_tank", "pallet",
-                                                               "pallet_small", "detail_dumpster_closed"};
-        constexpr usize kMaxYardProps = 80;
-        usize yard = 0;
-        for (const Element& el : m_data.elements) {
-            if (el.tag("landuse") != "industrial" || !closedWay(el)) continue;
-            const auto rings = assembleRings({el.id});
-            if (rings.empty()) continue;
-            const auto& ring = rings[0];
-            V lo{kInf, kInf}, hi{-kInf, -kInf};
-            for (const V& q : ring) {
-                lo = glm::min(lo, q);
-                hi = glm::max(hi, q);
-            }
-            constexpr double kCell = 30.0;
-            for (double x = lo.x; x < hi.x && yard < kMaxYardProps; x += kCell) {
-                for (double z = lo.y; z < hi.y && yard < kMaxYardProps; z += kCell) {
-                    const V p{x + rnd.uniform(4.0, kCell - 4.0), z + rnd.uniform(4.0, kCell - 4.0)};
-                    const auto model = kYard[static_cast<usize>(rnd.next() % kYard.size())];
-                    if (rnd.random() > 0.25 || !pointInRing(p, ring) || !propSpotOk(p, 8.0, placed, 12.0)) continue;
-                    m_props.push_back({std::string(model), p, rnd.uniform(0, 360)});
-                    placed.push_back(p);
-                    ++yard;
-                }
-            }
-        }
     }
 
     std::vector<std::vector<V>> assembleRings(const std::vector<i64>& wayIds) const {
@@ -2350,7 +2331,7 @@ private:
     // Vertical profile of the tracks from the terrain: ground height at the control points of every segment (relative to the origin).
     // Segment ends that meet share a height; heights are smoothed over the network and a grade over kMaxGrade is relaxed away.
     std::vector<std::array<double, 4>> trackProfile() const {
-        constexpr double kMaxGrade = 0.025, kRing = 10.0;
+        constexpr double kMaxGrade = 0.03, kRing = 3.0;
         std::vector<std::array<double, 4>> out(m_segs.size(), std::array<double, 4>{0.0, 0.0, 0.0, 0.0});
         const world::Terrain& t = m_in.terrain;
         if (t.empty() || m_segs.empty()) return out;
@@ -2387,7 +2368,7 @@ private:
             adj[static_cast<usize>(ends[i][0])].push_back(ends[i][1]);
             adj[static_cast<usize>(ends[i][1])].push_back(ends[i][0]);
         }
-        for (int pass = 0; pass < 6; ++pass) {
+        for (int pass = 0; pass < 2; ++pass) {
             std::vector<double> next = g;
             for (usize n = 0; n < pos.size(); ++n) {
                 if (adj[n].empty()) continue;
@@ -2466,8 +2447,17 @@ private:
 
     // The ground around the tracks follows their profile (the tracks sit on the ground; embankments and cuttings come from the terrain
     // between): the full terrain from kTerrainFree m, the track height within kTerrainFlat m.
+    const world::Terrain& finalTerrain() const {
+        if (!m_terrainReady) {
+            m_profileFinal = trackProfile();
+            m_terrainFinal = levelledTerrain(m_profileFinal);
+            m_terrainReady = true;
+        }
+        return m_terrainFinal;
+    }
+
     world::Terrain levelledTerrain(const std::vector<std::array<double, 4>>& profile) const {
-        constexpr double kTerrainFlat = 6.0, kTerrainFree = 60.0, kBucket = 100.0;
+        constexpr double kTerrainFlat = 8.0, kTerrainFree = 90.0, kBucket = 100.0, kMaxSlope = 0.5;
         world::Terrain t = m_in.terrain;
         if (t.empty() || m_segs.empty()) return t;
         struct Sample {
@@ -2483,6 +2473,7 @@ private:
                     {p, profile[i][0] + (profile[i][3] - profile[i][0]) * u});
             }
         }
+        std::vector<float> distance(t.h.size(), static_cast<float>(kTerrainFree));
         for (int k = 0; k < t.nz; ++k) {
             for (int i = 0; i < t.nx; ++i) {
                 const double x = t.x0 + i * t.cell, z = t.z0 + k * t.cell;
@@ -2504,8 +2495,28 @@ private:
                 float& h = t.h[static_cast<usize>(k) * static_cast<usize>(t.nx) + static_cast<usize>(i)];
                 const double u = std::clamp((best - kTerrainFlat) / (kTerrainFree - kTerrainFlat), 0.0, 1.0);
                 const double w = u * u * (3.0 - 2.0 * u);
-                if (best < kTerrainFree) h = static_cast<float>(level + (static_cast<double>(h) - level) * w);
+                distance[static_cast<usize>(k) * static_cast<usize>(t.nx) + static_cast<usize>(i)] = static_cast<float>(best);
+                if (best < kTerrainFree) {
+                    const double blended = level + (static_cast<double>(h) - level) * w;
+                    const double reach = kMaxSlope * std::max(0.0, best - kTerrainFlat);
+                    h = static_cast<float>(level + std::clamp(blended - level, -reach, reach));
+                }
             }
+        }
+        for (int pass = 0; pass < 3; ++pass) {
+            std::vector<float> next = t.h;
+            for (int k = 1; k + 1 < t.nz; ++k) {
+                for (int i = 1; i + 1 < t.nx; ++i) {
+                    const usize at = static_cast<usize>(k) * static_cast<usize>(t.nx) + static_cast<usize>(i);
+                    if (distance[at] <= kTerrainFlat + 2.0 * t.cell || distance[at] >= kTerrainFree) continue;
+                    double sum = 0.0;
+                    for (int dk = -1; dk <= 1; ++dk) {
+                        for (int di = -1; di <= 1; ++di) sum += t.h[at + static_cast<usize>(dk * t.nx + di)];
+                    }
+                    next[at] = static_cast<float>(sum / 9.0);
+                }
+            }
+            t.h = std::move(next);
         }
         return t;
     }
@@ -2522,7 +2533,8 @@ private:
         if (station.empty()) station = "station";
         line("station " + station);
         line(std::format("origin {:.7f} {:.7f}", m_in.lat0, m_in.lon0));
-        const std::vector<std::array<double, 4>> profile = trackProfile();
+        finalTerrain();
+        const std::vector<std::array<double, 4>>& profile = m_profileFinal;
         for (usize si = 0; si < m_segs.size(); ++si) {
             std::string l = "s";
             for (usize k = 0; k < 4; ++k) l += std::format(" {:.3f} {:.2f} {:.3f}", m_segs[si].c[k].x, kRailHead + profile[si][k], m_segs[si].c[k].y);
@@ -2610,7 +2622,7 @@ private:
             line(l);
         }
         for (const SignalBoxOut& b : m_signalBoxes) line(std::format("sb {:.2f} {:.2f} {:.1f} {}", b.c.x, b.c.y, b.top, underscores(b.name)));
-        if (const world::Terrain t = levelledTerrain(profile); !t.empty()) {
+        if (const world::Terrain& t = m_terrainFinal; !t.empty()) {
             line(std::format("hm {:.1f} {:.1f} {:.2f} {} {}", t.x0, t.z0, t.cell, t.nx, t.nz));
             for (int k = 0; k < t.nz; ++k) {
                 std::string row = std::format("hr {}", k);
@@ -2679,6 +2691,9 @@ private:
     std::vector<BuildingClass> m_classes;
     std::vector<BuildingOut> m_buildings;
     std::vector<SignalBoxOut> m_signalBoxes;
+    mutable bool m_terrainReady = false;
+    mutable world::Terrain m_terrainFinal;
+    mutable std::vector<std::array<double, 4>> m_profileFinal;
     int m_buildingsSkipped = 0;
     std::unordered_map<u64, std::vector<usize>> m_bldCells;
     std::vector<std::pair<int, std::vector<V>>> m_fences;
