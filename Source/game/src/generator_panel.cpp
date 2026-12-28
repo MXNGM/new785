@@ -95,7 +95,7 @@ te::world::Terrain loadTerrain(const std::filesystem::path& osmDir, const std::s
         curl_easy_setopt(curl, CURLOPT_USERAGENT, "785editor/0.1 (railway simulator station editor)");
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 40L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 180L);
         curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_REVOKE_BEST_EFFORT));
         struct Sink {
             std::string* out;
@@ -464,8 +464,9 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
     }
     std::string terrainNote;
     in.terrain = loadTerrain(m_assets / "osm", te::osm::slugName(in.name), in.ringLonLat, in.lat0, in.lon0, m_downloadTerrain, terrainNote);
-    if (!terrainNote.empty()) TE_LOG_WARN("generator", "{}", terrainNote);
+    TE_LOG_INFO("generator", "heights: {} ({})", in.terrain.empty() ? "none" : "ready", terrainNote);
     const auto gen = te::osm::generateStation(data, in);
+    TE_LOG_INFO("generator", "generateStation done, {} bytes", gen.text.size());
     for (const auto& w : gen.warnings) TE_LOG_WARN("generator", "{}", w);
     if (gen.text.empty()) {
         out.message = gen.warnings.empty() ? std::string("nothing generated") : gen.warnings.front();
@@ -518,6 +519,7 @@ GeneratorPanel::Outcome GeneratorPanel::generate(const std::filesystem::path& st
 
 GeneratorPanel::~GeneratorPanel() {
     if (m_previewJob.valid()) m_previewJob.wait();
+    if (m_genJob.valid()) m_genJob.wait();
     if (m_fetch.joinable()) m_fetch.join();
 }
 
@@ -772,13 +774,20 @@ void GeneratorPanel::pollPreview() {
     });
 }
 
-void GeneratorPanel::runGenerate(std::optional<std::filesystem::path>& result) {
+void GeneratorPanel::runGenerate(std::optional<std::filesystem::path>&) {
     if (m_previewJob.valid()) m_previewJob.wait();
     te::osm::PolygonFile pf;
     pf.name = te::osm::asciiName(stationName());
     pf.lonLat = ringLonLat();
-    const Outcome r = generate(m_assets / "mods" / "stations", pf, m_data);
+    if (m_genJob.valid()) return;
+    m_genPolygon = pf;
+    m_genStart = std::chrono::steady_clock::now();
+    m_genJob = std::async(std::launch::async, [this, pf] { return generate(m_assets / "mods" / "stations", pf, m_data); });
+}
+
+void GeneratorPanel::finishGenerate(const Outcome& r, const te::osm::PolygonFile& pf, std::optional<std::filesystem::path>& result) {
     m_message = r.message;
+    TE_LOG_INFO("generator", "generated in {:.1f} s", std::chrono::duration<double>(std::chrono::steady_clock::now() - m_genStart).count());
     if (!r.ok) return;
     if (auto st = te::world::loadStationFile(r.stn)) {
         te::world::StationFile& f = st.value();
@@ -1200,9 +1209,14 @@ std::optional<std::filesystem::path> GeneratorPanel::draw() {
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
-    if (m_runPending > 0) {
-        ui::busyOverlay("Generowanie stacji…");
-        if (--m_runPending == 0) runGenerate(result);
+    if (m_runPending > 0 || m_genJob.valid()) {
+        const double secs = m_genJob.valid() ? std::chrono::duration<double>(std::chrono::steady_clock::now() - m_genStart).count() : 0.0;
+        ui::busyOverlay(m_genJob.valid() ? std::format("Generowanie stacji… {:.0f} s", secs).c_str() : "Generowanie stacji…");
+        if (m_runPending > 0 && --m_runPending == 0) runGenerate(result);
+        if (m_genJob.valid() && m_genJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            const Outcome r = m_genJob.get();
+            finishGenerate(r, m_genPolygon, result);
+        }
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput) m_open = false;
     return result;

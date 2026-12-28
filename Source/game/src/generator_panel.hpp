@@ -70,6 +70,7 @@ private:
     void pollFetch(std::optional<std::filesystem::path>& result);
     void pollPreview();
     void runGenerate(std::optional<std::filesystem::path>& result);
+    void finishGenerate(const Outcome& r, const te::osm::PolygonFile& pf, std::optional<std::filesystem::path>& result);
     void drawTiles(ImDrawList* dl, glm::dvec2 vlo, glm::dvec2 vhi, const std::function<ImVec2(glm::dvec2)>& toScreen);
     [[nodiscard]] glm::dvec2 toLocal(double lat, double lon) const;
     [[nodiscard]] std::pair<double, double> toLonLat(glm::dvec2 p) const;
@@ -122,6 +123,9 @@ private:
     int m_selectedExit = -1;
     std::array<char, 64> m_exitName{};
     std::future<std::vector<ExitPoint>> m_previewJob;
+    std::future<Outcome> m_genJob; // generation (heights download, generator, merge) off the UI thread
+    te::osm::PolygonFile m_genPolygon;
+    std::chrono::steady_clock::time_point m_genStart;
     std::size_t m_previewHash = 0;
     double m_previewDue = -1.0;
     int m_runPending = 0;
