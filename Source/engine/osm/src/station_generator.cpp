@@ -2411,9 +2411,55 @@ private:
             }
             if (!moved) break;
         }
+        std::vector<double> grade(m_segs.size(), 0.0);
+        std::vector<std::array<double, 2>> outward(m_segs.size(), std::array<double, 2>{0.0, 0.0}); // slope when leaving each end
+        for (usize i = 0; i < m_segs.size(); ++i) {
+            grade[i] = len[i] > 1e-6 ? (g[static_cast<usize>(ends[i][1])] - g[static_cast<usize>(ends[i][0])]) / len[i] : 0.0;
+            outward[i] = {grade[i], -grade[i]};
+        }
+        struct Leg {
+            usize seg;
+            int end;
+            V dir;
+        };
+        std::vector<std::vector<Leg>> legs(pos.size());
+        for (usize i = 0; i < m_segs.size(); ++i) {
+            for (int e = 0; e < 2; ++e) {
+                const V d = e == 0 ? m_segs[i].c[1] - m_segs[i].c[0] : m_segs[i].c[2] - m_segs[i].c[3];
+                const double l = glm::length(d);
+                legs[static_cast<usize>(ends[i][static_cast<usize>(e)])].push_back({i, e, l > 1e-9 ? d / l : V{1.0, 0.0}});
+            }
+        }
+        for (const auto& node : legs) {
+            if (node.size() == 2) {
+                const double m = 0.5 * (outward[node[0].seg][static_cast<usize>(node[0].end)] - outward[node[1].seg][static_cast<usize>(node[1].end)]);
+                outward[node[0].seg][static_cast<usize>(node[0].end)] = m;
+                outward[node[1].seg][static_cast<usize>(node[1].end)] = -m;
+            } else if (node.size() == 3) {
+                usize a = 0, b = 1;
+                double best = 2.0;
+                for (usize x = 0; x < 3; ++x) {
+                    for (usize y = x + 1; y < 3; ++y) {
+                        const double dp = glm::dot(node[x].dir, node[y].dir);
+                        if (dp < best) {
+                            best = dp;
+                            a = x;
+                            b = y;
+                        }
+                    }
+                }
+                const usize c = 3 - a - b;
+                const double m = 0.5 * (outward[node[a].seg][static_cast<usize>(node[a].end)] - outward[node[b].seg][static_cast<usize>(node[b].end)]);
+                outward[node[a].seg][static_cast<usize>(node[a].end)] = m;
+                outward[node[b].seg][static_cast<usize>(node[b].end)] = -m;
+                const usize same = glm::dot(node[c].dir, node[a].dir) > glm::dot(node[c].dir, node[b].dir) ? a : b;
+                outward[node[c].seg][static_cast<usize>(node[c].end)] = outward[node[same].seg][static_cast<usize>(node[same].end)];
+            }
+        }
         for (usize i = 0; i < m_segs.size(); ++i) {
             const double a = g[static_cast<usize>(ends[i][0])], b = g[static_cast<usize>(ends[i][1])];
-            out[i] = {a, a + (b - a) / 3.0, a + (b - a) * 2.0 / 3.0, b};
+            const double h0 = glm::length(m_segs[i].c[1] - m_segs[i].c[0]), h1 = glm::length(m_segs[i].c[3] - m_segs[i].c[2]);
+            out[i] = {a, a + outward[i][0] * h0, b + outward[i][1] * h1, b};
         }
         return out;
     }
